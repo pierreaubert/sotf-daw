@@ -1921,6 +1921,12 @@ impl NativeExternalPluginBackend for Vst3Backend {
         output_channels: usize,
         context: &crate::plugin::ProcessContext,
     ) -> Result<(), String> {
+        if !self.active || !self.processing {
+            return Err(format!(
+                "VST3 plugin '{}' is not active and processing",
+                self.metadata.name
+            ));
+        }
         let frames = context.num_frames;
         if frames > self.max_block_frames {
             return Err(format!(
@@ -1947,6 +1953,9 @@ impl NativeExternalPluginBackend for Vst3Backend {
                 [channel * self.max_block_frames..channel * self.max_block_frames + frames]
                 .fill(0.0);
         }
+        // Re-derive raw channel pointers after writing to `input_storage` /
+        // `output_storage` via `&mut Vec<f32>` so pointer provenance stays valid.
+        self.rebuild_channel_pointers();
 
         // A negotiated sidechain route splits the packed instance input
         // (program channels first, key channels last) across the main
