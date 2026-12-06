@@ -324,6 +324,19 @@ impl HalInputPlugin {
     /// Returns an error if attachment, cipher loading, or format validation fails.
     #[cfg(all(target_os = "macos", feature = "hal"))]
     pub fn service_transport(&mut self) -> Result<(), String> {
+        // Fast path: when the active reader is healthy, connected, and still
+        // backed by the current SHM mapping, avoid reopening SHM and key files
+        // on every control poll.
+        if !self.control_unavailable
+            && !self.recovery_pending
+            && self.reader.as_ref().is_some_and(|active| {
+                active.is_connected()
+                    && !active.needs_control_recovery()
+                    && active.control_mapping_is_current()
+            })
+        {
+            return Ok(());
+        }
         self.service_replacement(Self::open_reader())
     }
 
