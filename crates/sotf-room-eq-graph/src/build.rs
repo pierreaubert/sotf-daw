@@ -78,10 +78,15 @@ fn build_linear_room_eq_graph(
     // Other operations must stay in their original channel and chain order.
     let needs_branches = output.channels.values().any(|chain| {
         chain.drivers.as_ref().is_some_and(|d| !d.is_empty())
-            || chain
-                .plugins
-                .iter()
-                .any(|plugin| !matches!(plugin.plugin_type.as_str(), "gain" | "eq"))
+            || chain.plugins.iter().any(|plugin| {
+                !matches!(plugin.plugin_type.as_str(), "gain" | "eq")
+                    || (plugin.plugin_type == "gain"
+                        && plugin
+                            .parameters
+                            .get("invert")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false))
+            })
     });
     if needs_branches {
         return build_linear_room_eq_graph_legacy(output);
