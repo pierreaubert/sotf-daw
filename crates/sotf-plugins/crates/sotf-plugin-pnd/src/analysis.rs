@@ -43,6 +43,8 @@ pub struct PndAnalyzer {
     // Cached drift estimate — recomputed only when drift_history changes.
     cached_drift_estimate: f32,
     drift_dirty: bool,
+    // Integrated cumulative drift across consecutive hops (product of per-hop ratios).
+    cumulative_drift: f64,
 
     // Confidence tracking
     last_confidence: f32,
@@ -88,6 +90,7 @@ impl PndAnalyzer {
 
             cached_drift_estimate: 1.0,
             drift_dirty: false,
+            cumulative_drift: 1.0,
 
             last_confidence: 0.0,
             last_matched_partials: 0,
@@ -223,8 +226,15 @@ impl PndAnalyzer {
                 a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
             });
             let frame_drift = self.ratio_scratch[mid];
+            if frame_drift.is_finite() && frame_drift > 0.0 {
+                // Integrate per-hop frequency ratio into cumulative drift so slow
+                // ramps and sustained pitch offsets are tracked rather than measuring
+                // only the single-hop derivative.
+                self.cumulative_drift =
+                    (self.cumulative_drift * f64::from(frame_drift)).clamp(0.5, 2.0);
+            }
 
-            self.drift_history[self.drift_write_pos] = frame_drift;
+            self.drift_history[self.drift_write_pos] = self.cumulative_drift as f32;
             self.drift_write_pos = (self.drift_write_pos + 1) % self.drift_history_capacity;
             if self.drift_count < self.drift_history_capacity {
                 self.drift_count += 1;
@@ -284,6 +294,7 @@ impl PndAnalyzer {
             self.drift_history_capacity = new_capacity.min(self.drift_history.len()).max(1);
             self.cached_drift_estimate = 1.0;
             self.drift_dirty = false;
+            self.cumulative_drift = 1.0;
         }
     }
 
@@ -465,6 +476,7 @@ impl PndAnalyzer {
         self.drift_history.fill(0.0);
         self.drift_write_pos = 0;
         self.drift_count = 0;
+        self.cumulative_drift = 1.0;
         self.median_scratch.fill(0.0);
         self.cached_drift_estimate = 1.0;
         self.drift_dirty = false;
