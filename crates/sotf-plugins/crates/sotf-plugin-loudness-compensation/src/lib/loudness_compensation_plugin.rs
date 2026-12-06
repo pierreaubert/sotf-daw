@@ -885,6 +885,7 @@ impl ParametricInPlacePlugin for LoudnessCompensationPlugin {
                     self.begin_transition(self.mode_index);
                     self.mode_index = v;
                     rebuild_auto |= v == 2;
+                    rebuild_iso |= v == 1;
                     update_headroom = true;
                 }
             } else if key == "playback_volume_db" {
