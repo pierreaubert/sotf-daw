@@ -153,6 +153,9 @@ pub(super) struct XtcWorkBuffers {
 
     /// Working buffer for crossfade: holds IFFT of prev_filters result
     pub(super) prev_ifft_output: Vec<f32>,
+    /// Preallocated scratch buffers for realfft (zero RT allocations)
+    pub(super) fft_scratch: Vec<Complex<f32>>,
+    pub(super) ifft_scratch: Vec<Complex<f32>>,
 }
 
 /// Bounded publication and retirement storage shared with the filter worker.
@@ -609,6 +612,9 @@ impl XtcPlugin {
             None
         };
 
+        let fft_scratch = fft_forward.make_scratch_vec();
+        let ifft_scratch = fft_inverse.make_scratch_vec();
+
         let mut p = Self {
             params: params.clone(),
             fft: XtcFftConfig {
@@ -643,6 +649,8 @@ impl XtcPlugin {
                 ifft_input: vec![Complex::new(0.0, 0.0); num_bins],
                 ifft_output: vec![0.0; fft_size],
                 prev_ifft_output: vec![0.0; fft_size],
+                fft_scratch,
+                ifft_scratch,
             },
             filter_state: XtcFilterState {
                 cached_current_filters,
@@ -1177,7 +1185,11 @@ impl XtcPlugin {
         );
         self.fft
             .fft_forward
-            .process(&mut self.work.fft_buffer, &mut self.work.fft_output_l)
+            .process_with_scratch(
+                &mut self.work.fft_buffer,
+                &mut self.work.fft_output_l,
+                &mut self.work.fft_scratch,
+            )
             .expect("FFT processing failed");
 
         // Window and FFT right channel (SIMD optimized)
@@ -1188,7 +1200,11 @@ impl XtcPlugin {
         );
         self.fft
             .fft_forward
-            .process(&mut self.work.fft_buffer, &mut self.work.fft_output_r)
+            .process_with_scratch(
+                &mut self.work.fft_buffer,
+                &mut self.work.fft_output_r,
+                &mut self.work.fft_scratch,
+            )
             .expect("FFT processing failed");
 
         let scale = self.fft.output_scale;
@@ -1208,7 +1224,11 @@ impl XtcPlugin {
             self.work.ifft_input[n - 1].im = 0.0;
             self.fft
                 .fft_inverse
-                .process(&mut self.work.ifft_input, &mut self.work.ifft_output)
+                .process_with_scratch(
+                    &mut self.work.ifft_input,
+                    &mut self.work.ifft_output,
+                    &mut self.work.ifft_scratch,
+                )
                 .expect("IFFT processing failed");
 
             // Accumulate Left
@@ -1230,7 +1250,11 @@ impl XtcPlugin {
             self.work.ifft_input[n - 1].im = 0.0;
             self.fft
                 .fft_inverse
-                .process(&mut self.work.ifft_input, &mut self.work.ifft_output)
+                .process_with_scratch(
+                    &mut self.work.ifft_input,
+                    &mut self.work.ifft_output,
+                    &mut self.work.ifft_scratch,
+                )
                 .expect("IFFT processing failed");
 
             // Accumulate Right
@@ -1279,7 +1303,11 @@ impl XtcPlugin {
                     );
                     self.fft
                         .fft_inverse
-                        .process(&mut self.work.ifft_input, &mut self.work.ifft_output)
+                        .process_with_scratch(
+                            &mut self.work.ifft_input,
+                            &mut self.work.ifft_output,
+                            &mut self.work.ifft_scratch,
+                        )
                         .expect("IFFT processing failed");
 
                     accumulate_ifft_channel(
@@ -1301,7 +1329,11 @@ impl XtcPlugin {
                     );
                     self.fft
                         .fft_inverse
-                        .process(&mut self.work.ifft_input, &mut self.work.ifft_output)
+                        .process_with_scratch(
+                            &mut self.work.ifft_input,
+                            &mut self.work.ifft_output,
+                            &mut self.work.ifft_scratch,
+                        )
                         .expect("IFFT processing failed");
 
                     accumulate_ifft_channel(
@@ -1335,7 +1367,11 @@ impl XtcPlugin {
             );
             self.fft
                 .fft_inverse
-                .process(&mut self.work.ifft_input, &mut self.work.ifft_output)
+                .process_with_scratch(
+                    &mut self.work.ifft_input,
+                    &mut self.work.ifft_output,
+                    &mut self.work.ifft_scratch,
+                )
                 .expect("IFFT processing failed");
 
             accumulate_ifft_channel(
@@ -1359,7 +1395,11 @@ impl XtcPlugin {
             );
             self.fft
                 .fft_inverse
-                .process(&mut self.work.ifft_input, &mut self.work.ifft_output)
+                .process_with_scratch(
+                    &mut self.work.ifft_input,
+                    &mut self.work.ifft_output,
+                    &mut self.work.ifft_scratch,
+                )
                 .expect("IFFT processing failed");
 
             accumulate_ifft_channel(
@@ -1384,7 +1424,11 @@ impl XtcPlugin {
             );
             self.fft
                 .fft_inverse
-                .process(&mut self.work.ifft_input, &mut self.work.ifft_output)
+                .process_with_scratch(
+                    &mut self.work.ifft_input,
+                    &mut self.work.ifft_output,
+                    &mut self.work.ifft_scratch,
+                )
                 .expect("IFFT processing failed");
 
             accumulate_ifft_channel(
@@ -1406,7 +1450,11 @@ impl XtcPlugin {
             );
             self.fft
                 .fft_inverse
-                .process(&mut self.work.ifft_input, &mut self.work.ifft_output)
+                .process_with_scratch(
+                    &mut self.work.ifft_input,
+                    &mut self.work.ifft_output,
+                    &mut self.work.ifft_scratch,
+                )
                 .expect("IFFT processing failed");
 
             accumulate_ifft_channel(
