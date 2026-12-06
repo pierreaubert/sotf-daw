@@ -841,17 +841,26 @@ fn test_link_amount_interpolates_average_to_peak_detection() {
         .unwrap();
 
     let mut half = LimiterPlugin::new(2, threshold_db, 50.0, 0.0, false);
-    half.link_amount = 0.5;
+    half.link_amount = 0.75;
     half.initialize(f64::from(sr)).unwrap();
     let mut half_buf = make_input();
     half.process_in_place(&mut half_buf, &ProcessContext::new(sr, frames))
         .unwrap();
 
+    // Loudest channel (ch0 = 0.9) must never be under-detected under partial linking.
     assert!(
-        half.kernel.monitoring_gr_db < linked.kernel.monitoring_gr_db,
-        "partial linking should produce intermediate detector GR: half={} linked={}",
+        (half.kernel.monitoring_gr_db - linked.kernel.monitoring_gr_db).abs() < 1e-4,
+        "partial linking must preserve full ceiling protection on the loudest channel: half={} linked={}",
         half.kernel.monitoring_gr_db,
         linked.kernel.monitoring_gr_db
+    );
+    // Quiet channel (ch1 = 0.05) receives intermediate attenuation between unlinked and fully linked.
+    let last_ch1 = (frames - 1) * 2 + 1;
+    assert!(
+        half_buf[last_ch1] > linked_buf[last_ch1] && half_buf[last_ch1] < 0.05,
+        "partial linking should apply intermediate attenuation to the quieter channel: linked={} half={}",
+        linked_buf[last_ch1],
+        half_buf[last_ch1]
     );
 }
 

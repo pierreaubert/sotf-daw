@@ -169,8 +169,8 @@ pub(super) struct SlidingMaximum {
 impl SlidingMaximum {
     fn new(capacity: usize) -> Self {
         Self {
-            values: vec![0.0; capacity + 1],
-            indices: vec![0; capacity + 1],
+            values: vec![0.0; capacity + 2],
+            indices: vec![0; capacity + 2],
             head: 0,
             len: 0,
             next_index: 0,
@@ -538,23 +538,22 @@ impl NativeKernel {
                 .copied()
                 .fold(0.0f32, f32::max);
             let fully_linked = link >= 1.0 || nc <= 1;
-            let linked_peak = if fully_linked {
-                max_peak_ch
-            } else {
-                let avg_peak = self.channel_peaks[..nc].iter().copied().sum::<f32>() / nc as f32;
-                avg_peak * (1.0 - link) + max_peak_ch * link
-            };
             for ch in 0..nc {
                 if fully_linked {
                     self.channel_peaks[ch] = max_peak_ch;
                 } else {
+                    // Blend each channel toward the strict linked maximum so the
+                    // loudest channel is never under-detected.
                     self.channel_peaks[ch] =
-                        self.channel_peaks[ch] * (1.0 - link) + linked_peak * link;
+                        self.channel_peaks[ch] * (1.0 - link) + max_peak_ch * link;
                 }
             }
 
+            // Window must cover x[n - lookahead_len ..= n] (inclusive) so x[n - L]
+            // is still in the sliding maximum when it exits lookahead_buffer.
+            let window_len = self.lookahead_len + 1;
             let linked_window_peak = (use_feed_forward && fully_linked)
-                .then(|| self.sliding_maxima[0].push(self.channel_peaks[0], self.lookahead_len));
+                .then(|| self.sliding_maxima[0].push(self.channel_peaks[0], window_len));
 
             // Full linking has one gain history and advances the program-
             // dependent release once per frame, regardless of channel count.
@@ -569,7 +568,7 @@ impl NativeKernel {
             for ch in 0..envelope_count {
                 let effective_peak = if use_feed_forward {
                     linked_window_peak.unwrap_or_else(|| {
-                        self.sliding_maxima[ch].push(self.channel_peaks[ch], self.lookahead_len)
+                        self.sliding_maxima[ch].push(self.channel_peaks[ch], window_len)
                     })
                 } else {
                     self.channel_peaks[ch]
