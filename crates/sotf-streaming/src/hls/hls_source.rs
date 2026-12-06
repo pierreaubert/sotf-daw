@@ -102,11 +102,27 @@ impl HlsSource {
         self.end_list = parsed.end_list;
         self.target_duration = parsed.target_duration;
 
+        // Compact already-consumed segments so memory stays bounded on live streams.
+        if self.next_segment_index > 0 {
+            self.segments.drain(..self.next_segment_index);
+            self.next_segment_index = 0;
+        }
+
+        let mut next_seen: HashSet<String> = self
+            .segments
+            .iter()
+            .map(HlsSegment::key)
+            .collect();
         for segment in parsed.segments {
-            if self.seen_segments.insert(segment.key()) {
+            let key = segment.key();
+            if self.seen_segments.insert(key.clone()) {
                 self.segments.push(segment);
             }
+            next_seen.insert(key);
         }
+        // Keep only the active playlist window + queued segments so live streams
+        // neither leak unbounded memory nor stall on ring-buffer filenames.
+        self.seen_segments = next_seen;
         Ok(())
     }
 }
