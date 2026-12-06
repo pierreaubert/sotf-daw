@@ -248,8 +248,18 @@ impl UpmixerPlugin {
                 self.steering.doa_angle[band_idx] = prev_doa + doa_smoothing_alpha * delta;
             }
 
-            // LFE Band
-            let lfe_end = (lfe_cutoff_bin + 1).min(end_bin);
+            // Pass-through Band bounds (computed first so the smooth LR4 LFE
+            // crossover can roll off cleanly up to 4x cutoff without brickwall clipping).
+            let transition_half = 4usize;
+            let transition_start = bandpass_bin.saturating_sub(transition_half);
+            let transition_end = bandpass_bin + transition_half;
+            let transition_width = (transition_end - transition_start) as f32;
+
+            // LFE Band (smooth LR4 split up to 4*lfe_cutoff_bin, capped at transition_start)
+            let lfe_rolloff_bin = (lfe_cutoff_bin.saturating_mul(4))
+                .max(lfe_cutoff_bin + 1)
+                .min(transition_start);
+            let lfe_end = lfe_rolloff_bin.min(end_bin);
             if start_bin < lfe_end {
                 for i in start_bin..lfe_end {
                     let left = self.main_buffers.freq_domain_left[i];
@@ -266,13 +276,7 @@ impl UpmixerPlugin {
                 }
             }
 
-            // Pass-through Band (with cross-fade transition near bandpass boundary)
-            let transition_half = 4usize;
-            let transition_start = bandpass_bin.saturating_sub(transition_half);
-            let transition_end = bandpass_bin + transition_half;
-            let transition_width = (transition_end - transition_start) as f32;
-
-            let pass_start = (lfe_cutoff_bin + 1).max(start_bin);
+            let pass_start = lfe_rolloff_bin.max(start_bin);
             let pass_end = transition_start.min(end_bin);
             if pass_start < pass_end {
                 for i in pass_start..pass_end {
@@ -479,12 +483,18 @@ impl UpmixerPlugin {
                         .fill(Complex::new(1.0, 0.0));
                     continue;
                 }
-                let decor = if ch < self.decorrelation.decorrelation_filters.len() {
-                    &self.decorrelation.decorrelation_filters[ch]
-                } else if s.azimuth > 0.0 {
-                    &self.decorrelation.decorrelation_filter_left
+                let use_lr_pair = self.params.bypass_decorrelation
+                    || self.decorrelation.decorrelation_mode != 0
+                    || self.decorrelation.decorrelation_lfo_rate_hz > 0.0
+                    || ch >= self.decorrelation.decorrelation_filters.len();
+                let decor = if use_lr_pair {
+                    if s.azimuth > 0.0 {
+                        &self.decorrelation.decorrelation_filter_left
+                    } else {
+                        &self.decorrelation.decorrelation_filter_right
+                    }
                 } else {
-                    &self.decorrelation.decorrelation_filter_right
+                    &self.decorrelation.decorrelation_filters[ch]
                 };
                 if strength >= 0.99 {
                     self.decorrelation.blended_decorrelation_filters[ch].copy_from_slice(decor);

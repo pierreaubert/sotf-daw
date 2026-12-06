@@ -2949,6 +2949,14 @@ impl UpmixerPlugin {
         self.output.output_read_position = (self.output.output_read_position + discard) & mask;
         self.output.output_accumulator_fill -= discard;
         self.output.startup_discard_remaining -= discard;
+        let sub_frames = self.core.hop_size.saturating_sub(discard);
+        if sub_frames > 0 {
+            self.apply_subharmonic_synthesis_on_accumulator(
+                (position + discard) & mask,
+                sub_frames,
+                controls,
+            );
+        }
         self.deferred_fft.active = false;
     }
 
@@ -3290,6 +3298,15 @@ impl UpmixerPlugin {
                     (self.output.output_read_position + discard) & mask;
                 self.output.output_accumulator_fill -= discard;
                 self.output.startup_discard_remaining -= discard;
+                let sub_frames = self.core.hop_size.saturating_sub(discard);
+                if sub_frames > 0 {
+                    let controls = self.fft_block_controls();
+                    self.apply_subharmonic_synthesis_on_accumulator(
+                        (position + discard) & mask,
+                        sub_frames,
+                        controls,
+                    );
+                }
 
                 // Shift input buffer
                 let shift_amount = self.core.hop_size * 2;

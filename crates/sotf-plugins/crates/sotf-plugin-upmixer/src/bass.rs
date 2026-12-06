@@ -66,11 +66,20 @@ impl UpmixerPlugin {
         }
     }
 
-    /// Apply sub-harmonic synthesis to LFE channel
+    /// Apply sub-harmonic synthesis to finalized post-OLA LFE frames in the output accumulator.
     ///
-    /// Generates a configurable rumble tone modulated by the LFE envelope
-    /// with smooth attack/release to prevent clicks and pops.
-    pub(super) fn apply_subharmonic_synthesis(&mut self, controls: FftBlockControls) {
+    /// Runs at 1x real time on normalized, overlap-added LFE samples so the
+    /// envelope threshold, attack/release timing, and oscillator phase are
+    /// independent of the STFT overlap factor and free of hop-rate AM ripple.
+    pub(super) fn apply_subharmonic_synthesis_on_accumulator(
+        &mut self,
+        start_frame: usize,
+        num_frames: usize,
+        controls: FftBlockControls,
+    ) {
+        if num_frames == 0 {
+            return;
+        }
         // When disabled, let the envelope release smoothly instead of hard-cutting
         if !controls.subharmonic_enabled && self.subharmonic.subharmonic_envelope < 1e-6 {
             return;
@@ -89,17 +98,20 @@ impl UpmixerPlugin {
             let phase_inc = controls.subharmonic_phase_inc;
             let attack_coeff = controls.subharmonic_attack;
             let release_coeff = controls.subharmonic_release;
+            let mask = self.output.output_accumulator_mask;
+            let nch = self.core.num_output_channels;
 
             // Soft threshold for envelope detection - prevents clicks at threshold crossing
             // Using a sigmoid-like transition instead of hard threshold
             let threshold = 0.001_f32;
             let soft_knee = 0.0005_f32; // Transition zone width
 
-            for i in 0..self.core.fft_size {
-                // Use the current time-domain LFE sample before adding the synthesized
+            for frame in 0..num_frames {
+                let sample_idx = ((start_frame + frame) & mask) * nch + lfe_idx;
+                // Use the current post-OLA time-domain LFE sample before adding the synthesized
                 // subharmonic. This keeps the envelope independent of the generated tone.
                 let lfe_amp = subharmonic_envelope_source_sample(
-                    self.main_buffers.time_out_channels[lfe_idx][i],
+                    self.output.output_accumulator[sample_idx],
                 );
 
                 // Smooth the amplitude envelope to prevent raw AM distortion
@@ -149,7 +161,7 @@ impl UpmixerPlugin {
 
                 // Only add if envelope is significant (prevents denormal issues)
                 if self.subharmonic.subharmonic_envelope > 1e-6 {
-                    self.main_buffers.time_out_channels[lfe_idx][i] += sub;
+                    self.output.output_accumulator[sample_idx] += sub;
                 }
             }
         }

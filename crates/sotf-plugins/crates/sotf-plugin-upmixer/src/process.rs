@@ -129,8 +129,6 @@ impl UpmixerPlugin {
         // (1/sqrt(2)) applied to the input in apply_window_and_forward_fft.
         let combined_scale = std::f32::consts::SQRT_2 / self.core.fft_size as f32;
 
-        self.apply_subharmonic_synthesis(controls);
-
         self.extract_output_and_scale_with_cap(
             output,
             combined_scale,
