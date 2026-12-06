@@ -35,8 +35,19 @@ impl GainCurve {
             AnimationType::Step => self.start_db,
             AnimationType::Linear => self.start_db + (self.end_db - self.start_db) * t,
             AnimationType::Bezier => {
-                let u = 1.0 - t;
-                u * u * self.start_db + 2.0 * u * t * self.control_db + t * t * self.end_db
+                // IAMF §3.8.1 quadratic Bezier in (time, gain_db) space with
+                // P0 = (0, start_db), P1 = (ct, control_db), P2 = (1, end_db).
+                // Solve x(s) = (1 - 2*ct)*s^2 + 2*ct*s = t for s in [0, 1].
+                let ct = self.control_time.clamp(0.0, 1.0);
+                let a = 1.0 - 2.0 * ct;
+                let s = if a.abs() < 1e-6 {
+                    t
+                } else {
+                    let disc = (ct * ct + a * t).max(0.0);
+                    ((-ct + disc.sqrt()) / a).clamp(0.0, 1.0)
+                };
+                let u = 1.0 - s;
+                u * u * self.start_db + 2.0 * u * s * self.control_db + s * s * self.end_db
             }
         }
     }
@@ -62,6 +73,31 @@ impl GainTrack {
     pub fn gain_db_at(&self, pos: u64) -> Option<f32> {
         let seg = self.segments.iter().rfind(|s| s.start_sample <= pos)?;
         Some(seg.curve.gain_db_at(pos - seg.start_sample))
+    }
+
+    /// Returns `true` while an animation is actively varying at or after `pos`.
+    /// Once `pos` passes the end of the last segment (or for a single constant
+    /// `Step` segment), the caller can take the SIMD constant-gain fast path.
+    pub fn is_animated_at(&self, pos: u64) -> bool {
+        let Some(first) = self.segments.first() else {
+            return false;
+        };
+        if pos < first.start_sample {
+            return false;
+        }
+        if self.segments.len() == 1
+            && first.curve.animation == AnimationType::Step
+            && (first.curve.start_db - first.curve.end_db).abs() < 1e-6
+        {
+            return false;
+        }
+        let Some(last) = self.segments.last() else {
+            return false;
+        };
+        let end = last
+            .start_sample
+            .saturating_add(u64::from(last.curve.duration));
+        pos < end
     }
 }
 
@@ -200,7 +236,7 @@ impl MixState {
             // Animated gain: per-frame envelope over this block.
             // Constant gain: SIMD fast path.
             if let Some(track) = self.element_tracks.get(elem_idx)
-                && track.gain_db_at(pos).is_some()
+                && track.is_animated_at(pos)
             {
                 for f in 0..src_frames {
                     // Provably `Some`: the track covers `pos` and every
@@ -219,7 +255,9 @@ impl MixState {
         }
 
         // Output gain: animated per-frame, else SIMD constant.
-        if let Some(start_db) = self.output_track.gain_db_at(pos) {
+        if self.output_track.is_animated_at(pos)
+            && let Some(start_db) = self.output_track.gain_db_at(pos)
+        {
             for f in 0..num_frames {
                 let g = db_to_linear(
                     self.output_track
@@ -822,5 +860,34 @@ mod tests {
         assert!((output[0] - 1.0).abs() < 1e-6);
         assert!((output[2] - db_to_linear(-3.0)).abs() < 1e-5);
         assert!((state.output_gain - db_to_linear(-6.0)).abs() < 1e-6);
+        // After the 2-sample ramp completes, the track is no longer animated
+        // so subsequent blocks take the SIMD constant-gain fast path.
+        assert!(!state.output_track.is_animated_at(state.position_samples));
+    }
+
+    #[test]
+    fn test_bezier_respects_asymmetric_control_time() {
+        let early = GainCurve {
+            animation: AnimationType::Bezier,
+            start_db: 0.0,
+            end_db: -12.0,
+            control_db: -12.0,
+            control_time: 0.25,
+            duration: 100,
+        };
+        let late = GainCurve {
+            control_time: 0.75,
+            ..early.clone()
+        };
+        assert!((early.gain_db_at(0) - 0.0).abs() < 1e-5);
+        assert!((early.gain_db_at(100) - (-12.0)).abs() < 1e-5);
+        // With control_db == end_db == -12, an earlier control_time (0.25)
+        // pulls the midpoint closer to -12 dB than a later control_time (0.75).
+        let mid_early = early.gain_db_at(50);
+        let mid_late = late.gain_db_at(50);
+        assert!(
+            mid_early < mid_late - 1.0,
+            "control_time must shape Bezier curve: early={mid_early}, late={mid_late}"
+        );
     }
 }
