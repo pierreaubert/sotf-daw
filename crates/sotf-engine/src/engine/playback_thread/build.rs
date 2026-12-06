@@ -1,6 +1,6 @@
 use super::super::ThreadEvent;
 use super::super::output_dither::{DitheredFromF32, TpdfDither};
-use super::apply::apply_volume_meter_clamp_and_dither;
+use super::apply::{apply_volume_clamp, apply_volume_meter_clamp_and_dither};
 use super::misc::send_playback_event;
 use super::playback_state::PlaybackState;
 use super::playback_state::read_ring_buffer;

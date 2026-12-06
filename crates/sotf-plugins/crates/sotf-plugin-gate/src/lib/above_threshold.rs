@@ -4,7 +4,7 @@
 use super::buffer::AudioBuffer;
 use crate::{GateMode, GatePlugin};
 use math_audio_dsp::fast_math::{fast_log10, fast_pow10};
-use sotf_host::plugin::InPlacePlugin;
+use sotf_host::ParametricInPlacePlugin;
 
 impl GatePlugin {
     fn above_threshold_magnitude(&self, level_db: f32, threshold_db: f32) -> f32 {

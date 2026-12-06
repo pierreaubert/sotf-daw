@@ -137,20 +137,7 @@ pub(super) fn build_physical_room_eq_graph(
     let width = physical.inputs.len().max(physical.outputs.len());
     let mut nodes = Vec::new();
     let mut edges = Vec::new();
-    let mut add = |plugin_type: String, parameters: serde_json::Value| {
-        let id = nodes.len();
-        let input_channels = parameters["input_channels"]
-            .as_u64()
-            .map_or(width, |v| v as usize);
-        nodes.push(PluginGraphNodeConfig {
-            id,
-            plugin_type,
-            parameters,
-            input_channels,
-            bypassed: false,
-        });
-        id
-    };
+
     // Run global plugins on the logical input channels BEFORE expanding to the
     // wider physical working width, so stereo/N-ch global processors do not
     // process zero-padded dummy channels when output_count > input_count.
@@ -177,6 +164,21 @@ pub(super) fn build_physical_room_eq_graph(
         }
         global_tail = Some(id);
     }
+
+    let mut add = |plugin_type: String, parameters: serde_json::Value| {
+        let id = nodes.len();
+        let input_channels = parameters["input_channels"]
+            .as_u64()
+            .map_or(width, |v| v as usize);
+        nodes.push(PluginGraphNodeConfig {
+            id,
+            plugin_type,
+            parameters,
+            input_channels,
+            bypassed: false,
+        });
+        id
+    };
 
     // The host receives unpadded logical-input PCM. Expand each frame once,
     // before fan-out; intermediate matrices operate at the working width.
