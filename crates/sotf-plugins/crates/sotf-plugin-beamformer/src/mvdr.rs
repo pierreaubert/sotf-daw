@@ -251,7 +251,10 @@ impl MvdrBeamformer {
         let mm = m * m;
 
         for (k, d_vec) in steering.iter().enumerate() {
-            if k >= self.spectrum_size || d_vec.len() != m {
+            if k >= self.spectrum_size {
+                break;
+            }
+            if d_vec.len() != m {
                 self.weights_buf[k].fill(Complex::new(0.0, 0.0));
                 continue;
             }
@@ -500,5 +503,13 @@ mod tests {
             vec![Complex::new(0.0, 1.0); 2],
         ];
         assert!(bf.update_noise_covariance(&diffuse, &steering));
+    }
+
+    #[test]
+    fn compute_weights_ignores_excess_steering_bins_without_panicking() {
+        let mut bf = MvdrBeamformer::new(2, 2);
+        let steering = vec![vec![Complex::new(1.0, 0.0); 2]; 4];
+        let weights = bf.compute_weights(&steering);
+        assert_eq!(weights.len(), 2);
     }
 }
