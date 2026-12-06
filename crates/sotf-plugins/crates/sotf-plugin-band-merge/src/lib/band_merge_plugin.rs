@@ -453,7 +453,16 @@ impl Plugin for BandMergePlugin {
 
         for frame in 0..num_frames {
             for (band, gain) in effective_gains.iter_mut().enumerate().take(self.num_bands) {
-                *gain = self.band_gain_smoothers[band].advance();
+                let smoother = &mut self.band_gain_smoothers[band];
+                let prev = smoother.current();
+                let target = smoother.target();
+                let next = smoother.advance();
+                if (next == prev && next != target) || (target == 0.0 && next.abs() < 1e-7) {
+                    smoother.reset(target);
+                    *gain = target;
+                } else {
+                    *gain = next;
+                }
             }
             let in_off = frame * in_ch;
             let out_off = frame * out_ch;
