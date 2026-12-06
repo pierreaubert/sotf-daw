@@ -181,22 +181,17 @@ fn input_buffer_restarts_interrupted_sysex_and_counts_discard() {
 #[test]
 fn timed_input_keeps_sysex_start_and_completion_metadata() {
     let mut buffer = InputBuffer::new();
-    assert!(
-        buffer
-            .parse_timed_message(100, 2, 7, &[0xF0, 0x7D])
-            .is_none()
-    );
-    let clock = buffer
-        .parse_timed_message(110, 2, 7, &[0xF8])
-        .unwrap()
-        .unwrap();
+    let mut events = Vec::new();
+    buffer.dispatch_timed_messages(100, 2, 7, &[0xF0, 0x7D], |event| events.push(event));
+    assert!(events.is_empty());
+    buffer.dispatch_timed_messages(110, 2, 7, &[0xF8], |event| events.push(event));
+    buffer.dispatch_timed_messages(120, 2, 7, &[0x01, 0xF7], |event| events.push(event));
+    let [clock, sysex] = events.as_slice() else {
+        panic!("expected clock and SysEx");
+    };
     assert_eq!(clock.timestamp_micros, 110);
     assert_eq!(clock.received_at_micros, 110);
     assert_eq!(clock.sequence, 1);
-    let sysex = buffer
-        .parse_timed_message(120, 2, 7, &[0x01, 0xF7])
-        .unwrap()
-        .unwrap();
     assert_eq!(sysex.timestamp_micros, 100);
     assert_eq!(sysex.received_at_micros, 120);
     assert_eq!(sysex.port_index, 2);
@@ -208,6 +203,35 @@ fn timed_input_keeps_sysex_start_and_completion_metadata() {
             data: vec![0xF0, 0x7D, 0x01, 0xF7]
         }
     );
+}
+
+#[test]
+fn embedded_realtime_preserves_typed_sysex_across_callback_boundaries() {
+    let bytes = [0xF0, 0x7E, 0xF8, 0xFA, 0x7F, 0x06, 0x01, 0xF7];
+    for boundary in 0..=bytes.len() {
+        let mut buffer = InputBuffer::new();
+        let mut events = Vec::new();
+        buffer.dispatch_timed_messages(100, 2, 7, &bytes[..boundary], |event| events.push(event));
+        buffer.dispatch_timed_messages(120, 2, 7, &bytes[boundary..], |event| events.push(event));
+        let [clock, start, identity] = events.as_slice() else {
+            panic!("split at {boundary}");
+        };
+        assert_eq!(clock.message.to_bytes(), [0xF8]);
+        assert_eq!(start.message.to_bytes(), [0xFA]);
+        assert_eq!(
+            identity.message,
+            MidiMessage::IdentityRequest { device: 0x7F }
+        );
+        assert_eq!(
+            identity.timestamp_micros,
+            if boundary == 0 { 120 } else { 100 }
+        );
+        assert_eq!(
+            identity.received_at_micros,
+            if boundary == bytes.len() { 100 } else { 120 }
+        );
+        assert!(clock.sequence <= start.sequence && start.sequence <= identity.sequence);
+    }
 }
 
 fn assert_missing_device_or_skip_backend(result: crate::error::Result<()>, device_kind: &str) {

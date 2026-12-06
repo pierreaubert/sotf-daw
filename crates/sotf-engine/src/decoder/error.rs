@@ -8,6 +8,8 @@ pub enum AudioDecoderError {
     FileNotFound(String),
     /// Unsupported audio format
     UnsupportedFormat(String),
+    /// The container is recognized but its audio codec is unsupported.
+    UnsupportedCodec(String),
     /// File is corrupted or invalid
     InvalidFile(String),
     /// Decoding failed during playback
@@ -36,6 +38,13 @@ impl fmt::Display for AudioDecoderError {
             }
             AudioDecoderError::UnsupportedFormat(format) => {
                 write!(f, "Unsupported audio format: {}", format)
+            }
+            AudioDecoderError::UnsupportedCodec(reason) => {
+                write!(
+                    f,
+                    "{}. Convert the file to a supported audio format and try again.",
+                    reason
+                )
             }
             AudioDecoderError::InvalidFile(reason) => {
                 write!(f, "Invalid audio file: {}", reason)
@@ -108,6 +117,9 @@ pub fn user_friendly_error(error: &AudioDecoderError) -> String {
                 "This audio format is not supported. Currently supported formats: {}",
                 crate::decoder::formats::AudioFormat::supported_formats_string()
             )
+        }
+        AudioDecoderError::UnsupportedCodec(reason) => {
+            format!("{reason}. Convert the file to a supported audio format and try again.")
         }
         AudioDecoderError::InvalidFile(_) => {
             "The audio file appears to be corrupted or invalid. Please try a different file.".to_string()

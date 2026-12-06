@@ -27,15 +27,16 @@ impl KautzRuntime {
 
     pub(super) fn apply_sample_rate(&mut self, sample_rate: f64) -> Result<(), String> {
         validate_sample_rate(sample_rate)?;
-        // Validate before replacing live state. A preset valid at one rate
-        // can place a pole at or above Nyquist after a rate change.
         for section in &self.sections {
             validate_freq_q_gain(section.pole_freq, section.q, section.gain)?;
-            if section.pole_freq >= sample_rate / 2.0 {
-                return Err("Kautz pole frequency must be below Nyquist".into());
-            }
         }
-        let modes: Vec<(f64, f64)> = self.sections.iter().map(|s| (s.pole_freq, s.q)).collect();
+        // Design at rate-clamped pole frequencies; stored sections keep the
+        // host values for a return to a higher rate.
+        let modes: Vec<(f64, f64)> = self
+            .sections
+            .iter()
+            .map(|s| (s.pole_freq.min(sample_rate * 0.495), s.q))
+            .collect();
         let mut filter = KautzFilter::from_room_modes(&modes, sample_rate);
         for (section, cfg) in filter.sections.iter_mut().zip(self.sections.iter()) {
             section.gain = cfg.gain;
@@ -73,20 +74,24 @@ mod tests {
             let input = if index == 0 { 1.0 } else { 0.0 };
             assert_eq!(actual.process(input), reference.process(input));
         }
-        for rate in [16_000.0, 20_000.0, f64::NAN] {
-            assert!(actual.apply_sample_rate(rate).is_err());
-            assert_eq!(actual.filter.srate, 48_000.0);
-        }
+        // Non-finite rates still reject transactionally.
+        assert!(actual.apply_sample_rate(f64::NAN).is_err());
+        assert_eq!(actual.filter.srate, 48_000.0);
         for _ in 0..128 {
             assert_eq!(actual.process(0.0), reference.process(0.0));
+        }
+        // Low finite rates apply with poles clamped below Nyquist.
+        for rate in [16_000.0, 20_000.0] {
+            actual.apply_sample_rate(rate).unwrap();
+            assert_eq!(actual.filter.srate, rate);
+            assert!(actual.process(0.0).is_finite());
         }
     }
 
     #[test]
-    fn constructor_rejects_poles_at_and_above_nyquist() {
-        for rate in [16_000.0, 20_000.0] {
-            assert!(KautzRuntime::new(sections(), rate).is_err());
+    fn constructor_clamps_poles_at_and_above_nyquist() {
+        for rate in [16_000.0, 20_000.0, 48_000.0] {
+            assert!(KautzRuntime::new(sections(), rate).is_ok());
         }
-        assert!(KautzRuntime::new(sections(), 48_000.0).is_ok());
     }
 }

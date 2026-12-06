@@ -290,10 +290,15 @@ fn enabling_haas_after_identity_uses_recent_source_history() {
             .unwrap();
         for i in 0..delay {
             assert_eq!(continued[i * 2], -0.1);
-            assert_eq!(
-                continued[i * 2 + 1],
-                input[frames - delay + i],
-                "fs={rate} enabling Haas must use preceding source, sample {i}"
+            let position = (frames + i) as f64
+                - (i + 1) as f64 * delay as f64 / (f64::from(rate) * 0.020);
+            let earlier = position.floor() as usize;
+            let fraction = (position - earlier as f64) as f32;
+            let at = |index: usize| if index < frames { input[index] } else { -0.1 };
+            let expected = at(earlier) * (1.0 - fraction) + at(earlier + 1) * fraction;
+            assert!(
+                (continued[i * 2 + 1] - expected).abs() < 1e-5,
+                "fs={rate} enabling Haas must use recent source, sample {i}"
             );
         }
     }

@@ -128,7 +128,7 @@ fn empty_retired() -> RetiredIrState {
         nupc_engines: Vec::new(),
         fdl_flat: Vec::new(),
         fft_scratch: Vec::new(),
-        rayon_accum_pool: Vec::new(),
+        upc_partial_sums: Vec::new(),
         ir_file: String::new(),
     }
 }

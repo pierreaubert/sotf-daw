@@ -29,6 +29,7 @@ serde_json = { workspace = true }
 
 [dev-dependencies]
 rustfft = { workspace = true }
+sotf-host = { workspace = true, features = ["qa"] }
 
 [lints]
 workspace = true

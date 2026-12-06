@@ -211,7 +211,7 @@ fn native_deesser_external_reset_replays_the_same_waveform() {
 }
 
 #[test]
-fn native_deesser_stereo_only_layout_explicitly_rejects_external_key_state() {
+fn native_deesser_stereo_only_layout_defers_external_key_state() {
     let layout = DeEsserWrapper::AUDIO_IO_LAYOUTS[0];
     assert_eq!(layout.main_input_channels.unwrap().get(), 2);
     assert_eq!(layout.main_output_channels.unwrap().get(), 2);
@@ -220,7 +220,10 @@ fn native_deesser_stereo_only_layout_explicitly_rejects_external_key_state() {
         params: de_esser_params_with(&[("sidechain_external", 1.0)]),
         ..Default::default()
     };
-    assert!(!wrapper.initialize(
+    // No key bus in this layout: activation succeeds with internal
+    // detection while the host-visible request stays set for a later
+    // sidechain-layout activation.
+    assert!(wrapper.initialize(
         &layout,
         &BufferConfig {
             sample_rate: 48_000.0,
@@ -230,7 +233,50 @@ fn native_deesser_stereo_only_layout_explicitly_rejects_external_key_state() {
         },
         &mut TestContext,
     ));
-    assert!(wrapper.inner.is_none());
+    let inner = wrapper.inner.as_ref().expect("deferred candidate");
+    assert_eq!(inner.input_channels(), 2);
+    assert_eq!(
+        inner.get_parameter(&sotf_host::parameters::ParameterId::from(
+            "sidechain_external"
+        )),
+        Some(sotf_host::parameters::ParameterValue::Bool(false))
+    );
+}
+
+#[test]
+fn native_deesser_common_rates_accept_matching_key_layouts() {
+    for sample_rate in [44_100.0, 48_000.0] {
+        for external in [false, true] {
+            let mut wrapper = DeEsserWrapper {
+                params: de_esser_params_with(&[("sidechain_external", f64::from(external))]),
+                ..Default::default()
+            };
+            let layout = if external {
+                key_layout()
+            } else {
+                DeEsserWrapper::AUDIO_IO_LAYOUTS[0]
+            };
+            assert!(wrapper.initialize(
+                &layout,
+                &BufferConfig {
+                    sample_rate,
+                    min_buffer_size: Some(1),
+                    max_buffer_size: 64,
+                    process_mode: ProcessMode::Realtime,
+                },
+                &mut TestContext,
+            ));
+            let mut program = [vec![0.05; 64], vec![-0.04; 64]];
+            let mut key = [vec![0.2; 64], vec![0.15; 64]];
+            let status = callback(
+                &mut wrapper,
+                &mut program,
+                external.then_some(key.as_mut_slice()),
+            );
+            assert!(!matches!(status, ProcessStatus::Error(_)), "{status:?}");
+            assert!(program.iter().flatten().all(|sample| sample.is_finite()));
+        }
+    }
 }
 
 #[test]
@@ -506,12 +552,9 @@ fn native_deesser_invalid_key_refusal_retains_engaged_history() {
 }
 
 #[test]
-fn native_deesser_structural_key_flip_fails_then_restart_recovers() {
-    // Flipping the key route on the running internal instance fails
-    // the audio path with the structural diagnostic; re-initializing
-    // on the Stereo + Sidechain layout (the required restart) adopts
-    // the key bus and reduces under a hot key.
+fn native_deesser_keeps_internal_detector_until_sidechain_restart() {
     let mut wrapper = activate_keyed(false, 20.0, 2048);
+    let mut internal = activate_keyed(false, 20.0, 2048);
     assert_eq!(wrapper.inner.as_ref().unwrap().input_channels(), 2);
     // A DAW flips the control in place and restarts; the vendor setter
     // is private to nih-plug, so substitute an equivalent params
@@ -529,11 +572,12 @@ fn native_deesser_structural_key_flip_fails_then_restart_recovers() {
         ("sidechain_external", 1.0),
     ]);
     let mut program = sibilant_tone(0, 257, 0.05);
+    let mut reference = program.clone();
     let status = callback(&mut wrapper, &mut program, None);
-    assert!(
-        matches!(status, ProcessStatus::Error(message) if message.contains("Structural")),
-        "key flip must fail with the structural diagnostic, got {status:?}"
-    );
+    assert!(!matches!(status, ProcessStatus::Error(_)), "{status:?}");
+    let status = callback(&mut internal, &mut reference, None);
+    assert!(!matches!(status, ProcessStatus::Error(_)), "{status:?}");
+    assert_eq!(program, reference);
 
     assert!(wrapper.initialize(
         &key_layout(),

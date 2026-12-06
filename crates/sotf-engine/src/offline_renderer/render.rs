@@ -29,8 +29,23 @@ impl HostOutputState {
     }
 }
 
+fn build_export_host(
+    config: &OfflineRenderConfig,
+    rate: u32,
+    channels: usize,
+) -> Result<DawHost, String> {
+    let (host, skipped) =
+        build_plugin_host_for_mode(&config.plugins, rate, channels, ProcessingMode::Offline)
+            .map_err(|error| error.message)?;
+    if let Some(error) = skipped.into_iter().next() {
+        return Err(error.message);
+    }
+    Ok(host)
+}
+
 /// Render audio offline at maximum CPU speed.
 ///
+/// Every configured plugin must load before the destination is opened.
 /// The progress callback runs synchronously on the rendering thread. If it
 /// panics, the panic propagates to the caller and the output file may contain a
 /// valid but incomplete render. Callers that cannot tolerate callback panics
@@ -89,13 +104,7 @@ pub fn render_offline_with_tail(
         .transpose()
         .map_err(|_| "Offline progress duration exceeds the frame counter")?;
 
-    let (mut host, _warnings) = build_plugin_host_for_mode(
-        &config.plugins,
-        output_rate,
-        input_channels,
-        ProcessingMode::Offline,
-    )
-    .map_err(|diagnostic| diagnostic.message)?;
+    let mut host = build_export_host(config, output_rate, input_channels)?;
     // The file rate is an export contract, even when the configured chain
     // changes its internal clock. Normalize the terminal stream before
     // measuring latency, trimming duration, or constructing the WAV header.
@@ -282,7 +291,7 @@ pub fn render_offline_with_tail(
 /// short decaying transient instead of a cold start. Slices therefore
 /// require explicit identity frame geometry from every plugin; program
 /// that does not qualify — sample-rate conversion, variable-frame or
-/// rate-changing chains, explicit tails, learned Gate speech analysis — falls back to
+/// rate-changing chains, explicit tails, compressor dynamics, learned Gate speech analysis — falls back to
 /// [`render_offline`] unchanged. The whole programme is decoded into
 /// memory first, which is the price of slicing. Progress is reported
 /// once, coarsely, when all slices have completed.
@@ -304,14 +313,20 @@ pub fn render_offline_parallel(
     // Neither Silero's recurrent context nor RNNoise's source-window grid has
     // an audited equivalence bound for this approximation. Preserve one
     // chronological stream for explicitly learned Gate configurations.
-    let speech_gate = config.plugins.iter().any(|plugin| {
-        plugin.plugin_type.eq_ignore_ascii_case("gate")
-            && plugin
-                .parameters
-                .get("speech_protection")
-                .is_some_and(|value| !value.is_null())
+    let needs_continuous_history = config.plugins.iter().any(|plugin| {
+        // Compression release and measured makeup can retain level history
+        // beyond the one-second slice pre-roll.
+        plugin.plugin_type.eq_ignore_ascii_case("compressor")
+            || plugin
+                .plugin_type
+                .eq_ignore_ascii_case("multiband_compressor")
+            || plugin.plugin_type.eq_ignore_ascii_case("gate")
+                && plugin
+                    .parameters
+                    .get("speech_protection")
+                    .is_some_and(|value| !value.is_null())
     });
-    if num_threads <= 1 || speech_gate {
+    if num_threads <= 1 || needs_continuous_history {
         return render_offline(config, on_progress);
     }
 
@@ -328,13 +343,7 @@ pub fn render_offline_parallel(
         return render_offline(config, on_progress);
     }
 
-    let (probe, _warnings) = build_plugin_host_for_mode(
-        &config.plugins,
-        output_rate,
-        input_channels,
-        ProcessingMode::Offline,
-    )
-    .map_err(|diagnostic| diagnostic.message)?;
+    let probe = build_export_host(config, output_rate, input_channels)?;
     if probe.output_sample_rate(output_rate)? != f64::from(output_rate)
         || !probe.has_identity_frame_geometry()
     {
@@ -381,13 +390,7 @@ pub fn render_offline_parallel(
         .par_iter()
         .enumerate()
         .map(|(index, &(start, end))| {
-            let (mut host, _warnings) = build_plugin_host_for_mode(
-                &config.plugins,
-                output_rate,
-                input_channels,
-                ProcessingMode::Offline,
-            )
-            .map_err(|diagnostic| diagnostic.message)?;
+            let mut host = build_export_host(config, output_rate, input_channels)?;
             let mut scratch: Vec<f32> = Vec::new();
             let mut emit = |host: &mut DawHost,
                             input: &[f32],

@@ -948,6 +948,17 @@ impl DecoderState {
                     .ok();
                 Ok(DecoderLoopAction::Stop)
             }
+            Err(crate::decoder::AudioDecoderError::BufferUnderrun) => {
+                match command_rx.recv_timeout(Duration::from_millis(10)) {
+                    Ok(command) => Ok(DecoderLoopAction::Interrupted(command)),
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        Ok(DecoderLoopAction::Continue)
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                        Ok(DecoderLoopAction::Interrupted(DecoderCommand::Shutdown))
+                    }
+                }
+            }
             Err(e) => {
                 let err_msg = format!("Decode error: {:?}", e);
                 event_tx

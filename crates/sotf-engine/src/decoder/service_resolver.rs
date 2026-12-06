@@ -29,9 +29,8 @@ pub enum ResolvedServiceStream {
     /// Pre-decoded interleaved f32 little-endian PCM (e.g. Spotify via
     /// librespot). Fed into [`crate::decoder::PcmDecoder`].
     ///
-    /// The reader must deliver whole f32 samples (byte counts divisible by
-    /// 4): `PcmDecoder` cannot carry a partial-sample remainder across reads,
-    /// and a misaligned reader would corrupt every following sample.
+    /// Reads may split individual samples. The stream must contain finite
+    /// samples and end on an interleaved frame boundary.
     ///
     /// Two further contract points for resolver authors:
     ///
@@ -41,10 +40,9 @@ pub enum ResolvedServiceStream {
     ///   re-checks the resolved count via [`check_service_pcm_conformance`];
     ///   a mismatch is reported back to the manager instead of feeding
     ///   N-channel frames into a 2-channel host.
-    /// - The reader must be interruptible or timeout-bound. `PcmDecoder`
-    ///   blocks in `reader.read()` on the decoder thread, so a stalled reader
-    ///   (e.g. network hang) leaves Pause/Stop/Shutdown unanswered until the
-    ///   5 s decoder-shutdown timeout expires and the thread is abandoned.
+    /// - The reader must return `WouldBlock` or `TimedOut` within a bounded
+    ///   interval while idle so the decoder thread can process commands. Such
+    ///   errors are retryable and do not indicate the end of the stream.
     Pcm {
         sample_rate: u32,
         channels: u16,

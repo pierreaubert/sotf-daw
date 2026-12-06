@@ -1,4 +1,19 @@
-use super::nupc_engine::NupcEngine;
+use super::nupc_engine::{NupcEngine, NupcKernel};
+
+#[test]
+fn short_output_leaves_history_and_destination_untouched() {
+    let mut engine = NupcEngine::new_with_head(&[1.0, 0.5], 2, 2);
+    let mut short = [7.0];
+    let input = [1.0, 0.0];
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        engine.process_block(&input, &mut short);
+    }));
+    assert!(result.is_err());
+    assert_eq!(short, [7.0]);
+    let mut output = [7.0; 3];
+    engine.process_block(&input, &mut output);
+    assert_eq!(output, [1.0, 0.5, 7.0]);
+}
 use super::types::plan_partitions;
 
 #[test]
@@ -207,5 +222,44 @@ fn reported_latency_matches_impulse_for_each_head_size() {
         }
         let first_signal = output.iter().position(|sample| sample.abs() > 0.5);
         assert_eq!(first_signal, Some(engine.latency_samples()));
+    }
+}
+
+#[test]
+fn two_tier_matches_dense_direct_convolution_across_phases_and_reset() {
+    let ir: Vec<f32> = (0..521)
+        .map(|i| ((i * 37 % 101) as f32 - 50.0) / 200.0)
+        .collect();
+    let input: Vec<f32> = (0..73)
+        .map(|i| ((i * 31 % 79) as f32 - 39.0) / 100.0)
+        .collect();
+    let kernel = NupcKernel::new_two_tier(&ir, 8, 64);
+    let end = input.len() + ir.len() + 8;
+    for phase in [0, 1, 7] {
+        let mut engine = kernel.instantiate_with_phase(phase, 8);
+        for pass in 0..2 {
+            if pass == 1 {
+                engine.reset();
+            }
+            for t in 0..end {
+                let actual = engine.process_sample(input.get(t).copied().unwrap_or(0.0));
+                let source_time = t.checked_sub(8);
+                let expected: f64 = source_time.map_or(0.0, |at| {
+                    input
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, &x)| {
+                            at.checked_sub(i)
+                                .and_then(|k| ir.get(k))
+                                .map(|&h| f64::from(x) * f64::from(h))
+                        })
+                        .sum()
+                });
+                assert!(
+                    (f64::from(actual) - expected).abs() < 2e-5,
+                    "phase={phase} pass={pass} t={t} actual={actual} expected={expected}"
+                );
+            }
+        }
     }
 }

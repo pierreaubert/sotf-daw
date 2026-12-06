@@ -695,16 +695,17 @@ fn test_parameter_updates_reject_detector_band_at_initialized_nyquist() {
     plugin.initialize(32_000.0).unwrap();
     let original_frequency = plugin.frequency;
 
-    // 16 kHz is inside the serialized parameter range, but it is not a valid
-    // detector center at this sample rate. The setter must reject it before
-    // changing the stored value or rebuilding filters at/above Nyquist.
+    // Frequency is structural: a changed value is rejected as such even at a
+    // sample rate where it would sit at Nyquist. The stored value is
+    // unchanged; activation itself never rejects for the rate (the detector
+    // design clamps its effective edges).
     let error = plugin
         .parametric_set_parameter(
             ParameterId::from("frequency"),
             ParameterValue::Float(16_000.0),
         )
         .unwrap_err();
-    assert!(error.contains("Nyquist"), "unexpected error: {error}");
+    assert!(error.contains("structural"), "unexpected error: {error}");
     assert_eq!(plugin.frequency, original_frequency);
 }
 

@@ -30,33 +30,31 @@ use gpui_audio_kit::PotentiometerSize;
 use gpui_px::{ChartTheme, ScaleType, line};
 use math_audio_iir_fir::BiquadFilterType;
 use plugins_gpui::common::{render_knob_sized, render_midi_badge, render_midi_page_indicator};
-use plugins_gpui::{PluginViewHost, PluginViewTheme, eq_curve_cache, eq_frequency_points};
+use plugins_gpui::{
+    EqCurveRenderCache, EqCurveRenderData, PluginViewHost, PluginViewTheme, eq_frequency_points,
+};
 use sotf_audio_player_midi::mapping::MidiOverlay;
 use sotf_host::param_specs::find_by_key as pk;
 use std::cell::RefCell;
-use std::fmt::Write;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex, OnceLock};
 
-fn eq_curve_signature(filters: &[EqBandView], freq_count: usize) -> String {
-    let mut signature = String::with_capacity(filters.len() * 48);
-    signature.push_str(&freq_count.to_string());
-
-    for filter in filters {
-        let _ = write!(
-            signature,
-            "|{:?}:{:x}:{:x}:{:x}:{}:{:x}:{}:{}",
-            filter.filter_type,
-            filter.frequency.to_bits(),
-            filter.q.to_bits(),
-            filter.gain_db.to_bits(),
-            filter.order,
-            filter.sample_rate.to_bits(),
-            filter.muted,
-            filter.solo,
-        );
-    }
-
-    signature
+pub(super) fn cached_eq_curves(
+    filters: &[EqBandView],
+    frequencies: &[f64],
+) -> Arc<EqCurveRenderData> {
+    static CURVES: OnceLock<Mutex<EqCurveRenderCache<EqBandView>>> = OnceLock::new();
+    CURVES
+        .get_or_init(Mutex::default)
+        .lock()
+        .expect("EQ curve render cache mutex poisoned")
+        .for_bands(
+            filters,
+            None,
+            frequencies,
+            |frequency| calculate_response_at_freq(filters, frequency),
+            |band, frequency| calculate_band_response(&filters[band], frequency),
+        )
 }
 
 /// Render EQ frequency response using gpui-px with draggable control points
@@ -74,18 +72,7 @@ fn render_eq_visualization<H: PluginViewHost>(
     let (min_db, max_db) = calculate_dynamic_y_range(filters);
 
     let freq_points = eq_frequency_points();
-    let curve_data = {
-        let mut cache = eq_curve_cache()
-            .lock()
-            .expect("EQ curve render cache mutex poisoned");
-        cache.get_or_build(
-            eq_curve_signature(filters, freq_points.len()),
-            freq_points,
-            filters.len(),
-            |freq| calculate_response_at_freq(filters, freq),
-            |band_idx, freq| calculate_band_response(&filters[band_idx], freq),
-        )
-    };
+    let curve_data = cached_eq_curves(filters, freq_points);
 
     // Create chart theme from app theme
     let chart_theme = ChartTheme {

@@ -76,6 +76,9 @@ fn make_plugin_with_ir(channels: usize, sample_rate: u32, ir: Vec<Vec<f32>>) -> 
         fft_inverse: Some(fft_inverse),
     }));
     plugin.fdl_flat = vec![Complex::new(0.0, 0.0); num_partitions * channels * FFT_BINS];
+    if num_partitions > 1 {
+        plugin.upc_partial_sums = vec![vec![Complex::new(0.0, 0.0); FFT_BINS]; channels];
+    }
     plugin.fdl_head = 0;
     plugin.fft_scratch = vec![Complex::new(0.0, 0.0); fft_scratch_len];
 

@@ -27,6 +27,67 @@ use hound::{WavSpec, WavWriter};
 use sotf_audio::engine::EngineConfig;
 use tempfile::NamedTempFile;
 
+use sotf_testkit::audio_device::{LoopbackEndpoint, find_loopback_pair};
+
+pub fn loopback_pair(
+    channels: std::ops::RangeInclusive<u16>,
+) -> Option<(LoopbackEndpoint, LoopbackEndpoint)> {
+    use cpal::traits::DeviceTrait;
+
+    let rate = std::env::var("AEQ_E2E_SAMPLE_RATE").ok().map(|value| {
+        value
+            .parse::<u32>()
+            .ok()
+            .filter(|rate| *rate > 0)
+            .expect("AEQ_E2E_SAMPLE_RATE requires a positive integer rate in Hz")
+    });
+    let select = |name: &str| {
+        let (output, input) = find_loopback_pair(name, channels.clone(), rate)?;
+        eprintln!(
+            "Loopback output {:?} ({} channels), input {:?} ({} channels), {} Hz",
+            output.0.description().ok()?.name(),
+            output.1.channels(),
+            input.0.description().ok()?.name(),
+            input.1.channels(),
+            output.1.sample_rate()
+        );
+        Some((output, input))
+    };
+    if let Ok(name) = std::env::var("AEQ_E2E_DEVICE") {
+        return Some(select(&name).unwrap_or_else(|| {
+            panic!("Requested loopback device {name:?} has no usable input/output pair for {channels:?} channels at requested rate {rate:?}")
+        }));
+    }
+    let pair = [
+        "BlackHole 2ch",
+        "BlackHole 16ch",
+        "BlackHole 64ch",
+        "BlackHole 6ch",
+        "SotF Virtual Audio",
+        "SotF Virtual Device",
+        "SotF Virtual Output",
+    ]
+    .into_iter()
+    .find_map(select);
+    if pair.is_none() {
+        loopback_unavailable(format_args!(
+            "no virtual input/output pair for {channels:?} channels at requested rate {rate:?}"
+        ));
+    }
+    pair
+}
+
+/// Optional local discovery may skip. An explicitly requested recording must succeed.
+pub fn loopback_unavailable(reason: std::fmt::Arguments<'_>) {
+    if std::env::var_os("AEQ_E2E_DEVICE").is_some()
+        || std::env::var_os("AEQ_E2E_SAMPLE_RATE").is_some()
+        || std::env::var("AEQ_E2E").as_deref() == Ok("1")
+    {
+        panic!("Required loopback verification failed: {reason}");
+    }
+    eprintln!("Skipping optional loopback verification: {reason}");
+}
+
 /// Backwards compatibility alias for `require_virtual_device`.
 pub fn require_blackhole_device() -> String {
     require_virtual_device()

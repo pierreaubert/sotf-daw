@@ -113,7 +113,7 @@ fn empty_retired_ir_state() -> RetiredIrState {
         nupc_engines: Vec::new(),
         fdl_flat: Vec::new(),
         fft_scratch: Vec::new(),
-        rayon_accum_pool: Vec::new(),
+        upc_partial_sums: Vec::new(),
         ir_file: String::new(),
     }
 }
@@ -807,7 +807,7 @@ fn make_delta_ir_result(ir_file: &str) -> IrLoadResult {
         fdl_flat: vec![Complex::new(0.0, 0.0); FFT_BINS],
         fdl_head: 0,
         fft_scratch: vec![Complex::new(0.0, 0.0); scratch_len],
-        rayon_accum_pool: Vec::new(),
+        upc_partial_sums: Vec::new(),
         ir_file: ir_file.into(),
     }
 }
@@ -1111,4 +1111,13 @@ fn audit_transition_timing() {
             "max_ns":times.last(), "allocations":0, "frees":0})
         );
     }
+}
+
+#[test]
+fn two_tier_selection_preserves_small_ir_and_admission_guard() {
+    assert!(!ConvolutionPlugin::two_tier_fits_upc_budget(1, 12));
+    assert!(!ConvolutionPlugin::two_tier_fits_upc_budget(8192, 12));
+    assert!(!ConvolutionPlugin::two_tier_fits_upc_budget(usize::MAX, 12));
+    assert!(!ConvolutionPlugin::two_tier_fits_upc_budget(2_288_640, 0));
+    assert!(ConvolutionPlugin::two_tier_fits_upc_budget(2_288_640, 12));
 }

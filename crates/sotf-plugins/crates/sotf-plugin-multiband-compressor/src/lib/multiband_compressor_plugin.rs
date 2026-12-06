@@ -286,7 +286,6 @@ impl MultibandCompressorPlugin {
 
         let defaults = [200.0_f32, 2_000.0, 8_000.0, 12_000.0];
         let active_crossovers = params.num_bands - 1;
-        let nyquist = sample_rate as f32 * 0.5;
         let mut previous = None;
         for (index, default) in defaults.iter().enumerate().take(active_crossovers) {
             let value = params
@@ -298,12 +297,9 @@ impl MultibandCompressorPlugin {
             let value = if value == 0.0 { *default } else { value };
             let name = format!("crossover_freq_{}", index + 1);
             let spec = pk(MC, &name);
+            // No Nyquist bound: LR4 design clamps the effective crossover
+            // to the activation rate; stored values survive higher rates.
             check_range(&name, value, spec.min_f64(), spec.max_f64())?;
-            if value >= nyquist {
-                return Err(format!(
-                    "{name} must be below Nyquist ({nyquist} Hz), got {value}"
-                ));
-            }
             if let Some(previous) = previous
                 && value <= previous
             {
@@ -2319,6 +2315,16 @@ impl ParametricInPlacePlugin for MultibandCompressorPlugin {
         } else {
             TailLength::Infinite
         }
+    }
+
+    fn drain_cutoff_frames(&self) -> Option<u64> {
+        self.recursive_tail_render_frames
+            .and(self.render_response_frames())
+            .map(|frames| frames as u64)
+    }
+
+    fn guarantees_identity_frame_geometry(&self) -> bool {
+        true
     }
 
     fn drain_output_frames_max(&self) -> usize {

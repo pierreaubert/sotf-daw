@@ -170,7 +170,7 @@ pub(super) fn select_playback_device(
                 ))
             }
         }
-    } else if !allow_virtual_output {
+    } else if !allow_virtual_output && !cfg!(target_os = "android") {
         // In systemwide mode the macOS default output is the SotF virtual
         // device. Do not open it even transiently: CoreAudio can keep the
         // daemon registered as an active virtual-device client, which starves

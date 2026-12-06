@@ -23,6 +23,7 @@ sotf-plugin-ambisonics = { workspace = true }
 symphonia-iamf-core = { workspace = true }
 symphonia-bundle-flac = "0.6"
 symphonia-codec-aac = "0.6"
+symphonia-common = "0.6"
 symphonia-core = "0.6"
 
 [dev-dependencies]

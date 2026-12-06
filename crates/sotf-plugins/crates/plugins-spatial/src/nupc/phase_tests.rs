@@ -145,3 +145,35 @@ fn phased_engines_match_f64_convolution_and_exact_replay_through_complete_tail()
     println!("nupc_phase_f64 cases={cases} maximum_error={maximum_error:e} exact_replay=true");
     assert_eq!(cases, 36);
 }
+
+#[test]
+fn phased_direct_head_distributed_tail_matches_dense_convolution() {
+    let ir: Vec<f32> = (0..65_539)
+        .map(|i| ((i * 19 % 101) as f32 - 50.0) / 8192.0)
+        .collect();
+    let impulses: Vec<(usize, f32)> = (0..173)
+        .map(|i| (i * 97, ((i * 23 % 79) as f32 - 39.0) / 256.0))
+        .collect();
+    let mut input = vec![0.0; impulses.last().unwrap().0 + 1];
+    for &(position, value) in &impulses {
+        input[position] = value;
+    }
+    let prepared = NupcKernel::new_with_head(&ir, 1024, 257);
+    let mut engine = prepared.instantiate_with_phase(11, 12);
+    assert!(engine.has_distributed_tail());
+    assert_eq!(engine.largest_block_size(), 8192);
+    let frames = input.len() + ir.len() - 1;
+    for frame in 0..frames {
+        let actual = engine.process_sample(input.get(frame).copied().unwrap_or(0.0));
+        let expected: f64 = impulses
+            .iter()
+            .filter_map(|&(i, sample)| {
+                frame
+                    .checked_sub(i)
+                    .and_then(|tap| ir.get(tap))
+                    .map(|&tap| f64::from(tap) * f64::from(sample))
+            })
+            .sum();
+        assert!((f64::from(actual) - expected).abs() < 2e-5, "frame={frame}");
+    }
+}

@@ -1362,7 +1362,7 @@ impl PluginChain {
                 }
                 PluginSettings::Downmix {
                     input_channels,
-                    input_layout: _,
+                    input_layout,
                     center_gain_db,
                     surround_gain_db,
                     height_gain_db,
@@ -1375,7 +1375,7 @@ impl PluginChain {
                 } if *input_channels != current_channels => {
                     updated_settings = Some(PluginSettings::Downmix {
                         input_channels: current_channels,
-                        input_layout: None,
+                        input_layout: input_layout.clone(),
                         center_gain_db: *center_gain_db,
                         surround_gain_db: *surround_gain_db,
                         height_gain_db: *height_gain_db,

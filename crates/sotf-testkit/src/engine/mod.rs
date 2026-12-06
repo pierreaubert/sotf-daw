@@ -37,18 +37,16 @@ pub fn find_virtual_device() -> Option<String> {
         })
         .unwrap_or_default();
 
-    if let Ok(device) = std::env::var("AEQ_E2E_DEVICE")
-        && !device.is_empty()
-    {
-        if let Some(actual_name) = devices
-            .iter()
-            .find(|name| *name == &device || name.contains(&device))
-        {
+    let select = |query: &str| {
+        crate::audio_device::unique_named_device(devices.iter().map(|name| (name, name)), query)
+    };
+    if let Ok(device) = std::env::var("AEQ_E2E_DEVICE") {
+        if let Some(actual_name) = select(&device) {
             return Some(actual_name.clone());
         }
 
         eprintln!(
-            "AEQ_E2E_DEVICE='{}' is not available to cpal; available output devices: {}",
+            "AEQ_E2E_DEVICE='{}' did not identify a unique output; available output devices: {}",
             device,
             if devices.is_empty() {
                 "<none>".to_string()
@@ -59,15 +57,10 @@ pub fn find_virtual_device() -> Option<String> {
         return None;
     }
 
-    for virtual_name in VIRTUAL_DEVICES {
-        for name in &devices {
-            if name.contains(virtual_name) {
-                return Some(name.clone());
-            }
-        }
-    }
-
-    None
+    VIRTUAL_DEVICES
+        .iter()
+        .find_map(|name| select(name))
+        .cloned()
 }
 
 /// Get the cached virtual device name, or `None` if unavailable.
@@ -121,6 +114,12 @@ macro_rules! skip_without_device {
         match $crate::engine::get_virtual_device() {
             Some(_) => {}
             None => {
+                if let Some(name) = std::env::var_os("AEQ_E2E_DEVICE") {
+                    panic!("Requested loopback output {name:?} is missing or ambiguous");
+                }
+                if std::env::var("AEQ_E2E").as_deref() == Ok("1") {
+                    panic!("Required loopback output is unavailable");
+                }
                 eprintln!(
                     "SKIPPED: {} — no virtual audio device found (install BlackHole or set AEQ_E2E_DEVICE)",
                     module_path!()

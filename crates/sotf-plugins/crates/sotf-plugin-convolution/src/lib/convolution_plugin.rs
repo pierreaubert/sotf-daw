@@ -159,7 +159,7 @@ fn spawn_reclaimer(name: &str) -> mpsc::SyncSender<RetiredIrState> {
                         nupc_engines,
                         fdl_flat,
                         fft_scratch,
-                        rayon_accum_pool,
+                        upc_partial_sums,
                         ir_file,
                     } = value;
                     drop((
@@ -167,7 +167,7 @@ fn spawn_reclaimer(name: &str) -> mpsc::SyncSender<RetiredIrState> {
                         nupc_engines,
                         fdl_flat,
                         fft_scratch,
-                        rayon_accum_pool,
+                        upc_partial_sums,
                         ir_file,
                     ));
                 }));
@@ -237,12 +237,13 @@ pub struct IrRuntimeState {
     // active root. A callback clone cannot be the final owner, and replacement
     // moves the old root into the existing off-thread retirement payload.
     pub(super) state: Arc<Option<ConvolutionState>>,
-    /// Flattened UPC FDL: [partition][input channel][nonnegative bin].
+    /// Flattened UPC FDL: [input channel][partition][nonnegative bin].
     pub(super) fdl_flat: Vec<Complex<f32>>,
     pub(super) fdl_head: usize,
     pub(super) fft_scratch: Vec<Complex<f32>>,
     pub(super) nupc_engines: Vec<nupc::NupcEngine>,
-    pub(super) rayon_accum_pool: Vec<Vec<Complex<f32>>>,
+    /// UPC partial sums for older IR partitions, one per output channel.
+    pub(super) upc_partial_sums: Vec<Vec<Complex<f32>>>,
     /// Retained after consumption: dropping the receiver can free its message
     /// block even while a sender keeps the channel allocation alive.
     pub(super) ir_load_result_rx: Option<std::sync::mpsc::Receiver<IrLoadCompletion>>,
@@ -297,8 +298,7 @@ pub struct ConvolutionPlugin {
     /// zero-latency time-domain head is active.
     pub(super) nupc_dry_delay: Vec<Vec<f32>>,
     pub(super) nupc_dry_delay_pos: usize,
-    /// Pre-allocated accumulator buffers for rayon fold/reduce (one per rayon thread).
-    /// Avoids heap allocation in the audio processing hot path.
+    /// Prepared dry delay for inactive or loading states.
     pub(super) inactive_dry_delay: Vec<Vec<f32>>,
     pub(super) inactive_dry_delay_pos: usize,
     pub(super) last_output: Vec<f32>,
@@ -712,6 +712,8 @@ impl ConvolutionPlugin {
         // Retain the conservative full-complex model to keep admitted workloads
         // unchanged. Half-spectrum savings also cover the real time workspace.
         // The actual UPC caches and FDL store only FFT_BINS values per spectrum.
+        // For two or more partitions, excess FDL allowance alone covers the
+        // extra half-spectrum partial sum for every output channel.
         let max_parts = path_lengths.iter().copied().max()?.div_ceil(PARTITION_SIZE);
         let mut bytes = 0_usize;
         for &length in path_lengths {
@@ -745,6 +747,59 @@ impl ConvolutionPlugin {
             .checked_add(fixed_complex_samples.checked_mul(std::mem::size_of::<Complex<f32>>())?)?
             .checked_add(fft_plan_bytes)?;
         Self::with_backend_estimate_margin(bytes)
+    }
+
+    // Select the larger tail only when its conservative storage bound fits the
+    // already-admitted UPC bound and its spectral work is less than half UPC.
+    pub(super) fn two_tier_fits_upc_budget(length: usize, channels: usize) -> bool {
+        let estimate = || -> Option<bool> {
+            let tail = PARTITION_SIZE.checked_mul(8)?;
+            if length <= tail || channels == 0 {
+                return Some(false);
+            }
+            let head_count = tail / PARTITION_SIZE;
+            let tail_count = (length - tail).div_ceil(tail);
+            let uniform_count = length.div_ceil(PARTITION_SIZE);
+            let tier_work = head_count
+                .checked_mul(FFT_BINS)?
+                .checked_mul(8)?
+                .checked_add(tail_count.checked_mul(tail.checked_add(1)?)?)?;
+            let uniform_work = uniform_count.checked_mul(FFT_BINS)?.checked_mul(8)?;
+            if tier_work.checked_mul(2)? >= uniform_work {
+                return Some(false);
+            }
+            let mut bytes = Self::estimated_plugin_fixed_bytes(channels)?;
+            for (block, count, delay) in [
+                (PARTITION_SIZE, head_count, 0),
+                (tail, tail_count, PARTITION_SIZE),
+            ] {
+                let fft = block.checked_mul(2)?;
+                let spectrum = count
+                    .checked_mul(block.checked_add(1)?)?
+                    .checked_mul(std::mem::size_of::<Complex<f32>>())?;
+                let plan = fft
+                    .checked_mul(26)?
+                    .checked_mul(std::mem::size_of::<Complex<f32>>())?
+                    .checked_add(FFT_PLAN_METADATA_BYTES)?;
+                let real = fft
+                    .checked_add(block.checked_mul(2)?)?
+                    .checked_add(delay)?
+                    .checked_mul(std::mem::size_of::<f32>())?;
+                let complex = fft
+                    .checked_mul(10)?
+                    .checked_mul(std::mem::size_of::<Complex<f32>>())?;
+                bytes = bytes
+                    .checked_add(spectrum)?
+                    .checked_add(plan)?
+                    .checked_add(
+                        channels.checked_mul(spectrum.checked_add(real)?.checked_add(complex)?)?,
+                    )?;
+            }
+            let tier = Self::with_backend_estimate_margin(bytes)?;
+            let upc = Self::estimated_upc_backend_bytes(&[length], channels)?;
+            Some(tier <= upc)
+        };
+        estimate().unwrap_or(false)
     }
 
     fn estimated_plugin_fixed_bytes(output_channels: usize) -> Option<usize> {
@@ -789,7 +844,7 @@ impl ConvolutionPlugin {
                 fdl_head: 0,
                 fft_scratch: Vec::new(),
                 nupc_engines: Vec::new(),
-                rayon_accum_pool: Vec::new(),
+                upc_partial_sums: Vec::new(),
                 ir_load_result_rx: None,
                 completion_pending: false,
                 ir_load_result_keepalive: None,
@@ -996,7 +1051,7 @@ impl ConvolutionPlugin {
             nupc_engines: result.nupc_engines,
             fdl_flat: result.fdl_flat,
             fft_scratch: result.fft_scratch,
-            rayon_accum_pool: result.rayon_accum_pool,
+            upc_partial_sums: result.upc_partial_sums,
             ir_file: result.ir_file,
         });
     }
@@ -1015,7 +1070,7 @@ impl ConvolutionPlugin {
             nupc_engines: std::mem::take(&mut self.nupc_engines),
             fdl_flat: std::mem::take(&mut self.fdl_flat),
             fft_scratch: std::mem::take(&mut self.fft_scratch),
-            rayon_accum_pool: std::mem::take(&mut self.rayon_accum_pool),
+            upc_partial_sums: std::mem::take(&mut self.upc_partial_sums),
             ir_file: String::new(),
         };
         self.ir_file.clear();
@@ -1155,6 +1210,11 @@ impl ConvolutionPlugin {
             ir_samples
         };
 
+        let two_tier = !use_nupc
+            && !true_stereo
+            && ir_samples.len() == 1
+            && Self::two_tier_fits_upc_budget(ir_samples[0].len(), channels);
+        let use_nupc = use_nupc || two_tier;
         let ir_channels = ir_samples.len();
         let (partitions, num_partitions, fft_forward, fft_inverse, fft_scratch_len) = if use_nupc {
             (Vec::new(), 0, None, None, 0)
@@ -1207,7 +1267,9 @@ impl ConvolutionPlugin {
             let kernels = ir_samples
                 .iter()
                 .map(|ir| {
-                    if zero_latency_head && head_taps > 0 {
+                    if two_tier {
+                        nupc::NupcKernel::new_two_tier(ir, PARTITION_SIZE, 8 * PARTITION_SIZE)
+                    } else if zero_latency_head && head_taps > 0 {
                         nupc::NupcKernel::new_with_head(ir, PARTITION_SIZE, head_taps)
                     } else {
                         nupc::NupcKernel::new(ir, PARTITION_SIZE)
@@ -1217,14 +1279,8 @@ impl ConvolutionPlugin {
             let engine_count = if true_stereo { 4 } else { channels };
             for ch in 0..engine_count {
                 let ir_ch = if true_stereo { ch } else { ch % ir_channels };
-                // Stagger ordinary NUPC boundaries without changing latency.
-                // Direct-head levels can exceed a callback budget individually;
-                // retain their original phase until that throughput is resolved.
-                nupc_engines.push(if zero_latency_head {
-                    kernels[ir_ch].instantiate()
-                } else {
-                    kernels[ir_ch].instantiate_with_phase(ch, engine_count)
-                });
+                // Stagger channel boundaries without changing signal latency.
+                nupc_engines.push(kernels[ir_ch].instantiate_with_phase(ch, engine_count));
             }
             log::info!(
                 "[Convolution] NUPC engines built: {} channels, latency={} samples",
@@ -1240,7 +1296,7 @@ impl ConvolutionPlugin {
             fdl_flat: vec![Complex::new(0.0, 0.0); num_partitions * channels * FFT_BINS],
             fdl_head: 0,
             fft_scratch: vec![Complex::new(0.0, 0.0); fft_scratch_len],
-            rayon_accum_pool: (0..rayon::current_num_threads().min(num_partitions))
+            upc_partial_sums: (0..if num_partitions > 1 { channels } else { 0 })
                 .map(|_| vec![Complex::new(0.0, 0.0); FFT_BINS])
                 .collect(),
             ir_file: path.to_string(),
@@ -1258,9 +1314,9 @@ impl ConvolutionPlugin {
             nupc_engines: std::mem::replace(&mut self.nupc_engines, result.nupc_engines),
             fdl_flat: std::mem::replace(&mut self.fdl_flat, result.fdl_flat),
             fft_scratch: std::mem::replace(&mut self.fft_scratch, result.fft_scratch),
-            rayon_accum_pool: std::mem::replace(
-                &mut self.rayon_accum_pool,
-                result.rayon_accum_pool,
+            upc_partial_sums: std::mem::replace(
+                &mut self.upc_partial_sums,
+                result.upc_partial_sums,
             ),
             ir_file: std::mem::replace(&mut self.ir_file, result.ir_file),
         };
@@ -1708,6 +1764,9 @@ impl ParametricInPlacePlugin for ConvolutionPlugin {
         self.drain_remaining = None;
         // UPC state
         self.fdl_flat.fill(Complex::new(0.0, 0.0));
+        for partial in &mut self.upc_partial_sums {
+            partial.fill(Complex::new(0.0, 0.0));
+        }
         self.fdl_head = 0;
         self.input_fill = 0;
         for buf in &mut self.input_buffers {
@@ -1990,10 +2049,20 @@ impl ConvolutionPlugin {
                 self.nupc_engines[0].latency_samples()
             };
             debug_assert!(wet_latency <= PARTITION_SIZE);
+            let preserve_upc_envelope = self.nupc_engines[0].has_distributed_tail();
             for frame in 0..nf {
                 // Advance smoothers by one sample to get the value for this frame.
-                let mix = self.mix.advance();
-                let gain = self.gain_linear.advance();
+                let current_mix = self.mix.advance();
+                let current_gain = self.gain_linear.advance();
+                let (mix, gain) = if preserve_upc_envelope && wet_latency > 0 {
+                    let pos = self.nupc_dry_delay_pos;
+                    let delayed = (self.mix_envelope[pos], self.gain_envelope[pos]);
+                    self.mix_envelope[pos] = current_mix;
+                    self.gain_envelope[pos] = current_gain;
+                    delayed
+                } else {
+                    (current_mix, current_gain)
+                };
                 let off = frame * self.channels;
                 if matrix_nupc {
                     let dry_left = buffer[off];
@@ -2053,6 +2122,8 @@ impl ConvolutionPlugin {
         // output sample is delivered exactly once regardless of host buffer
         // size alignment with PARTITION_SIZE.
         let num_partitions = state.num_partitions;
+        let mut next_partition =
+            1 + ((num_partitions - 1) * self.input_fill).div_ceil(PARTITION_SIZE);
 
         let mut in_pos = 0;
         while in_pos < nf {
@@ -2091,6 +2162,39 @@ impl ConvolutionPlugin {
             self.input_fill += 1;
             in_pos += 1;
 
+            // Before the next FFT exists, IR partition p > 0 needs the current
+            // history at p - 1. Progress follows the input sample clock.
+            if num_partitions > 1 && (self.input_fill == PARTITION_SIZE || in_pos == nf) {
+                let end = 1 + ((num_partitions - 1) * self.input_fill).div_ceil(PARTITION_SIZE);
+                let previous_head = self.fdl_head;
+                for output_ch in 0..self.channels {
+                    let partial = &mut self.ir_runtime.upc_partial_sums[output_ch];
+                    for p in next_partition..end {
+                        let fdl_p = (previous_head + p - 1) % num_partitions;
+                        if self.true_stereo {
+                            for input_ch in 0..2 {
+                                let ir_ch = input_ch * 2 + output_ch;
+                                let offset = (input_ch * num_partitions + fdl_p) * FFT_BINS;
+                                complex_mul_add_simd(
+                                    partial,
+                                    &self.ir_runtime.fdl_flat[offset..offset + FFT_BINS],
+                                    &state.partitions[ir_ch][p],
+                                );
+                            }
+                        } else {
+                            let ir_ch = output_ch % state.ir_channels;
+                            let offset = (output_ch * num_partitions + fdl_p) * FFT_BINS;
+                            complex_mul_add_simd(
+                                partial,
+                                &self.ir_runtime.fdl_flat[offset..offset + FFT_BINS],
+                                &state.partitions[ir_ch][p],
+                            );
+                        }
+                    }
+                }
+                next_partition = end;
+            }
+
             if self.input_fill == PARTITION_SIZE {
                 let inv_n = 1.0 / FFT_SIZE as f32;
 
@@ -2114,41 +2218,38 @@ impl ConvolutionPlugin {
                         )
                         .expect("prepared UPC forward transform dimensions");
 
-                    let off_base = (self.fdl_head * self.channels + ch) * FFT_BINS;
+                    let off_base = (ch * num_partitions + self.fdl_head) * FFT_BINS;
                     self.ir_runtime.fdl_flat[off_base..off_base + FFT_BINS]
                         .copy_from_slice(&self.fft_spectrum);
                 }
 
                 for output_ch in 0..self.channels {
-                    self.fft_sum.fill(Complex::new(0.0, 0.0));
-                    // Keep the audio callback on its current thread. Dispatching
-                    // short FFT work to Rayon’s global pool introduces
-                    // unbounded scheduling and wake-up latency.
-                    for p in 0..num_partitions {
-                        let fdl_p = (self.fdl_head + p) % num_partitions;
-                        if self.true_stereo {
-                            for input_ch in 0..2 {
-                                let ir_ch = input_ch * 2 + output_ch;
-                                let fdl_off = (fdl_p * self.channels + input_ch) * FFT_BINS;
-                                complex_mul_add_simd(
-                                    &mut self.fft_sum,
-                                    &self.ir_runtime.fdl_flat[fdl_off..fdl_off + FFT_BINS],
-                                    &state.partitions[ir_ch][p],
-                                );
-                            }
-                        } else {
-                            let fdl_off = (fdl_p * self.channels + output_ch) * FFT_BINS;
-                            let ir_ch = if state.ir_channels == 1 {
-                                0
-                            } else {
-                                output_ch % state.ir_channels
-                            };
+                    if num_partitions > 1 {
+                        let partial = &mut self.ir_runtime.upc_partial_sums[output_ch];
+                        self.fft_sum.copy_from_slice(partial);
+                        partial.fill(Complex::new(0.0, 0.0));
+                    } else {
+                        self.fft_sum.fill(Complex::new(0.0, 0.0));
+                    }
+                    // The newest input partition becomes available only now.
+                    if self.true_stereo {
+                        for input_ch in 0..2 {
+                            let ir_ch = input_ch * 2 + output_ch;
+                            let fdl_off = (input_ch * num_partitions + self.fdl_head) * FFT_BINS;
                             complex_mul_add_simd(
                                 &mut self.fft_sum,
                                 &self.ir_runtime.fdl_flat[fdl_off..fdl_off + FFT_BINS],
-                                &state.partitions[ir_ch][p],
+                                &state.partitions[ir_ch][0],
                             );
                         }
+                    } else {
+                        let fdl_off = (output_ch * num_partitions + self.fdl_head) * FFT_BINS;
+                        let ir_ch = output_ch % state.ir_channels;
+                        complex_mul_add_simd(
+                            &mut self.fft_sum,
+                            &self.ir_runtime.fdl_flat[fdl_off..fdl_off + FFT_BINS],
+                            &state.partitions[ir_ch][0],
+                        );
                     }
                     // DC and Nyquist are real in the implicit Hermitian spectrum.
                     self.fft_sum[0].im = 0.0;
@@ -2194,6 +2295,7 @@ impl ConvolutionPlugin {
                     self.output_accum[ch][PARTITION_SIZE..].fill(0.0);
                 }
                 self.input_fill = 0;
+                next_partition = 1;
             }
         }
         drop(state_guard);

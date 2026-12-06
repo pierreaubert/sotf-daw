@@ -35,6 +35,7 @@ pub struct NupcKernel {
     levels: Vec<(Arc<PartitionKernel>, usize)>,
     min_block: usize,
     head_taps: Option<Arc<[f32]>>,
+    spread_tail: bool,
 }
 
 impl NupcKernel {
@@ -52,6 +53,49 @@ impl NupcKernel {
             levels,
             min_block,
             head_taps: None,
+            spread_tail: false,
+        }
+    }
+
+    /// Prepare a small uniform head and a larger uniform tail at the same latency.
+    ///
+    /// `tail_block` must be a positive multiple of `min_block`; the tail starts
+    /// one tail block into the IR, leaving enough input history to meet timing.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the IR is empty or the block sizes do not satisfy those conditions.
+    pub fn new_two_tier(ir: &[f32], min_block: usize, tail_block: usize) -> Self {
+        assert!(min_block > 0 && tail_block >= min_block && tail_block.is_multiple_of(min_block));
+        assert!(!ir.is_empty());
+        let head_length = ir.len().min(tail_block);
+        let mut specs = vec![PartitionSpec {
+            offset: 0,
+            block_size: min_block,
+            fft_size: min_block * 2,
+            count: head_length.div_ceil(min_block),
+        }];
+        if ir.len() > tail_block {
+            specs.push(PartitionSpec {
+                offset: tail_block,
+                block_size: tail_block,
+                fft_size: tail_block * 2,
+                count: (ir.len() - tail_block).div_ceil(tail_block),
+            });
+        }
+        let mut planner = RealFftPlanner::new();
+        let levels = specs
+            .iter()
+            .map(|spec| {
+                let output_delay = min_block + spec.offset - spec.block_size;
+                (PartitionKernel::new(spec, ir, &mut planner), output_delay)
+            })
+            .collect();
+        Self {
+            levels,
+            min_block,
+            head_taps: None,
+            spread_tail: true,
         }
     }
 
@@ -91,7 +135,24 @@ impl NupcKernel {
         } else {
             1_usize << block_cap.ilog2()
         };
-        let specs = coalesce_partition_levels(plan_partitions(tail.len(), fft_block));
+        // Bound the largest synchronous FFT. Later taps use a uniform FDL,
+        // whose older-partition products can be accumulated between FFTs.
+        let mut specs = plan_partitions(tail.len(), fft_block);
+        let cap = fft_block.max(8192);
+        let capped = if let Some(index) = specs.iter().position(|spec| spec.block_size > cap) {
+            let offset = specs[index].offset;
+            specs.truncate(index);
+            specs.push(PartitionSpec {
+                offset,
+                block_size: cap,
+                fft_size: cap * 2,
+                count: (tail.len() - offset).div_ceil(cap),
+            });
+            true
+        } else {
+            false
+        };
+        let specs = coalesce_partition_levels(specs);
         let mut planner = RealFftPlanner::new();
         let levels = specs
             .iter()
@@ -105,6 +166,7 @@ impl NupcKernel {
             levels,
             min_block,
             head_taps: Some(Arc::from(&ir[..head_len])),
+            spread_tail: capped,
         }
     }
 
@@ -140,13 +202,19 @@ impl NupcKernel {
             levels: self
                 .levels
                 .iter()
-                .map(|(kernel, delay)| {
+                .enumerate()
+                .map(|(index, (kernel, delay))| {
                     // Widen before multiplying: even valid usize::MAX fractions
                     // must not overflow before the quotient bounds the phase.
                     let phase = (kernel.block_size as u128 * phase_index as u128
                         / phase_count as u128) as usize;
                     let mut level = PartitionLevel::from_kernel(Arc::clone(kernel), *delay);
                     level.initial_phase = phase;
+                    level.spread_partitions =
+                        self.spread_tail && index > 0 && index + 1 == self.levels.len();
+                    level.next_partition = 1
+                        + ((level.kernel.ir_partitions.len() - 1) * phase)
+                            .div_ceil(level.kernel.block_size);
                     level.input_fill = phase;
                     level.output_queue_pos = phase;
                     level
@@ -256,6 +324,11 @@ impl NupcEngine {
         output
     }
 
+    /// Whether this engine uses the distributed two-tier plan.
+    pub fn has_distributed_tail(&self) -> bool {
+        self.levels.iter().any(|level| level.spread_partitions)
+    }
+
     /// Return the largest prepared FFT block, excluding direct taps.
     ///
     /// Returns zero when no FFT levels are needed, including a pure direct head.
@@ -272,10 +345,14 @@ impl NupcEngine {
         self.td_head_len
     }
 
-    /// Process a block of samples.
+    /// Write one convolved sample per input, leaving any extra output untouched.
+    ///
+    /// # Panics
+    /// Panics before changing the convolution history if the output is too short.
     pub fn process_block(&mut self, input: &[f32], output: &mut [f32]) {
-        for (i, &sample) in input.iter().enumerate() {
-            output[i] = self.process_sample(sample);
+        let destination = &mut output[..input.len()];
+        for (&sample, result) in input.iter().zip(destination) {
+            *result = self.process_sample(sample);
         }
     }
 

@@ -188,10 +188,10 @@ impl ChannelMuteSoloPlugin {
         if channels == 0 {
             return Err("Channel Mute/Solo requires at least one channel".to_string());
         }
-        if !params.dim_gain_db.is_finite() || !(-60.0..=0.0).contains(&params.dim_gain_db) {
+        if !Self::in_parameter_range("dim_gain_db", params.dim_gain_db) {
             return Err(format!("Invalid dim_gain_db: {}", params.dim_gain_db));
         }
-        if !params.fade_ms.is_finite() || !(0.0..=100.0).contains(&params.fade_ms) {
+        if !Self::in_parameter_range("fade_ms", params.fade_ms) {
             return Err(format!("Invalid fade_ms: {}", params.fade_ms));
         }
         Ok(Self::from_params(channels, params))
@@ -253,8 +253,16 @@ impl ChannelMuteSoloPlugin {
         self.channel_states.get(channel)
     }
 
-    /// Set the dim gain in dB
+    fn in_parameter_range(key: &str, value: f32) -> bool {
+        let spec = param_by_key(PARAMS, key);
+        (spec.min_f64()..=spec.max_f64()).contains(&f64::from(value))
+    }
+
+    /// Set the dim gain in dB. Values outside the parameter range leave it unchanged.
     pub fn set_dim_gain_db(&mut self, db: f32) {
+        if !Self::in_parameter_range("dim_gain_db", db) {
+            return;
+        }
         self.dim_gain_db = db;
         self.dim_gain_linear = Self::db_to_linear(db);
         self.update_smoother_targets();
@@ -266,8 +274,11 @@ impl ChannelMuteSoloPlugin {
         self.dim_gain_db
     }
 
-    /// Set the fade time in ms
+    /// Set the fade time in ms. Values outside the parameter range leave it unchanged.
     pub fn set_fade_ms(&mut self, ms: f32) {
+        if !Self::in_parameter_range("fade_ms", ms) {
+            return;
+        }
         self.fade_ms = ms;
         for smoother in &mut self.channel_smoothers {
             smoother.set_time(ms, self.sample_rate);

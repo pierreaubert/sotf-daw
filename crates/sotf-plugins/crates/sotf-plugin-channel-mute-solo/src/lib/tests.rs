@@ -68,6 +68,21 @@ fn test_fade_ms_via_set_parameter() {
 }
 
 #[test]
+fn invalid_direct_controls_preserve_dim_gain_and_fade_time() {
+    let mut plugin = ChannelMuteSoloPlugin::new(2, true);
+    plugin.set_dim_gain_db(-6.0);
+    plugin.set_fade_ms(10.0);
+    for value in [f32::NAN, f32::INFINITY, -61.0, 1.0] {
+        plugin.set_dim_gain_db(value);
+        assert_eq!(plugin.dim_gain_db(), -6.0);
+    }
+    for value in [f32::NAN, f32::NEG_INFINITY, -1.0, 101.0] {
+        plugin.set_fade_ms(value);
+        assert_eq!(plugin.fade_ms(), 10.0);
+    }
+}
+
+#[test]
 fn test_get_fade_ms_parameter() {
     let plugin = ChannelMuteSoloPlugin::new(2, true);
     let val = plugin.get_parameter(&ParameterId::from("fade_ms"));

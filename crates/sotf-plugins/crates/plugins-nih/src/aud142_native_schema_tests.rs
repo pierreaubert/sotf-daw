@@ -106,8 +106,9 @@ fn all_native_family_and_output_choices_construct_the_selected_route() {
         {
             let params =
                 params_with(&[("family", family_index as f64), ("mode", mode_index as f64)]);
-            let plugin = crate::params::configuration::create_plugin("Crossover", 48_000, &params)
-                .unwrap_or_else(|error| panic!("{family} {mode}: {error}"));
+            let plugin =
+                crate::params::configuration::create_plugin("Crossover", 48_000.0, &params)
+                    .unwrap_or_else(|error| panic!("{family} {mode}: {error}"));
             assert_eq!(plugin.input_channels(), 2, "{family} {mode}");
             assert_eq!(plugin.output_channels(), expected_width, "{family} {mode}");
             assert_eq!(
@@ -134,7 +135,7 @@ fn native_band_count_and_per_channel_adapter_retain_dormant_values() {
             ("frequency_3", 7000.0),
         ]);
         let plugin =
-            crate::params::configuration::create_plugin("Crossover", 48_000, &params).unwrap();
+            crate::params::configuration::create_plugin("Crossover", 48_000.0, &params).unwrap();
         assert_eq!(plugin.output_channels(), output_width);
         assert_eq!(
             params.value("channel_frequency_0"),
@@ -172,7 +173,7 @@ fn native_band_count_and_per_channel_adapter_retain_dormant_values() {
         ("channel_frequency_1", 5000.0),
         ("channel_mode_1", 1.0),
     ]);
-    let plugin = crate::params::configuration::create_plugin("Crossover", 48_000, &params)
+    let plugin = crate::params::configuration::create_plugin("Crossover", 48_000.0, &params)
         .expect("complete explicit per-channel native values form an active route");
     assert_eq!((plugin.input_channels(), plugin.output_channels()), (2, 2));
     assert_eq!(
@@ -233,7 +234,7 @@ fn cold_iir_cutoff_sync_and_process_do_not_allocate() {
         ("frequency_3", 6000.0),
     ]);
     let mut plugin =
-        crate::params::configuration::create_plugin("Crossover", 48_000, &old_params).unwrap();
+        crate::params::configuration::create_plugin("Crossover", 48_000.0, &old_params).unwrap();
     plugin.initialize(48_000.0).unwrap();
 
     // Build changed native values without touching the prepared instance.
@@ -292,10 +293,10 @@ fn dormant_global_cutoffs_do_not_reject_prepared_per_channel_audio() {
     old_overrides.push(("frequency", 1000.0));
     let old_params = params_with(&old_overrides);
     let mut plugin =
-        crate::params::configuration::create_plugin("Crossover", 48_000, &old_params).unwrap();
+        crate::params::configuration::create_plugin("Crossover", 48_000.0, &old_params).unwrap();
     plugin.initialize(48_000.0).unwrap();
     let mut twin =
-        crate::params::configuration::create_plugin("Crossover", 48_000, &old_params).unwrap();
+        crate::params::configuration::create_plugin("Crossover", 48_000.0, &old_params).unwrap();
     twin.initialize(48_000.0).unwrap();
 
     let mut new_overrides = structural.to_vec();

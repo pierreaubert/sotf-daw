@@ -90,6 +90,10 @@ impl ManagerContext<'_> {
             crate::engine::emits_stream_flush(&command),
             "counted send requires a Flush-emitting command"
         );
+        if self.state.load().playback_state == crate::PlaybackState::Paused {
+            self.playback
+                .send_command(crate::engine::PlaybackCommand::PrepareStreamFlush)?;
+        }
         let request_id = self.decoder.send_command(command)?;
         let mut new_state = (**self.state.load()).clone();
         new_state.flushes_sent = new_state.flushes_sent.wrapping_add(1);

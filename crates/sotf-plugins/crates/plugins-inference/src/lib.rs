@@ -1,13 +1,16 @@
 //! Shared async ML inference bridge for audio plugins.
 //!
-//! Inputs are pushed through a lock-free ring, a worker thread runs the model,
-//! and the latest output is
-//! published behind a generation counter. `reset()` invalidates queued and
-//! in-flight work, e.g. on transport jumps or parameter changes.
+//! [`AsyncInference`] is a best-effort latest-observation transport. A worker
+//! drains its bounded input ring to the newest queued input, so even a successful
+//! enqueue can be superseded without running. Results are published only when
+//! the output slot is available; a reader holding the slot can suppress a
+//! completed result. `reset()` invalidates queued and in-flight work.
 //!
-//! Generalized from the vocal-detection inference loop in
-//! `sotf-plugin-upmixer`; new ML plugins should build on this instead of
-//! hand-rolling their own inference thread.
+//! Use this transport for independent analysis observations where skipped work
+//! and results are acceptable. For recurrent models that produce ordered audio
+//! samples, use [`framed_audio::FramedAudio`], which tracks packet deadlines and
+//! resets recurrent state on a sequence gap. Its bounded queues can still drop
+//! inputs or miss deadlines; unavailable output uses delayed dry audio.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -78,6 +81,7 @@ impl<Output> InferenceReader<Output> {
     /// Reads current-generation output without cloning, allocating or waiting.
     ///
     /// Returns `None` on shutdown, reset, absent output, contention or poisoning.
+    /// A worker that finishes while `read` holds the slot discards its result.
     pub fn with_latest<R: Copy>(&self, read: impl FnOnce(&Output) -> R) -> Option<R> {
         if !self.worker_alive() {
             return None;
@@ -103,7 +107,12 @@ fn read_latest<Output, R>(shared: &Shared<Output>, read: impl FnOnce(&Output) ->
     }
 }
 
-/// Audio-thread handle for one async inference stream.
+/// Audio-thread handle for best-effort latest-observation inference.
+///
+/// Successful submissions may be superseded before inference. A completed
+/// result is discarded if the output slot is busy; reads return the latest
+/// successfully published result, not necessarily the latest submitted input.
+/// Use [`framed_audio::FramedAudio`] for ordered recurrent audio processing.
 ///
 /// [`Self::try_send`], [`Self::with_latest`] and [`Self::reset`] do not allocate
 /// or wait for the worker. The caller must keep the result-reader closure and
@@ -121,7 +130,10 @@ impl<M: InferenceModel> AsyncInference<M> {
     /// Spawn the worker thread for `model`.
     ///
     /// `capacity` bounds queued inputs; `thread_name` shows up in crash logs
-    /// and thread profilers.
+    /// and thread profilers. The worker coalesces queued inputs to the newest.
+    ///
+    /// # Errors
+    /// Returns an error if the worker thread cannot be spawned.
     pub fn spawn(model: M, capacity: usize, thread_name: &str) -> Result<Self, String> {
         let (producer, consumer) = rtrb::RingBuffer::<Stamped<M::Input>>::new(capacity.max(1));
         let shared = Arc::new(Shared {
@@ -152,8 +164,8 @@ impl<M: InferenceModel> AsyncInference<M> {
 
     /// Send one input frame to the worker. Non-blocking.
     ///
-    /// If the ring is full the input is silently dropped: inference runs
-    /// slower than audio, so shedding load here is the backpressure policy.
+    /// If the ring is full the input is silently dropped. An accepted input can
+    /// also be superseded by a newer queued input before the worker runs it.
     /// Dropping an owned buffer may deallocate; use [`Self::try_send`] to retain
     /// and reuse rejected inputs in a realtime callback.
     #[inline]
@@ -162,6 +174,9 @@ impl<M: InferenceModel> AsyncInference<M> {
     }
 
     /// Enqueue without destroying a rejected input on the calling thread.
+    ///
+    /// `Ok(())` only confirms queue admission: the worker may discard this
+    /// input when it drains the queue to the newest pending item.
     ///
     /// # Errors
     /// Returns the original input unchanged when the ring is full. The caller
@@ -192,7 +207,9 @@ impl<M: InferenceModel> AsyncInference<M> {
     ///
     /// Returns `None` for absent/stale output or contention. `read` runs while
     /// the result slot is held and must be short and realtime safe when called
-    /// from an audio callback. The reference cannot escape the closure.
+    /// from an audio callback. While it holds the slot, a worker completing
+    /// inference cannot publish that result and discards it. The reference
+    /// cannot escape the closure.
     #[inline]
     pub fn with_latest<R>(&self, read: impl FnOnce(&M::Output) -> R) -> Option<R> {
         read_latest(&self.shared, read)
@@ -369,6 +386,138 @@ mod tests {
                 "no inference result within {deadline:?}"
             );
             std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    struct BlockingNumberedModel {
+        entered: std::sync::mpsc::Sender<u32>,
+        release: std::sync::mpsc::Receiver<()>,
+    }
+
+    impl InferenceModel for BlockingNumberedModel {
+        type Input = u32;
+        type Output = u32;
+
+        fn run(&mut self, input: &u32) -> Result<u32, String> {
+            self.entered
+                .send(*input)
+                .map_err(|error| error.to_string())?;
+            if *input == 1 || *input == 5 {
+                self.release
+                    .recv_timeout(Duration::from_secs(5))
+                    .map_err(|error| error.to_string())?;
+            }
+            Ok(*input)
+        }
+    }
+
+    #[test]
+    fn accepted_inputs_coalesce_to_latest_while_worker_is_busy() {
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let mut handle = AsyncInference::spawn(
+            BlockingNumberedModel {
+                entered: entered_tx,
+                release: release_rx,
+            },
+            4,
+            "coalescing-test",
+        )
+        .unwrap();
+        handle.try_send(1).unwrap();
+        assert_eq!(entered_rx.recv_timeout(Duration::from_secs(5)).unwrap(), 1);
+        for value in [2, 3, 4] {
+            handle.try_send(value).unwrap();
+        }
+        release_tx.send(()).unwrap();
+        assert_eq!(entered_rx.recv_timeout(Duration::from_secs(5)).unwrap(), 4);
+        // Entering the next blocked model call proves frame 4 finished its
+        // publication attempt before this test reads the result slot.
+        handle.try_send(5).unwrap();
+        assert_eq!(entered_rx.recv_timeout(Duration::from_secs(5)).unwrap(), 5);
+        let latest = handle.latest();
+        release_tx.send(()).unwrap();
+        assert_eq!(latest, Some(4));
+        assert!(entered_rx.try_recv().is_err(), "a superseded input ran");
+    }
+
+    #[derive(Clone)]
+    struct NumberedOutput {
+        value: u32,
+        dropped: std::sync::mpsc::Sender<u32>,
+    }
+
+    impl Drop for NumberedOutput {
+        fn drop(&mut self) {
+            let _ = self.dropped.send(self.value);
+        }
+    }
+
+    struct DropReportingModel {
+        entered: std::sync::mpsc::Sender<u32>,
+        release: std::sync::mpsc::Receiver<()>,
+        dropped: std::sync::mpsc::Sender<u32>,
+    }
+
+    impl InferenceModel for DropReportingModel {
+        type Input = u32;
+        type Output = NumberedOutput;
+        fn run(&mut self, input: &u32) -> Result<NumberedOutput, String> {
+            self.entered
+                .send(*input)
+                .map_err(|error| error.to_string())?;
+            if *input == 2 {
+                self.release
+                    .recv_timeout(Duration::from_secs(5))
+                    .map_err(|error| error.to_string())?;
+            }
+            Ok(NumberedOutput {
+                value: *input,
+                dropped: self.dropped.clone(),
+            })
+        }
+    }
+
+    #[test]
+    fn busy_reader_suppresses_completed_publication() {
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let (dropped_tx, dropped_rx) = std::sync::mpsc::channel();
+        let mut handle = AsyncInference::spawn(
+            DropReportingModel {
+                entered: entered_tx,
+                release: release_rx,
+                dropped: dropped_tx,
+            },
+            2,
+            "busy-reader-test",
+        )
+        .unwrap();
+        let reader = handle.reader();
+        handle.try_send(1).unwrap();
+        assert_eq!(entered_rx.recv_timeout(Duration::from_secs(5)).unwrap(), 1);
+        handle.try_send(2).unwrap();
+        // The worker can start input 2 only after attempting to publish 1.
+        assert_eq!(entered_rx.recv_timeout(Duration::from_secs(5)).unwrap(), 2);
+        assert_eq!(
+            reader.with_latest(|output| {
+                release_tx.send(()).unwrap();
+                assert_eq!(dropped_rx.recv_timeout(Duration::from_secs(5)).unwrap(), 2);
+                output.value
+            }),
+            Some(1)
+        );
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(value) = reader.with_latest(|output| output.value) {
+                assert_eq!(value, 1);
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "reader could not recheck the slot"
+            );
+            std::thread::yield_now();
         }
     }
 

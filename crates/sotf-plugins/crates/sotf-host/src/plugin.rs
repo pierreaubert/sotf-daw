@@ -724,6 +724,16 @@ pub trait Plugin: Send {
         TailLength::Unknown
     }
 
+    /// Upper bound in output frames for a deliberately truncated native drain.
+    ///
+    /// Return `Some` only when the plugin enforces an end-of-stream cutoff.
+    /// Serial hosts may use it to admit a channel-changing drain after
+    /// preparing metadata. Natural zero-input support and graph latency are
+    /// still described by [`Self::tail_length`] and [`Self::latency_samples`].
+    fn drain_cutoff_frames(&self) -> Option<u64> {
+        None
+    }
+
     /// State-independent zero-input response bound, if established.
     ///
     /// Upper bound, in output-rate frames, on the total future emission

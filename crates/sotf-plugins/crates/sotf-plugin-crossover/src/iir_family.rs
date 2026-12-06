@@ -219,7 +219,10 @@ fn butterworth_section_designs(order: usize) -> Vec<SectionDesign> {
 }
 
 fn prewarp(frequency: f64, sample_rate: f64) -> f64 {
-    (std::f64::consts::PI * frequency / sample_rate).tan()
+    // Keep the bilinear prewarp in its stable region when a host activates
+    // below twice the stored cutoff; the stored frequency is unchanged.
+    let effective = frequency.min(sample_rate * 0.495).max(1.0);
+    (std::f64::consts::PI * effective / sample_rate).tan()
 }
 
 fn first_order_coefficients(branch: Branch, prewarp: f64) -> SosCoefficients {

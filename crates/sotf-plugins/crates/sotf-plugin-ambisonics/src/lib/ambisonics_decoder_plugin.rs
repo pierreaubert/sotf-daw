@@ -11,12 +11,17 @@ use sotf_host::lr4_crossover::Lr4Crossover;
 use sotf_host::param_specs::find_by_key as pk;
 use sotf_host::parameters::{Parameter, ParameterId, ParameterImportance, ParameterValue};
 use sotf_host::plugin::{
-    Plugin, PluginCompileMetadata, PluginCostClass, PluginInfo, PluginResult, ProcessContext,
-    TailLength,
+    Plugin, PluginCompileMetadata, PluginCostClass, PluginDrainResult, PluginInfo, PluginResult,
+    ProcessContext, TailLength,
 };
 use sotf_host::speaker_config::get_speaker_config;
 use std::any::Any;
 use std::sync::Arc;
+
+// The recursive crossover has infinite support; render one second before truncation.
+const MAX_DRAIN_FRAMES: usize = 256;
+const DRAIN_QUIET_FRAMES: usize = 256;
+const DRAIN_QUIET_LEVEL: f32 = 1e-12;
 
 pub struct AmbisonicsDecoderPlugin {
     pub(super) order: usize,
@@ -44,6 +49,10 @@ pub struct AmbisonicsDecoderPlugin {
     /// Per-frame HF decode output scratch (length = output_channels)
     pub(super) hf_frame: Vec<f32>,
     pub(super) sample_rate: f64,
+    has_input: bool,
+    drain_remaining: Option<usize>,
+    draining: bool,
+    quiet_frames: usize,
     pub(super) cached_parameters: Vec<Parameter>,
 }
 
@@ -104,6 +113,10 @@ impl AmbisonicsDecoderPlugin {
             lf_frame: vec![0.0; output_ch],
             hf_frame: vec![0.0; output_ch],
             sample_rate: 48000.0,
+            has_input: false,
+            drain_remaining: None,
+            draining: false,
+            quiet_frames: 0,
             cached_parameters: Vec::new(),
         };
         plugin.rebuild_cached_parameters();
@@ -174,6 +187,10 @@ impl AmbisonicsDecoderPlugin {
             lf_frame: vec![0.0; output_ch],
             hf_frame: vec![0.0; output_ch],
             sample_rate: 48000.0,
+            has_input: false,
+            drain_remaining: None,
+            draining: false,
+            quiet_frames: 0,
             cached_parameters: Vec::new(),
         };
         plugin.rebuild_cached_parameters();
@@ -395,6 +412,10 @@ impl Plugin for AmbisonicsDecoderPlugin {
         self.lf_frame.resize(self.output_channels, 0.0);
         self.hf_frame.resize(self.output_channels, 0.0);
         self.sample_rate = sample_rate;
+        self.has_input = false;
+        self.drain_remaining = None;
+        self.draining = false;
+        self.quiet_frames = 0;
         Ok(())
     }
 
@@ -404,6 +425,10 @@ impl Plugin for AmbisonicsDecoderPlugin {
         }
         self.lf_ambi_frame.fill(0.0);
         self.hf_ambi_frame.fill(0.0);
+        self.has_input = false;
+        self.drain_remaining = None;
+        self.draining = false;
+        self.quiet_frames = 0;
     }
 
     fn process(
@@ -415,6 +440,9 @@ impl Plugin for AmbisonicsDecoderPlugin {
         let in_ch = self.input_channels;
         let out_ch = self.output_channels;
         let num_frames = context.num_frames;
+        if num_frames > 0 && self.drain_remaining.is_some() && !self.draining {
+            return Err("reset AmbisonicsDecoder before processing after drain".into());
+        }
         let sizes = validate_interleaved_io(
             "AmbisonicsDecoder",
             num_frames,
@@ -440,6 +468,7 @@ impl Plugin for AmbisonicsDecoderPlugin {
         if self.dual_band && self.crossover.is_none() {
             return Err("AmbisonicsDecoder dual-band processing requires initialize()".into());
         }
+        self.has_input |= !self.draining && input[..sizes.input_samples].iter().any(|sample| *sample != 0.0);
 
         if self.decode_matrix.is_none() {
             // No matrix — output silence
@@ -475,6 +504,13 @@ impl Plugin for AmbisonicsDecoderPlugin {
                 for s in 0..out_ch {
                     output[out_off + s] = lf_frame[s] + hf_frame[s];
                 }
+                if input[in_off..in_off + in_ch].iter().all(|sample| *sample == 0.0)
+                    && output[out_off..out_off + out_ch].iter().all(|sample| sample.abs() <= DRAIN_QUIET_LEVEL)
+                {
+                    self.quiet_frames = self.quiet_frames.saturating_add(1);
+                } else {
+                    self.quiet_frames = 0;
+                }
             }
         } else {
             // Single-band path (unchanged behaviour)
@@ -501,9 +537,68 @@ impl Plugin for AmbisonicsDecoderPlugin {
         }
     }
 
+    fn drain_output_frames_max(&self) -> usize {
+        if self.dual_band { MAX_DRAIN_FRAMES } else { 0 }
+    }
+
+    fn drain_cutoff_frames(&self) -> Option<u64> {
+        self.dual_band.then(|| self.sample_rate.ceil() as u64)
+    }
+
     fn drain_call_bound(&self) -> Option<std::num::NonZeroU64> {
-        // Both modes keep the default immediate drain; dual-band support is unknown.
-        std::num::NonZeroU64::new(1)
+        let remaining = if self.dual_band && self.has_input && self.quiet_frames < DRAIN_QUIET_FRAMES {
+            self.drain_remaining
+                .unwrap_or(self.sample_rate.ceil() as usize)
+        } else {
+            0
+        };
+        std::num::NonZeroU64::new(remaining.div_ceil(MAX_DRAIN_FRAMES).max(1) as u64)
+    }
+
+    fn drain(
+        &mut self,
+        output: &mut [f32],
+        context: &ProcessContext,
+    ) -> PluginResult<PluginDrainResult> {
+        if !self.dual_band || !self.has_input || self.drain_remaining == Some(0) || self.quiet_frames >= DRAIN_QUIET_FRAMES {
+            self.drain_remaining = Some(0);
+            return Ok(PluginDrainResult::COMPLETE);
+        }
+        if context.sample_rate != self.sample_rate
+            || !output.len().is_multiple_of(self.output_channels)
+        {
+            return Err(
+                "AmbisonicsDecoder drain requires the prepared rate and whole output frames".into(),
+            );
+        }
+        let remaining = self
+            .drain_remaining
+            .unwrap_or(self.sample_rate.ceil() as usize);
+        let frames = (output.len() / self.output_channels)
+            .min(remaining)
+            .min(MAX_DRAIN_FRAMES);
+        if frames == 0 {
+            return Err("AmbisonicsDecoder drain needs an output frame".into());
+        }
+        let zero = [0.0; MAX_AMBI_CHANNELS];
+        let mut drain_context = *context;
+        drain_context.num_frames = 1;
+        self.draining = true;
+        for frame in output[..frames * self.output_channels].chunks_exact_mut(self.output_channels)
+        {
+            let result = self.process(&zero[..self.input_channels], frame, &drain_context);
+            if let Err(error) = result {
+                self.draining = false;
+                return Err(error);
+            }
+        }
+        self.draining = false;
+        let complete = frames == remaining || self.quiet_frames >= DRAIN_QUIET_FRAMES;
+        self.drain_remaining = Some(if complete { 0 } else { remaining - frames });
+        Ok(PluginDrainResult {
+            frames,
+            complete,
+        })
     }
 
     fn latency_samples(&self) -> usize {

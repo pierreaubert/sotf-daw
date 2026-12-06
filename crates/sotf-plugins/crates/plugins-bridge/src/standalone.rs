@@ -7,8 +7,9 @@ use sotf_host::plugin::Plugin;
 /// Apply requested oversampling before initializing a standalone native plugin.
 ///
 /// Call on the control thread after restoring structural settings. The returned
-/// plugin still needs `initialize` at the host sample rate. `DawHost` already
-/// performs this preparation for its own nodes.
+/// plugin still needs `initialize` at the host sample rate followed by
+/// `prepare_max_block_frames(max_frames)`. `DawHost` already performs this
+/// preparation for its own nodes.
 ///
 /// # Errors
 /// Rejects unsupported factors, unequal channel layouts, or overflowing storage

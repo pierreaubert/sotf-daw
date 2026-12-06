@@ -21,6 +21,34 @@ fn duplicate_plugin() -> MonoToStereoPlugin {
     plugin
 }
 
+#[test]
+fn initialized_preset_identity_is_immediate_and_allocation_free() {
+    let mut plugin = MonoToStereoPlugin::new();
+    plugin.initialize(48_000.0).unwrap();
+    let width = ParameterId::from("stereo_width");
+    let delay = ParameterId::from("haas_delay_ms");
+    let input = [0.25, -0.0, -0.5, 0.75];
+    let mut output = [0.0; 8];
+    sotf_host::test_utils::assert_no_allocs_or_deallocs("pre-stream preset and first block", || {
+        plugin
+            .process(&[], &mut [], &ProcessContext::new(48_000, 0))
+            .unwrap();
+        plugin
+            .set_parameter(width.clone(), ParameterValue::Float(0.0))
+            .unwrap();
+        plugin
+            .set_parameter(delay.clone(), ParameterValue::Float(0.0))
+            .unwrap();
+        plugin
+            .process(&input, &mut output, &ProcessContext::new(48_000, input.len()))
+            .unwrap();
+    });
+    for (frame, sample) in output.chunks_exact(2).zip(input) {
+        assert_eq!(frame[0].to_bits(), sample.to_bits());
+        assert_eq!(frame[1].to_bits(), sample.to_bits());
+    }
+}
+
 fn widen(plugin: &mut MonoToStereoPlugin) {
     plugin
         .set_parameter(

@@ -6,40 +6,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 mod common;
-use common::find_device;
 
 #[test]
 #[ignore = "Hardware loopback test — requires a virtual audio device with no other audio routing in flight; run manually with --ignored"]
 fn test_compressor_loopback_verification() {
-    let device_names = [
-        "BlackHole 2ch",
-        "BlackHole 16ch",
-        "BlackHole 64ch",
-        "SotF Virtual Audio",
-        "SotF Virtual Device",
-        "SotF Virtual Output",
-    ];
-    let mut output_setup = None;
-    let mut input_setup = None;
-
-    for name in device_names {
-        if let Some(out) = find_device(name, false)
-            && let Some(in_) = find_device(name, true)
-        {
-            output_setup = Some(out);
-            input_setup = Some(in_);
-            println!("Found device: {}", name);
-            break;
-        }
-    }
-
-    if output_setup.is_none() || input_setup.is_none() {
-        println!("SKIPPING test: virtual audio device not found.");
-        return;
-    }
-
-    let (out_device, out_config) = output_setup.unwrap();
-    let (in_device, in_config) = input_setup.unwrap();
+    let ((out_device, out_config), (in_device, in_config)) = common::loopback_pair(2..=u16::MAX)
+        .expect("This compressor test requires a configured loopback device");
     let sample_rate = out_config.sample_rate() as f64;
 
     // Parameters
@@ -67,6 +39,7 @@ fn test_compressor_loopback_verification() {
 
     // Audio Engine
     let mut config = EngineConfig::default();
+    config.allow_virtual_output = true;
     config.output_device = Some(out_device.description().unwrap().name().to_string());
     config.output_sample_rate = sample_rate as u32;
     config.output_channels = 2;
@@ -83,13 +56,8 @@ fn test_compressor_loopback_verification() {
             "auto_makeup": false
         }),
     )];
-    let engine = match AudioEngine::new(config) {
-        Ok(e) => e,
-        Err(e) => {
-            println!("Engine init failed: {}", e);
-            return;
-        }
-    };
+    let engine =
+        AudioEngine::new(config).expect("Compressor loopback engine initialization failed");
 
     // WAV file
     let spec = hound::WavSpec {
@@ -124,23 +92,23 @@ fn test_compressor_loopback_verification() {
     stream.play().expect("Play failed");
 
     // Playback
-    if let Err(e) = engine.play(temp_file.path().to_path_buf()) {
-        println!("Playback failed: {}", e);
-        return;
-    }
+    engine
+        .play(temp_file.path().to_path_buf())
+        .expect("Compressor loopback playback failed");
     std::thread::sleep(Duration::from_secs_f64(duration_secs + 0.5));
     drop(stream);
 
     // Analysis
     let buffer = captured_samples.lock().unwrap();
-    if buffer.is_empty() {
-        println!("SKIPPING test: No audio captured from loopback device.");
-        return;
-    }
+    assert!(!buffer.is_empty(), "No audio captured from loopback device");
     let captured_ch0: Vec<f32> = buffer.iter().step_by(channels).cloned().collect();
 
     // Detect playback latency by finding when audio starts (RMS > threshold)
     let window_size = (0.05 * sample_rate) as usize; // 50ms windows
+    assert!(
+        captured_ch0.len() >= window_size,
+        "Capture shorter than a 50 ms analysis window"
+    );
     let mut latency_samples = 0usize;
     for i in (0..captured_ch0.len() - window_size).step_by(window_size / 4) {
         let rms: f32 = captured_ch0[i..i + window_size]
@@ -164,14 +132,11 @@ fn test_compressor_loopback_verification() {
     // Analyze steady state (skip first 0.5s for attack/settling, offset by detected latency)
     let start_idx = ((0.5 + latency_offset) * sample_rate) as usize;
     let end_idx = start_idx + (1.0 * sample_rate) as usize;
-    if captured_ch0.len() < end_idx {
-        println!(
-            "SKIPPING test: Recording too short ({} samples, need {}).",
-            captured_ch0.len(),
-            end_idx
-        );
-        return;
-    }
+    assert!(
+        captured_ch0.len() >= end_idx,
+        "Recording too short ({} frames, need {end_idx})",
+        captured_ch0.len()
+    );
 
     let mut max_peak = 0.0f32;
     for &sample in &captured_ch0[start_idx..end_idx] {
@@ -184,13 +149,6 @@ fn test_compressor_loopback_verification() {
 
     println!("Measured Peak: {:.4} ({:.2} dBFS)", max_peak, peak_db);
     println!("Expected Peak: {:.2} dBFS", expected_peak_db);
-
-    if max_peak < 0.001 {
-        println!(
-            "SKIPPING test: No signal detected in loopback capture (virtual audio device may not be routing audio)."
-        );
-        return;
-    }
 
     // Assertions
     // Allow 1.5dB tolerance (compressors can have complex ballistics)

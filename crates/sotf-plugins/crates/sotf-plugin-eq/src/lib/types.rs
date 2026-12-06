@@ -29,7 +29,7 @@ impl EqBandPlacement {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KautzSectionConfig {
     #[serde(alias = "freq", alias = "frequency", alias = "pole_freq_hz")]
     pub pole_freq: f64,

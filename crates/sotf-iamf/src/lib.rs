@@ -6,16 +6,43 @@
 // No C/C++ dependencies — reuses SotF's Ambisonics decoder and speaker configs.
 
 pub mod codec;
+mod descriptors;
 pub mod mixer;
 pub mod renderer;
-pub use symphonia_iamf_core::{error, obu, types};
+mod temporal;
+pub use symphonia_iamf_core::{error, types};
+pub mod obu {
+    pub use symphonia_iamf_core::obu::{BitReader, bitreader};
+    pub mod parser {
+        pub use crate::descriptors::{parse_codec_config, parse_descriptors};
+        pub use crate::temporal::{
+            parse_temporal_unit_with_kinds, read_obu_header as parse_obu_header,
+        };
+        pub use symphonia_iamf_core::obu::parser::*;
 
+        /// Parse one temporal unit without element-specific parameter definitions.
+        ///
+        /// # Errors
+        /// Returns an error for invalid framing or end of stream.
+        pub fn parse_temporal_unit(data: &[u8]) -> crate::error::IamfResult<(TemporalUnit, usize)> {
+            parse_temporal_unit_with_kinds(
+                data,
+                &std::collections::HashMap::new(),
+                &std::collections::HashMap::new(),
+            )
+        }
+    }
+    pub use parser::{ObuHeader, ObuType, parse_descriptors, parse_temporal_unit};
+}
+
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek};
 
 use error::{IamfError, IamfResult};
 use mixer::MixState;
-use obu::parser::{IamfDescriptors, parse_descriptors, parse_temporal_unit_with_kinds};
+use obu::parser::{IamfDescriptors, parse_descriptors};
 use renderer::ElementRenderer;
+use temporal::parse_temporal_unit_with_substreams;
 use types::*;
 
 use sotf_host::speaker_config::{SpeakerConfig, get_speaker_config};
@@ -26,8 +53,7 @@ pub const DEFAULT_MAX_IAMF_BYTES: usize = 256 * 1024 * 1024;
 /// Main IAMF decoder.
 ///
 /// Parses IAMF bitstream, decodes substreams, renders to target speaker layout.
-/// All intermediate buffers are pre-allocated during `open()` to avoid heap
-/// allocations in the decode hot path.
+/// Element render buffers are reused. Substream decoding allocates PCM buffers.
 pub struct IamfDecoder {
     /// Raw IAMF data
     data: Vec<u8>,
@@ -41,14 +67,9 @@ pub struct IamfDecoder {
     selected_mix: usize,
     /// Output layout
     output_layout: &'static SpeakerConfig,
-    /// Element renderers
-    renderers: Vec<Box<dyn ElementRenderer>>,
-    /// Mix state
+    presentation: PresentationDecoder,
+    declared_substreams: HashSet<u32>,
     mix_state: MixState,
-    /// Substream decoders
-    substream_decoders: Vec<Box<dyn codec::SubstreamDecoder>>,
-    /// Per-element substream IDs (parallel to `renderers`)
-    element_substream_ids: Vec<Vec<u32>>,
     /// Output spec
     spec: IamfSpec,
     /// Whether we've reached end of stream
@@ -129,38 +150,111 @@ fn build_substream_decoders(
     element: &AudioElement,
     codec_config: &CodecConfig,
 ) -> IamfResult<Vec<Box<dyn codec::SubstreamDecoder>>> {
-    let mut decoders: Vec<Box<dyn codec::SubstreamDecoder>> = Vec::new();
-    for (local_idx, _ss_id) in element.substream_ids.iter().enumerate() {
-        // Use element-local index, not global substream ID
-        let ss_channels = match &element.element_config {
-            ElementConfig::Channel(config) => {
-                // A crafted bitstream may declare zero layers; the
-                // parser accepts that shape, so reject it here instead
-                // of panicking on `last().unwrap()`.
-                let layer = config.layers.last().ok_or_else(|| {
-                    IamfError::ParseError(format!(
-                        "Channel element {} declares no layers",
-                        element.audio_element_id
-                    ))
-                })?;
-                let coupled_count = layer.coupled_substream_count as usize;
-                if local_idx < coupled_count { 2 } else { 1 }
+    let mut decoders = Vec::with_capacity(element.substream_ids.len());
+    let mut add_group = |count: u8, coupled: u8| -> IamfResult<()> {
+        if coupled > count || decoders.len() + usize::from(count) > element.substream_ids.len() {
+            return Err(IamfError::ParseError(format!(
+                "Invalid substream counts for element {}",
+                element.audio_element_id
+            )));
+        }
+        for index in 0..count {
+            decoders.push(codec::create_substream_decoder(
+                codec_config.codec_id,
+                if index < coupled { 2 } else { 1 },
+                codec_config.bit_depth,
+                codec_config.sample_rate,
+                &codec_config.decoder_config,
+            )?);
+        }
+        Ok(())
+    };
+    match &element.element_config {
+        ElementConfig::Channel(config) => {
+            for layer in &config.layers {
+                add_group(layer.substream_count, layer.coupled_substream_count)?;
             }
-            ElementConfig::Scene(config) => {
-                let coupled = config.coupled_substream_count as usize;
-                if local_idx < coupled { 2 } else { 1 }
-            }
-        };
-
-        decoders.push(codec::create_substream_decoder(
-            codec_config.codec_id,
-            ss_channels,
-            codec_config.bit_depth,
-            codec_config.sample_rate,
-            &codec_config.decoder_config,
-        )?);
+        }
+        ElementConfig::Scene(config) => {
+            add_group(config.substream_count, config.coupled_substream_count)?
+        }
+    }
+    if decoders.len() != element.substream_ids.len() {
+        return Err(IamfError::ParseError(format!(
+            "Incomplete substream mapping for element {}",
+            element.audio_element_id
+        )));
     }
     Ok(decoders)
+}
+
+struct PresentationDecoder {
+    renderers: Vec<Box<dyn ElementRenderer>>,
+    decoders: Vec<Box<dyn codec::SubstreamDecoder>>,
+    slots: HashMap<u32, usize>,
+    element_stream_counts: Vec<usize>,
+    sample_rate: u32,
+    bit_depth: u16,
+    frames_per_unit: u32,
+}
+
+impl PresentationDecoder {
+    fn new(
+        descriptors: &IamfDescriptors,
+        mix: &SubMix,
+        output: &'static SpeakerConfig,
+    ) -> IamfResult<Self> {
+        let mut renderers = Vec::new();
+        let mut decoders = Vec::new();
+        let mut slots = HashMap::new();
+        let mut element_stream_counts = Vec::new();
+        let mut format = None;
+        let mut bit_depth = 0;
+        for config in &mix.element_mix_configs {
+            let element = descriptors
+                .audio_elements
+                .iter()
+                .find(|element| element.audio_element_id == config.audio_element_id)
+                .ok_or(IamfError::UnknownAudioElement(config.audio_element_id))?;
+            let codec = descriptors
+                .codec_configs
+                .iter()
+                .find(|codec| codec.codec_config_id == element.codec_config_id)
+                .ok_or(IamfError::UnknownCodecConfig(element.codec_config_id))?;
+            let timing = (codec.sample_rate, codec.num_samples_per_frame);
+            if format.get_or_insert(timing) != &timing {
+                return Err(IamfError::ParseError(
+                    "Cannot mix IAMF elements with different frame sizes or sample rates".into(),
+                ));
+            }
+            bit_depth = bit_depth.max(codec.bit_depth);
+            renderers.push(renderer::create_renderer(element, codec, output)?);
+            for (id, decoder) in element
+                .substream_ids
+                .iter()
+                .zip(build_substream_decoders(element, codec)?)
+            {
+                if slots.insert(*id, decoders.len()).is_some() {
+                    return Err(IamfError::ParseError(format!(
+                        "Substream {id} occurs twice in a presentation"
+                    )));
+                }
+                decoders.push(decoder);
+            }
+            element_stream_counts.push(element.substream_ids.len());
+        }
+        let (sample_rate, frames_per_unit) = format
+            .ok_or_else(|| IamfError::ParseError("IAMF sub-mix has no audio elements".into()))?;
+        Ok(Self {
+            renderers,
+            decoders,
+            slots,
+            element_stream_counts,
+            sample_rate,
+            bit_depth,
+            frames_per_unit,
+        })
+    }
 }
 
 impl IamfDecoder {
@@ -206,58 +300,40 @@ impl IamfDecoder {
             IamfError::ParseError(format!("No SotF config for layout {layout_id}"))
         })?;
 
-        // Create renderers for each audio element in the sub-mix
-        let mut renderers: Vec<Box<dyn ElementRenderer>> = Vec::new();
-        let mut substream_decoders: Vec<Box<dyn codec::SubstreamDecoder>> = Vec::new();
-        let mut element_substream_ids: Vec<Vec<u32>> = Vec::new();
-
-        for emc in &sub_mix.element_mix_configs {
-            let element = descriptors
-                .audio_elements
-                .iter()
-                .find(|ae| ae.audio_element_id == emc.audio_element_id)
-                .ok_or(IamfError::UnknownAudioElement(emc.audio_element_id))?;
-
-            let codec_config = descriptors
-                .codec_configs
-                .iter()
-                .find(|cc| cc.codec_config_id == element.codec_config_id)
-                .ok_or(IamfError::UnknownCodecConfig(element.codec_config_id))?;
-
-            // Create renderer
-            let r = renderer::create_renderer(element, codec_config, output_layout)?;
-            renderers.push(r);
-            element_substream_ids.push(element.substream_ids.clone());
-
-            // Create substream decoders
-            substream_decoders.extend(build_substream_decoders(element, codec_config)?);
+        let mut declared_substreams = HashSet::new();
+        for &id in descriptors
+            .audio_elements
+            .iter()
+            .flat_map(|element| &element.substream_ids)
+        {
+            if !declared_substreams.insert(id) {
+                return Err(IamfError::ParseError(format!(
+                    "Duplicate IAMF substream ID {id}"
+                )));
+            }
         }
+        let presentation = PresentationDecoder::new(&descriptors, sub_mix, output_layout)?;
 
-        let mix_state = MixState::from_sub_mix(sub_mix);
-
-        // Determine sample rate from first codec config
-        let first_codec = descriptors
-            .codec_configs
-            .first()
-            .ok_or(IamfError::ParseError("No codec configs".into()))?;
+        let mut mix_state = MixState::from_sub_mix(sub_mix);
+        mix_state.output_channels = output_layout.total_channels;
 
         let spec = IamfSpec {
             primary_profile: descriptors.primary_profile,
-            sample_rate: first_codec.sample_rate,
-            bit_depth: first_codec.bit_depth,
-            num_samples_per_frame: first_codec.num_samples_per_frame,
+            sample_rate: presentation.sample_rate,
+            bit_depth: presentation.bit_depth,
+            num_samples_per_frame: presentation.frames_per_unit,
             output_channels: output_layout.total_channels as u16,
             output_layout: sub_mix.output_layout,
         };
 
         // Pre-allocate decode scratch buffers
-        let num_decoders = substream_decoders.len();
+        let num_decoders = presentation.decoders.len();
         let frames_per_block = spec.num_samples_per_frame as usize;
         let out_ch = output_layout.total_channels;
         let out_buf_len = frames_per_block * out_ch;
 
         let decoded_bufs: Vec<Option<Vec<f32>>> = (0..num_decoders).map(|_| None).collect();
-        let element_out_bufs: Vec<Vec<f32>> = (0..renderers.len())
+        let element_out_bufs: Vec<Vec<f32>> = (0..presentation.renderers.len())
             .map(|_| vec![0.0_f32; out_buf_len])
             .collect();
 
@@ -268,10 +344,9 @@ impl IamfDecoder {
             position: temporal_offset,
             selected_mix,
             output_layout,
-            renderers,
+            presentation,
+            declared_substreams,
             mix_state,
-            substream_decoders,
-            element_substream_ids,
             spec,
             eof: false,
             frame_position: 0,
@@ -300,15 +375,20 @@ impl IamfDecoder {
         if index >= self.descriptors.mix_presentations.len() {
             return Err(IamfError::UnknownMixPresentation(index as u32));
         }
+        let sub_mix = self.descriptors.mix_presentations[index]
+            .sub_mixes
+            .first()
+            .ok_or(IamfError::NoMixPresentations)?;
+        let presentation =
+            PresentationDecoder::new(&self.descriptors, sub_mix, self.output_layout)?;
+        let mut mix_state = MixState::from_sub_mix(sub_mix);
+        mix_state.output_channels = self.output_layout.total_channels;
+        self.spec.sample_rate = presentation.sample_rate;
+        self.spec.num_samples_per_frame = presentation.frames_per_unit;
+        self.spec.bit_depth = presentation.bit_depth;
         self.selected_mix = index;
-
-        let mix = &self.descriptors.mix_presentations[self.selected_mix];
-        let sub_mix = mix.sub_mixes.first().ok_or(IamfError::NoMixPresentations)?;
-
-        self.mix_state = MixState::from_sub_mix(sub_mix);
-        // A different mix can reference different elements: rebuild the
-        // renderers and their scratch buffers, not just the gains.
-        self.rebuild_renderers()?;
+        self.presentation = presentation;
+        self.mix_state = mix_state;
         self.reallocate_buffers();
         Ok(())
     }
@@ -317,45 +397,17 @@ impl IamfDecoder {
     pub fn set_output_layout(&mut self, layout_id: &str) -> IamfResult<()> {
         let config = get_speaker_config(layout_id)
             .ok_or_else(|| IamfError::ParseError(format!("Unknown layout: {layout_id}")))?;
+        // Build replacements before committing the requested output layout.
+        let sub_mix = self.descriptors.mix_presentations[self.selected_mix]
+            .sub_mixes
+            .first()
+            .ok_or(IamfError::NoMixPresentations)?;
+        self.presentation = PresentationDecoder::new(&self.descriptors, sub_mix, config)?;
         self.output_layout = config;
-
-        // Rebuild renderers and pre-allocated buffers
-        self.rebuild_renderers()?;
+        self.mix_state.output_channels = config.total_channels;
         self.reallocate_buffers();
 
         self.spec.output_channels = config.total_channels as u16;
-        Ok(())
-    }
-
-    fn rebuild_renderers(&mut self) -> IamfResult<()> {
-        self.renderers.clear();
-        self.element_substream_ids.clear();
-        self.substream_decoders.clear();
-        let mix = &self.descriptors.mix_presentations[self.selected_mix];
-        let sub_mix = mix.sub_mixes.first().ok_or(IamfError::NoMixPresentations)?;
-
-        for emc in &sub_mix.element_mix_configs {
-            let element = self
-                .descriptors
-                .audio_elements
-                .iter()
-                .find(|ae| ae.audio_element_id == emc.audio_element_id)
-                .ok_or(IamfError::UnknownAudioElement(emc.audio_element_id))?;
-
-            let codec_config = self
-                .descriptors
-                .codec_configs
-                .iter()
-                .find(|cc| cc.codec_config_id == element.codec_config_id)
-                .ok_or(IamfError::UnknownCodecConfig(element.codec_config_id))?;
-
-            let r = renderer::create_renderer(element, codec_config, self.output_layout)?;
-            self.renderers.push(r);
-            self.element_substream_ids
-                .push(element.substream_ids.clone());
-            self.substream_decoders
-                .extend(build_substream_decoders(element, codec_config)?);
-        }
         Ok(())
     }
 
@@ -365,9 +417,9 @@ impl IamfDecoder {
         let out_buf_len = frames * out_ch;
 
         self.decoded_bufs
-            .resize_with(self.substream_decoders.len(), || None);
+            .resize_with(self.presentation.decoders.len(), || None);
         self.element_out_bufs
-            .resize_with(self.renderers.len(), || vec![0.0; out_buf_len]);
+            .resize_with(self.presentation.renderers.len(), || vec![0.0; out_buf_len]);
         for buf in &mut self.element_out_bufs {
             buf.resize(out_buf_len, 0.0);
         }
@@ -380,6 +432,33 @@ impl IamfDecoder {
     /// samples; codecs whose config declares 0 (LPCM) size each unit from
     /// the payload, so pass a generously sized buffer for those streams.
     pub fn decode_next(&mut self, output: &mut [f32]) -> IamfResult<usize> {
+        self.decode_unit(|len| {
+            output
+                .get_mut(..len)
+                .ok_or_else(|| IamfError::ParseError("Output buffer too small".into()))
+        })
+    }
+
+    /// Decode one temporal unit, resizing the destination to its actual PCM length.
+    /// Returns the number of frames and retains the allocation for later calls.
+    ///
+    /// # Errors
+    /// Returns an empty destination on end of stream or a decoding error.
+    pub fn decode_next_into(&mut self, output: &mut Vec<f32>) -> IamfResult<usize> {
+        let channels = self.output_layout.total_channels;
+        let buffer = &mut *output;
+        let result = self.decode_unit(move |len| {
+            buffer.resize(len, 0.0);
+            Ok(buffer.as_mut_slice())
+        });
+        output.truncate(result.as_ref().copied().unwrap_or_default() * channels);
+        result
+    }
+
+    fn decode_unit<'a>(
+        &mut self,
+        destination: impl FnOnce(usize) -> IamfResult<&'a mut [f32]>,
+    ) -> IamfResult<usize> {
         if self.eof || self.position >= self.data.len() {
             return Err(IamfError::EndOfStream);
         }
@@ -387,7 +466,12 @@ impl IamfDecoder {
         let remaining = &self.data[self.position..];
         let kinds = self.descriptors.parameter_kinds();
         let recon = self.descriptors.recon_layouts();
-        let (temporal_unit, consumed) = parse_temporal_unit_with_kinds(remaining, &kinds, &recon)?;
+        let (temporal_unit, consumed) = parse_temporal_unit_with_substreams(
+            remaining,
+            &kinds,
+            &recon,
+            &self.declared_substreams,
+        )?;
         self.position += consumed;
 
         // Apply parameter blocks
@@ -405,10 +489,9 @@ impl IamfDecoder {
 
         // Decode substream audio frames into pre-allocated slots
         for frame_obu in &temporal_unit.audio_frames {
-            let ss_id = frame_obu.substream_id as usize;
-            if ss_id < self.substream_decoders.len() {
-                let pcm = self.substream_decoders[ss_id].decode_frame(&frame_obu.payload)?;
-                self.decoded_bufs[ss_id] = Some(pcm);
+            if let Some(&slot) = self.presentation.slots.get(&frame_obu.substream_id) {
+                let pcm = self.presentation.decoders[slot].decode_frame(&frame_obu.payload)?;
+                self.decoded_bufs[slot] = Some(pcm);
             }
         }
 
@@ -420,7 +503,7 @@ impl IamfDecoder {
         } else {
             self.decoded_bufs
                 .iter()
-                .zip(self.substream_decoders.iter())
+                .zip(self.presentation.decoders.iter())
                 .filter_map(|(slot, dec)| {
                     slot.as_ref().map(|pcm| pcm.len() / dec.channels().max(1))
                 })
@@ -431,25 +514,14 @@ impl IamfDecoder {
         // Render each element with only its own substreams.
         // Use `take()` instead of `clone()` — each substream belongs to exactly
         // one element, so we can move the decoded data without copying.
-        let num_elements = self.renderers.len();
+        let num_elements = self.presentation.renderers.len();
+        let mut slots = self.decoded_bufs.iter_mut();
         for elem_idx in 0..num_elements {
-            // Substream IDs come from the bitstream: validate each one against
-            // the decoder slots (positional IDs, mirroring the guarded store
-            // path above) instead of indexing blindly. A crafted element
-            // referencing an out-of-range ID is malformed input — error, not panic.
-            let num_slots = self.decoded_bufs.len();
-            let num_ss = self.element_substream_ids[elem_idx].len();
-            let mut elem_pcm: Vec<Vec<f32>> = Vec::with_capacity(num_ss);
-            for j in 0..num_ss {
-                let ss_id = self.element_substream_ids[elem_idx][j];
-                let slot = ss_id as usize;
-                if slot >= num_slots {
-                    return Err(IamfError::ParseError(format!(
-                        "Audio element references unknown substream ID {ss_id}"
-                    )));
-                }
-                elem_pcm.push(self.decoded_bufs[slot].take().unwrap_or_default());
-            }
+            let elem_pcm: Vec<_> = slots
+                .by_ref()
+                .take(self.presentation.element_stream_counts[elem_idx])
+                .map(|slot| slot.take().unwrap_or_default())
+                .collect();
 
             // Push this temporal unit's DemixingInfo/ReconGain blocks for
             // the element so the scalable pipeline uses current modes and
@@ -469,7 +541,7 @@ impl IamfDecoder {
                     .map(|element| scalable_params_for(element, &temporal_unit.parameter_blocks))
                     .unwrap_or_default()
             };
-            self.renderers[elem_idx].set_frame_params(params);
+            self.presentation.renderers[elem_idx].set_frame_params(params);
 
             // Reuse pre-allocated output buffer, growing it when a
             // variable-size unit (LPCM) exceeds the initial allocation.
@@ -479,7 +551,7 @@ impl IamfDecoder {
                 elem_out.resize(out_len, 0.0);
             }
             elem_out[..out_len].fill(0.0);
-            self.renderers[elem_idx].render(
+            self.presentation.renderers[elem_idx].render(
                 &elem_pcm,
                 &mut elem_out[..out_len],
                 frames_per_block,
@@ -489,9 +561,7 @@ impl IamfDecoder {
         // Mix elements using pre-allocated element output buffers
         let out_frames = frames_per_block;
         let out_len = out_frames * out_ch;
-        if output.len() < out_len {
-            return Err(IamfError::ParseError("Output buffer too small".into()));
-        }
+        let output = destination(out_len)?;
 
         self.mix_state
             .mix_from_bufs(&self.element_out_bufs, output, out_frames)?;
@@ -543,18 +613,19 @@ impl IamfDecoder {
         self.eof = false;
 
         // Reset all substream decoders
-        for decoder in &mut self.substream_decoders {
+        for decoder in &mut self.presentation.decoders {
             decoder.reset();
         }
 
         // Reset renderer reconstruction state (moving averages, wIdx,
         // pending params) and mix gains to sub-mix defaults.
-        for renderer in &mut self.renderers {
+        for renderer in &mut self.presentation.renderers {
             renderer.reset_state();
         }
         let mix = &self.descriptors.mix_presentations[self.selected_mix];
         if let Some(sub_mix) = mix.sub_mixes.first() {
             self.mix_state = MixState::from_sub_mix(sub_mix);
+            self.mix_state.output_channels = self.output_layout.total_channels;
         }
 
         Ok(())
@@ -715,8 +786,33 @@ mod tests {
     }
 
     #[test]
+    fn each_scalable_layer_starts_with_its_own_coupled_substreams() {
+        let bytes = [0, 0, 0, 4, 9, 7, 1, 4, 0, 0x40, 0x10, 1, 1, 0x20, 3, 1];
+        let element = obu::parser::parse_audio_element(&bytes).unwrap();
+        let codec = obu::parser::parse_codec_config(&h("006970636d02000001100000bb80")).unwrap();
+        let decoders = build_substream_decoders(&element, &codec).unwrap();
+        assert_eq!(
+            decoders
+                .iter()
+                .map(|decoder| decoder.channels())
+                .collect::<Vec<_>>(),
+            [2, 2, 1, 1]
+        );
+    }
+
+    #[test]
+    fn aac_declares_its_own_sample_rate() {
+        let config = h("04114015000000000000000000000005021210");
+        let bytes = descriptors(b"mp4a", 1024, &config, [0x10, 0x01, 0x01]);
+        let decoder = IamfDecoder::open(std::io::Cursor::new(bytes)).unwrap();
+        assert_eq!(decoder.spec().sample_rate, 44_100);
+    }
+
+    #[test]
     fn end_to_end_aac_stereo_frame() {
-        let mut bytes = descriptors(b"mp4a", 1024, &h(TEST_ASC), [0x10, 0x01, 0x01]);
+        // ISO/IEC 14496-1 DecoderConfigDescriptor from AOMedia test_000076.
+        let config = h("04114015000000000000000000000005021190");
+        let mut bytes = descriptors(b"mp4a", 1024, &config, [0x10, 0x01, 0x01]);
         bytes.extend(temporal_unit(&h(TEST_AAC_FRAME0)));
 
         let mut dec = IamfDecoder::open(std::io::Cursor::new(bytes)).expect("open AAC stream");

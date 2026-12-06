@@ -38,6 +38,7 @@ pub(super) fn run_feeder(
     let mut drain_start: Option<std::time::Instant> = None;
     let drain_timeout = std::time::Duration::from_secs(2);
     let mut flush_dropping = false;
+    let mut prepared_pause_flushes = 0u64;
     let mut pause_dropping = false;
     let mut resume_waiting_for_flush = false;
     let mut meter_epoch: u64 = 0;
@@ -68,8 +69,14 @@ pub(super) fn run_feeder(
                     state.muted.store(muted, Ordering::Relaxed);
                 }
                 PlaybackCommand::Pause => {
-                    state.flush_requested.store(true, Ordering::Release);
+                    state.paused.store(true, Ordering::Release);
                     pause_dropping = true;
+                    drain_start = None;
+                }
+                PlaybackCommand::PrepareStreamFlush => {
+                    state.flush_requested.store(true, Ordering::Release);
+                    flush_dropping = true;
+                    prepared_pause_flushes = prepared_pause_flushes.saturating_add(1);
                     end_of_stream = false;
                     drain_start = None;
                     if let Some((frame, _)) = pending_frame.take() {
@@ -208,6 +215,10 @@ pub(super) fn run_feeder(
         if resume_waiting_for_flush && callback_flushed {
             resume_waiting_for_flush = false;
             pause_dropping = false;
+            state.paused.store(false, Ordering::Release);
+            if end_of_stream {
+                drain_start = Some(std::time::Instant::now());
+            }
         }
         // Stop completion never stalls the loop: once quiesce (ring
         // empty plus callback inactive) is observed after the arm, the
@@ -220,6 +231,11 @@ pub(super) fn run_feeder(
                 &mut epoch_peak_max,
                 meter_epoch,
             );
+        }
+
+        if pause_dropping && !flush_dropping {
+            std::thread::sleep(std::time::Duration::from_millis(SPIN_MS_RINGBUFFER));
+            continue;
         }
 
         // Read from message queue
@@ -324,7 +340,8 @@ pub(super) fn run_feeder(
                 state.flush_requested.store(true, Ordering::Release);
                 end_of_stream = false;
                 drain_start = None;
-                flush_dropping = false;
+                prepared_pause_flushes = prepared_pause_flushes.saturating_sub(1);
+                flush_dropping = prepared_pause_flushes != 0;
                 flushes_processed = flushes_processed.wrapping_add(1);
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => {

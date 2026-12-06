@@ -6,39 +6,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 mod common;
-use common::find_device;
 
 #[test]
 fn test_gate_loopback_verification() {
-    let device_names = [
-        "BlackHole 2ch",
-        "BlackHole 16ch",
-        "BlackHole 64ch",
-        "SotF Virtual Audio",
-        "SotF Virtual Device",
-        "SotF Virtual Output",
-    ];
-    let mut output_setup = None;
-    let mut input_setup = None;
-
-    for name in device_names {
-        if let Some(out) = find_device(name, false)
-            && let Some(in_) = find_device(name, true)
-        {
-            output_setup = Some(out);
-            input_setup = Some(in_);
-            println!("Found device: {}", name);
-            break;
-        }
-    }
-
-    if output_setup.is_none() || input_setup.is_none() {
-        println!("SKIPPING test: virtual audio device not found.");
+    let Some(((out_device, out_config), (in_device, in_config))) =
+        common::loopback_pair(2..=u16::MAX)
+    else {
         return;
-    }
-
-    let (out_device, out_config) = output_setup.unwrap();
-    let (in_device, in_config) = input_setup.unwrap();
+    };
     let sample_rate = out_config.sample_rate() as f64;
 
     // Parameters - Gate with high threshold to silence quiet parts
@@ -72,6 +47,7 @@ fn test_gate_loopback_verification() {
 
     // Audio Engine
     let mut config = EngineConfig::default();
+    config.allow_virtual_output = true;
     config.output_device = Some(out_device.description().unwrap().name().to_string());
     config.output_sample_rate = sample_rate as u32;
     config.output_channels = 2;
@@ -89,7 +65,7 @@ fn test_gate_loopback_verification() {
     let engine = match AudioEngine::new(config) {
         Ok(e) => e,
         Err(e) => {
-            println!("Engine init failed: {}", e);
+            common::loopback_unavailable(format_args!("Engine init failed: {}", e));
             return;
         }
     };
@@ -128,7 +104,7 @@ fn test_gate_loopback_verification() {
 
     // Playback
     if let Err(e) = engine.play(temp_file.path().to_path_buf()) {
-        println!("Playback failed: {}", e);
+        common::loopback_unavailable(format_args!("Playback failed: {}", e));
         return;
     }
     std::thread::sleep(Duration::from_secs_f64(duration_secs + 0.5));
@@ -137,7 +113,7 @@ fn test_gate_loopback_verification() {
     // Analysis
     let buffer = captured_samples.lock().unwrap();
     if buffer.is_empty() {
-        println!("SKIPPING test: No audio captured from loopback device.");
+        common::loopback_unavailable(format_args!("No audio captured from loopback device."));
         return;
     }
     let captured_ch0: Vec<f32> = buffer.iter().step_by(channels).cloned().collect();
@@ -151,9 +127,9 @@ fn test_gate_loopback_verification() {
     // Check if any signal was captured at all
     let max_sample = captured_ch0.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
     if max_sample < 0.001 {
-        println!(
-            "SKIPPING test: No signal detected in loopback capture (virtual audio device may not be routing audio)."
-        );
+        common::loopback_unavailable(format_args!(
+            "No signal detected in loopback capture (virtual audio device may not be routing audio)."
+        ));
         return;
     }
 
@@ -189,11 +165,11 @@ fn test_gate_loopback_verification() {
     let second_half_end = ((1.8 + latency_offset) * sample_rate) as usize;
 
     if captured_ch0.len() < second_half_end {
-        println!(
-            "SKIPPING test: Recording too short ({} samples, need {}).",
+        common::loopback_unavailable(format_args!(
+            "Recording too short ({} samples, need {}).",
             captured_ch0.len(),
             second_half_end
-        );
+        ));
         return;
     }
 

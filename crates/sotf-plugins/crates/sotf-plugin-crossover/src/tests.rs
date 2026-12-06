@@ -394,9 +394,12 @@ fn rejects_more_than_four_bands_and_invalid_frequencies() {
         CrossoverPlugin::new_multiway(1, "LR24", 100.0, "both", &[500.0, 2_000.0, 8_000.0])
             .is_err()
     );
-    for frequency in [0.0, -1.0, f64::NAN, f64::INFINITY, 24_000.0] {
+    for frequency in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         assert!(CrossoverPlugin::new(1, "LR24", frequency, "both").is_err());
     }
+    // A cutoff above the construction Nyquist is stored, not rejected; the
+    // effective realization clamps at the activation rate.
+    assert!(CrossoverPlugin::new(1, "LR24", 24_000.0, "both").is_ok());
     assert!(CrossoverPlugin::new_multiway(1, "LR24", 500.0, "both", &[500.0]).is_err());
     assert!(CrossoverPlugin::new(0, "LR24", 500.0, "both").is_err());
 }
@@ -637,9 +640,9 @@ fn test_reset_snaps_smoothers_to_target() {
 
 /// A graph must be rebuilt with valid cutoffs when its sample rate changes.
 #[test]
-fn test_initialize_rejects_frequency_above_nyquist() {
+fn test_initialize_clamps_frequency_above_nyquist() {
     let mut p = CrossoverPlugin::new(1, "LR24", 20000.0, "low").unwrap();
-    assert!(p.initialize(32000.0).is_err());
+    p.initialize(32000.0).unwrap();
 }
 
 #[test]
@@ -800,14 +803,14 @@ fn test_per_channel_set_get_frequency_and_mode() {
 }
 
 #[test]
-fn test_per_channel_initialize_rejects_above_nyquist() {
+fn test_per_channel_initialize_clamps_above_nyquist() {
     let mut p = CrossoverPlugin::new_per_channel(
         "LR24",
         vec![10_000.0, 20_000.0],
         vec![PerChannelOpMode::Lowpass, PerChannelOpMode::Lowpass],
     )
     .unwrap();
-    assert!(p.initialize(32000.0).is_err());
+    p.initialize(32000.0).unwrap();
 }
 
 #[test]
@@ -1004,8 +1007,8 @@ fn explicit_band_count_activates_prefix_and_rejects_incomplete_state() {
 
     params.band_count = Some(3);
     assert!(
-        CrossoverPlugin::from_params(2, &params).is_err(),
-        "activating an inadmissible dormant cutoff must fail without sorting it"
+        CrossoverPlugin::from_params(2, &params).is_ok(),
+        "a dormant cutoff above Nyquist activates with its effective value clamped"
     );
 
     params.extra_frequencies = vec![1_600.0];

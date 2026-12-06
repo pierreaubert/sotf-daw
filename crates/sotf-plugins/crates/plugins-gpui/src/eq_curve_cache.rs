@@ -1,4 +1,4 @@
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 const EQ_CURVE_POINT_COUNT: usize = 240;
 
@@ -9,33 +9,100 @@ pub struct EqCurveRenderData {
 }
 
 #[derive(Debug)]
-pub struct EqCurveRenderCache {
-    signature: String,
-    data: EqCurveRenderData,
+pub struct EqCurveRenderCache<P = u8> {
+    parameters: Option<Vec<P>>,
+    sample_rate: Option<f64>,
+    frequencies: Vec<f64>,
+    data: Arc<EqCurveRenderData>,
+}
+
+impl<P> Default for EqCurveRenderCache<P> {
+    fn default() -> Self {
+        Self {
+            parameters: None,
+            sample_rate: None,
+            frequencies: Vec::new(),
+            data: Arc::default(),
+        }
+    }
 }
 
 impl EqCurveRenderCache {
     pub fn empty() -> Self {
-        Self {
-            signature: String::new(),
-            data: EqCurveRenderData::default(),
-        }
+        Self::default()
     }
 
+    /// Returns independently owned curve data for callers that need to edit it.
     pub fn get_or_build<F, B>(
         &mut self,
         signature: String,
         freq_points: &[f64],
         band_count: usize,
-        mut combined_response_at: F,
-        mut band_response_at: B,
+        combined_response_at: F,
+        band_response_at: B,
     ) -> EqCurveRenderData
     where
         F: FnMut(f64) -> f64,
         B: FnMut(usize, f64) -> f64,
     {
-        if self.signature != signature {
-            self.data = EqCurveRenderData {
+        self.cached(
+            signature.as_bytes(),
+            None,
+            freq_points,
+            band_count,
+            combined_response_at,
+            band_response_at,
+        )
+        .as_ref()
+        .clone()
+    }
+}
+
+impl<P: PartialEq + Clone> EqCurveRenderCache<P> {
+    /// Shares the response for these bands, frequencies and playback rate.
+    ///
+    /// Pass `None` when each band already contains its design sample rate.
+    pub fn for_bands<F, B>(
+        &mut self,
+        bands: &[P],
+        sample_rate: Option<f64>,
+        frequencies: &[f64],
+        combined_response_at: F,
+        band_response_at: B,
+    ) -> Arc<EqCurveRenderData>
+    where
+        F: FnMut(f64) -> f64,
+        B: FnMut(usize, f64) -> f64,
+    {
+        self.cached(
+            bands,
+            sample_rate,
+            frequencies,
+            bands.len(),
+            combined_response_at,
+            band_response_at,
+        )
+    }
+
+    fn cached<F, B>(
+        &mut self,
+        parameters: &[P],
+        sample_rate: Option<f64>,
+        freq_points: &[f64],
+        band_count: usize,
+        mut combined_response_at: F,
+        mut band_response_at: B,
+    ) -> Arc<EqCurveRenderData>
+    where
+        F: FnMut(f64) -> f64,
+        B: FnMut(usize, f64) -> f64,
+    {
+        if self.parameters.as_deref() != Some(parameters)
+            || self.sample_rate != sample_rate
+            || self.frequencies != freq_points
+            || self.data.band_responses.len() != band_count
+        {
+            self.data = Arc::new(EqCurveRenderData {
                 combined_response: freq_points
                     .iter()
                     .map(|&freq| combined_response_at(freq))
@@ -48,11 +115,14 @@ impl EqCurveRenderCache {
                             .collect()
                     })
                     .collect(),
-            };
-            self.signature = signature;
+            });
+            self.parameters = Some(parameters.to_vec());
+            self.sample_rate = sample_rate;
+            self.frequencies.clear();
+            self.frequencies.extend_from_slice(freq_points);
         }
 
-        self.data.clone()
+        Arc::clone(&self.data)
     }
 }
 
@@ -94,35 +164,45 @@ mod tests {
     }
 
     #[test]
-    fn eq_curve_cache_rebuilds_only_when_signature_changes() {
+    fn cache_rebuilds_when_the_grid_or_band_count_changes_with_an_empty_signature() {
         let mut cache = EqCurveRenderCache::empty();
+        let mut render =
+            |grid: &[f64], bands| cache.get_or_build(String::new(), grid, bands, |f| f, |_, f| f);
+        assert_eq!(render(&[100.0], 1).combined_response, [100.0]);
+        assert_eq!(render(&[120.0], 1).band_responses, [[120.0]]);
+        assert_eq!(render(&[120.0], 2).band_responses, [[120.0], [120.0]]);
+    }
+
+    #[test]
+    fn redraw_shares_curve_samples_until_the_playback_rate_changes() {
+        let mut cache = EqCurveRenderCache::default();
         let freqs = [20.0, 100.0, 1_000.0];
         let builds = Cell::new(0usize);
 
-        let first = cache.get_or_build(
-            "a".to_string(),
+        let first = cache.for_bands(
+            &[12, 24],
+            Some(48_000.0),
             &freqs,
-            2,
             |freq| {
                 builds.set(builds.get() + 1);
                 freq
             },
             |band, freq| freq + band as f64,
         );
-        let second = cache.get_or_build(
-            "a".to_string(),
+        let second = cache.for_bands(
+            &[12, 24],
+            Some(48_000.0),
             &freqs,
-            2,
             |freq| {
                 builds.set(builds.get() + 1);
                 freq * 2.0
             },
             |band, freq| freq * 2.0 + band as f64,
         );
-        let third = cache.get_or_build(
-            "b".to_string(),
+        let third = cache.for_bands(
+            &[12, 24],
+            Some(96_000.0),
             &freqs,
-            2,
             |freq| {
                 builds.set(builds.get() + 1);
                 freq * 3.0
@@ -130,8 +210,9 @@ mod tests {
             |band, freq| freq * 3.0 + band as f64,
         );
 
-        assert_eq!(first, second);
-        assert_ne!(second, third);
+        assert!(Arc::ptr_eq(&first, &second));
+        assert_eq!(first.combined_response, freqs);
+        assert_eq!(third.combined_response, [60.0, 300.0, 3000.0]);
         assert_eq!(builds.get(), freqs.len() * 2);
     }
 }

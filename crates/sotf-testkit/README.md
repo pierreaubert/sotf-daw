@@ -55,6 +55,12 @@ Engine integration tests look for a virtual audio device. Install
 [BlackHole](https://existential.audio/blackhole/) or set
 `AEQ_E2E_DEVICE='Your Device Name'` to use a specific device.
 
+The engine's `test_*loopback` targets require a completed measurement when
+`AEQ_E2E=1` or a device name is set. Use `AEQ_E2E_SAMPLE_RATE=96000` to
+require a particular capture and playback rate. The test prints both endpoints,
+channel counts and the selected rate. The ignored compressor test always
+requires a working loopback when run explicitly.
+
 ## License
 
 See the root workspace `LICENSE` file.

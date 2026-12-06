@@ -19,6 +19,10 @@
 // Rust guideline compliant 2026-02-21
 use super::SotfEQ;
 use clap_sys::audio_buffer::clap_audio_buffer;
+use clap_sys::events::{
+    CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, clap_event_header, clap_event_param_value,
+    clap_input_events,
+};
 use clap_sys::ext::params::{CLAP_EXT_PARAMS, clap_plugin_params};
 use clap_sys::host::clap_host;
 use clap_sys::plugin::clap_plugin;
@@ -170,6 +174,38 @@ impl TestPlugin {
         value
     }
 
+    fn set_param(&self, param_id: &str, value: f64) {
+        let plugin = self.clap_plugin();
+        let params = unsafe {
+            ((*plugin).get_extension.unwrap())(plugin, CLAP_EXT_PARAMS.as_ptr())
+                .cast::<clap_plugin_params>()
+        };
+        let event = clap_event_param_value {
+            header: clap_event_header {
+                size: std::mem::size_of::<clap_event_param_value>() as u32,
+                time: 0,
+                space_id: CLAP_CORE_EVENT_SPACE_ID,
+                type_: CLAP_EVENT_PARAM_VALUE,
+                flags: 0,
+            },
+            param_id: hash_param_id(param_id),
+            cookie: std::ptr::null_mut(),
+            note_id: -1,
+            port_index: -1,
+            channel: -1,
+            key: -1,
+            value,
+        };
+        let events = [event];
+        let mut slice: &[clap_event_param_value] = &events;
+        let list = clap_input_events {
+            ctx: (&mut slice as *mut &[clap_event_param_value]).cast(),
+            size: Some(event_count),
+            get: Some(event_at),
+        };
+        unsafe { ((*params).flush.unwrap())(plugin, &list, std::ptr::null()) };
+    }
+
     fn get_state(&self) -> PluginState {
         self.wrapper.get_state_object()
     }
@@ -195,6 +231,15 @@ impl TestPlugin {
             assert!(((*plugin).start_processing.unwrap())(plugin));
         }
         self.active.set(true);
+    }
+
+    fn deactivate(&self) {
+        let plugin = self.clap_plugin();
+        unsafe {
+            ((*plugin).stop_processing.unwrap())(plugin);
+            ((*plugin).deactivate.unwrap())(plugin);
+        }
+        self.active.set(false);
     }
 
     fn process_block(&self, first_frame: usize) -> [Vec<f32>; 2] {
@@ -281,6 +326,98 @@ fn hash_param_id(id: &str) -> u32 {
         hash = hash.wrapping_mul(31).wrapping_add(byte as u32);
     }
     hash & !(1 << 31)
+}
+
+unsafe extern "C" fn event_count(list: *const clap_input_events) -> u32 {
+    let events = unsafe { (*list).ctx.cast::<&[clap_event_param_value]>().read() };
+    events.len() as u32
+}
+
+unsafe extern "C" fn event_at(
+    list: *const clap_input_events,
+    index: u32,
+) -> *const clap_event_header {
+    let events = unsafe { (*list).ctx.cast::<&[clap_event_param_value]>().read() };
+    events
+        .get(index as usize)
+        .map_or(std::ptr::null(), |event| &event.header)
+}
+
+#[test]
+fn restartable_eq_change_keeps_prepared_audio_until_reactivation() {
+    let subject = TestPlugin::new();
+    let control = TestPlugin::new();
+    subject.activate();
+    control.activate();
+    assert_same_audio(&subject.process_blocks(0, 4), &control.process_blocks(0, 4));
+    let callbacks = subject.state().callback_requests.load(Ordering::Acquire);
+    subject.set_param("band_0_order", 1.0);
+    assert_same_audio(
+        &subject.process_blocks(4 * FRAMES, 4),
+        &control.process_blocks(4 * FRAMES, 4),
+    );
+    subject.set_param("band_0_gain", 0.625);
+    control.set_param("band_0_gain", 0.625);
+    assert_same_audio(
+        &subject.process_blocks(8 * FRAMES, 4),
+        &control.process_blocks(8 * FRAMES, 4),
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while subject.state().callback_requests.load(Ordering::Acquire) <= callbacks
+        && std::time::Instant::now() < deadline
+    {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert!(subject.state().callback_requests.load(Ordering::Acquire) > callbacks);
+    let plugin = subject.clap_plugin();
+    unsafe { ((*plugin).on_main_thread.unwrap())(plugin) };
+    assert!(subject.state().restart_requests.load(Ordering::Acquire) > 0);
+    subject.deactivate();
+    subject.activate();
+    let reference = TestPlugin::new();
+    reference.set_param("band_0_order", 1.0);
+    reference.set_param("band_0_gain", 0.625);
+    reference.activate();
+    assert_same_audio(
+        &subject.process_blocks(0, 4),
+        &reference.process_blocks(0, 4),
+    );
+}
+
+#[test]
+fn invalid_pair_apply_keeps_old_audio_and_defers_reactivation() {
+    let subject = TestPlugin::new();
+    let control = TestPlugin::new();
+    subject.activate();
+    control.activate();
+    subject.set_param("stereo_pairs_enabled", 1.0);
+    subject.set_param("stereo_pairs_count", 4.0);
+    for (index, [first, second]) in [[10, 3], [15, 8], [7, 11], [11, 10]]
+        .into_iter()
+        .enumerate()
+    {
+        subject.set_param(&format!("stereo_pair_{index}_first"), f64::from(first));
+        subject.set_param(&format!("stereo_pair_{index}_second"), f64::from(second));
+    }
+    subject.set_param("stereo_pairs_apply", 1.0);
+    assert_same_audio(&subject.process_blocks(0, 4), &control.process_blocks(0, 4));
+    subject.deactivate();
+    // The invalid draft defers: reactivation succeeds on the committed
+    // (disabled) route and keeps the old audio.
+    subject.activate();
+    assert_same_audio(&subject.process_blocks(0, 4), &control.process_blocks(0, 4));
+    subject.deactivate();
+    subject.set_param("stereo_pairs_count", 1.0);
+    subject.set_param("stereo_pair_0_first", 0.0);
+    subject.set_param("stereo_pair_0_second", 1.0);
+    subject.set_param("stereo_pairs_apply", 1.0);
+    subject.activate();
+    let reference = TestPlugin::new();
+    reference.activate();
+    assert_same_audio(
+        &subject.process_blocks(0, 4),
+        &reference.process_blocks(0, 4),
+    );
 }
 
 fn assert_same_audio(left: &[Vec<f32>; 2], right: &[Vec<f32>; 2]) {

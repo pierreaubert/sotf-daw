@@ -127,8 +127,8 @@ pub const fn output_trim_param_spec(group: &'static str) -> ParamSpec {
 
 /// One `math-analog` model with a uniform control surface.
 ///
-/// Owns no scratch buffers: processing happens in place on the caller's
-/// interleaved buffer, chunked at the prepared block size.
+/// Processing happens in place on the caller's interleaved buffer. A single
+/// preallocated frame supports live color-to-bypass transitions.
 pub struct AnalogColorStage {
     model: AnalogModel,
     spec: ProcessSpec,
@@ -138,6 +138,12 @@ pub struct AnalogColorStage {
     color: Option<f32>,
     character: Option<f32>,
     output_trim_db: Option<f32>,
+    dry_frame: Vec<f32>,
+    stream_started: bool,
+    fade_gain: f32,
+    fade_step: f32,
+    fade_remaining: usize,
+    pending_zero: bool,
 }
 
 impl AnalogColorStage {
@@ -152,6 +158,12 @@ impl AnalogColorStage {
             color: None,
             character: None,
             output_trim_db: None,
+            dry_frame: vec![0.0; channels],
+            stream_started: false,
+            fade_gain: 1.0,
+            fade_step: 0.0,
+            fade_remaining: 0,
+            pending_zero: false,
         }
     }
 
@@ -183,6 +195,12 @@ impl AnalogColorStage {
         self.model.prepare(spec).map_err(|e| e.to_string())?;
         self.spec = spec;
         self.prepared = true;
+        if self.pending_zero {
+            self.set_color(0.0)?;
+        }
+        self.fade_gain = 1.0;
+        self.fade_remaining = 0;
+        self.stream_started = false;
         Ok(())
     }
 
@@ -211,6 +229,12 @@ impl AnalogColorStage {
             color: self.color,
             character: self.character,
             output_trim_db: self.output_trim_db,
+            dry_frame: vec![0.0; self.spec.channels],
+            stream_started: false,
+            fade_gain: 1.0,
+            fade_step: 0.0,
+            fade_remaining: 0,
+            pending_zero: false,
         };
         if let Some(value) = self.drive_db {
             replacement.set_drive_db(value)?;
@@ -272,6 +296,15 @@ impl AnalogColorStage {
     /// Nonzero targets use the model's 10 ms smoother. Zero takes effect
     /// immediately, preserving dry audio while the internal model state runs.
     pub fn set_color(&mut self, value: f32) -> Result<(), String> {
+        self.set_model_color(value)?;
+        self.color = Some(value);
+        self.fade_gain = 1.0;
+        self.fade_remaining = 0;
+        self.pending_zero = false;
+        Ok(())
+    }
+
+    fn set_model_color(&mut self, value: f32) -> Result<(), String> {
         map_err(match &mut self.model {
             AnalogModel::Harmonics(m) => m.set_amount(value),
             AnalogModel::Static(m) => m.set_amount(value),
@@ -282,9 +315,42 @@ impl AnalogColorStage {
             model @ (AnalogModel::DiodeClipper(_)
             | AnalogModel::TriodeStage(_)
             | AnalogModel::ToneStack(_)) => Err(AnalogError::UnknownModelId(model.model_id())),
-        })?;
-        self.color = Some(value);
+        })
+    }
+
+    /// Apply a live color edit without an abrupt transition to dry audio.
+    /// Before the first audio frame, this retains immediate preset behavior.
+    ///
+    /// # Errors
+    ///
+    /// Rejects values outside the selected model's valid color range.
+    pub fn set_color_for_automation(&mut self, value: f32) -> Result<(), String> {
+        if !self.stream_started {
+            return self.set_color(value);
+        }
+        if self.color == Some(value) {
+            return Ok(());
+        }
+        if value == 0.0 {
+            self.color = Some(value);
+            self.pending_zero = true;
+            self.start_color_fade(0.0);
+        } else {
+            self.set_model_color(value)?;
+            self.color = Some(value);
+            if self.fade_remaining != 0 {
+                self.pending_zero = false;
+                self.start_color_fade(1.0);
+            }
+        }
         Ok(())
+    }
+
+    fn start_color_fade(&mut self, target: f32) {
+        // Match the underlying model's 10 ms control-smoothing time scale.
+        let frames = (f64::from(self.spec.sample_rate) * 0.010).round().max(1.0) as usize;
+        self.fade_remaining = frames;
+        self.fade_step = (target - self.fade_gain) / frames as f32;
     }
 
     /// Set timbre in 0..1.
@@ -329,6 +395,14 @@ impl AnalogColorStage {
     /// Clear model state without changing controls or layout.
     pub fn reset(&mut self) {
         self.model.reset();
+        if self.pending_zero {
+            // Zero was validated when the transition was requested.
+            let _ = self.set_color(0.0);
+        }
+        self.fade_gain = 1.0;
+        self.fade_remaining = 0;
+        self.pending_zero = false;
+        self.stream_started = false;
     }
 
     /// Additional latency introduced by the prepared model, in samples.
@@ -359,7 +433,42 @@ impl AnalogColorStage {
                 total
             ));
         }
+        if frames > 0 {
+            self.stream_started = true;
+        }
         let mut done = 0;
+        while done < frames && self.fade_remaining > 0 {
+            let start = done * channels;
+            let frame = &mut samples[start..start + channels];
+            for (dry, input) in self.dry_frame.iter_mut().zip(frame.iter().copied()) {
+                // Match math-analog's input safety rail and denormal policy.
+                *dry = if input.is_finite() && input.abs() >= f32::MIN_POSITIVE {
+                    input.clamp(-16.0, 16.0)
+                } else {
+                    0.0
+                };
+            }
+            self.model
+                .process_interleaved(frame, 1)
+                .map_err(|e| e.to_string())?;
+            self.fade_remaining -= 1;
+            self.fade_gain = if self.fade_remaining == 0 {
+                if self.pending_zero { 0.0 } else { 1.0 }
+            } else {
+                (self.fade_gain + self.fade_step).clamp(0.0, 1.0)
+            };
+            for (wet, dry) in frame.iter_mut().zip(&self.dry_frame) {
+                *wet = if self.fade_gain == 0.0 {
+                    *dry
+                } else {
+                    *dry + (*wet - *dry) * self.fade_gain
+                };
+            }
+            done += 1;
+            if self.fade_remaining == 0 && self.pending_zero {
+                self.set_color(0.0)?;
+            }
+        }
         while done < frames {
             let chunk = (frames - done).min(self.spec.max_block_frames);
             let start = done * channels;

@@ -27,8 +27,8 @@ pub struct LoadedSofa {
 /// Load physical HRIR samples and materialize supported SOFA `Data.Delay` values.
 ///
 /// SOFA fields are parsed from one immutable byte buffer. Missing or all-zero
-/// `Data.Delay` preserves the original samples and IR length. SQLite cache paths
-/// retain the dependency loader: old caches contain no recoverable delay metadata.
+/// `Data.Delay` preserves the original samples and IR length. SQLite caches
+/// require delay provenance; unverified caches must be rebuilt from the original SOFA file.
 /// Coordinate defaults and the legacy scalar sampling-rate attribute are preserved.
 /// Work and allocations occur on the control thread, before filter publication.
 ///
@@ -43,9 +43,23 @@ pub fn load_sofa(path: impl AsRef<Path>) -> Result<LoadedSofa, String> {
         path.extension().and_then(|ext| ext.to_str()),
         Some("hrtfdb" | "sqlite" | "db")
     ) {
+        use rusqlite::OptionalExtension;
+        let conn = rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|e| format!("Cannot open HRTF cache '{}': {e}", path.display()))?;
+        let provenance: Option<String> = conn.query_row(
+            "SELECT value FROM metadata WHERE key = 'delay_provenance'", [], |row| row.get(0)
+        ).optional().map_err(|e| format!("Cannot read HRTF cache provenance '{}': {e}", path.display()))?;
+        let delay_applied = match provenance.as_deref() {
+            Some("none_v1") => false,
+            Some("materialized_v1") => true,
+            None => {
+                return Err(format!("HRTF cache '{}' has unknown Data.Delay provenance; load or rebuild from the original SOFA file", path.display()));
+            }
+            Some(value) => return Err(format!("Unsupported HRTF cache delay provenance: {value:?}")),
+        };
         return SofaFile::load(path).map(|data| LoadedSofa {
             data,
-            delay_applied: false,
+            delay_applied,
             delay_rebase_samples: 0,
             delay_rebase_seconds: 0.0,
         });

@@ -291,6 +291,33 @@ fn canonical_param_id<'a>(plugin_type: &str, param_id: &'a str) -> std::borrow::
 }
 
 impl ParameterMap {
+    /// Compare the complete C-visible descriptor set, including order.
+    pub(crate) fn has_same_infos(&self, other: &Self) -> bool {
+        self.cached_infos.len() == other.cached_infos.len()
+            && self
+                .cached_infos
+                .iter()
+                .zip(&other.cached_infos)
+                .all(|(a, b)| {
+                    // SAFETY: Each pointer is a CString owned by its live map.
+                    let strings_equal = unsafe {
+                        CStr::from_ptr(a.id) == CStr::from_ptr(b.id)
+                            && CStr::from_ptr(a.name) == CStr::from_ptr(b.name)
+                            && CStr::from_ptr(a.unit) == CStr::from_ptr(b.unit)
+                    };
+                    strings_equal
+                        && a.min_value.to_bits() == b.min_value.to_bits()
+                        && a.max_value.to_bits() == b.max_value.to_bits()
+                        && a.default_value.to_bits() == b.default_value.to_bits()
+                        && a.steps == b.steps
+                        && a.logarithmic == b.logarithmic
+                })
+    }
+
+    pub(crate) fn swap_infos(&mut self, other: &mut Self) {
+        std::mem::swap(&mut self.cached_infos, &mut other.cached_infos);
+    }
+
     /// Create parameter map from a plugin using its ParamSpec definitions.
     pub fn from_plugin(plugin: &dyn Plugin, plugin_type: &str) -> Self {
         Self::from_specs(plugin, plugin_type, get_param_specs(plugin_type))

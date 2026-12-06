@@ -397,50 +397,27 @@ fn stop_and_resume_keep_dropping_old_audio_until_fifo_flush() {
 }
 
 #[test]
-fn pause_resume_waits_for_callback_flush_and_accepts_audio_afterwards() {
-    for resume_before_flush in [false, true] {
-        let mut fixture = Fixture::new(&[0.75; 12]);
-        fixture.worker.send_command(PlaybackCommand::Pause).unwrap();
-        wait_until(|| {
-            fixture
-                .context
-                .state
-                .flush_requested
-                .load(Ordering::Acquire)
-        });
-        if resume_before_flush {
-            fixture
-                .worker
-                .send_command(PlaybackCommand::Resume { epoch: 0 })
-                .unwrap();
-        }
-        fixture.send(frame(0.25, 2));
-        fixture.expect_recycled(0.25, 4);
-        assert_eq!(fixture.callback(4), vec![0.0; 4]);
-        assert_eq!(fixture.callback(8), vec![0.0; 8]);
-        if !resume_before_flush {
-            fixture.send(frame(0.5, 2));
-            fixture.expect_recycled(0.5, 4);
-            assert_eq!(fixture.callback(4), vec![0.0; 4]);
-            fixture
-                .worker
-                .send_command(PlaybackCommand::Resume { epoch: 0 })
-                .unwrap();
-        }
-        // This later command reply is a FIFO barrier for Resume processing.
-        {
-            let actual = fixture.worker.reconfigure(48_000, 2).unwrap();
-            assert_eq!(
-                (actual.sample_rate, actual.channels),
-                (FORMAT.sample_rate, FORMAT.channels)
-            );
-            assert!(actual.output_generation > 0);
-        }
-        fixture.send(frame(0.75, 2));
-        fixture.expect_recycled(0.75, 4);
-        assert_eq!(fixture.callback(4), vec![0.75; 4]);
-        fixture.finish();
-    }
+fn pause_resume_preserves_numbered_samples_and_pending_frame() {
+    let mut fixture = Fixture::new(&[0.1, 0.2, 0.3, 0.4]);
+    fixture.worker.send_command(PlaybackCommand::Pause).unwrap();
+    wait_until(|| fixture.context.state.paused.load(Ordering::Acquire));
+    fixture.send(frame(0.5, 2));
+    assert_eq!(fixture.callback(4), vec![0.0; 4]);
+    assert!(
+        fixture
+            .recycled
+            .recv_timeout(Duration::from_millis(20))
+            .is_err()
+    );
+    fixture
+        .worker
+        .send_command(PlaybackCommand::Resume { epoch: 0 })
+        .unwrap();
+    wait_until(|| !fixture.context.state.paused.load(Ordering::Acquire));
+    assert_eq!(fixture.callback(4), vec![0.1, 0.2, 0.3, 0.4]);
+    fixture.expect_recycled(0.5, 4);
+    assert_eq!(fixture.callback(4), vec![0.5; 4]);
+    fixture.finish();
 }
 
 #[test]
@@ -1255,4 +1232,104 @@ fn stub_wrapper_retained_probe_returns_shared_atomic() {
         retained_output_peak_bits: Arc::clone(&retained),
     };
     assert!(Arc::ptr_eq(&worker.retained_output_peak_bits(), &retained));
+}
+
+#[test]
+fn paused_stream_boundary_discards_old_samples_and_preserves_new_audio() {
+    let mut fixture = Fixture::new(&[0.1, 0.2, 0.3, 0.4]);
+    fixture.worker.send_command(PlaybackCommand::Pause).unwrap();
+    wait_until(|| fixture.context.state.paused.load(Ordering::Acquire));
+    fixture.send(frame(0.25, 2));
+    fixture
+        .worker
+        .send_command(PlaybackCommand::PrepareStreamFlush)
+        .unwrap();
+    fixture.send(ProcessingMessage::Flush);
+    fixture.send(frame(0.75, 2));
+    wait_until(|| {
+        fixture
+            .context
+            .state
+            .flush_requested
+            .load(Ordering::Acquire)
+    });
+    assert_eq!(fixture.callback(4), vec![0.0; 4]);
+    fixture.expect_recycled(0.25, 4);
+    fixture
+        .worker
+        .send_command(PlaybackCommand::Resume { epoch: 0 })
+        .unwrap();
+    wait_until(|| !fixture.context.state.paused.load(Ordering::Acquire));
+    fixture.expect_recycled(0.75, 4);
+    assert_eq!(fixture.callback(4), vec![0.75; 4]);
+    fixture.finish();
+}
+
+#[test]
+fn two_paused_stream_boundaries_discard_both_stale_generations() {
+    let mut fixture = Fixture::new(&[0.1, 0.2, 0.3, 0.4]);
+    fixture.worker.send_command(PlaybackCommand::Pause).unwrap();
+    wait_until(|| fixture.context.state.paused.load(Ordering::Acquire));
+    fixture
+        .worker
+        .send_command(PlaybackCommand::PrepareStreamFlush)
+        .unwrap();
+    fixture
+        .worker
+        .send_command(PlaybackCommand::PrepareStreamFlush)
+        .unwrap();
+    fixture.send(frame(0.25, 2));
+    fixture.send(ProcessingMessage::Flush);
+    fixture.send(frame(0.5, 2));
+    fixture.send(ProcessingMessage::Flush);
+    fixture.send(frame(0.75, 2));
+    wait_until(|| {
+        fixture
+            .context
+            .state
+            .flush_requested
+            .load(Ordering::Acquire)
+    });
+    assert_eq!(fixture.callback(4), vec![0.0; 4]);
+    fixture.expect_recycled(0.25, 4);
+    fixture.expect_recycled(0.5, 4);
+    fixture
+        .worker
+        .send_command(PlaybackCommand::Resume { epoch: 0 })
+        .unwrap();
+    wait_until(|| !fixture.context.state.paused.load(Ordering::Acquire));
+    fixture.expect_recycled(0.75, 4);
+    assert_eq!(fixture.callback(4), vec![0.75; 4]);
+    fixture.finish();
+}
+
+#[test]
+fn stop_while_paused_discards_old_audio_and_allows_new_track() {
+    let mut fixture = Fixture::new(&[0.1, 0.2, 0.3, 0.4]);
+    fixture.worker.send_command(PlaybackCommand::Pause).unwrap();
+    wait_until(|| fixture.context.state.paused.load(Ordering::Acquire));
+    let (request, ack) = PlaybackStopRequest::new();
+    fixture
+        .worker
+        .send_command(PlaybackCommand::Stop(request))
+        .unwrap();
+    wait_until(|| {
+        fixture
+            .context
+            .state
+            .flush_requested
+            .load(Ordering::Acquire)
+    });
+    assert_eq!(fixture.callback(4), vec![0.0; 4]);
+    ack.recv_timeout(WAIT).unwrap();
+    fixture.send(ProcessingMessage::Flush);
+    fixture
+        .worker
+        .send_command(PlaybackCommand::Resume { epoch: 1 })
+        .unwrap();
+    wait_until(|| !fixture.context.state.paused.load(Ordering::Acquire));
+    fixture.send(frame(0.75, 2));
+    fixture.expect_recycled(0.75, 4);
+    assert_eq!(fixture.callback(4), vec![0.75; 4]);
+    fixture.finish();
 }

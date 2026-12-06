@@ -647,9 +647,11 @@ pub enum PlaybackCommand {
     SetVolume(f32),
     /// Mute/unmute
     Mute(bool),
-    /// Discard buffered audio and hold incoming frames until resumed.
+    /// Silence output while preserving buffered audio until resumed.
     Pause,
-    /// Resume accepting frames after a pause once the callback-side flush completes.
+    /// Invalidate paused audio before a queued stream boundary.
+    PrepareStreamFlush,
+    /// Resume accepting frames after a pause or callback-side flush.
     ///
     /// Carries the manager's playback epoch: a changed epoch fences the
     /// previous stream (residual reset, EOS flags cleared); an unchanged

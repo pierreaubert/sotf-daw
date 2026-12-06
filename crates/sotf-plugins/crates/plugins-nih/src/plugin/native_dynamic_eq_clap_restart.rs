@@ -396,7 +396,7 @@ fn direct_shelf_reference(first_frame: usize, block_count: usize) -> [Vec<f32>; 
         SAMPLE_RATE as u32,
     )
     .unwrap();
-    plugin.initialize(SAMPLE_RATE as u32).unwrap();
+    plugin.initialize(SAMPLE_RATE).unwrap();
 
     let sample_count = block_count * FRAMES;
     let mut output = [

@@ -190,6 +190,92 @@ fn preflight(case: Case, fixture: &Fixture) -> Result<(), String> {
     )
 }
 
+fn impulse_value(channel: usize) -> f64 {
+    (channel + 1) as f64 / 64.0
+}
+
+fn expected_impulse(case: Case, frame: usize, output: usize, length: usize, latency: usize) -> f64 {
+    let Some(tap) = frame.checked_sub(latency).filter(|&tap| tap < length) else {
+        return 0.0;
+    };
+    let coefficient = |channel: usize| (((tap * 17 + channel * 13) % 61) as f64 - 30.0) / 2048.0;
+    if case.matrix {
+        impulse_value(0) * coefficient(output) + impulse_value(1) * coefficient(2 + output)
+    } else {
+        impulse_value(output) * coefficient(output % case.ir_channels)
+    }
+}
+
+fn check_impulse_block(
+    samples: &[f32],
+    case: Case,
+    start: usize,
+    length: usize,
+    latency: usize,
+) -> Result<f64, String> {
+    let mut max_error = 0.0_f64;
+    for (index, &actual) in samples.iter().enumerate() {
+        let frame = start + index / case.outputs;
+        let channel = index % case.outputs;
+        let expected = expected_impulse(case, frame, channel, length, latency);
+        let error = (f64::from(actual) - expected).abs();
+        if !error.is_finite() || error > 1e-5 {
+            return Err(format!(
+                "impulse mismatch at frame {frame}, channel {channel}: got {actual}, expected {expected}"
+            ));
+        }
+        max_error = max_error.max(error);
+    }
+    Ok(max_error)
+}
+
+fn check_impulse_length(actual: usize, expected: usize) -> Result<(), String> {
+    if actual != expected {
+        return Err(format!(
+            "impulse response length: got {actual} frames, expected {expected}"
+        ));
+    }
+    Ok(())
+}
+
+fn verify_impulse(plugin: &mut dyn Plugin, case: Case, length: usize) -> Result<Value, String> {
+    plugin.reset();
+    let latency = plugin.latency_samples();
+    let input: Vec<f32> = (0..case.outputs)
+        .map(|ch| impulse_value(ch) as f32)
+        .collect();
+    let mut first = vec![0.0; case.outputs];
+    if plugin.process(&input, &mut first, &ProcessContext::new(case.rate, 1))? != 1 {
+        return Err("impulse callback returned wrong frame count".into());
+    }
+    let mut max_error = check_impulse_block(&first, case, 0, length, latency)?;
+    let mut frame = 1;
+    let expected_frames = latency + length;
+    let mut output = vec![0.0; 1024 * case.outputs];
+    loop {
+        let result = plugin.drain(&mut output, &ProcessContext::new(case.rate, 0))?;
+        if result.frames > 1024 || frame + result.frames > expected_frames {
+            return Err("impulse drain exceeded expected response length".into());
+        }
+        max_error = max_error.max(check_impulse_block(
+            &output[..result.frames * case.outputs],
+            case,
+            frame,
+            length,
+            latency,
+        )?);
+        frame += result.frames;
+        if result.complete {
+            break;
+        }
+        if result.frames == 0 {
+            return Err("impulse drain made no progress".into());
+        }
+    }
+    check_impulse_length(frame, expected_frames)?;
+    Ok(json!({"frames": frame, "max_absolute_error": max_error, "tolerance": 1e-5}))
+}
+
 fn measure(
     plugin: &mut dyn Plugin,
     case: Case,
@@ -299,6 +385,7 @@ fn run(case: Case, id: usize) -> Result<Value, String> {
         let calls = 256.max((largest_period * 4).div_ceil(frames));
         steady.push(measure(&mut plugin, case, frames, calls)?);
     }
+    let impulse = verify_impulse(&mut plugin, case, length)?;
     Ok(
         json!({"event":"case_result","geometry":case.geometry(),"ir_frames":length,
         "ir_seconds":length as f64/f64::from(case.rate),"estimate_bytes":case.estimate(length),
@@ -309,7 +396,7 @@ fn run(case: Case, id: usize) -> Result<Value, String> {
         "baseline_largest_period_frames":baseline_largest_period,
         "actual_largest_period_frames":actual_largest_period,
         "measured_largest_period_frames":largest_period,
-        "warm":warm,"steady":steady}),
+        "warm":warm,"steady":steady,"impulse":impulse}),
     )
 }
 fn emit(value: Value) {
@@ -375,5 +462,158 @@ fn main() {
     );
     if failed_cases != 0 {
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "constructs all 21 UPC admission-boundary fixtures"]
+    fn upc_admission_boundaries_match_full_impulse_responses() {
+        let mut id = 100_000;
+        for rate in [48_000, 96_000, 192_000] {
+            for (outputs, ir_channels, matrix) in [
+                (2, 1, false),
+                (2, 2, false),
+                (12, 1, false),
+                (12, 12, false),
+                (32, 1, false),
+                (32, 32, false),
+                (2, 4, true),
+            ] {
+                let case = Case {
+                    rate,
+                    outputs,
+                    ir_channels,
+                    matrix,
+                    nupc: false,
+                    head: false,
+                };
+                let length = case.boundary();
+                id += 1;
+                let over = fixture(case, length + 1, id * 2).unwrap();
+                assert!(preflight(case, &over).is_err());
+                drop(over);
+                let file = fixture(case, length, id * 2 + 1).unwrap();
+                preflight(case, &file).unwrap();
+                let plugin = ConvolutionPlugin::from_params_with_routing(
+                    outputs,
+                    rate,
+                    ConvolutionPluginParams {
+                        ir_file: file.0.to_string_lossy().into_owned(),
+                        use_nupc: false,
+                        ..Default::default()
+                    },
+                    matrix,
+                )
+                .unwrap();
+                let mut plugin = ParametricInPlacePluginAdapter::new(plugin);
+                Plugin::initialize(&mut plugin, f64::from(rate)).unwrap();
+                let latency = plugin.latency_samples();
+                let impulse = verify_impulse(&mut plugin, case, length).unwrap();
+                assert_eq!(
+                    impulse["frames"].as_u64().unwrap() as usize,
+                    length + latency
+                );
+                emit(
+                    json!({"geometry": case.geometry(), "ir_frames": length, "latency_frames": latency, "impulse": impulse}),
+                );
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "constructs an admission-boundary fixture"]
+    fn head_nupc_192k_12_channel_boundary() {
+        let case = Case {
+            rate: 192_000,
+            outputs: 12,
+            ir_channels: 1,
+            nupc: true,
+            head: true,
+            matrix: false,
+        };
+        let result = run(case, 90_001).unwrap();
+        println!("{result}");
+    }
+
+    #[test]
+    #[ignore = "constructs an admission-boundary fixture"]
+    fn boundary_fixture_matches_full_impulse_response() {
+        let case = Case {
+            rate: 96_000,
+            outputs: 12,
+            ir_channels: 1,
+            nupc: false,
+            head: false,
+            matrix: false,
+        };
+        let length = case.boundary();
+        let result = run(case, 90_000).unwrap();
+        assert_eq!(
+            result["impulse"]["frames"].as_u64().unwrap() as usize,
+            length + result["latency_frames"].as_u64().unwrap() as usize
+        );
+        println!("{result}");
+    }
+
+    #[test]
+    fn full_impulse_oracle_checks_routes_and_rejects_silence_and_swaps() {
+        assert!(check_impulse_length(2052, 2053).is_err());
+        let mut id = 0;
+        for (outputs, ir_channels, matrix) in [
+            (2, 1, false),
+            (2, 2, false),
+            (12, 1, false),
+            (12, 12, false),
+            (32, 1, false),
+            (32, 32, false),
+            (2, 4, true),
+        ] {
+            for (nupc, head) in [(false, false), (true, false), (true, true)] {
+                let case = Case {
+                    rate: 48_000,
+                    outputs,
+                    ir_channels,
+                    nupc,
+                    head,
+                    matrix,
+                };
+                id += 1;
+                let file = fixture(case, 2053, id).unwrap();
+                preflight(case, &file).unwrap();
+                let plugin = ConvolutionPlugin::from_params_with_routing(
+                    outputs,
+                    case.rate,
+                    ConvolutionPluginParams {
+                        ir_file: file.0.to_string_lossy().into_owned(),
+                        use_nupc: nupc,
+                        zero_latency_head: head,
+                        head_taps: HEAD,
+                        ..Default::default()
+                    },
+                    matrix,
+                )
+                .unwrap();
+                let mut plugin = ParametricInPlacePluginAdapter::new(plugin);
+                Plugin::initialize(&mut plugin, f64::from(case.rate)).unwrap();
+                let result = verify_impulse(&mut plugin, case, 2053).unwrap();
+                assert_eq!(
+                    result["frames"].as_u64().unwrap() as usize,
+                    2053 + plugin.latency_samples()
+                );
+                let latency = plugin.latency_samples();
+                let mut frame: Vec<f32> = (0..outputs)
+                    .map(|ch| expected_impulse(case, latency, ch, 2053, latency) as f32)
+                    .collect();
+                assert!(
+                    check_impulse_block(&vec![0.0; outputs], case, latency, 2053, latency).is_err()
+                );
+                frame.swap(0, 1);
+                assert!(check_impulse_block(&frame, case, latency, 2053, latency).is_err());
+            }
+        }
     }
 }

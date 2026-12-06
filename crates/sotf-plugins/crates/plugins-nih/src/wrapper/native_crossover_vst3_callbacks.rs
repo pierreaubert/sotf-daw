@@ -271,13 +271,13 @@ fn direct_reference(
     let params = state_params(state_bytes);
     let plugin = crate::params::configuration::create_plugin_with_input_channels(
         "Crossover",
-        SAMPLE_RATE,
+        f64::from(SAMPLE_RATE),
         &params,
         width,
     )
     .unwrap();
     let mut plugin = plugins_bridge::prepare_standalone_plugin(plugin, FRAMES).unwrap();
-    plugin.initialize(SAMPLE_RATE).unwrap();
+    plugin.initialize(f64::from(SAMPLE_RATE)).unwrap();
     params.sync_to_plugin(plugin.as_mut()).unwrap();
 
     let input_width = width;

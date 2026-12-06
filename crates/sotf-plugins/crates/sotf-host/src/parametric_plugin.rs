@@ -207,6 +207,11 @@ pub trait ParametricPlugin: Send {
         crate::plugin::TailLength::Unknown
     }
 
+    /// Deliberate native drain cutoff; see [`crate::plugin::Plugin::drain_cutoff_frames`].
+    fn drain_cutoff_frames(&self) -> Option<u64> {
+        None
+    }
+
     /// State-independent zero-input response bound; see [`crate::plugin::Plugin::tail_support`].
     fn tail_support(&self) -> Option<u64> {
         None
@@ -464,6 +469,10 @@ impl<T: ParametricPlugin> Plugin for ParametricPluginAdapter<T> {
 
     fn tail_length(&self) -> crate::plugin::TailLength {
         self.plugin.tail_length()
+    }
+
+    fn drain_cutoff_frames(&self) -> Option<u64> {
+        self.plugin.drain_cutoff_frames()
     }
 
     fn tail_support(&self) -> Option<u64> {

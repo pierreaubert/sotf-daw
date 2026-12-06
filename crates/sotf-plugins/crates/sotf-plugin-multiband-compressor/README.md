@@ -84,6 +84,7 @@ in-place adapter can copy input to output before an inner `process` error;
 processing errors do not promise destination preservation. Drain capacity
 errors and direct/compiled EOS preflight retain their transactional guarantees.
 
-The native adapter and a same-width DawHost chain are verified to emit the
-selected extent. Host paths requiring finite mathematical metadata, including
-channel-changing drain, retain their existing Infinite-tail restrictions.
+The native adapter forwards the chosen extent to the host. A serial
+channel-changing chain can drain a recursive compressor with an explicit
+cutoff. Other stages in that chain must also declare finite support or an
+explicit cutoff.

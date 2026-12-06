@@ -2511,17 +2511,11 @@ impl Plugin for UpmixerPlugin {
     }
 
     fn initialize(&mut self, sample_rate: f64) -> PluginResult<()> {
-        const MIN_SAMPLE_RATE: u32 = 8_000;
-        const MAX_SAMPLE_RATE: u32 = 384_000;
-
-        if !sample_rate.is_finite()
-            || sample_rate < f64::from(MIN_SAMPLE_RATE)
-            || sample_rate > f64::from(MAX_SAMPLE_RATE)
-        {
-            return Err(format!(
-                "Invalid sample rate: {} Hz (valid range: {}-{} Hz)",
-                sample_rate, MIN_SAMPLE_RATE, MAX_SAMPLE_RATE
-            ));
+        // The FFT geometry is fixed and every rate-dependent table is
+        // bin-based, so any positive host rate activates; steering quality
+        // outside the usual audio range is the host's choice, not an error.
+        if !sample_rate.is_finite() || sample_rate <= 0.0 {
+            return Err(format!("Invalid sample rate: {sample_rate} Hz"));
         }
 
         if let Some(processor) = &mut self.surround_processor {

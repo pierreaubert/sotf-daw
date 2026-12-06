@@ -12,6 +12,8 @@ use crate::error::{IamfError, IamfResult};
 
 use symphonia_bundle_flac::FlacDecoder as SymFlacDecoder;
 use symphonia_codec_aac::AacDecoder as SymAacDecoder;
+use symphonia_common::mpeg::audio::{AudioObjectType, AudioSpecificConfig};
+use symphonia_core::audio::layouts::{CHANNEL_LAYOUT_MONO, CHANNEL_LAYOUT_STEREO};
 use symphonia_core::audio::{Audio, AudioBuffer, GenericAudioBufferRef};
 use symphonia_core::codecs::audio::well_known::{CODEC_ID_AAC, CODEC_ID_FLAC};
 use symphonia_core::codecs::audio::{
@@ -95,14 +97,33 @@ pub struct AacSubstreamDecoder {
     channels: usize,
 }
 
+pub(crate) fn aac_lc_config(bytes: &[u8]) -> IamfResult<AudioSpecificConfig> {
+    let asc = AudioSpecificConfig::read(bytes)
+        .map_err(|e| IamfError::CodecError(format!("Invalid AAC AudioSpecificConfig: {e}")))?;
+    if asc.object_type != AudioObjectType::Lc || asc.samples != 1024 || asc.sbr_present {
+        return Err(IamfError::UnsupportedCodec(
+            "IAMF requires AAC-LC with 1024-sample frames".into(),
+        ));
+    }
+    Ok(asc)
+}
+
 impl AacSubstreamDecoder {
-    pub fn new(channels: usize, sample_rate: u32, decoder_config: &[u8]) -> IamfResult<Self> {
-        if decoder_config.is_empty() {
-            return Err(IamfError::CodecError(
-                "AAC substream needs an AudioSpecificConfig decoder_config".into(),
-            ));
-        }
-        let params = base_params(CODEC_ID_AAC, sample_rate, decoder_config);
+    pub fn new(channels: usize, _sample_rate: u32, decoder_config: &[u8]) -> IamfResult<Self> {
+        let asc = aac_lc_config(decoder_config)?;
+        let layout = match channels {
+            1 => CHANNEL_LAYOUT_MONO,
+            2 => CHANNEL_LAYOUT_STEREO,
+            _ => {
+                return Err(IamfError::CodecError(format!(
+                    "Invalid AAC substream width: {channels}"
+                )));
+            }
+        };
+        // IAMF signals stereo in the ASC even for an uncoupled substream.
+        // Supply Symphonia the validated LC rate and the element's real width.
+        let mut params = base_params(CODEC_ID_AAC, asc.sample_rate, &[]);
+        params.with_channels(layout);
         let inner = SymAacDecoder::try_new(&params, &AudioDecoderOptions::default())
             .map_err(|e| IamfError::CodecError(format!("AAC setup failed: {e}")))?;
         Ok(Self { inner, channels })
@@ -192,6 +213,16 @@ mod tests {
             .chunks(2)
             .map(|c| u8::from_str_radix(std::str::from_utf8(c).unwrap(), 16).unwrap())
             .collect()
+    }
+
+    #[test]
+    fn iamf_mono_aac_uses_element_channel_count() {
+        // IAMF requires a stereo ASC, even for an uncoupled mono substream.
+        let mut decoder = AacSubstreamDecoder::new(1, 44_100, &h("1210")).unwrap();
+        // FFmpeg 9.1, 44.1 kHz mono AAC-LC silence, without its ADTS header.
+        let pcm = decoder.decode_frame(&h("00002007")).unwrap();
+        assert_eq!(pcm.len(), 1024);
+        assert!(pcm.iter().all(|sample| *sample == 0.0));
     }
 
     #[test]

@@ -255,6 +255,11 @@ pub trait InPlacePlugin: Send {
         super::TailLength::Unknown
     }
 
+    /// Deliberate native drain cutoff; see [`super::Plugin::drain_cutoff_frames`].
+    fn drain_cutoff_frames(&self) -> Option<u64> {
+        None
+    }
+
     /// State-independent zero-input response bound; see [`super::Plugin::tail_support`].
     fn tail_support(&self) -> Option<u64> {
         None

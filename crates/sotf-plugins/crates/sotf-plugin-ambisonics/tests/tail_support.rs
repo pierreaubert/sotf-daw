@@ -80,11 +80,34 @@ fn dual_band_retains_actual_filter_response_and_unknown_audio_support() {
     for algorithm in ["mode_matching", "allrad"] {
         for order in 1..=7 {
             let mut p = plugin(order, "7.1.4", algorithm, true, true);
+            let mut reference = plugin(order, "7.1.4", algorithm, true, true);
             assert_eq!(p.tail_length(), TailLength::Unknown);
             p.initialize(48000.0).unwrap();
+            reference.initialize(48000.0).unwrap();
             let mut impulse = vec![0.; p.input_channels()];
             impulse[0] = 0.25;
             let mut output = vec![0.; p.output_channels()];
+            p.process(&impulse, &mut output, &ProcessContext::new(48000, 1))
+                .unwrap();
+            reference
+                .process(&impulse, &mut output, &ProcessContext::new(48000, 1))
+                .unwrap();
+            let mut tail = vec![0.0; 256 * p.output_channels()];
+            let mut expected = tail.clone();
+            let zero = vec![0.0; 256 * p.input_channels()];
+            reference
+                .process(&zero, &mut expected, &ProcessContext::new(48000, 256))
+                .unwrap();
+            let step = p.drain(&mut tail, &ProcessContext::new(48000, 0)).unwrap();
+            assert_eq!(step.frames, 256);
+            assert!(!step.complete);
+            assert_eq!(tail, expected);
+            assert!(tail.iter().any(|sample| sample.abs() > 1e-6));
+            assert!(
+                p.process(&impulse, &mut output, &ProcessContext::new(48000, 1))
+                    .is_err()
+            );
+            p.reset();
             p.process(&impulse, &mut output, &ProcessContext::new(48000, 1))
                 .unwrap();
             let zeros = vec![0.; 2048 * p.input_channels()];
@@ -96,13 +119,21 @@ fn dual_band_retains_actual_filter_response_and_unknown_audio_support() {
                 "recursive response was not exercised"
             );
             assert_eq!(p.tail_length(), TailLength::Unknown);
-            // Work metadata describes the existing immediate drain, not audio support.
             assert_eq!(p.drain_call_bound().unwrap().get(), 1);
-            assert!(
-                p.drain(&mut [], &ProcessContext::new(48000, 0))
-                    .unwrap()
-                    .complete
-            );
         }
     }
+}
+
+#[test]
+fn silent_dual_band_stream_has_no_drain_frames() {
+    let mut p = plugin(1, "5.1", "mode_matching", true, true);
+    p.initialize(48_000.0).unwrap();
+    let input = vec![0.0; 17 * p.input_channels()];
+    let mut output = vec![0.0; 17 * p.output_channels()];
+    p.process(&input, &mut output, &ProcessContext::new(48_000, 17)).unwrap();
+    let mut sentinel = vec![1.0; p.output_channels()];
+    let result = p.drain(&mut sentinel, &ProcessContext::new(48_000, 0)).unwrap();
+    assert_eq!(result.frames, 0);
+    assert!(result.complete);
+    assert!(sentinel.iter().all(|sample| *sample == 1.0));
 }

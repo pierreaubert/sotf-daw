@@ -6,12 +6,17 @@ use sotf_host::parameters::{Parameter, ParameterId, ParameterValue};
 use sotf_host::parametric_in_place_plugin::ParametricInPlacePlugin;
 use sotf_host::parametric_plugin::{ParameterSchema, ParameterSet};
 use sotf_host::plugin::{
-    PluginCompileMetadata, PluginCostClass, PluginInfo, PluginResult, ProcessContext,
+    PluginCompileMetadata, PluginCostClass, PluginDrainResult, PluginInfo, PluginResult,
+    ProcessContext,
 };
 use sotf_host::simd::{enable_ftz_daz, flush_denormals_inplace};
 use sotf_host::smoothing::Smoother;
 
 const CROSSOVER_CONTROL_INTERVAL: usize = 16;
+// Recursive crossover decay is intentionally truncated after one second.
+const DRAIN_SECONDS: f64 = 1.0;
+const MAX_DRAIN_FRAMES: usize = 256;
+const DRAIN_STATE_FLOOR: f64 = 1e-12;
 
 // Finish one-pole controls when f32 rounding prevents further progress. This
 // keeps exact dry/unity targets reachable without a callback-level snap.
@@ -55,7 +60,11 @@ impl ComplementaryLowpass {
 
     fn set_frequency(&mut self, frequency: f32) {
         self.frequency = frequency;
-        let g = (std::f64::consts::PI * f64::from(frequency) / self.sample_rate).tan();
+        // Keep the one-pole design in its stable region when a host
+        // activates below twice the stored cutoff; the stored frequency
+        // (and frequency()) keep the host value.
+        let effective = f64::from(frequency).min(self.sample_rate * 0.495);
+        let g = (std::f64::consts::PI * effective / self.sample_rate).tan();
         self.coefficient = g / (1.0 + g);
     }
 
@@ -97,6 +106,9 @@ pub struct StereoImagerPlugin {
     pub(super) mix_smoother: Smoother,
 
     pub(super) crossover_control_phase: usize,
+    has_input: bool,
+    drain_remaining: Option<usize>,
+    draining: bool,
     #[cfg(test)]
     pub(super) crossover_update_count: usize,
 
@@ -104,6 +116,11 @@ pub struct StereoImagerPlugin {
 }
 
 impl StereoImagerPlugin {
+    fn crossover_is_quiet(&self) -> bool {
+        self.crossover_low.state.abs() <= DRAIN_STATE_FLOOR
+            && self.crossover_high.state.abs() <= DRAIN_STATE_FLOOR
+    }
+
     pub fn try_new(channels: usize, params: StereoImagerPluginParams) -> PluginResult<Self> {
         if channels != 2 {
             return Err(format!(
@@ -126,8 +143,8 @@ impl StereoImagerPlugin {
                 ));
             }
         }
-        if params.low_mid_freq >= params.mid_high_freq {
-            return Err("low_mid_freq must be lower than mid_high_freq".into());
+        if params.low_mid_freq > params.mid_high_freq {
+            return Err("low_mid_freq must not exceed mid_high_freq".into());
         }
         Ok(Self::new_validated(channels, params))
     }
@@ -168,6 +185,9 @@ impl StereoImagerPlugin {
             mix_smoother: Smoother::new(params.mix, SMOOTHING_MS, sr),
 
             crossover_control_phase: 0,
+            has_input: false,
+            drain_remaining: None,
+            draining: false,
             #[cfg(test)]
             crossover_update_count: 0,
 
@@ -304,13 +324,12 @@ impl StereoImagerPlugin {
                 _ => return Err(format!("Unknown parameter: {}", id)),
             }
         }
-        if low_mid_freq.unwrap_or(self.low_mid_freq) >= mid_high_freq.unwrap_or(self.mid_high_freq)
+        if low_mid_freq.unwrap_or(self.low_mid_freq) > mid_high_freq.unwrap_or(self.mid_high_freq)
         {
-            return Err("low_mid_freq must be lower than mid_high_freq".into());
+            return Err("low_mid_freq must not exceed mid_high_freq".into());
         }
-        if mid_high_freq.unwrap_or(self.mid_high_freq) >= self.sample_rate as f32 * 0.5 {
-            return Err("mid_high_freq must be below Nyquist".into());
-        }
+        // mid_high_freq above Nyquist clamps inside ComplementaryLowpass;
+        // the stored value survives a return to a higher rate.
 
         // Phase 2: commit. Every value above already passed validation.
         if let Some(v) = width {
@@ -425,13 +444,6 @@ impl ParametricInPlacePlugin for StereoImagerPlugin {
         if !sample_rate.is_finite() || sample_rate <= 0.0 {
             return Err("sample rate must be finite and positive".into());
         }
-        if self.mid_high_freq >= sample_rate as f32 * 0.5 {
-            return Err(format!(
-                "mid_high_freq {} must be below Nyquist {}",
-                self.mid_high_freq,
-                sample_rate as f32 * 0.5
-            ));
-        }
         self.sample_rate = sample_rate;
 
         // Reinitialize crossovers at the correct sample rate
@@ -452,6 +464,9 @@ impl ParametricInPlacePlugin for StereoImagerPlugin {
         );
         self.mix_smoother = Smoother::new(self.mix, SMOOTHING_MS, sample_rate);
         self.crossover_control_phase = 0;
+        self.has_input = false;
+        self.drain_remaining = None;
+        self.draining = false;
         #[cfg(test)]
         {
             self.crossover_update_count = 0;
@@ -475,6 +490,9 @@ impl ParametricInPlacePlugin for StereoImagerPlugin {
             .reset(if self.mono_bass { 0.0 } else { 1.0 });
         self.mix_smoother.reset(self.mix);
         self.crossover_control_phase = 0;
+        self.has_input = false;
+        self.drain_remaining = None;
+        self.draining = false;
     }
 
     fn process_in_place(
@@ -484,6 +502,9 @@ impl ParametricInPlacePlugin for StereoImagerPlugin {
     ) -> PluginResult<usize> {
         if context.sample_rate != self.sample_rate {
             return Err("Stereo Imager callback must match the prepared sample rate".into());
+        }
+        if context.num_frames > 0 && self.drain_remaining.is_some() && !self.draining {
+            return Err("reset Stereo Imager before processing after drain".into());
         }
         enable_ftz_daz();
 
@@ -497,12 +518,23 @@ impl ParametricInPlacePlugin for StereoImagerPlugin {
                 buffer.len()
             ));
         }
+        self.has_input |= nf > 0 && !self.draining;
         // Even transparent samples clock filters and controls. Route selection
         // follows each advanced sample, so settling never depends on callbacks.
         for frame in 0..nf {
             let idx = frame * 2;
-            let l = buffer[idx];
-            let r = buffer[idx + 1];
+            let l = if buffer[idx].is_finite() {
+                buffer[idx]
+            } else {
+                0.0
+            };
+            let r = if buffer[idx + 1].is_finite() {
+                buffer[idx + 1]
+            } else {
+                0.0
+            };
+            buffer[idx] = l;
+            buffer[idx + 1] = r;
 
             // M/S encode
             let mid = (l + r) * 0.5;
@@ -572,5 +604,61 @@ impl ParametricInPlacePlugin for StereoImagerPlugin {
             flush_denormals_inplace(&mut buffer[idx..idx + 2]);
         }
         Ok(nf)
+    }
+
+    fn drain_output_frames_max(&self) -> usize {
+        MAX_DRAIN_FRAMES
+    }
+
+    fn drain_cutoff_frames(&self) -> Option<u64> {
+        Some((self.sample_rate * DRAIN_SECONDS).ceil() as u64)
+    }
+
+    fn guarantees_identity_frame_geometry(&self) -> bool {
+        true
+    }
+
+    fn drain_call_bound(&self) -> Option<std::num::NonZeroU64> {
+        let remaining = if self.has_input && !self.crossover_is_quiet() {
+            self.drain_remaining
+                .unwrap_or((self.sample_rate * DRAIN_SECONDS).ceil() as usize)
+        } else {
+            0
+        };
+        std::num::NonZeroU64::new(remaining.div_ceil(MAX_DRAIN_FRAMES).max(1) as u64)
+    }
+
+    fn drain(
+        &mut self,
+        output: &mut [f32],
+        context: &ProcessContext,
+    ) -> PluginResult<PluginDrainResult> {
+        if context.sample_rate != self.sample_rate || !output.len().is_multiple_of(2) {
+            return Err("Stereo Imager drain requires the prepared rate and stereo frames".into());
+        }
+        if !self.has_input || self.drain_remaining == Some(0) || self.crossover_is_quiet() {
+            self.drain_remaining = Some(0);
+            return Ok(PluginDrainResult::COMPLETE);
+        }
+        let remaining = self
+            .drain_remaining
+            .unwrap_or((self.sample_rate * DRAIN_SECONDS).ceil() as usize);
+        let frames = (output.len() / 2).min(remaining).min(MAX_DRAIN_FRAMES);
+        if frames == 0 {
+            return Err("Stereo Imager drain needs an output frame".into());
+        }
+        output[..frames * 2].fill(0.0);
+        let mut drain_context = *context;
+        drain_context.num_frames = frames;
+        self.draining = true;
+        let result = self.process_in_place(&mut output[..frames * 2], &drain_context);
+        self.draining = false;
+        result?;
+        let complete = remaining == frames || self.crossover_is_quiet();
+        self.drain_remaining = Some(if complete { 0 } else { remaining - frames });
+        Ok(PluginDrainResult {
+            frames,
+            complete,
+        })
     }
 }

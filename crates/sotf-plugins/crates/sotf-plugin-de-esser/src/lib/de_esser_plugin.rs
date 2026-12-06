@@ -312,20 +312,7 @@ impl DeEsserPlugin {
                 ));
             }
         }
-        Self::validate_detection_band(params.frequency, params.q, sample_rate)?;
         Ok(Self::from_validated_params(channels, params))
-    }
-
-    fn validate_detection_band(frequency: f32, q: f32, sample_rate: f64) -> PluginResult<()> {
-        let (_, high_edge) = Self::bandpass_edges(frequency, q);
-        let max_frequency = sample_rate as f32 * 0.475;
-        if frequency >= max_frequency || high_edge >= max_frequency {
-            return Err(format!(
-                "De-Esser detection band must remain below Nyquist: center={}, upper={}, max={max_frequency}",
-                frequency, high_edge
-            ));
-        }
-        Ok(())
     }
 
     pub(super) fn mode_string(&self) -> String {
@@ -607,7 +594,6 @@ impl DeEsserPlugin {
             let frequency = value
                 .as_float()
                 .ok_or_else(|| "frequency must be a float".to_string())?;
-            Self::validate_detection_band(frequency, self.q, self.sample_rate)?;
             if frequency != self.frequency {
                 return Err("frequency is structural and requires a host rebuild".into());
             }
@@ -615,7 +601,6 @@ impl DeEsserPlugin {
             let q = value
                 .as_float()
                 .ok_or_else(|| "q must be a float".to_string())?;
-            Self::validate_detection_band(self.frequency, q, self.sample_rate)?;
             if q != self.q {
                 return Err("q is structural and requires a host rebuild".into());
             }
@@ -1143,7 +1128,6 @@ impl ParametricInPlacePlugin for DeEsserPlugin {
         if !sample_rate.is_finite() || sample_rate <= 0.0 {
             return Err("De-Esser sample rate must be finite and greater than zero".to_string());
         }
-        Self::validate_detection_band(self.frequency, self.q, sample_rate)?;
         // Size the drain scratch before mutating DSP state so a capacity
         // failure leaves the previous configuration untouched.
         let drain_samples = MAX_DRAIN_FRAMES

@@ -424,13 +424,13 @@ fn order_seven_dual_band_processes_channel_sixty_three_and_keeps_eos_contract() 
         }
         assert_eq!(output, replay);
 
-        let mut sentinel = [6.5_f32; 4];
+        let mut sentinel = [6.5_f32; 16];
         let drain = plugin
             .drain(&mut sentinel, &ProcessContext::new(48_000, 0))
             .unwrap();
         assert_eq!(drain.frames, 0);
         assert!(drain.complete);
-        assert_eq!(sentinel, [6.5; 4]);
+        assert_eq!(sentinel, [6.5; 16]);
     }
 }
 

@@ -337,27 +337,53 @@ fn segment_key_distinguishes_byte_ranges() {
 
 #[test]
 fn resolve_byte_range_uses_last_end_when_offset_missing() {
-    let mut last_end: Option<u64> = Some(1000);
+    let url = base_url("hls/media.ts");
+    let mut previous = Some((url.clone(), 1000));
     let pending = PendingByteRange {
         length: 500,
         offset: None,
     };
-    let range = resolve::resolve_byte_range(pending, &mut last_end).unwrap();
+    let range = resolve::resolve_byte_range(pending, &url, &mut previous).unwrap();
     assert_eq!(range.offset, 1000);
     assert_eq!(range.length, 500);
-    assert_eq!(last_end, Some(1500));
+    assert_eq!(previous, Some((url, 1500)));
 }
 
 #[test]
-fn resolve_byte_range_zero_start_when_no_last_end() {
-    let mut last_end: Option<u64> = None;
+fn resolve_byte_range_rejects_missing_predecessor() {
+    let mut previous = None;
     let pending = PendingByteRange {
         length: 100,
         offset: None,
     };
-    let range = resolve::resolve_byte_range(pending, &mut last_end).unwrap();
-    assert_eq!(range.offset, 0);
-    assert_eq!(last_end, Some(100));
+    assert!(resolve::resolve_byte_range(pending, &base_url("media.ts"), &mut previous).is_err());
+    assert!(previous.is_none());
+}
+
+#[test]
+fn implicit_ranges_require_the_immediately_preceding_same_resource() {
+    let base = base_url("hls/index.m3u8");
+    let prefix = "#EXTM3U\n#EXT-X-BYTERANGE:4@10\na.ts\n#EXT-X-BYTERANGE:3\n";
+    let same = parse_media_playlist(&base, &format!("{prefix}./a.ts\n")).unwrap();
+    assert_eq!(same.segments[1].byte_range.unwrap().offset, 14);
+    assert!(parse_media_playlist(&base, &format!("{prefix}b.ts\n")).is_err());
+    assert!(parse_media_playlist(&base, "#EXTM3U\n#EXT-X-BYTERANGE:3\na.ts\n").is_err());
+    assert!(
+        parse_media_playlist(
+            &base,
+            "#EXTM3U\n#EXT-X-BYTERANGE:4@0\na.ts\na.ts\n#EXT-X-BYTERANGE:3\na.ts\n"
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn implicit_map_ranges_cannot_inherit_a_different_or_unranged_map() {
+    let base = base_url("hls/index.m3u8");
+    let changed = "#EXTM3U\n#EXT-X-MAP:URI=\"a.mp4\",BYTERANGE=\"4@0\"\n#EXT-X-MAP:URI=\"b.mp4\",BYTERANGE=\"4\"\nsegment.m4s\n";
+    let unranged = "#EXTM3U\n#EXT-X-MAP:URI=\"a.mp4\",BYTERANGE=\"4@0\"\n#EXT-X-MAP:URI=\"a.mp4\"\n#EXT-X-MAP:URI=\"a.mp4\",BYTERANGE=\"4\"\nsegment.m4s\n";
+    assert!(parse_media_playlist(&base, changed).is_err());
+    assert!(parse_media_playlist(&base, unranged).is_err());
 }
 
 #[test]

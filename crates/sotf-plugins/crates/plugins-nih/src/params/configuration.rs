@@ -41,6 +41,29 @@ pub fn create_plugin_with_input_channels(
     params: &DynamicParams,
     selected_input_channels: usize,
 ) -> Result<Box<dyn Plugin>, String> {
+    create_plugin_with_key_bus(name, sample_rate, params, selected_input_channels, true)
+}
+
+/// Construct a DSP instance for a negotiated layout, where
+/// `key_bus_selected` reports whether the layout carries an auxiliary key
+/// input beyond the main program width.
+///
+/// Gate/DeEsser external detection doubles the DSP input width, so a saved
+/// external-key request on a layout without a key bus defers to internal
+/// detection for this candidate. The host-visible parameter keeps its
+/// value and takes effect when the host selects the key layout.
+///
+/// # Errors
+/// Returns an error when saved state cannot be restored or requires an
+/// unsupported channel layout.
+#[doc(hidden)]
+pub fn create_plugin_with_key_bus(
+    name: &str,
+    sample_rate: f64,
+    params: &DynamicParams,
+    selected_input_channels: usize,
+    key_bus_selected: bool,
+) -> Result<Box<dyn Plugin>, String> {
     let constructor_channels = if name == "AmbisonicsDecoder" {
         let order = params
             .value("order")
@@ -82,8 +105,16 @@ pub fn create_plugin_with_input_channels(
     let config = match name {
         "EQ" => crate::wrapper::eq_config_json(|id| params.value(id)),
         "LinearPhaseEQ" => params.linear_phase_eq_config_json()?,
-        "Crossover" => crossover_constructor_config(params, constructor_channels)?,
+        "Crossover" => crossover_constructor_config(params, constructor_channels, None)?,
         _ => constructor_config(name, params)?,
+    };
+    let config = if matches!(name, "Gate" | "DeEsser") && !key_bus_selected {
+        let mut deferred: Map<String, Value> = serde_json::from_str(&config)
+            .map_err(|error| format!("{name} configuration: {error}"))?;
+        deferred.insert("sidechain_external".into(), Value::Bool(false));
+        serde_json::to_string(&deferred).map_err(|error| error.to_string())?
+    } else {
+        config
     };
     let factory_name = if name == "FletcherMunson" {
         // Both packaged variants expose the LoudnessCompensation parameter
@@ -102,7 +133,7 @@ pub fn create_plugin_with_input_channels(
     } else if name == "EQ" {
         crate::wrapper::apply_eq_structural(plugin.as_mut(), |id| params.value(id))?;
     } else if name != "LinearPhaseEQ" {
-        restore_structural_values(name, params, plugin.as_mut())?;
+        restore_structural_values(name, params, plugin.as_mut(), key_bus_selected)?;
     }
     if name == "Crossover" {
         let actual = (plugin.input_channels(), plugin.output_channels());
@@ -197,7 +228,7 @@ pub fn create_native_upmixer_plugin(
     let config = serde_json::to_string(&config).map_err(|error| error.to_string())?;
     let mut plugin =
         plugins_bridge::create_plugin("Upmixer", pair.input.channels(), sample_rate, &config)?;
-    restore_structural_values("Upmixer", params, plugin.as_mut())?;
+    restore_structural_values("Upmixer", params, plugin.as_mut(), true)?;
     if (plugin.input_channels(), plugin.output_channels())
         != (pair.input.channels(), pair.output.channels())
     {
@@ -302,9 +333,30 @@ fn scalar_json(value: ParameterValue) -> Value {
     }
 }
 
+/// Construct a Crossover using the host's accepted geometry while keeping
+/// pending parameter values intact for the next layout negotiation.
+#[doc(hidden)]
+pub fn create_crossover_with_geometry(
+    sample_rate: f64,
+    params: &DynamicParams,
+    input_channels: usize,
+    geometry: (i32, i32, i32),
+    output_bands: usize,
+) -> Result<Box<dyn Plugin>, String> {
+    let config = crossover_constructor_config(params, input_channels, Some(geometry))?;
+    let plugin = plugins_bridge::create_plugin("Crossover", input_channels, sample_rate, &config)?;
+    if plugin.input_channels() != input_channels
+        || plugin.output_channels() != input_channels * output_bands
+    {
+        return Err("Crossover DSP does not match the accepted host layout".into());
+    }
+    Ok(plugin)
+}
+
 fn crossover_constructor_config(
     params: &DynamicParams,
     input_channels: usize,
+    geometry: Option<(i32, i32, i32)>,
 ) -> Result<String, String> {
     use sotf_plugins::param_specs::crossover::CROSSOVER_TYPES;
 
@@ -325,18 +377,26 @@ fn crossover_constructor_config(
     let family = CROSSOVER_TYPES
         .get(family_index)
         .ok_or_else(|| format!("Crossover family choice {family_index} is out of range"))?;
-    let output = match int_value("mode")? {
+    let (mode, topology_value, band_count) = match geometry {
+        Some(geometry) => geometry,
+        None => (
+            int_value("mode")?,
+            int_value("topology")?,
+            int_value("band_count")?,
+        ),
+    };
+    let output = match mode {
         0 => "lowpass",
         1 => "highpass",
         2 => "both",
         index => return Err(format!("Crossover output choice {index} is out of range")),
     };
-    let topology = match int_value("topology")? {
+    let topology = match topology_value {
         0 => "bands",
         1 => "per_channel",
         index => return Err(format!("Crossover topology choice {index} is out of range")),
     };
-    let band_count_index = usize::try_from(int_value("band_count")?)
+    let band_count_index = usize::try_from(band_count)
         .map_err(|_| "Crossover band-count choice is negative".to_string())?;
     if band_count_index > 2 {
         return Err(format!(
@@ -358,6 +418,26 @@ fn crossover_constructor_config(
     if band_count_index >= 2 {
         extra_frequencies.push(float_value("frequency_3")?);
     }
+    // Band cutoffs are independent host controls whose identity is their
+    // rank, so any in-range combination must construct: sort the active
+    // cutoffs and separate duplicates by the 1 Hz spec step. Host-visible
+    // NIH values are unchanged; only this candidate's band order is
+    // canonicalized.
+    let mut band_frequencies = vec![float_value("frequency")?];
+    band_frequencies.extend_from_slice(&extra_frequencies);
+    band_frequencies.sort_by(f32::total_cmp);
+    for index in 1..band_frequencies.len() {
+        if band_frequencies[index] <= band_frequencies[index - 1] {
+            band_frequencies[index] = (band_frequencies[index - 1] + 1.0).min(20_000.0);
+        }
+    }
+    for index in (0..band_frequencies.len() - 1).rev() {
+        if band_frequencies[index] >= band_frequencies[index + 1] {
+            band_frequencies[index] = (band_frequencies[index + 1] - 1.0).max(20.0);
+        }
+    }
+    let frequency = band_frequencies[0];
+    extra_frequencies.copy_from_slice(&band_frequencies[1..]);
     let channel_frequencies = (0..input_channels)
         .map(|channel| float_value(&format!("channel_frequency_{channel}")))
         .collect::<Result<Vec<_>, String>>()?;
@@ -376,7 +456,7 @@ fn crossover_constructor_config(
 
     serde_json::to_string(&serde_json::json!({
         "type": family,
-        "frequency": float_value("frequency")?,
+        "frequency": frequency,
         "output": output,
         "fir_taps": fir_taps,
         "topology": topology,
@@ -535,6 +615,17 @@ fn constructor_config(name: &str, params: &DynamicParams) -> Result<String, Stri
             }
         }
     }
+    let initial_frequencies: &[&str] = match name {
+        "Crossfeed" => &["bauer_fcut_hz", "mb_low_freq_hz", "mb_mid_high_freq_hz"],
+        "StereoImager" => &["low_mid_freq", "mid_high_freq"],
+        _ => &[],
+    };
+    for id in initial_frequencies {
+        let value = params
+            .initialization_value(id)
+            .ok_or_else(|| format!("{name} frequency control '{id}' is missing"))?;
+        config.insert((*id).to_string(), scalar_json(value));
+    }
     if name == "DynamicEQ" {
         config.insert(
             "bands".to_string(),
@@ -667,9 +758,13 @@ fn restore_structural_values(
     name: &str,
     params: &DynamicParams,
     plugin: &mut dyn Plugin,
+    key_bus_selected: bool,
 ) -> Result<(), String> {
     for entry in params.sync_entries.iter().filter(|entry| !entry.realtime) {
         let id = canonical_id(name, entry.id.as_str());
+        if matches!(name, "Gate" | "DeEsser") && !key_bus_selected && id == "sidechain_external" {
+            continue;
+        }
         if name == "Upmixer" {
             if plugin.input_channels() > 2 && id == "binaural_preview" {
                 continue;

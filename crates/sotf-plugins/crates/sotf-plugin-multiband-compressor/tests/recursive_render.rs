@@ -247,6 +247,7 @@ fn adapter_forwards_bounded_render_while_mathematical_tail_is_infinite() {
         .process(&[0.25; 2], &mut [0.0; 2], &ProcessContext::new(48_000, 1))
         .unwrap();
     assert_eq!(Plugin::tail_length(&plugin), TailLength::Infinite);
+    assert_eq!(Plugin::drain_cutoff_frames(&plugin), Some(513));
     assert_eq!(plugin.drain_call_bound().unwrap().get(), 3);
     let mut frames = 0;
     let mut complete = false;

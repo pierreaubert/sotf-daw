@@ -34,11 +34,12 @@ LF and exact max-rE degree weights feed HF. It requires a sample rate above
 latency. Scratch is fixed to two 64-sample frames, so validated host blocks have
 no plugin-owned frame limit and allocate no callback memory.
 
-Single-band mode declares a zero audio tail: zero input immediately produces
-zero output regardless of prior program. Dual-band LR4 response retains unknown
-tail metadata and its existing immediate native drain behavior; its recursive
-response has no new truncation policy. Both native drains need one successful
-call. This scheduling bound does not imply finite dual-band audio support.
+Single-band mode drains immediately. In dual-band mode the native drain feeds
+silence through the decoder in blocks of up to 256 frames. It stops after a block
+with at least 256 consecutive quiet frames (all output channels at or below
+1e-12 in magnitude), or after one second. The recursive crossover still reports
+unknown zero-input support. The serial host uses the explicit cutoff when the
+decoder changes channel count.
 
 NaN and infinity reject the entire block before state mutation; subnormal values
 are flushed to zero before the stateful crossover. Underdetermined or planar

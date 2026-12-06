@@ -142,6 +142,23 @@ impl Plugin for AutoOversampledPlugin {
         self.drain_prepared = false;
     }
 
+    fn prepare_max_block_frames(&mut self, frames: usize) -> PluginResult<()> {
+        let samples = frames
+            .max(super::misc::OS_CHUNK_SIZE)
+            .checked_mul(self.factor as usize)
+            .and_then(|frames| frames.checked_mul(self.channels))
+            .filter(|samples| *samples <= isize::MAX as usize / std::mem::size_of::<f32>())
+            .ok_or_else(|| "Oversampling scratch capacity overflow".to_string())?;
+        self.inner
+            .prepare_max_block_frames(super::misc::OS_CHUNK_SIZE * self.factor as usize)?;
+        self.oversampler.reserve_for_max_frames(frames)?;
+        self.os_input_interleaved
+            .resize(self.os_input_interleaved.len().max(samples), 0.0);
+        self.os_interleaved
+            .resize(self.os_interleaved.len().max(samples), 0.0);
+        Ok(())
+    }
+
     fn process(
         &mut self,
         input: &[f32],

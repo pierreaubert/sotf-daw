@@ -325,11 +325,13 @@ impl LinearPhaseEqPlugin {
         Ok(plugin)
     }
 
-    fn validate_band(frequency: f64, q: f64, gain_db: f64, sample_rate: f64) -> Result<(), String> {
-        let max_frequency = (sample_rate * 0.5 * 0.99).min(20_000.0);
-        if !frequency.is_finite() || frequency < 20.0 || frequency > max_frequency {
+    fn validate_band(frequency: f64, q: f64, gain_db: f64, _sample_rate: f64) -> Result<(), String> {
+        // Stored bands keep the absolute spec range at any activation rate;
+        // the FIR target response is only sampled up to Nyquist, so a band
+        // above it contributes its clamped prototype response in-band.
+        if !frequency.is_finite() || !(20.0..=20_000.0).contains(&frequency) {
             return Err(format!(
-                "frequency must be finite and within [20, {max_frequency}], got {frequency}"
+                "frequency must be finite and within [20, 20000], got {frequency}"
             ));
         }
         if !q.is_finite() || !(0.1..=10.0).contains(&q) {
@@ -1912,9 +1914,7 @@ impl LinearPhaseEqPlugin {
         if new.filter_type_index > 4 || self.sample_rate == 0.0 {
             return false;
         }
-        let sample_rate = self.sample_rate;
-        let max_frequency = (sample_rate * 0.5 * 0.99).min(20_000.0);
-        if !new.frequency.is_finite() || new.frequency < 20.0 || new.frequency > max_frequency {
+        if !new.frequency.is_finite() || !(20.0..=20_000.0).contains(&new.frequency) {
             return false;
         }
         if !new.q.is_finite() || !(0.1..=10.0).contains(&new.q) {

@@ -233,15 +233,9 @@ impl DownmixPlugin {
                 ));
             }
         }
-        if params.phase_blend_low_hz >= params.phase_blend_high_hz {
-            return Err("Downmix phase_blend_low_hz must be below phase_blend_high_hz".into());
-        }
-        if params.phase_coherence && params.matrix_ltrt {
-            return Err(
-                "Downmix phase_coherence and matrix_ltrt are mutually exclusive structural modes"
-                    .into(),
-            );
-        }
+        // In-range combinations never reject construction: equal blend
+        // bounds make the blend a step at that frequency, and matrix_ltrt
+        // takes precedence over phase_coherence in the spectral block.
 
         let explicit_config = if let Some(layout) = params.input_layout.as_deref() {
             let config = get_speaker_config(layout)
@@ -885,8 +879,6 @@ impl Plugin for DownmixPlugin {
         let mut changed_index = None;
         let old_phase = self.phase_coherence;
         let old_ltrt = self.matrix_ltrt;
-        let old_low = self.phase_blend_low_hz;
-        let old_high = self.phase_blend_high_hz;
         param_bridge::set_parameter(DM, &id, &value, |i, v| {
             changed_index = Some(i);
             self.set_param_value(i, v)
@@ -903,19 +895,8 @@ impl Plugin for DownmixPlugin {
                 id
             ));
         }
-        if self.phase_coherence && self.matrix_ltrt {
-            self.phase_coherence = old_phase;
-            self.matrix_ltrt = old_ltrt;
-            return Err(
-                "Downmix phase_coherence and matrix_ltrt are mutually exclusive structural modes"
-                    .into(),
-            );
-        }
-        if self.phase_blend_low_hz >= self.phase_blend_high_hz {
-            self.phase_blend_low_hz = old_low;
-            self.phase_blend_high_hz = old_high;
-            return Err("Downmix phase_blend_low_hz must be below phase_blend_high_hz".into());
-        }
+        // Equal blend bounds and combined structural modes are accepted
+        // with the DSP precedence documented in try_from_params.
         if matches!(index, 0..=3 | 7) {
             self.compute_coefficients(false);
         }
@@ -937,13 +918,9 @@ impl Plugin for DownmixPlugin {
         if !sample_rate.is_finite() || sample_rate <= 0.0 {
             return Err("Downmix sample rate must be finite and positive".into());
         }
-        if self.phase_blend_high_hz >= sample_rate as f32 * 0.5 {
-            return Err(format!(
-                "Downmix phase_blend_high_hz {} must be below Nyquist {}",
-                self.phase_blend_high_hz,
-                sample_rate as f32 * 0.5
-            ));
-        }
+        // Blend thresholds above Nyquist are inert, not an error: every FFT
+        // bin then falls in the low branch. The stored values must survive a
+        // later return to a higher rate.
         self.sample_rate = sample_rate;
         self.lfe_lpf = (0..self.input_ch)
             .map(|_| {

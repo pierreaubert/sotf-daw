@@ -920,13 +920,8 @@ impl ParametricInPlacePlugin for SaturationPlugin {
         }
         self.sample_rate = sample_rate;
 
-        let maximum_exciter = (sample_rate * 0.475) as f32;
-        if self.exciter_freq > maximum_exciter {
-            return Err(format!(
-                "Saturation exciter frequency {} Hz must not exceed {maximum_exciter} Hz at {sample_rate} Hz",
-                self.exciter_freq
-            ));
-        }
+        // An exciter frequency above Nyquist clamps inside the LR4/biquad
+        // design; the stored value survives a return to a higher rate.
 
         // Reinit crossovers
         for xo in &mut self.crossovers {

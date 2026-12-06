@@ -2,7 +2,7 @@ use math_audio_iir_fir::BiquadFilterType;
 use sotf_audio_player_midi::mapping::MidiOverlay;
 
 /// EQ band parameters for rendering (decoupled from sotf-engine's EQFilter).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct EqBandView {
     pub filter_type: BiquadFilterType,
     pub frequency: f64,

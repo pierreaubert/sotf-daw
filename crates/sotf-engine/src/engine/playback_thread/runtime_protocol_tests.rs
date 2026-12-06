@@ -16,6 +16,7 @@ fn fresh_drain() -> DrainState {
         drain_timeout: Duration::from_secs(2),
         flush_mode: FlushMode::Normal,
         stream_flush_pending: false,
+        prepared_pause_flushes: 0,
         paused: false,
         meter_epoch: 0,
         epoch_peak_max: 0.0,
@@ -126,7 +127,7 @@ fn stop_pause_resume_preserves_the_stream_boundary() {
 fn pause_resume_waits_for_callback_without_requiring_stream_flush() {
     let mut drain = fresh_drain();
     drain.begin_drop(FlushMode::DroppingUntilResume);
-    assert!(drain.drops_frames());
+    assert!(!drain.drops_frames());
     drain.resume(false);
     assert_eq!(drain.flush_mode, FlushMode::WaitingForDrain);
     drain.callback_flushed();
@@ -144,7 +145,7 @@ fn stream_flush_does_not_implicitly_resume_paused_playback() {
     drain.stream_flushed(true);
     assert_eq!(drain.flush_mode, FlushMode::DroppingUntilResume);
     drain.callback_flushed();
-    assert!(drain.drops_frames());
+    assert!(!drain.drops_frames());
     drain.resume(true);
     assert_eq!(drain.flush_mode, FlushMode::Normal);
 }
@@ -498,4 +499,18 @@ fn adopt_after_finalize_keeps_racing_window_in_new_record() {
         ThreadEvent::PlaybackOutputMeter { epoch: 6, .. }
     ));
     assert_eq!(drain.epoch_peak_max, 0.42);
+}
+
+#[test]
+fn multiple_prepared_boundaries_do_not_release_old_frames_early() {
+    let mut drain = fresh_drain();
+    drain.paused = true;
+    drain.prepared_pause_flushes = 2;
+    drain.stream_flush_pending = true;
+    drain.update_flush_mode(false);
+    drain.stream_flushed(true);
+    assert!(drain.drops_frames());
+    drain.stream_flushed(true);
+    assert!(!drain.drops_frames());
+    assert!(drain.paused);
 }

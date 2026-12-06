@@ -19,12 +19,13 @@ pub struct AudioSpec {
 }
 
 impl AudioSpec {
-    /// Calculate the duration of the audio file
+    /// Duration at the declared sample rate, if both frame count and clock are known.
     pub fn duration(&self) -> Option<Duration> {
-        self.total_frames.map(|frames| {
-            let seconds = frames as f64 / self.sample_rate as f64;
-            Duration::from_secs_f64(seconds)
-        })
+        let frames = self.total_frames?;
+        let rate = u64::from(self.sample_rate);
+        let seconds = frames.checked_div(rate)?;
+        let fraction = Duration::from_secs_f64((frames % rate) as f64 / rate as f64);
+        Some(Duration::from_secs(seconds) + fraction)
     }
 
     /// Calculate bytes per frame (all channels)
@@ -56,7 +57,10 @@ impl DecodedAudio {
 
     /// Get the number of frames in this buffer
     pub fn frame_count(&self) -> usize {
-        self.samples.len() / self.spec.channels as usize
+        self.samples
+            .len()
+            .checked_div(usize::from(self.spec.channels))
+            .unwrap_or(0)
     }
 
     /// Check if buffer is empty
@@ -95,6 +99,7 @@ pub trait AudioDecoder {
     /// same `DecodedAudio` allocation across calls.
     ///
     /// Returns the number of frames decoded (0 indicates end of stream).
+    /// `BufferUnderrun` means input is temporarily unavailable and may be retried.
     fn decode_into(&mut self, dest: &mut DecodedAudio) -> AudioDecoderResult<usize>;
 
     /// Decode the next chunk of audio data (allocates new buffer)
@@ -366,9 +371,8 @@ pub fn create_decoder_from_source_with_dsd_mode_and_metadata(
                     reader,
                 })) => {
                     // The resolver is higher-layer code; validate the spec at
-                    // the trust boundary. `channels == 0` would silently decode
-                    // as instant EOF, and `sample_rate == 0` makes
-                    // `AudioSpec::duration()` panic on `Duration::from_secs_f64(inf)`.
+                    // the trust boundary before allocating buffers or publishing
+                    // a sample clock to the playback engine.
                     // Upper bounds: `PcmDecoder::new` pre-allocates
                     // `1024 * channels` f32 per decoder, and anything beyond
                     // the engine's input limit cannot be routed through the
@@ -462,6 +466,24 @@ mod tests {
 
         assert_eq!(spec.duration(), Some(Duration::from_secs(5)));
         assert_eq!(spec.bytes_per_frame(), 6); // 2 channels * 24 bits / 8 = 6 bytes
+    }
+
+    #[test]
+    fn audio_duration_preserves_the_full_frame_counter() {
+        let mut spec = AudioSpec {
+            sample_rate: 1,
+            channels: 2,
+            bits_per_sample: 32,
+            total_frames: Some(u64::MAX),
+        };
+        assert_eq!(spec.duration(), Some(Duration::from_secs(u64::MAX)));
+        spec.sample_rate = 2;
+        assert_eq!(
+            spec.duration(),
+            Some(Duration::new(u64::MAX / 2, 500_000_000))
+        );
+        spec.sample_rate = 0;
+        assert_eq!(spec.duration(), None);
     }
 
     #[test]
@@ -628,7 +650,11 @@ mod tests {
                 channels: 2,
                 bits_per_sample: 32,
                 total_frames: Some(2),
-                reader: Box::new(Cursor::new(pcm_bytes.clone())),
+                // Split the first sample across two reads.
+                reader: Box::new(std::io::Read::chain(
+                    Cursor::new(pcm_bytes[..3].to_vec()),
+                    Cursor::new(pcm_bytes[3..].to_vec()),
+                )),
             })
         }));
         assert!(crate::decoder::has_service_stream_resolver());
@@ -642,6 +668,32 @@ mod tests {
         let frames = decoder.decode_into(&mut dest).unwrap();
         assert_eq!(frames, 2);
         assert_eq!(dest.samples, pcm_samples);
+
+        for bytes in [
+            vec![0; 9],
+            vec![0; 12],
+            [0.25, f32::NAN].map(f32::to_le_bytes).concat(),
+            [f32::INFINITY, 0.25].map(f32::to_le_bytes).concat(),
+            [0.25, f32::NEG_INFINITY].map(f32::to_le_bytes).concat(),
+        ] {
+            set_service_stream_resolver(Arc::new(move |_, _| {
+                Ok(ResolvedServiceStream::Pcm {
+                    sample_rate: 44_100,
+                    channels: 2,
+                    bits_per_sample: 32,
+                    total_frames: None,
+                    reader: Box::new(Cursor::new(bytes.clone())),
+                })
+            }));
+            let mut decoder = create_decoder_from_source(&source).unwrap();
+            assert!(matches!(
+                decoder.decode_into(&mut dest),
+                Err(AudioDecoderError::DecodingFailed(_))
+            ));
+            assert_eq!(decoder.position(), 0);
+            assert!(dest.samples.is_empty());
+            assert!(decoder.is_eof());
+        }
 
         // 2a. The service-stream trust boundary accepts the engine's full
         // 64-channel input width and decodes interleaved sample contents.

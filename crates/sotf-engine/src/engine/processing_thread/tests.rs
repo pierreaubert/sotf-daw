@@ -280,19 +280,140 @@ fn test_downmix_adapts_to_current_chain_channel_count() {
     let settings = PluginSettings::default_for(&PluginType::Downmix).unwrap();
     let config = settings.to_plugin_config(sample_rate as f64);
 
-    let plugin = create_plugin(&config.plugin_type, &config.parameters, 10, sample_rate)
-        .expect("downmix should adapt default parameters to the chain width");
-    assert_eq!(plugin.input_channels(), 10);
-    assert_eq!(plugin.output_channels(), 2);
+    assert!(create_plugin(&config.plugin_type, &config.parameters, 10, sample_rate).is_err());
+    assert!(build_plugin_host(std::slice::from_ref(&config), sample_rate, 10).is_err());
 
-    let (host, warnings) = build_plugin_host(std::slice::from_ref(&config), sample_rate, 10)
-        .expect("host should load adaptive downmix");
-    assert!(
-        warnings.is_empty(),
-        "adaptive downmix should not be skipped: {:?}",
-        warnings
-    );
+    let explicit = PluginConfig::new("downmix", serde_json::json!({"input_layout": "5.1.4"}));
+    let (host, warnings) = build_plugin_host(&[explicit], sample_rate, 10).unwrap();
+    assert!(warnings.is_empty());
     assert_eq!(host.output_channels(), 2);
+}
+
+#[test]
+fn downmix_uses_upstream_roles_and_rejects_conflicts_in_chains_and_graphs() {
+    use sotf_plugins::speaker_config::{ChannelLayout, get_speaker_config};
+    let source = |layout| {
+        PluginConfig::new(
+            "upmixer",
+            serde_json::json!({
+                "input_layout": ChannelLayout::from_speaker_config(get_speaker_config("5.0").unwrap()).unwrap(),
+                "speaker_config": layout
+            }),
+        )
+    };
+    let gain = PluginConfig::new("gain", serde_json::json!({}));
+    let default_downmix = PluginSettings::default_for(&PluginType::Downmix)
+        .unwrap()
+        .to_plugin_config(48_000.0);
+    assert!(default_downmix.parameters["input_layout"].is_null());
+    for layout in ["7.1", "5.1.2"] {
+        assert!(
+            build_plugin_host(
+                &[source(layout), gain.clone(), default_downmix.clone()],
+                48_000,
+                5,
+            )
+            .is_ok()
+        );
+        let implicit = PluginConfig::new("downmix", serde_json::json!({"phase_coherence": false}));
+        let explicit = PluginConfig::new(
+            "downmix",
+            serde_json::json!({"input_layout": layout, "phase_coherence": false}),
+        );
+        for downmix in [implicit, explicit] {
+            let chain = [source(layout), gain.clone(), downmix.clone()];
+            let (host, warnings) = build_plugin_host(&chain, 48_000, 5).unwrap();
+            assert!(warnings.is_empty());
+            assert_eq!(host.output_channels(), 2);
+            let graph = PluginGraphConfig::try_new(
+                vec![
+                    PluginGraphNodeConfig::try_new(3, "downmix", downmix.parameters.clone(), 8)
+                        .unwrap(),
+                    PluginGraphNodeConfig::try_new(2, "gain", gain.parameters.clone(), 8).unwrap(),
+                    PluginGraphNodeConfig::try_new(1, "upmixer", chain[0].parameters.clone(), 5)
+                        .unwrap(),
+                ],
+                vec![
+                    PluginGraphEdgeConfig::new(1, 2),
+                    PluginGraphEdgeConfig::new(2, 3),
+                ],
+            )
+            .unwrap();
+            assert!(build_plugin_graph_host(&graph, 48_000, 5).is_ok());
+        }
+        let wrong = if layout == "7.1" { "5.1.2" } else { "7.1" };
+        let downmix = PluginConfig::new("downmix", serde_json::json!({"input_layout": wrong}));
+        let chain = [source(layout), gain.clone(), downmix.clone()];
+        assert!(build_plugin_host(&chain, 48_000, 5).is_err());
+        let graph = PluginGraphConfig::try_new(
+            vec![
+                PluginGraphNodeConfig::try_new(3, "downmix", downmix.parameters, 8).unwrap(),
+                PluginGraphNodeConfig::try_new(2, "gain", gain.parameters.clone(), 8).unwrap(),
+                PluginGraphNodeConfig::try_new(1, "upmixer", chain[0].parameters.clone(), 5)
+                    .unwrap(),
+            ],
+            vec![
+                PluginGraphEdgeConfig::new(1, 2),
+                PluginGraphEdgeConfig::new(2, 3),
+            ],
+        )
+        .unwrap();
+        assert!(build_plugin_graph_host(&graph, 48_000, 5).is_err());
+    }
+    let unknown = PluginConfig::new("downmix", serde_json::json!({}));
+    assert!(build_plugin_host(&[unknown.clone()], 48_000, 8).is_err());
+    let graph = PluginGraphConfig::try_new(
+        vec![PluginGraphNodeConfig::try_new(1, "downmix", unknown.parameters, 8).unwrap()],
+        vec![],
+    )
+    .unwrap();
+    assert!(build_plugin_graph_host(&graph, 48_000, 8).is_err());
+}
+
+#[test]
+fn downmix_chain_settings_adapt_width_without_discarding_saved_layouts() {
+    use crate::plugins::PluginChain;
+    let mut chain = PluginChain::new();
+    chain.add_plugin(&PluginType::Upmixer).unwrap();
+    if let PluginSettings::Upmixer { speaker_config, .. } =
+        &mut chain.get_plugin_mut(0).unwrap().settings
+    {
+        *speaker_config = "7.1".into();
+    } else {
+        panic!("expected upmixer");
+    }
+    chain.add_plugin(&PluginType::Downmix).unwrap();
+    chain.update_channel_dependent_plugins();
+    let settings = &chain.get_plugin(1).unwrap().settings;
+    assert!(matches!(
+        settings,
+        PluginSettings::Downmix {
+            input_channels: 8,
+            input_layout: None,
+            ..
+        }
+    ));
+    assert!(build_plugin_host(&chain.to_plugin_configs(48_000.0), 48_000, 2).is_ok());
+
+    // A saved declaration remains authoritative when the stream width changes.
+    if let PluginSettings::Downmix {
+        input_channels,
+        input_layout,
+        ..
+    } = &mut chain.get_plugin_mut(1).unwrap().settings
+    {
+        *input_channels = 6;
+        *input_layout = Some("5.1".into());
+    } else {
+        panic!("expected downmix");
+    }
+    let saved = serde_json::to_value(&chain.get_plugin(1).unwrap().settings).unwrap();
+    chain.get_plugin_mut(1).unwrap().settings = serde_json::from_value(saved).unwrap();
+    chain.update_channel_dependent_plugins();
+    assert!(
+        matches!(&chain.get_plugin(1).unwrap().settings, PluginSettings::Downmix { input_channels: 8, input_layout: Some(layout), .. } if layout == "5.1")
+    );
+    assert!(build_plugin_host(&chain.to_plugin_configs(48_000.0), 48_000, 2).is_err());
 }
 
 #[test]

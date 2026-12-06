@@ -194,6 +194,7 @@ fn playback_recovery_ignores_coreaudio_identity_change_while_callbacks_advance()
     let mut last_callback_check = Instant::now() - Duration::from_secs(10);
 
     let recovery = playback_recovery_reason(
+        false,
         0,
         &mut last_stream_error_count,
         42,
@@ -207,6 +208,46 @@ fn playback_recovery_ignores_coreaudio_identity_change_while_callbacks_advance()
 
     assert_eq!(recovery, None);
     assert_eq!(last_callback_count, 42);
+}
+
+#[test]
+fn paused_output_defers_recovery_until_resume() {
+    let mut errors = 0;
+    let mut callbacks = 3;
+    let mut last_check = Instant::now() - Duration::from_secs(10);
+    let timeout = Duration::from_secs(3);
+    assert_eq!(
+        playback_recovery_reason(
+            true,
+            1,
+            &mut errors,
+            3,
+            &mut callbacks,
+            &mut last_check,
+            timeout,
+            100,
+            99,
+            None
+        ),
+        None
+    );
+    assert_eq!(errors, 0, "a paused error must remain pending");
+    let recovery = playback_recovery_reason(
+        false,
+        1,
+        &mut errors,
+        3,
+        &mut callbacks,
+        &mut last_check,
+        timeout,
+        100,
+        99,
+        None,
+    );
+    assert!(matches!(
+        recovery,
+        Some((crate::PlaybackIncidentKind::StreamError, _))
+    ));
 }
 
 #[test]
@@ -244,7 +285,7 @@ fn explicit_virtual_output_device_is_honored_when_selected() {
 fn default_selection_avoids_opening_virtual_output_when_not_allowed() {
     let source = include_str!("misc.rs");
     let default_branch = source
-        .split("} else if !allow_virtual_output {")
+        .split("} else if !allow_virtual_output && !cfg!(target_os = \"android\") {")
         .nth(1)
         .expect("safe default branch should exist")
         .split("} else {")
@@ -656,4 +697,22 @@ fn rebuild_shares_meter_arcs_with_continuous_accumulation() {
     assert!(!to.flush_requested.load(Ordering::Relaxed));
     assert!(!to.stop_latched.load(Ordering::Relaxed));
     assert!(!to.output_callback_active.load(Ordering::Relaxed));
+}
+
+#[test]
+fn paused_callback_preserves_numbered_audio_until_resume() {
+    let (mut producer, mut consumer) = RingBuffer::<f32>::new(8);
+    producer
+        .write_chunk_uninit(4)
+        .unwrap()
+        .fill_from_iter([0.1, 0.2, 0.3, 0.4]);
+    let state = PlaybackState::new(8);
+    state.paused.store(true, Ordering::Release);
+    let mut scratch = [1.0; 4];
+    assert!(!read_ring_buffer(&mut consumer, &mut scratch, 4, &state, 8));
+    assert_eq!(scratch, [0.0; 4]);
+    assert_eq!(consumer.slots(), 4);
+    state.paused.store(false, Ordering::Release);
+    assert!(!read_ring_buffer(&mut consumer, &mut scratch, 4, &state, 8));
+    assert_eq!(scratch, [0.1, 0.2, 0.3, 0.4]);
 }

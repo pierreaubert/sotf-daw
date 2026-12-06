@@ -315,34 +315,12 @@ qa-plugins-vst3-validate:
 # Validate all CLAP plugins via clap-validator
 [group('qa-plugins')]
 qa-plugins-clap-validate:
-	#!/usr/bin/env bash
-	set -euo pipefail
-	if ! command -v clap-validator &>/dev/null; then
-		echo "clap-validator not found. Install from:"
-		echo "  https://github.com/free-audio/clap-validator/releases"
-		exit 1
-	fi
-	CLAP_DIR="dist/clap"
-	if [ ! -d "$CLAP_DIR" ] || [ -z "$(ls "$CLAP_DIR"/*.clap 2>/dev/null)" ]; then
-		echo "No CLAP plugins in $CLAP_DIR. Run 'just prod-clap' first."
-		exit 1
-	fi
-	FAILED=0
-	PASSED=0
-	for plugin in "$CLAP_DIR"/*.clap; do
-		name=$(basename "$plugin" .clap)
-		printf "  %-30s ... " "$name"
-		if clap-validator validate "$plugin" > /dev/null 2>&1; then
-			echo "PASS"
-			PASSED=$((PASSED + 1))
-		else
-			echo "FAIL"
-			FAILED=$((FAILED + 1))
-		fi
-	done
-	echo ""
-	echo "CLAP validation: $PASSED passed, $FAILED failed"
-	[ "$FAILED" -eq 0 ]
+	python3 "{{source_directory()}}/crates/plugins-nih/validate_clap_bundles.py" dist/clap {{NIH_FEATURES}}
+
+# Render the macOS CLAP bundles with caller-supplied official CLAP headers.
+[group('qa-plugins')]
+qa-plugins-clap-render:
+	python3 "{{source_directory()}}/crates/plugins-nih/run_clap_catalog_probe.py" dist/clap {{NIH_FEATURES}}
 
 # Cross-format audio comparison
 [group('qa-plugins')]

@@ -179,9 +179,11 @@ fn apply_commits_pair_route_and_failed_apply_keeps_the_previous_state() {
     set_draft(&params, &committed.pairs);
     set_int(&params, "stereo_pairs_apply", 1);
     let mut attempt = EqPairApplyAttempt::new(params.clone());
-    let (candidate_route, publish_draft) = params.eq_pair_route_for_initialization(4).unwrap();
+    let (candidate_route, publish_draft, commit_route) =
+        params.eq_pair_route_for_initialization(4).unwrap();
     assert_eq!(candidate_route, committed);
     assert!(publish_draft);
+    assert!(commit_route);
     params
         .complete_eq_pair_route(candidate_route, publish_draft)
         .expect("accepted candidate commits the draft");
@@ -193,7 +195,7 @@ fn apply_commits_pair_route_and_failed_apply_keeps_the_previous_state() {
     );
     assert_eq!(
         params.eq_pair_route_for_initialization(4).unwrap(),
-        (committed.clone(), false)
+        (committed.clone(), false, true)
     );
     assert_eq!(
         serialized_route(&params),
@@ -205,20 +207,23 @@ fn apply_commits_pair_route_and_failed_apply_keeps_the_previous_state() {
     set_draft(&params, &[[4, 5], [6, 7]]);
     assert_eq!(
         params.eq_pair_route_for_initialization(8).unwrap(),
-        (committed.clone(), false)
+        (committed.clone(), false, true)
     );
     assert_eq!(
         serialized_route(&params)["pairs"],
         serde_json::json!([[0, 1], [2, 3]])
     );
 
-    // A duplicate channel is rejected before candidate construction. The
-    // attempt guard resets the one-shot Apply command, leaving the committed
-    // route intact and retryable.
+    // A duplicate channel consumes the Apply command and defers to the
+    // committed route without committing the fallback, leaving the
+    // committed route intact and retryable.
     set_draft(&params, &[[0, 2], [2, 3]]);
     set_int(&params, "stereo_pairs_apply", 1);
     let failed_attempt = EqPairApplyAttempt::new(params.clone());
-    assert!(params.eq_pair_route_for_initialization(8).is_err());
+    assert_eq!(
+        params.eq_pair_route_for_initialization(8).unwrap(),
+        (committed.clone(), false, false)
+    );
     drop(failed_attempt);
     assert_eq!(
         params.value("stereo_pairs_apply"),
@@ -226,7 +231,7 @@ fn apply_commits_pair_route_and_failed_apply_keeps_the_previous_state() {
     );
     assert_eq!(
         params.eq_pair_route_for_initialization(8).unwrap(),
-        (committed, false)
+        (committed, false, true)
     );
     assert_eq!(
         serialized_route(&params)["pairs"],
@@ -248,14 +253,14 @@ fn state_restore_commits_explicit_route_and_schema_failure_is_transactional() {
     };
     assert_eq!(
         params.eq_pair_route_for_initialization(4).unwrap(),
-        (restored.clone(), true)
+        (restored.clone(), true, true)
     );
     params
         .complete_eq_pair_route(restored.clone(), true)
         .expect("validated restore commits");
     assert_eq!(
         params.eq_pair_route_for_initialization(4).unwrap(),
-        (restored, false)
+        (restored, false, true)
     );
 
     let malformed_schema = DynamicParams::from_infos_for_plugin("EQ", &eq_infos(false));

@@ -2575,6 +2575,7 @@ impl DawHost {
                     })?;
                     match plugin.tail_length() {
                         TailLength::Finite(_) => {}
+                        _ if plugin.drain_cutoff_frames().is_some() => {}
                         TailLength::Unknown => {
                             return Err(format!(
                                 "channel-changing drain requires finite tail metadata at '{}'",

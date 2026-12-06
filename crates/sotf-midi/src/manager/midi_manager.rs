@@ -137,24 +137,25 @@ impl MidiManager {
                 // allocation for channel/system messages. Split SysEx packets
                 // are accumulated until the terminating 0xF7 arrives.
                 let previous_discards = buf.discarded_sysex_count();
-                let parsed = buf.parse_timed_message(timestamp, port_index, connection_id, message);
+                buf.dispatch_timed_messages(
+                    timestamp,
+                    port_index,
+                    connection_id,
+                    message,
+                    |event| {
+                        if let Some(want) = listen_channel
+                            && let Some(ch) = channel_of(&event.message)
+                            && ch != want
+                        {
+                            return;
+                        }
+                        callback(event);
+                    },
+                );
                 let discards = buf.discarded_sysex_count();
                 if discards != previous_discards && discards.is_power_of_two() {
                     log::warn!("discarded {discards} interrupted or oversized MIDI SysEx messages");
                 }
-                let Some(parsed) = parsed else {
-                    return;
-                };
-                let Ok(midi_msg) = parsed else {
-                    return;
-                };
-                if let Some(want) = listen_channel
-                    && let Some(ch) = channel_of(&midi_msg.message)
-                    && ch != want
-                {
-                    return;
-                }
-                callback(midi_msg);
             },
             buffer,
         )?;

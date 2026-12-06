@@ -4,7 +4,7 @@ use super::misc::configure_host_oversampling;
 use super::misc::create_plugin;
 use crate::{EngineOversamplingPolicy, PluginBuildDiagnostic};
 use sotf_plugins::speaker_config::{
-    ChannelLayout, get_speaker_config, speaker_config_id_from_legacy_index,
+    ChannelLayout, SpeakerConfig, get_speaker_config, speaker_config_id_from_legacy_index,
 };
 use sotf_plugins::{
     EXTERNAL_PLUGIN_INSTANCE_ID_PARAMETER, PluginHost, ProcessingMode,
@@ -49,8 +49,7 @@ fn speaker_config_id(parameters: &serde_json::Value) -> Option<&str> {
 fn upmixer_output_layout(
     plugin_type: &str,
     parameters: &serde_json::Value,
-    output_channels: usize,
-) -> Option<ChannelLayout> {
+) -> Option<&'static SpeakerConfig> {
     if !plugin_type.eq_ignore_ascii_case("upmixer") {
         return None;
     }
@@ -63,23 +62,57 @@ fn upmixer_output_layout(
         } else {
             speaker_config_id(parameters)?
         };
-    let layout = ChannelLayout::from_speaker_config(get_speaker_config(speaker_config)?).ok()?;
-    (layout.channels.len() == output_channels).then_some(layout)
+    get_speaker_config(speaker_config)
 }
 
-fn layout_mismatch(actual: &ChannelLayout, expected: &ChannelLayout) -> Option<String> {
-    if actual.channels.len() != expected.channels.len() {
+fn layout_mismatch(
+    actual: &SpeakerConfig,
+    expected: &ChannelLayout,
+    target: &str,
+) -> Option<String> {
+    if actual.total_channels != expected.channels.len() {
         return None;
     }
+    let actual = ChannelLayout::from_speaker_config(actual).ok()?;
     (0..actual.channels.len()).find_map(|index| {
         let actual_role = actual.role_at(index);
         let expected_role = expected.role_at(index);
         (actual_role != expected_role).then(|| {
             format!(
-                "channel {index} carries {actual_role:?}, but the upmixer expects {expected_role:?}"
+                "channel {index} carries {actual_role:?}, but the {target} expects {expected_role:?}"
             )
         })
     })
+}
+
+fn downmix_parameters(
+    plugin_type: &str,
+    parameters: &serde_json::Value,
+    upstream: Option<&SpeakerConfig>,
+) -> Result<serde_json::Value, String> {
+    let mut result = parameters.clone();
+    if !plugin_type.eq_ignore_ascii_case("downmix") {
+        return Ok(result);
+    }
+    let Some(actual) = upstream else {
+        return Ok(result);
+    };
+    let Some(object) = result.as_object_mut() else {
+        return Ok(result);
+    };
+    if let Some(value) = object.get("input_layout").filter(|value| !value.is_null()) {
+        if let Some(expected) = value
+            .as_str()
+            .and_then(get_speaker_config)
+            .and_then(|config| ChannelLayout::from_speaker_config(config).ok())
+            && let Some(reason) = layout_mismatch(actual, &expected, "downmix")
+        {
+            return Err(format!("Downmix candidate rejected: {reason}"));
+        }
+    } else {
+        object.insert("input_layout".into(), actual.id.into());
+    }
+    Ok(result)
 }
 
 fn requires_complete_channel_route_candidate(plugin_type: &str) -> bool {
@@ -87,11 +120,14 @@ fn requires_complete_channel_route_candidate(plugin_type: &str) -> bool {
         || plugin_type.eq_ignore_ascii_case("bandsplit")
         || plugin_type.eq_ignore_ascii_case("crossover")
         || plugin_type.eq_ignore_ascii_case("upmixer")
+        || plugin_type.eq_ignore_ascii_case("downmix")
 }
 
 fn complete_channel_route_label(plugin_type: &str) -> &'static str {
     if plugin_type.eq_ignore_ascii_case("crossover") {
         "Crossover"
+    } else if plugin_type.eq_ignore_ascii_case("downmix") {
+        "Downmix"
     } else if plugin_type.eq_ignore_ascii_case("upmixer") {
         "Upmixer"
     } else {
@@ -102,7 +138,7 @@ fn complete_channel_route_label(plugin_type: &str) -> &'static str {
 /// Build a plugin host from configs.
 ///
 /// Plugins that fail to create or have channel mismatches are skipped rather
-/// than aborting the entire chain, except BandSplit, Crossover, and Upmixer: skipping a
+/// than aborting the entire chain, except BandSplit, Crossover, Upmixer, and Downmix: skipping a
 /// requested channel-routing plugin would silently commit a different route
 /// and output layout. The second element of the returned tuple contains
 /// warnings about other skipped plugins.
@@ -169,7 +205,7 @@ fn build_plugin_host_with_policy_and_mode(
     let mut current_channels = channels;
     // The source currently supplies only a width. Retain layouts once a
     // producer declares them, and invalidate them at unmodelled transforms.
-    let mut current_layout: Option<ChannelLayout> = None;
+    let mut current_layout = None;
     let mut warnings: Vec<PluginBuildDiagnostic> = Vec::new();
 
     for (i, config) in configs.iter().enumerate() {
@@ -179,9 +215,20 @@ fn build_plugin_host_with_policy_and_mode(
             config.plugin_type
         );
 
+        let parameters =
+            downmix_parameters(&config.plugin_type, &config.parameters, current_layout).map_err(
+                |error| {
+                    PluginBuildDiagnostic::chain_plugin(
+                        i,
+                        plugin_instance_id(&config.parameters),
+                        &config.plugin_type,
+                        error,
+                    )
+                },
+            )?;
         match create_plugin(
             &config.plugin_type,
-            &config.parameters,
+            &parameters,
             current_channels,
             sample_rate,
         ) {
@@ -216,9 +263,9 @@ fn build_plugin_host_with_policy_and_mode(
                 }
 
                 if let (Some(actual), Some(expected)) = (
-                    current_layout.as_ref(),
+                    current_layout,
                     upmixer_input_layout(&config.plugin_type, &config.parameters),
-                ) && let Some(reason) = layout_mismatch(actual, &expected)
+                ) && let Some(reason) = layout_mismatch(actual, &expected, "upmixer")
                 {
                     return Err(PluginBuildDiagnostic::chain_plugin(
                         i,
@@ -228,11 +275,9 @@ fn build_plugin_host_with_policy_and_mode(
                     ));
                 }
 
-                let produced_layout = upmixer_output_layout(
-                    &config.plugin_type,
-                    &config.parameters,
-                    plugin.output_channels(),
-                );
+                let produced_layout =
+                    upmixer_output_layout(&config.plugin_type, &config.parameters)
+                        .filter(|layout| layout.total_channels == plugin.output_channels());
                 if produced_layout.is_some() {
                     current_layout = produced_layout;
                 } else if !config.plugin_type.eq_ignore_ascii_case("gain")
@@ -305,8 +350,29 @@ fn build_plugin_host_with_policy_and_mode(
 #[cfg(test)]
 #[allow(clippy::items_after_test_module)]
 mod tests {
-    use super::build_plugin_graph_host;
+    use super::{build_plugin_graph_host, downmix_parameters};
     use crate::engine::{PluginGraphConfig, PluginGraphNodeConfig};
+
+    #[test]
+    fn implicit_downmix_retains_distinct_same_width_layouts() {
+        use sotf_plugins::speaker_config::get_speaker_config;
+        for name in [
+            "7.1",
+            "5.1.2",
+            "5.1.4",
+            "7.1.2",
+            "5.1.6",
+            "7.1.4",
+            "coreaudio_atmos_5.1.2",
+            "coreaudio_atmos_7.1.2",
+            "coreaudio_atmos_9.1.6",
+        ] {
+            let layout = get_speaker_config(name).unwrap();
+            let parameters =
+                downmix_parameters("downmix", &serde_json::json!({}), Some(layout)).unwrap();
+            assert_eq!(parameters["input_layout"], name);
+        }
+    }
 
     #[test]
     fn retained_bypass_stage_preserves_program_gain_and_channel_order() {
@@ -476,15 +542,73 @@ pub fn build_plugin_graph_host_with_policy(
     // sidechain key-bus validation below.
     let mut widths: HashMap<usize, (usize, usize)> = HashMap::new();
     let mut node_types: HashMap<usize, &str> = HashMap::new();
-    let mut known_output_layouts: HashMap<usize, ChannelLayout> = HashMap::new();
+    let mut known_output_layouts = HashMap::new();
+
+    // Resolve declared layouts before constructing plugins: serialized node order
+    // need not follow the audio edges.
+    for node in &config.nodes {
+        if !node.bypassed
+            && let Some(layout) = upmixer_output_layout(&node.plugin_type, &node.parameters)
+        {
+            known_output_layouts.insert(node.id, layout);
+        }
+    }
+    for _ in 0..config.nodes.len() {
+        let mut changed = false;
+        for node in &config.nodes {
+            if !node.plugin_type.eq_ignore_ascii_case("gain")
+                || known_output_layouts.contains_key(&node.id)
+            {
+                continue;
+            }
+            let mut inputs = config
+                .edges
+                .iter()
+                .filter(|edge| edge.kind == PluginGraphEdgeKind::Audio && edge.to_node == node.id);
+            let Some(edge) = inputs.next() else { continue };
+            if inputs.next().is_some() {
+                continue;
+            }
+            if let Some(&layout) = known_output_layouts.get(&edge.from_node)
+                && layout.total_channels == node.input_channels
+            {
+                known_output_layouts.insert(node.id, layout);
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
 
     for node_config in &config.nodes {
+        let mut inputs = config.edges.iter().filter(|edge| {
+            edge.kind == PluginGraphEdgeKind::Audio && edge.to_node == node_config.id
+        });
+        let upstream = inputs
+            .next()
+            .and_then(|edge| known_output_layouts.get(&edge.from_node).copied());
+        let upstream = if inputs.next().is_none() {
+            upstream
+        } else {
+            None
+        };
+        let parameters =
+            downmix_parameters(&node_config.plugin_type, &node_config.parameters, upstream)
+                .map_err(|error| {
+                    PluginBuildDiagnostic::graph_node(
+                        node_config.id,
+                        plugin_instance_id(&node_config.parameters),
+                        &node_config.plugin_type,
+                        error,
+                    )
+                })?;
         // Graph context: external-key buses are routable through sidechain
         // edges, so keyed nodes construct here. Linear chains keep the
         // default entry and its loud single-width refusal.
         let plugin = create_plugin_with_external_key(
             &node_config.plugin_type,
-            &node_config.parameters,
+            &parameters,
             node_config.input_channels,
             sample_rate,
         )
@@ -503,15 +627,6 @@ pub fn build_plugin_graph_host_with_policy(
             node_config.id,
             (plugin.input_channels(), plugin.output_channels()),
         );
-        if !node_config.bypassed
-            && let Some(layout) = upmixer_output_layout(
-                &node_config.plugin_type,
-                &node_config.parameters,
-                plugin.output_channels(),
-            )
-        {
-            known_output_layouts.insert(node_config.id, layout);
-        }
         node_types.insert(node_config.id, node_config.plugin_type.as_str());
         let host_id = host
             .add_node(format!("node_{}", node_config.id), plugin)
@@ -542,37 +657,6 @@ pub fn build_plugin_graph_host_with_policy(
         id_map.insert(node_config.id, host_id);
     }
 
-    // Gain is known to keep channel roles. For other nodes, leave roles
-    // unknown unless they explicitly declare an upmixer output layout.
-    for _ in 0..config.nodes.len() {
-        let mut changed = false;
-        for node in &config.nodes {
-            if !node.plugin_type.eq_ignore_ascii_case("gain")
-                || widths[&node.id].0 != widths[&node.id].1
-                || known_output_layouts.contains_key(&node.id)
-            {
-                continue;
-            }
-            let mut inputs = config
-                .edges
-                .iter()
-                .filter(|edge| edge.kind == PluginGraphEdgeKind::Audio && edge.to_node == node.id);
-            let Some(edge) = inputs.next() else { continue };
-            if inputs.next().is_some() {
-                continue;
-            }
-            if let Some(layout) = known_output_layouts.get(&edge.from_node).cloned()
-                && layout.channels.len() == widths[&node.id].0
-            {
-                known_output_layouts.insert(node.id, layout);
-                changed = true;
-            }
-        }
-        if !changed {
-            break;
-        }
-    }
-
     for edge in &config.edges {
         if edge.kind != PluginGraphEdgeKind::Audio {
             continue;
@@ -583,8 +667,13 @@ pub fn build_plugin_graph_host_with_policy(
         let Some(target) = config.nodes.iter().find(|node| node.id == edge.to_node) else {
             continue;
         };
+        if target.plugin_type.eq_ignore_ascii_case("downmix") {
+            downmix_parameters(&target.plugin_type, &target.parameters, Some(actual)).map_err(
+                |error| PluginBuildDiagnostic::graph_edge(edge.from_node, edge.to_node, error),
+            )?;
+        }
         if let Some(expected) = upmixer_input_layout(&target.plugin_type, &target.parameters)
-            && let Some(reason) = layout_mismatch(actual, &expected)
+            && let Some(reason) = layout_mismatch(actual, &expected, "upmixer")
         {
             return Err(PluginBuildDiagnostic::graph_edge(
                 edge.from_node,

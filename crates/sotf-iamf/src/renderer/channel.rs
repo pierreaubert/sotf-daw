@@ -21,8 +21,7 @@ use std::collections::{HashMap, HashSet};
 ///
 /// Each returned `&str` is the canonical IAMF channel label. We then map it
 /// to a SotF `SpeakerPosition::label` via [`iamf_label_to_sotf`]. Channels
-/// with no SotF equivalent in the target layout are dropped during map
-/// construction (mapped to `usize::MAX`).
+/// with no SotF equivalent in the target layout are marked `usize::MAX`.
 ///
 /// Spec channel names:
 ///   - `L`, `R` — front L/R
@@ -58,8 +57,7 @@ fn iamf_channel_labels(layout: IamfChannelLayout) -> &'static [&'static str] {
 }
 
 /// Map an IAMF channel label to the canonical SotF `SpeakerPosition::label`.
-/// Returns `None` if the IAMF label has no fixed SotF equivalent (the channel
-/// is then dropped — silence rather than wrong routing).
+/// Returns `None` if the IAMF label has no fixed SotF equivalent.
 fn iamf_label_to_sotf(label: &str) -> Option<&'static str> {
     match label {
         "L" => Some("L"),
@@ -86,11 +84,11 @@ fn iamf_label_to_sotf(label: &str) -> Option<&'static str> {
 }
 
 /// Build the IAMF → SotF channel permutation. `channel_map[iamf_ch] = sotf_ch`
-/// or `usize::MAX` to drop.
+/// or `usize::MAX` when no target speaker matches.
 ///
 /// Channels in the IAMF stream that have no matching target speaker (e.g. a
-/// rear surround when targeting 5.1) are dropped. Stereo content rendered to
-/// 5.1 cleanly routes L→FL(idx 0) and R→FR(idx 1).
+/// rear surround when targeting 5.1) are marked unmatched. Stereo content
+/// rendered to 5.1 routes L→FL(idx 0) and R→FR(idx 1).
 fn build_channel_map(layout: IamfChannelLayout, target: &SpeakerConfig) -> Vec<usize> {
     let labels = iamf_channel_labels(layout);
     let mut map = Vec::with_capacity(labels.len());
@@ -132,6 +130,8 @@ pub struct ChannelRenderer {
     /// Channel mapping from element to output layout.
     /// channel_map[element_ch] = output_ch (or usize::MAX to discard)
     channel_map: Vec<usize>,
+    /// Stereo fallback coefficients in IAMF 5.1 channel order.
+    stereo_downmix: Option<(usize, usize, Vec<[f32; 2]>)>,
     /// Scalable reconstruction state (Gain → De-mixer → Recon Gain).
     /// `None` for single-layer elements, which route discretely.
     scalable: Option<ScalableState>,
@@ -257,6 +257,46 @@ impl ChannelRenderer {
 
         // Map IAMF channel order (per spec) to SotF speaker indices.
         let channel_map = build_channel_map(layer.loudspeaker_layout, target);
+        let stereo_downmix = if layer.loudspeaker_layout == IamfChannelLayout::Layout5_1
+            && target.total_channels == 2
+        {
+            let left = target
+                .speakers
+                .iter()
+                .find(|speaker| speaker.label == "L" || speaker.label == "FL");
+            let right = target
+                .speakers
+                .iter()
+                .find(|speaker| speaker.label == "R" || speaker.label == "FR");
+            match (left, right) {
+                (Some(left), Some(right)) => {
+                    // libiamf's 5.1 to stereo loudspeaker render uses 0.707
+                    // for center and same-side surrounds and omits LFE.
+                    let c = 0.707;
+                    Some((
+                        left.channel,
+                        right.channel,
+                        vec![
+                            [1.0, 0.0],
+                            [0.0, 1.0],
+                            [c, 0.0],
+                            [0.0, c],
+                            [c, c],
+                            [0.0, 0.0],
+                        ],
+                    ))
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if stereo_downmix.is_none() && channel_map.contains(&usize::MAX) {
+            return Err(IamfError::ParseError(format!(
+                "IAMF {:?} cannot be mapped to the requested speaker layout without dropping channels",
+                layer.loudspeaker_layout
+            )));
+        }
         debug_assert_eq!(
             channel_map.len(),
             layer_channels,
@@ -279,6 +319,7 @@ impl ChannelRenderer {
             coupled_for_layer,
             output_channels: target_channels,
             channel_map,
+            stereo_downmix,
             scalable,
         })
     }
@@ -448,7 +489,13 @@ impl ChannelRenderer {
             let buf = buffers.get(role).ok_or_else(|| {
                 IamfError::ParseError(format!("Missing reconstructed channel {role:?}"))
             })?;
-            if i < self.channel_map.len() {
+            if let Some((left, right, gains)) = &self.stereo_downmix {
+                for frame in 0..num_frames {
+                    let sample = buf.get(frame).copied().unwrap_or(0.0);
+                    output[frame * self.output_channels + left] += sample * gains[i][0];
+                    output[frame * self.output_channels + right] += sample * gains[i][1];
+                }
+            } else if i < self.channel_map.len() {
                 let out_ch = self.channel_map[i];
                 if out_ch < self.output_channels {
                     for frame in 0..num_frames {
@@ -512,9 +559,17 @@ impl ElementRenderer for ChannelRenderer {
                 for ch in 0..ss_channels {
                     let src_idx = frame * ss_channels + ch;
                     if src_idx < pcm.len() && element_ch + ch < self.channel_map.len() {
-                        let out_ch = self.channel_map[element_ch + ch];
-                        if out_ch < self.output_channels {
-                            output[frame * self.output_channels + out_ch] += pcm[src_idx];
+                        let index = element_ch + ch;
+                        if let Some((left, right, gains)) = &self.stereo_downmix {
+                            output[frame * self.output_channels + left] +=
+                                pcm[src_idx] * gains[index][0];
+                            output[frame * self.output_channels + right] +=
+                                pcm[src_idx] * gains[index][1];
+                        } else {
+                            let out_ch = self.channel_map[index];
+                            if out_ch < self.output_channels {
+                                output[frame * self.output_channels + out_ch] += pcm[src_idx];
+                            }
                         }
                     }
                 }
@@ -618,6 +673,45 @@ mod tests {
         assert!((output[3] - 6.0).abs() < 1e-6, "LFE should be IAMF LFE");
         assert!((output[4] - 3.0).abs() < 1e-6, "SL should be IAMF Ls");
         assert!((output[5] - 4.0).abs() < 1e-6, "SR should be IAMF Rs");
+    }
+
+    #[test]
+    fn render_5_1_to_stereo_keeps_center_and_surrounds() {
+        let config = ScalableChannelConfig {
+            num_layers: 1,
+            layers: vec![ChannelLayer {
+                loudspeaker_layout: IamfChannelLayout::Layout5_1,
+                output_gain_is_present: false,
+                recon_gain_is_present: false,
+                substream_count: 4,
+                coupled_substream_count: 2,
+                output_gain_flags: 0,
+                output_gain_db: 0.0,
+            }],
+        };
+        let target = get_speaker_config("2.0").unwrap();
+        let mut renderer = ChannelRenderer::new(&config, target).unwrap();
+        let c = 0.707;
+        let expected = [
+            [1.0, 0.0],
+            [0.0, 1.0],
+            [c, 0.0],
+            [0.0, c],
+            [c, c],
+            [0.0, 0.0],
+        ];
+        for (index, wanted) in expected.into_iter().enumerate() {
+            let mut streams = vec![vec![0.0; 2], vec![0.0; 2], vec![0.0], vec![0.0]];
+            match index {
+                0..=1 => streams[0][index] = 1.0,
+                2..=3 => streams[1][index - 2] = 1.0,
+                4 => streams[2][0] = 1.0,
+                _ => streams[3][0] = 1.0,
+            }
+            let mut output = [0.0; 2];
+            renderer.render(&streams, &mut output, 1).unwrap();
+            assert_eq!(output, wanted, "IAMF source channel {index}");
+        }
     }
 
     /// 7.1 channel-map correctness: IAMF (L,R,Lss,Rss,Lrs,Rrs,C,LFE) ->

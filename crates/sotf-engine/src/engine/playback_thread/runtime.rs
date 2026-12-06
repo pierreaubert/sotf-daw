@@ -174,6 +174,7 @@ struct DrainState {
     // Control commands and FIFO stream markers travel through different
     // queues. Pause/Resume must not erase an outstanding stream boundary.
     stream_flush_pending: bool,
+    prepared_pause_flushes: u64,
     paused: bool,
     /// Playback-side playback generation; tags meter/drained events.
     meter_epoch: u64,
@@ -342,7 +343,8 @@ impl DrainState {
     }
 
     fn stream_flushed(&mut self, callback_flush_completed: bool) {
-        self.stream_flush_pending = false;
+        self.prepared_pause_flushes = self.prepared_pause_flushes.saturating_sub(1);
+        self.stream_flush_pending = self.prepared_pause_flushes != 0;
         self.end_of_stream = false;
         self.drain_start = None;
         self.flushes_processed = self.flushes_processed.wrapping_add(1);
@@ -366,10 +368,7 @@ impl DrainState {
     }
 
     fn drops_frames(&self) -> bool {
-        matches!(
-            self.flush_mode,
-            FlushMode::DroppingUntilFlush | FlushMode::DroppingUntilResume
-        )
+        matches!(self.flush_mode, FlushMode::DroppingUntilFlush)
     }
 }
 
@@ -659,6 +658,19 @@ mod lab_tests {
     }
 
     #[test]
+    fn paused_eos_waits_for_resume_before_drain() {
+        let mut runtime = runtime();
+        runtime.drain.end_of_stream = true;
+        runtime.drain.drain_start = Some(Instant::now() - Duration::from_secs(5));
+        runtime.handle_command(PlaybackCommand::Pause);
+        runtime.handle_empty_queue();
+        assert!(runtime.drain.end_of_stream);
+        runtime.handle_command(PlaybackCommand::Resume { epoch: 0 });
+        assert!(runtime.drain.end_of_stream);
+        assert!(runtime.drain.drain_start.unwrap().elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
     fn lab_flush_and_stop_wait_for_consumption() {
         let mut runtime = runtime();
         let (request, receiver) = super::super::super::PlaybackStopRequest::new();
@@ -880,6 +892,7 @@ impl PlaybackRuntime {
                 drain_timeout: Duration::from_secs(2),
                 flush_mode: FlushMode::Normal,
                 stream_flush_pending: false,
+                prepared_pause_flushes: 0,
                 paused: false,
                 meter_epoch: 0,
                 epoch_peak_max: 0.0,
@@ -1018,6 +1031,7 @@ impl PlaybackRuntime {
                 drain_timeout: Duration::from_secs(2),
                 flush_mode: FlushMode::Normal,
                 stream_flush_pending: false,
+                prepared_pause_flushes: 0,
                 paused: false,
                 meter_epoch: 0,
                 epoch_peak_max: 0.0,
@@ -1221,14 +1235,14 @@ impl PlaybackRuntime {
                 self.finalize_pending_stop_ack(true);
             }
 
-            if self.wait_for_flush_drain() == RuntimeDecision::Continue {
-                continue;
-            }
-
             match self.handle_stream_recovery() {
                 RuntimeDecision::Proceed => {}
                 RuntimeDecision::Continue => continue,
                 RuntimeDecision::Break => break,
+            }
+
+            if self.wait_for_flush_drain() == RuntimeDecision::Continue {
+                continue;
             }
 
             self.emit_underrun_milestone();
@@ -1257,11 +1271,22 @@ impl PlaybackRuntime {
                 RuntimeDecision::Proceed
             }
             PlaybackCommand::Pause => {
+                self.state.paused.store(true, Ordering::Release);
+                self.drain.paused = true;
+                self.drain.drain_start = None;
+                self.drain.update_flush_mode(false);
+                RuntimeDecision::Proceed
+            }
+            PlaybackCommand::PrepareStreamFlush => {
                 request_flush(&self.state);
-                self.drain.begin_drop(FlushMode::DroppingUntilResume);
+                self.drain.prepared_pause_flushes =
+                    self.drain.prepared_pause_flushes.saturating_add(1);
+                self.drain.stream_flush_pending = true;
+                self.drain.update_flush_mode(false);
                 RuntimeDecision::Proceed
             }
             PlaybackCommand::Resume { epoch } => {
+                self.state.paused.store(false, Ordering::Release);
                 // Any Resume re-arms callback emission, including the
                 // same-epoch pause/resume and Stop-then-Resume paths:
                 // the cutoff only needs to hold until the operator
@@ -1289,6 +1314,9 @@ impl PlaybackRuntime {
                     &self.producer,
                     self.buffer_capacity,
                 ));
+                if self.drain.end_of_stream {
+                    self.drain.drain_start = Some(Instant::now());
+                }
                 RuntimeDecision::Proceed
             }
             PlaybackCommand::UpdateSampleRate(new_sample_rate) => {
@@ -1829,8 +1857,13 @@ impl PlaybackRuntime {
         }
         let current_stream_errors = self.state.stream_error_count.load(Ordering::Relaxed);
         let current_callbacks = self.state.callback_count.load(Ordering::Relaxed);
-        let coreaudio_identity_reason = self.coreaudio_identity_recovery_reason();
+        let coreaudio_identity_reason = if self.drain.paused {
+            None
+        } else {
+            self.coreaudio_identity_recovery_reason()
+        };
         let recovery_reason = playback_recovery_reason(
+            self.drain.paused,
             current_stream_errors,
             &mut self.recovery.last_stream_error_count,
             current_callbacks,
@@ -2196,12 +2229,6 @@ impl PlaybackRuntime {
     }
 
     fn handle_frame(&mut self, frame: super::super::AudioFrame) -> RuntimeDecision {
-        if self.drain.drops_frames() {
-            self.accounting.frames_dropped += 1;
-            recycle_frame_data(&self.recycle_tx, frame.data, "flush drop");
-            return RuntimeDecision::Continue;
-        }
-
         let required = required_frame_ring_space(
             frame.num_frames,
             frame.num_channels,
@@ -2210,22 +2237,34 @@ impl PlaybackRuntime {
             self.buffer_capacity,
         );
         let mut counted_block = false;
-        while required <= self.buffer_capacity && self.producer.slots() < required {
+        loop {
+            if self.drain.drops_frames() {
+                self.accounting.frames_dropped += 1;
+                recycle_frame_data(&self.recycle_tx, frame.data, "flush drop");
+                return RuntimeDecision::Continue;
+            }
+            if self.drain.flush_mode == FlushMode::WaitingForDrain
+                && flush_completed(&self.state, &self.producer, self.buffer_capacity)
+            {
+                self.drain.callback_flushed();
+            }
+            let ring_blocked = required <= self.buffer_capacity && self.producer.slots() < required;
+            if !self.drain.paused
+                && self.drain.flush_mode != FlushMode::WaitingForDrain
+                && !ring_blocked
+            {
+                break;
+            }
             self.tick_lab_output();
-            if !counted_block {
+            if ring_blocked && !counted_block {
                 self.accounting.frames_blocked += 1;
                 counted_block = true;
             }
-            if let Ok(command) = self.command_rx.try_recv() {
-                if self.handle_command(command) == RuntimeDecision::Break {
-                    recycle_frame_data(&self.recycle_tx, frame.data, "shutdown frame drop");
-                    return RuntimeDecision::Break;
-                }
-                if self.drain.drops_frames() {
-                    self.accounting.frames_dropped += 1;
-                    recycle_frame_data(&self.recycle_tx, frame.data, "paused frame drop");
-                    return RuntimeDecision::Continue;
-                }
+            if let Ok(command) = self.command_rx.try_recv()
+                && self.handle_command(command) == RuntimeDecision::Break
+            {
+                recycle_frame_data(&self.recycle_tx, frame.data, "shutdown frame drop");
+                return RuntimeDecision::Break;
             }
             std::thread::sleep(Duration::from_millis(SPIN_MS_RINGBUFFER));
         }
@@ -2306,7 +2345,7 @@ impl PlaybackRuntime {
     }
 
     fn handle_empty_queue(&mut self) -> RuntimeDecision {
-        if !self.drain.end_of_stream {
+        if self.drain.paused || !self.drain.end_of_stream {
             std::thread::sleep(Duration::from_millis(1));
             return RuntimeDecision::Continue;
         }

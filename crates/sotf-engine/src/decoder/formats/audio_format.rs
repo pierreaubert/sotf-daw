@@ -5,6 +5,8 @@ use std::path::Path;
 /// Supported audio formats
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AudioFormat {
+    /// A probed codec without a known format mapping.
+    Unknown,
     Flac,
     Mp3,
     Aac,
@@ -56,6 +58,7 @@ impl AudioFormat {
     /// Get the format name as a string
     pub fn as_str(&self) -> &'static str {
         match self {
+            AudioFormat::Unknown => "Unknown",
             AudioFormat::Flac => "FLAC",
             AudioFormat::Mp3 => "MP3",
             AudioFormat::Aac => "AAC",
@@ -75,6 +78,7 @@ impl AudioFormat {
     /// Get the file extension for this format
     pub fn extension(&self) -> &'static str {
         match self {
+            AudioFormat::Unknown => "",
             AudioFormat::Flac => "flac",
             AudioFormat::Mp3 => "mp3",
             AudioFormat::Aac => "m4a",
@@ -94,6 +98,7 @@ impl AudioFormat {
     /// Check if the format is lossless
     pub fn is_lossless(&self) -> bool {
         match self {
+            AudioFormat::Unknown => false,
             AudioFormat::Flac => true,
             AudioFormat::Mp3 => false,
             AudioFormat::Aac => false,

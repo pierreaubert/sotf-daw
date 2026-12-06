@@ -2,7 +2,7 @@
 
 Pure Rust IAMF (Immersive Audio Model and Formats) decoder implementing IAMF v1.1.0 bitstream parsing and rendering.
 
-> **Release support level: Experimental.** See [`RELEASE_SCOPE.md`](RELEASE_SCOPE.md) for the current completeness gap analysis. In short: descriptor/temporal-unit parsing and LPCM substream decoding are functional, but Opus/AAC/FLAC substream decoding is not yet implemented.
+**Experimental.** The decoder plays LPCM, FLAC and AAC-LC substreams. Opening an Opus presentation returns an unsupported-codec error. [Supported layouts and limitations](RELEASE_SCOPE.md)
 
 ## Overview
 
@@ -11,16 +11,16 @@ Decodes IAMF bitstreams and renders to target speaker layouts. No C/C++ dependen
 ## Features
 
 - **IAMF v1.1.0** bitstream parsing (OBU-based)
-- **Codec support**: LPCM substreams natively; Opus, AAC, and FLAC parsing only (decode requires engine-level integration)
+- Native signed 16-, 24- and 32-bit LPCM decoding in either byte order, plus FLAC and AAC-LC decoding through Symphonia
 - **Ambisonics rendering** via `sotf-plugin-ambisonics`
 - **Speaker layout rendering** to standard configurations
-- **Zero-allocation decode path**: All intermediate buffers pre-allocated during `open()`
+- Reusable element render buffers and per-unit substream PCM allocations
 - **Bounded parsing**: leb128-derived counts are capped against remaining payload bytes and a hard 64 MiB ceiling
 
 ## Module Layout
 
-- `codec/` — Audio codec implementations (Opus, AAC, FLAC, PCM)
-- `obu/` — OBU (Open Bitstream Unit) parsing
+- `codec/` — LPCM, FLAC and AAC-LC decoders
+- `descriptors.rs` and `temporal.rs` — Descriptor and temporal-unit framing
 - `renderer/` — Element rendering to target speaker layouts
 - `mixer.rs` — Mix state for combining audio elements
 - `types.rs` — IAMF bitstream types (descriptors, parameters, elements)
@@ -28,7 +28,7 @@ Decodes IAMF bitstreams and renders to target speaker layouts. No C/C++ dependen
 
 ## Key Types
 
-- `IamfDecoder` — Main decoder. Pre-allocates all buffers during `open()` to avoid heap allocations in the decode hot path.
+- `IamfDecoder` — Opens the stream, selects a presentation and renders interleaved PCM.
 
 ## Usage
 
@@ -39,9 +39,8 @@ use std::io::Cursor;
 
 let data = fs::read("audio.iamf")?;
 let mut decoder = IamfDecoder::open(Cursor::new(&data))?;
-let spec = decoder.spec().clone();
-let mut output = vec![0.0_f32; spec.output_channels as usize * spec.num_samples_per_frame as usize];
-let frames = decoder.decode_next(&mut output)?;
+let mut output = Vec::new();
+let frames = decoder.decode_next_into(&mut output)?;
 ```
 
 ## Dependencies

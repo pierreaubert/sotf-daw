@@ -280,7 +280,7 @@ impl AnalogLimiterPlugin {
                 self.stage.set_drive_db(value)?;
             }
             "analog_color" => {
-                self.stage.set_color(value)?;
+                self.stage.set_color_for_automation(value)?;
                 self.color = value;
                 if value != 0.0 {
                     self.zero_color_epoch = false;

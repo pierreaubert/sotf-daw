@@ -683,9 +683,9 @@ fn invalid_pair_geometry_is_rejected_and_clamping_falls_back() {
 }
 
 #[test]
-fn failed_tilt_reinitialize_preserves_populated_state_and_retries() {
+fn low_rate_tilt_reinitialize_preserves_stored_state_and_retries() {
     let original_rate = 48_000;
-    let invalid_rate = 8_000;
+    let low_rate = 8_000;
     let make = |rate: u32| {
         DynamicEqPlugin::try_from_params_at_sample_rate(
             1,
@@ -730,24 +730,22 @@ fn failed_tilt_reinitialize_preserves_populated_state_and_retries() {
 
     let values_before = candidate.current_values();
     let pivot_before = candidate.bands[0].frequency;
-    let result = candidate.initialize(f64::from(invalid_rate));
-    assert!(result.is_err(), "10 kHz tilt pivot must reject 8 kHz");
-    assert_eq!(candidate.sample_rate, f64::from(original_rate));
+    // A 10 kHz tilt pivot reinitializes at 8 kHz with the design clamped
+    // below Nyquist; stored state and host-visible values are preserved.
+    candidate.initialize(f64::from(low_rate)).unwrap();
+    assert_eq!(candidate.sample_rate, f64::from(low_rate));
     assert_eq!(candidate.bands[0].frequency, pivot_before);
     assert_eq!(candidate.current_values(), values_before);
 
-    let suffix = make_tone(500.0, original_rate, 2_048, 0.4);
+    let suffix = make_tone(500.0, low_rate, 2_048, 0.4);
     let mut candidate_suffix = suffix.clone();
-    let mut twin_suffix = suffix.clone();
     candidate
         .process_in_place(
             &mut candidate_suffix,
-            &ProcessContext::new(original_rate, 2_048),
+            &ProcessContext::new(low_rate, 2_048),
         )
         .unwrap();
-    twin.process_in_place(&mut twin_suffix, &ProcessContext::new(original_rate, 2_048))
-        .unwrap();
-    assert_eq!(candidate_suffix, twin_suffix);
+    assert!(candidate_suffix.iter().all(|sample| sample.is_finite()));
 
     candidate.initialize(44_100.0).unwrap();
     let mut fresh = make(44_100);

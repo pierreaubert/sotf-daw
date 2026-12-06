@@ -66,14 +66,14 @@ pub const GLOBAL_PARAMS: &[ParamSpec] = &[
     ParamSpec::bool_param("Auto Gain", "auto_gain_enabled", false, "Output")
         .doc("Automatically compensate measured EQ level change"),
     ParamSpec::choice(
-        "Oversampling",
+        "Biquad Oversampling",
         "oversampling",
         0,
         &["Off", "2x", "4x"],
         "Quality",
     )
     .structural()
-    .doc("Internal oversampling factor for biquad topology"),
+    .doc("Biquad processing rate multiplier. SVF always runs at the host sample rate."),
 ];
 
 // ============================================================================

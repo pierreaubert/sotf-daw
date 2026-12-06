@@ -43,6 +43,42 @@ fn rms(v: &[f32]) -> f32 {
 }
 
 #[test]
+fn ffmpeg_signed_pcm_matches_source_in_both_byte_orders() {
+    let expected = [0.25, -0.5, -0.25, 0.5].repeat(8);
+    let mut differences = Vec::new();
+    for encoding in ["16be", "16le", "24be", "24le", "32be", "32le"] {
+        let bytes = data(&format!("stereo_s{encoding}.iamf"));
+        let (pcm, frames, channels) = decode_all(&bytes, None, 16);
+        assert_eq!((frames, channels), (16, 2));
+        if pcm != expected {
+            differences.push((encoding, pcm));
+        }
+    }
+    assert!(differences.is_empty(), "{differences:?}");
+}
+
+#[test]
+fn isolated_51_speakers_match_libiamf_reference() {
+    let bytes = data("isolated_5p1_pcm.iamf");
+    let (pcm, frames, channels) = decode_all(&bytes, None, 256);
+    assert_eq!((frames, channels), (256, 2));
+    // Nonzero 24-bit PCM samples from libiamf's stereo loudspeaker render.
+    let mut expected = [[0; 2]; 256];
+    expected[32][0] = 1_048_576;
+    expected[56][1] = 1_048_576;
+    expected[80] = [741_343; 2];
+    expected[128][0] = 741_343;
+    expected[160][1] = 741_343;
+    for (index, (got, reference)) in pcm.iter().zip(expected.into_iter().flatten()).enumerate() {
+        let distance = (got * 8_388_608.0 - reference as f32).abs();
+        assert!(
+            distance <= 1.0,
+            "sample {index} differs by {distance} 24-bit units"
+        );
+    }
+}
+
+#[test]
 fn flac_stereo_reference_decodes() {
     let bytes = data("noise_1024samp_stereo_flac.iamf");
 
@@ -126,11 +162,24 @@ fn pcm_51_reference_decodes() {
     let (stereo, total, ch) = decode_all(&bytes, None, 512);
     assert_eq!((ch, total), (2, 256));
     assert!(rms(&stereo) > 0.1);
-    assert!(stereo.iter().all(|s| s.abs() <= 1.0));
+    assert!(stereo.iter().all(|s| s.is_finite()));
 
     // Explicit 5.1 render: six distinct non-silent channels.
     let (surround, total51, ch51) = decode_all(&bytes, Some("5.1"), 512);
     assert_eq!((ch51, total51), (6, 256));
+    let c = 0.707;
+    for (stereo_frame, surround_frame) in stereo.chunks_exact(2).zip(surround.chunks_exact(6)) {
+        let left = surround_frame[0] + c * (surround_frame[2] + surround_frame[4]);
+        let right = surround_frame[1] + c * (surround_frame[2] + surround_frame[5]);
+        assert!(
+            (stereo_frame[0] - left).abs() < 1e-6,
+            "actual={stereo_frame:?}, source={surround_frame:?}, expected={left}"
+        );
+        assert!(
+            (stereo_frame[1] - right).abs() < 1e-6,
+            "actual={stereo_frame:?}, source={surround_frame:?}, expected={right}"
+        );
+    }
     let channels: Vec<Vec<f32>> = (0..6)
         .map(|c| surround.iter().skip(c).step_by(6).copied().collect())
         .collect();
@@ -148,6 +197,25 @@ fn pcm_51_reference_decodes() {
             assert!(diff > 0.01, "channels {i} and {j} must differ");
         }
     }
+}
+
+#[test]
+fn rejected_layout_preserves_stereo_and_seek_preserves_surround_width() {
+    let bytes = data("tones_256samp_5p1_pcm.iamf");
+    let (stereo, _, _) = decode_all(&bytes, None, 512);
+    let (surround, _, _) = decode_all(&bytes, Some("5.1"), 512);
+    let mut decoder = IamfDecoder::open(Cursor::new(&bytes)).unwrap();
+    assert!(decoder.set_output_layout("5.0").is_err());
+    assert_eq!(decoder.spec().output_channels, 2);
+    let mut output = vec![0.0; 512 * 2];
+    let frames = decoder.decode_next(&mut output).unwrap();
+    assert_eq!(&output[..frames * 2], stereo.as_slice());
+
+    decoder.set_output_layout("5.1").unwrap();
+    decoder.seek(0).unwrap();
+    let mut output = vec![0.0; 512 * 6];
+    let frames = decoder.decode_next(&mut output).unwrap();
+    assert_eq!(&output[..frames * 6], surround.as_slice());
 }
 
 #[test]

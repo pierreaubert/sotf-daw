@@ -140,7 +140,7 @@ fn corrected_apply_recovers_after_restored_route_exceeds_layout_width() {
         enabled: true,
         pairs: vec![[0, 1]],
     };
-    params.complete_eq_pair_route(committed, true).unwrap();
+    params.complete_eq_pair_route(committed.clone(), true).unwrap();
     let saved_before = serialized_route(&params);
     let restored_fields = std::collections::BTreeMap::from([(
         EQ_NATIVE_STATE_FIELD.to_owned(),
@@ -148,21 +148,26 @@ fn corrected_apply_recovers_after_restored_route_exceeds_layout_width() {
     )]);
     params.deserialize_fields(&restored_fields);
 
-    // A valid saved route can still be incompatible with the negotiated width.
-    // The attempt is unsuccessful, and committed state must remain untouched.
+    // A valid saved route can still be incompatible with the negotiated
+    // width. Initialization defers to the committed route without
+    // committing the fallback, leaving committed state untouched.
     let failed = EqPairApplyAttempt::new(params.clone());
-    assert!(params.eq_pair_route_for_initialization(2).is_err());
+    assert_eq!(
+        params.eq_pair_route_for_initialization(2).unwrap(),
+        (committed.clone(), false, false)
+    );
     drop(failed);
     assert_eq!(serialized_route(&params), saved_before);
 
     set_draft(&params, &[[1, 0]]);
     set_int(&params, "stereo_pairs_apply", 1);
     let mut retry = EqPairApplyAttempt::new(params.clone());
-    let (route, publish) = params
+    let (route, publish, commit) = params
         .eq_pair_route_for_initialization(2)
         .expect("explicit correction must supersede the failed restored route");
     assert_eq!(route.pairs, [[1, 0]]);
     assert!(publish);
+    assert!(commit);
     params.complete_eq_pair_route(route, publish).unwrap();
     retry.commit();
     assert_eq!(

@@ -62,16 +62,16 @@ pub fn deinterleave(
     num_channels: usize,
     channels: &mut [&mut [f32]],
 ) -> Result<(), String> {
-    if num_channels == 0 || channels.is_empty() {
-        return Ok(());
-    }
     if channels.len() != num_channels {
         return Err(format!(
             "Channel count mismatch: {num_channels} declared but {} buffers provided",
             channels.len()
         ));
     }
-    let num_frames = channels[0].len();
+    let Some(first) = channels.first() else {
+        return Ok(());
+    };
+    let num_frames = first.len();
     if channels[1..].iter().any(|c| c.len() != num_frames) {
         return Err(format!(
             "Ragged channel buffers: expected {num_frames} frames per channel"
@@ -241,6 +241,11 @@ mod tests {
 
     #[test]
     fn test_deinterleave_rejects_channel_count_mismatch() {
+        assert!(deinterleave(&[], 0, &mut []).is_ok());
+        assert!(deinterleave(&[1.0, 2.0], 2, &mut []).is_err());
+        let mut sample = [7.0];
+        assert!(deinterleave(&[], 0, &mut [&mut sample]).is_err());
+        assert_eq!(sample, [7.0]);
         let input = [1.0f32, 5.0, 2.0, 6.0, 3.0, 7.0, 4.0, 8.0];
         let mut left = vec![0.0f32; 4];
         let mut right = vec![0.0f32; 4];

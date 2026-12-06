@@ -484,6 +484,8 @@ impl EqPlugin {
     }
 
     pub(super) fn rebuild_cached_parameters(&mut self) {
+        let oversampling =
+            sotf_host::param_specs::find_by_key(crate::params::GLOBAL_PARAMS, "oversampling");
         let mut params = vec![
             Parameter::new_int(
                 "max_filters",
@@ -506,12 +508,12 @@ impl EqPlugin {
             .with_description("Automatically compensate measured EQ level change"),
             Parameter::new_int(
                 "oversampling",
-                "Oversampling",
+                oversampling.name,
                 self.oversampling_factor as i32,
                 1,
                 4,
             )
-            .with_description("Internal oversampling factor for biquad topology"),
+            .with_description(oversampling.doc),
         ];
 
         if !self.filters.is_empty() {
@@ -722,13 +724,11 @@ impl EqPlugin {
         )?;
         let config_to_stages = |f: &BiquadFilterConfig| -> Result<(Vec<Biquad>, usize), String> {
             let filter_type = parse_filter_type(&f.filter_type)?;
-            let nyquist = sample_rate * 0.5;
-            if !f.freq.is_finite()
-                || !(FREQ_MIN as f64..=FREQ_MAX as f64).contains(&f.freq)
-                || f.freq >= nyquist
-            {
+            // Frequencies above Nyquist clamp inside the biquad design; the
+            // stored band survives a return to a higher rate.
+            if !f.freq.is_finite() || !(FREQ_MIN as f64..=FREQ_MAX as f64).contains(&f.freq) {
                 return Err(format!(
-                    "Invalid filter frequency {}: expected {}..={} Hz and below Nyquist ({nyquist} Hz)",
+                    "Invalid filter frequency {}: expected {}..={} Hz",
                     f.freq, FREQ_MIN, FREQ_MAX
                 ));
             }
@@ -937,7 +937,6 @@ impl EqPlugin {
         }
 
         let filter_rate = self.sample_rate * f64::from(self.effective_processing_factor());
-        let nyquist = self.sample_rate * 0.5;
         let replacement: Result<Vec<Vec<Vec<Biquad>>>, String> = channel_filters
             .into_iter()
             .map(|channel| {
@@ -947,7 +946,6 @@ impl EqPlugin {
                         let q_max = q_max_for(filter.filter_type) as f64;
                         if !filter.freq.is_finite()
                             || !(FREQ_MIN as f64..=FREQ_MAX as f64).contains(&filter.freq)
-                            || filter.freq >= nyquist
                         {
                             return Err(format!("Invalid replacement frequency {}", filter.freq));
                         }

@@ -63,8 +63,8 @@ pub(super) fn parse_media_playlist(base_url: &Url, playlist: &str) -> io::Result
     let mut current_map: Option<HlsSegment> = None;
     let mut emitted_maps = HashSet::new();
     let mut pending_byte_range: Option<PendingByteRange> = None;
-    let mut last_byte_range_end: Option<u64> = None;
-    let mut last_map_byte_range_end: Option<u64> = None;
+    let mut last_byte_range = None;
+    let mut last_map_byte_range = None;
     let mut encrypted_segments = false;
 
     for raw_line in playlist.lines() {
@@ -92,14 +92,17 @@ pub(super) fn parse_media_playlist(base_url: &Url, playlist: &str) -> io::Result
             let uri = parse_attribute(line, "URI").ok_or_else(|| {
                 io::Error::new(io::ErrorKind::InvalidData, "HLS EXT-X-MAP missing URI")
             })?;
-            let byte_range = parse_attribute(line, "BYTERANGE")
-                .map(parse_byte_range)
-                .transpose()?
-                .map(|range| resolve_byte_range(range, &mut last_map_byte_range_end))
-                .transpose()?;
             let url = base_url
                 .join(uri)
                 .map_err(|e| io::Error::other(e.to_string()))?;
+            let byte_range = parse_attribute(line, "BYTERANGE")
+                .map(parse_byte_range)
+                .transpose()?
+                .map(|range| resolve_byte_range(range, &url, &mut last_map_byte_range))
+                .transpose()?;
+            if byte_range.is_none() {
+                last_map_byte_range = None;
+            }
             current_map = Some(HlsSegment::new(url, byte_range));
             continue;
         }
@@ -126,16 +129,16 @@ pub(super) fn parse_media_playlist(base_url: &Url, playlist: &str) -> io::Result
             }
         }
 
-        let byte_range = match pending_byte_range.take() {
-            Some(range) => Some(resolve_byte_range(range, &mut last_byte_range_end)?),
-            None => {
-                last_byte_range_end = None;
-                None
-            }
-        };
         let url = base_url
             .join(line)
             .map_err(|e| io::Error::other(e.to_string()))?;
+        let byte_range = match pending_byte_range.take() {
+            Some(range) => Some(resolve_byte_range(range, &url, &mut last_byte_range)?),
+            None => {
+                last_byte_range = None;
+                None
+            }
+        };
         segments.push(HlsSegment::new(url, byte_range));
         if segments.len() > MAX_SEGMENTS {
             return Err(io::Error::new(

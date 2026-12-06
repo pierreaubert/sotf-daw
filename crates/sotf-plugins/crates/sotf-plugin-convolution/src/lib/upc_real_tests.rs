@@ -83,7 +83,7 @@ fn real_file_upc_uses_half_spectra_and_matches_independent_f64_dft() {
                 .iter()
                 .flat_map(|p| p.iter())
                 .chain([&plugin.fft_spectrum, &plugin.fft_sum])
-                .chain(plugin.rayon_accum_pool.iter())
+                .chain(plugin.upc_partial_sums.iter())
             {
                 checks += 1;
                 failures += usize::from(cache.len() != expected_bins);
@@ -126,4 +126,36 @@ fn real_file_upc_uses_half_spectra_and_matches_independent_f64_dft() {
     );
     assert_eq!(cases, 12);
     assert_eq!(failures, 0, "UPC needs N/2+1 bins and matching FDL stride");
+}
+
+#[test]
+fn two_tier_automation_uses_the_input_frame_envelope() {
+    let file = fixture(524_289, 1);
+    let mut plugin = ConvolutionPlugin::from_params_with_routing(
+        1,
+        48_000,
+        ConvolutionPluginParams {
+            ir_file: file.0.to_string_lossy().into_owned(),
+            use_nupc: false,
+            ..Default::default()
+        },
+        false,
+    )
+    .unwrap();
+    assert_eq!(plugin.nupc_engines.len(), 1);
+    plugin.mix.reset(1.0);
+    let mut first = vec![0.0; 100];
+    first[0] = 0.5;
+    plugin
+        .process_in_place(&mut first, &ProcessContext::new(48_000, 100))
+        .unwrap();
+    plugin.mix.reset(0.0);
+    // A requested backend change may be pending while the old tier still renders.
+    plugin.use_nupc = true;
+    let mut rest = vec![0.0; 1024];
+    plugin
+        .process_in_place(&mut rest, &ProcessContext::new(48_000, 1024))
+        .unwrap();
+    let expected = 0.5 * f32::from(coefficient(0, 0)) / 32768.0;
+    assert!((rest[PARTITION_SIZE - 100] - expected).abs() < 1e-5);
 }

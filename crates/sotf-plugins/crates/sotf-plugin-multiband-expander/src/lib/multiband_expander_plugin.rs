@@ -671,10 +671,8 @@ impl MultibandExpanderPlugin {
         let active = params.crossover_frequencies.iter().take(needed);
         let mut previous = 0.0;
         for (index, &frequency) in active.enumerate() {
-            if !frequency.is_finite()
-                || frequency <= previous
-                || frequency >= sample_rate as f32 * 0.5
-            {
+            // No Nyquist bound: the crossover design clamps effectively.
+            if !frequency.is_finite() || frequency <= previous {
                 return Err(format!("invalid crossover frequency {index}: {frequency}"));
             }
             previous = frequency;

@@ -19,7 +19,6 @@ pub struct IamfAudioDecoder {
     decoder: sotf_iamf::IamfDecoder,
     spec: AudioSpec,
     eof: bool,
-    decode_buf: Vec<f32>,
 }
 
 impl IamfAudioDecoder {
@@ -29,8 +28,12 @@ impl IamfAudioDecoder {
         })?;
         let reader = BufReader::new(file);
 
-        let decoder = sotf_iamf::IamfDecoder::open(reader)
-            .map_err(|e| AudioDecoderError::InvalidFile(format!("IAMF open failed: {e}")))?;
+        let decoder = sotf_iamf::IamfDecoder::open(reader).map_err(|e| match e {
+            sotf_iamf::error::IamfError::UnsupportedCodec(reason) => {
+                AudioDecoderError::UnsupportedCodec(reason)
+            }
+            _ => AudioDecoderError::InvalidFile(format!("IAMF open failed: {e}")),
+        })?;
 
         let iamf_spec = decoder.spec();
 
@@ -53,7 +56,6 @@ impl IamfAudioDecoder {
             decoder,
             spec,
             eof: false,
-            decode_buf: Vec::new(),
         })
     }
 
@@ -81,30 +83,23 @@ impl AudioDecoder for IamfAudioDecoder {
             return Ok(0);
         }
 
-        let iamf_spec = self.decoder.spec();
-        let max_frames = iamf_spec.num_samples_per_frame as usize;
-        let out_ch = self.spec.channels as usize;
-        let buf_size = max_frames * out_ch;
-        self.decode_buf.resize(buf_size, 0.0);
-
-        match self.decoder.decode_next(&mut self.decode_buf) {
-            Ok(frames) => {
-                if frames == 0 {
+        loop {
+            match self.decoder.decode_next_into(&mut dest.samples) {
+                Ok(0) if !self.decoder.is_eof() => continue,
+                Ok(0) | Err(sotf_iamf::error::IamfError::EndOfStream) => {
                     self.eof = true;
                     return Ok(0);
                 }
-                dest.frame_position = self.decoder.position().saturating_sub(frames as u64);
-                dest.samples
-                    .extend_from_slice(&self.decode_buf[..frames * out_ch]);
-                Ok(frames)
+                Ok(frames) => {
+                    dest.frame_position = self.decoder.position().saturating_sub(frames as u64);
+                    return Ok(frames);
+                }
+                Err(e) => {
+                    return Err(AudioDecoderError::DecodingFailed(format!(
+                        "IAMF decode error: {e}"
+                    )));
+                }
             }
-            Err(sotf_iamf::error::IamfError::EndOfStream) => {
-                self.eof = true;
-                Ok(0)
-            }
-            Err(e) => Err(AudioDecoderError::DecodingFailed(format!(
-                "IAMF decode error: {e}"
-            ))),
         }
     }
 
@@ -128,6 +123,55 @@ impl AudioDecoder for IamfAudioDecoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn fixture(name: &str) -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../sotf-iamf/tests/data")
+            .join(name)
+    }
+
+    #[test]
+    fn opus_fixture_reports_actionable_unsupported_codec() {
+        let error = match IamfAudioDecoder::new(fixture("noise_3s_stereo_opus.iamf")) {
+            Ok(_) => panic!("Opus fixture unexpectedly supported"),
+            Err(error) => error,
+        };
+        let message = crate::decoder::error::user_friendly_error(&error);
+        assert!(matches!(error, AudioDecoderError::UnsupportedCodec(_)));
+        assert!(
+            message.contains("Opus") && message.contains("Convert"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn variable_size_pcm_fixture_decodes_all_frames() {
+        let mut decoder = IamfAudioDecoder::new(fixture("tones_256samp_5p1_pcm.iamf"))
+            .expect("open variable-size IAMF");
+        let mut output = DecodedAudio {
+            spec: decoder.spec().clone(),
+            samples: Vec::new(),
+            frame_position: 0,
+        };
+        let mut frames = 0;
+        let mut nonzero = false;
+        loop {
+            let count = decoder.decode_into(&mut output).expect("decode IAMF");
+            assert_eq!(
+                output.samples.len(),
+                count * decoder.spec().channels as usize
+            );
+            nonzero |= output.samples.iter().any(|sample| sample.abs() > 1e-6);
+            assert!(output.samples.iter().all(|sample| sample.is_finite()));
+            frames += count;
+            if count == 0 {
+                break;
+            }
+        }
+        assert_eq!(frames, 256);
+        assert!(nonzero);
+        assert!(decoder.is_eof());
+    }
 
     #[test]
     fn prepare_decode_dest_overwrites_reused_buffer() {

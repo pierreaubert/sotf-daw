@@ -14,7 +14,7 @@ pub(super) struct IrLoadResult {
     pub(super) fdl_flat: Vec<Complex<f32>>,
     pub(super) fdl_head: usize,
     pub(super) fft_scratch: Vec<Complex<f32>>,
-    pub(super) rayon_accum_pool: Vec<Vec<Complex<f32>>>,
+    pub(super) upc_partial_sums: Vec<Vec<Complex<f32>>>,
     pub(super) ir_file: String,
 }
 
@@ -28,7 +28,7 @@ pub(super) struct RetiredIrState {
     pub(super) nupc_engines: Vec<nupc::NupcEngine>,
     pub(super) fdl_flat: Vec<Complex<f32>>,
     pub(super) fft_scratch: Vec<Complex<f32>>,
-    pub(super) rayon_accum_pool: Vec<Vec<Complex<f32>>>,
+    pub(super) upc_partial_sums: Vec<Vec<Complex<f32>>>,
     pub(super) ir_file: String,
 }
 

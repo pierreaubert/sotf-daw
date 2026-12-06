@@ -135,6 +135,12 @@ reported-horizon misses, p50/p95/p99/max, finite output, allocations and frees.
 There is no timing multiplier. Any miss, boundary mismatch or functional
 failure makes the diagnostic exit nonzero after retaining all case results.
 
+For each geometry, the diagnostic also feeds a channel-tagged impulse
+through the host adapter and checks every output sample through the final IR
+tap, including the plugin latency. The case result records the number of
+frames compared, the maximum absolute error and the tolerance in `impulse`.
+This comparison runs outside the timed callbacks.
+
 Construction reports net and peak requested-allocation deltas during
 `from_params_with_routing`, including temporary decoding/preparation. These
 process-wide allocator deltas include background bookkeeping and are not RSS
@@ -317,6 +323,22 @@ Candidate snapshots, regressions, patch and complete failed results remain under
 `audit/artifacts/plugin-audit-20261018/upc-distributed-*`, with
 `verify-upc-distributed.py`. Production capacity remains at the preceding red
 baseline; the candidate is evidence for further throughput work, not acceptance.
+
+### UPC partition scheduling
+
+UPC now accumulates older IR partitions during the input interval. The newest
+input partition is added at the 1,024-frame boundary, followed by one inverse
+FFT per output channel. This retains the existing latency and uses a prepared
+partial spectrum per output channel. Reset clears the partial spectra, and IR
+replacement adopts a newly prepared set. The conservative memory admission
+estimate and its boundaries are unchanged.
+
+A local release run of the unchanged 63-case load diagnostic passed all
+full-tail numerical and memory checks, with no callback allocations or frees.
+The deadline gate still failed in 39 cases with 28,410 physical misses. In
+particular, a 192 kHz, 12-output mono-IR case had a warm p95 of 920 microseconds
+against a 667-microsecond physical budget. These measurements used a shared
+host and do not establish native-device capacity.
 
 ### Staggered NUPC channel boundaries
 

@@ -149,6 +149,7 @@ pub(super) struct DenoiserTonalTransient {
 
 /// Overlap-add input/output buffers.
 pub(super) struct DenoiserIo {
+    pub max_host_block_frames: usize,
     pub input_buffer: Vec<f32>, // Interleaved input accumulator
     pub input_buffer_fill: usize,
     pub temp_input_block: Vec<f32>, // Pre-allocated scratch for FFT input and PND de-interleave
@@ -503,6 +504,7 @@ impl DenoiserPlugin {
             },
 
             io: DenoiserIo {
+                max_host_block_frames: Self::prepared_in_place_frames_for_fft(fft_size),
                 input_buffer,
                 input_buffer_fill: (fft_size - hop_size) * channels,
                 temp_input_block: vec![0.0_f32; temp_input_block_len],
@@ -1416,6 +1418,15 @@ impl DenoiserPlugin {
 }
 
 impl ParametricInPlacePlugin for DenoiserPlugin {
+    fn prepare_max_block_frames(&mut self, frames: usize) -> PluginResult<()> {
+        frames
+            .checked_mul(self.config.channels)
+            .and_then(|samples| samples.checked_mul(std::mem::size_of::<f32>()))
+            .filter(|bytes| *bytes <= isize::MAX as usize)
+            .ok_or_else(|| "Denoiser block size overflow".to_string())?;
+        self.io.max_host_block_frames = frames.max(self.max_in_place_frames());
+        Ok(())
+    }
     fn info(&self) -> PluginInfo {
         PluginInfo::new("Denoiser", "1.0.0", "SotF")
             .with_description("Wiener filter denoiser with MCRA noise estimation")
@@ -1608,7 +1619,34 @@ impl ParametricInPlacePlugin for DenoiserPlugin {
         if context.num_frames > 0 && self.io.drain_remaining.is_some() {
             return Err("Reset denoiser before processing input after drain starts".into());
         }
-        let frames = self.process_audio(buffer, context, true)?;
+        let frames = context.num_frames;
+        let channels = self.config.channels;
+        let samples = frames
+            .checked_mul(channels)
+            .ok_or("Frame/channel count overflow")?;
+        if context.sample_rate != self.config.sample_rate {
+            return Err("Denoiser sample-rate mismatch".into());
+        }
+        if buffer.len() != samples {
+            return Err(format!(
+                "Buffer size mismatch: expected {samples}, got {}",
+                buffer.len()
+            ));
+        }
+        if frames > self.io.max_host_block_frames {
+            return Err(format!(
+                "Block too large for in-place denoiser: {frames} frames exceeds prepared safe maximum {}",
+                self.io.max_host_block_frames
+            ));
+        }
+        let chunk_frames = self.max_in_place_frames();
+        for chunk in buffer.chunks_mut(chunk_frames * channels) {
+            let chunk_context = ProcessContext {
+                num_frames: chunk.len() / channels,
+                ..*context
+            };
+            self.process_audio(chunk, &chunk_context, true)?;
+        }
         self.io.has_input |= frames > 0;
         self.io.source_phase =
             (self.io.source_phase + frames % self.config.hop_size) % self.config.hop_size;

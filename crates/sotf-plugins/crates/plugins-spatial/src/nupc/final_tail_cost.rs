@@ -40,6 +40,7 @@ fn baseline_kernel(ir: &[f32], min_block: usize, head_taps: usize) -> NupcKernel
         levels,
         min_block,
         head_taps: Some(Arc::from(&ir[..head_len])),
+        spread_tail: false,
     }
 }
 
@@ -88,6 +89,7 @@ fn candidate_kernel(ir: &[f32], min_block: usize, head_taps: usize) -> NupcKerne
         levels,
         min_block,
         head_taps: Some(Arc::from(&ir[..head_len])),
+        spread_tail: false,
     }
 }
 

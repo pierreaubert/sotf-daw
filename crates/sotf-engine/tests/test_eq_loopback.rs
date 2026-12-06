@@ -7,70 +7,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 mod common;
-use common::find_device;
-
-const STABLE_LOOPBACK_SAMPLE_RATES: &[u32] = &[48_000, 44_100, 96_000, 88_200, 176_400, 192_000];
-
-fn preferred_common_loopback_sample_rate(
-    output_ranges: &[(u32, u32)],
-    input_ranges: &[(u32, u32)],
-) -> Option<u32> {
-    STABLE_LOOPBACK_SAMPLE_RATES.iter().copied().find(|rate| {
-        output_ranges
-            .iter()
-            .any(|(min, max)| *min <= *rate && *rate <= *max)
-            && input_ranges
-                .iter()
-                .any(|(min, max)| *min <= *rate && *rate <= *max)
-    })
-}
-
-fn stable_loopback_configs(
-    out_device: &cpal::Device,
-    in_device: &cpal::Device,
-    fallback_out: cpal::SupportedStreamConfig,
-    fallback_in: cpal::SupportedStreamConfig,
-) -> (cpal::SupportedStreamConfig, cpal::SupportedStreamConfig) {
-    let Ok(output_configs) = out_device.supported_output_configs() else {
-        return (fallback_out, fallback_in);
-    };
-    let Ok(input_configs) = in_device.supported_input_configs() else {
-        return (fallback_out, fallback_in);
-    };
-
-    let output_configs: Vec<_> = output_configs
-        .filter(|config| config.channels() >= 2)
-        .collect();
-    let input_configs: Vec<_> = input_configs
-        .filter(|config| config.channels() >= 2)
-        .collect();
-    let output_ranges: Vec<_> = output_configs
-        .iter()
-        .map(|config| (config.min_sample_rate(), config.max_sample_rate()))
-        .collect();
-    let input_ranges: Vec<_> = input_configs
-        .iter()
-        .map(|config| (config.min_sample_rate(), config.max_sample_rate()))
-        .collect();
-
-    let Some(rate) = preferred_common_loopback_sample_rate(&output_ranges, &input_ranges) else {
-        return (fallback_out, fallback_in);
-    };
-
-    let output = output_configs
-        .into_iter()
-        .find(|config| config.min_sample_rate() <= rate && rate <= config.max_sample_rate())
-        .map(|config| config.with_sample_rate(rate));
-    let input = input_configs
-        .into_iter()
-        .find(|config| config.min_sample_rate() <= rate && rate <= config.max_sample_rate())
-        .map(|config| config.with_sample_rate(rate));
-
-    match (output, input) {
-        (Some(output), Some(input)) => (output, input),
-        _ => (fallback_out, fallback_in),
-    }
-}
 
 /// Send a short 1kHz tone through the loopback device and check that we capture
 /// non-silent audio. Returns `true` if audio flows through the device pair.
@@ -179,54 +115,18 @@ fn test_eq_sweep_loopback_verification() {
 
 fn run_eq_sweep_loopback_verification_once() {
     // 1. Setup Devices
-    let requested_device = std::env::var("AEQ_E2E_DEVICE").ok();
-    let device_names = requested_device.as_deref().map_or_else(
-        || {
-            vec![
-                "BlackHole 2ch",
-                "BlackHole 16ch",
-                "BlackHole 64ch",
-                "SotF Virtual Audio",
-                "SotF Virtual Device",
-                "SotF Virtual Output",
-            ]
-        },
-        |name| vec![name],
-    );
-    let mut output_setup = None;
-    let mut input_setup = None;
-
-    for name in device_names {
-        if let Some(out) = find_device(name, false)
-            && let Some(in_) = find_device(name, true)
-        {
-            output_setup = Some(out);
-            input_setup = Some(in_);
-            println!("Found device: {}", name);
-            break;
-        }
-    }
-
-    if output_setup.is_none() || input_setup.is_none() {
-        assert!(
-            requested_device.is_none(),
-            "Requested loopback device {requested_device:?} has no usable input/output pair"
-        );
-        println!("SKIPPING test: virtual audio device not found.");
+    let Some(((out_device, out_config), (in_device, in_config))) =
+        common::loopback_pair(2..=u16::MAX)
+    else {
         return;
-    }
-
-    let (out_device, out_config) = output_setup.unwrap();
-    let (in_device, in_config) = input_setup.unwrap();
-    let (out_config, in_config) =
-        stable_loopback_configs(&out_device, &in_device, out_config, in_config);
+    };
 
     // 1b. Probe loopback: send a short burst and check we capture non-silence
     if !probe_loopback_available(&out_device, &out_config, &in_device, &in_config) {
-        println!(
-            "SKIPPING test: virtual audio device found but loopback is not functional \
+        common::loopback_unavailable(format_args!(
+            "virtual audio device found but loopback is not functional \
              (no audio captured). Check that audio routing is configured."
-        );
+        ));
         return;
     }
     println!("Loopback probe passed — audio routing is functional.");
@@ -303,12 +203,12 @@ fn run_eq_sweep_loopback_verification_once() {
     let engine = match AudioEngine::new(config) {
         Ok(e) => e,
         Err(e) => {
-            println!("Failed to create AudioEngine: {}. Skipping.", e);
+            common::loopback_unavailable(format_args!("Failed to create AudioEngine: {}.", e));
             return;
         }
     };
     if let Err(e) = engine.update_plugin_chain(&plugins) {
-        println!("Failed to apply EQ plugin chain: {}. Skipping.", e);
+        common::loopback_unavailable(format_args!("Failed to apply EQ plugin chain: {}.", e));
         return;
     }
 
@@ -357,7 +257,7 @@ fn run_eq_sweep_loopback_verification_once() {
     // 8. Start Playback
     println!("Starting playback...");
     if let Err(e) = engine.play(temp_file.path().to_path_buf()) {
-        println!("Playback failed: {}. Skipping.", e);
+        common::loopback_unavailable(format_args!("Playback failed: {}.", e));
         return;
     }
 
@@ -372,7 +272,7 @@ fn run_eq_sweep_loopback_verification_once() {
     if raw_capture.is_empty() {
         let callback_count = engine.get_state().playback_callback_count;
         if callback_count == 0 {
-            eprintln!("Skipping EQ loopback assertion: virtual output produced no callbacks");
+            common::loopback_unavailable(format_args!("virtual output produced no callbacks"));
             return;
         }
         panic!("No audio captured despite {callback_count} output callbacks");
@@ -507,25 +407,4 @@ fn run_eq_sweep_loopback_verification_once() {
     );
 
     println!("Test PASSED: EQ Output matches Reference Model.");
-}
-
-#[test]
-fn preferred_loopback_rate_uses_common_rate_before_device_maximum() {
-    let ranges = [(44_100, 768_000)];
-
-    assert_eq!(
-        preferred_common_loopback_sample_rate(&ranges, &ranges),
-        Some(48_000)
-    );
-}
-
-#[test]
-fn preferred_loopback_rate_requires_input_and_output_support() {
-    let output_ranges = [(44_100, 48_000)];
-    let input_ranges = [(96_000, 192_000)];
-
-    assert_eq!(
-        preferred_common_loopback_sample_rate(&output_ranges, &input_ranges),
-        None
-    );
 }

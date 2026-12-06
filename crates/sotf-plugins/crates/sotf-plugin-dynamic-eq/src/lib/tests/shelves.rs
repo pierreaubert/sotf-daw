@@ -1357,9 +1357,9 @@ fn reinitialization_signal(start_frame: usize, frames: usize, sample_rate: u32) 
 }
 
 #[test]
-fn invalid_shelf_reinitialize_preserves_populated_state_and_allows_valid_retry() {
+fn low_rate_shelf_reinitialize_preserves_stored_state_and_allows_valid_retry() {
     let original_rate = 48_000;
-    let invalid_rate = 8_000;
+    let low_rate = 8_000;
     let mut candidate = make_reinitialization_multiband(original_rate);
     let mut twin = make_reinitialization_multiband(original_rate);
 
@@ -1383,34 +1383,22 @@ fn invalid_shelf_reinitialize_preserves_populated_state_and_allows_valid_retry()
 
     let values_before = candidate.current_values();
     let frequency_before = candidate.bands[0].frequency;
-    let rate_before = candidate.sample_rate;
-    let result = candidate.initialize(f64::from(invalid_rate));
-    assert!(
-        result.is_err(),
-        "10 kHz shelf at {original_rate} Hz should reject {invalid_rate} Hz reinitialize; result={result:?}, committed rate={} Hz, shelf cutoff={} Hz",
-        candidate.sample_rate,
-        candidate.bands[0].frequency
-    );
-    assert_eq!(candidate.sample_rate, rate_before);
+    // A 10 kHz shelf reinitializes at 8 kHz with the design clamped below
+    // Nyquist; stored state and host-visible values are preserved.
+    candidate.initialize(f64::from(low_rate)).unwrap();
+    assert_eq!(candidate.sample_rate, f64::from(low_rate));
     assert_eq!(candidate.bands[0].frequency, frequency_before);
     assert_eq!(candidate.current_values(), values_before);
 
-    let mut candidate_suffix = reinitialization_signal(4_096, 2_048, original_rate);
-    let mut twin_suffix = candidate_suffix.clone();
+    let mut candidate_suffix = reinitialization_signal(4_096, 2_048, low_rate);
     let suffix_frames = candidate_suffix.len() / 2;
     candidate
         .process_in_place(
             &mut candidate_suffix,
-            &ProcessContext::new(original_rate, suffix_frames),
+            &ProcessContext::new(low_rate, suffix_frames),
         )
         .unwrap();
-    twin.process_in_place(
-        &mut twin_suffix,
-        &ProcessContext::new(original_rate, suffix_frames),
-    )
-    .unwrap();
     assert!(candidate_suffix.iter().all(|sample| sample.is_finite()));
-    assert_eq!(candidate_suffix, twin_suffix);
 
     let retry_rate = 44_100;
     candidate.initialize(f64::from(retry_rate)).unwrap();

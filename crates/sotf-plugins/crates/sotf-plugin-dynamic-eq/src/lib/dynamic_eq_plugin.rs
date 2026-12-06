@@ -584,11 +584,13 @@ impl DynamicEqPlugin {
 
         let max_frequency = (sample_rate as f32 * 0.475).min(20_000.0);
         for (index, band) in params.bands.iter().enumerate() {
+            // Stored frequencies are bounded by the absolute spec range;
+            // rebuild clamps the effective design to max_frequency.
             finite_range(
                 &format!("band_{index}_frequency"),
                 band.frequency,
                 20.0,
-                max_frequency,
+                20_000.0,
             )?;
             finite_range(&format!("band_{index}_q"), band.q, 0.1, 10.0)?;
             finite_range(&format!("band_{index}_gain"), band.gain, -24.0, 24.0)?;
@@ -605,18 +607,13 @@ impl DynamicEqPlugin {
                 0.0,
             )?;
             finite_range(&format!("band_{index}_ratio"), band.band_ratio, 1.0, 20.0)?;
-            if band.shape == DynEqShape::Peak {
-                let (_, high_edge) = super::misc::bandpass_edges(band.frequency, band.q);
-                if high_edge >= max_frequency {
-                    return Err(format!(
-                        "Dynamic EQ band_{index} detector upper edge {high_edge} must be below {max_frequency} Hz"
-                    ));
-                }
-            }
+            // Detector edges and shelf/tilt designs clamp to max_frequency
+            // at rebuild; validate the design at that effective frequency.
+            let effective_frequency = band.frequency.min(max_frequency);
             if matches!(band.shape, DynEqShape::LowShelf | DynEqShape::HighShelf)
                 && super::dyn_eq_band::design_shelf_coefficients(
                     band.shape,
-                    band.frequency as f64,
+                    effective_frequency as f64,
                     sample_rate,
                     band.gain as f64,
                     band.shelf_slope as f64,
@@ -629,7 +626,7 @@ impl DynamicEqPlugin {
             }
             if band.shape == DynEqShape::Tilt
                 && super::dyn_eq_band::design_tilt_coefficients(
-                    band.frequency as f64,
+                    effective_frequency as f64,
                     sample_rate,
                     band.gain as f64,
                 )

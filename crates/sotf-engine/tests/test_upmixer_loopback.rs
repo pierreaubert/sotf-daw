@@ -6,58 +6,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 mod common;
-use common::find_device;
 
-// Helper to find a device by fuzzy name
 #[test]
 fn test_upmixer_real_audio_loopback() {
-    // 1. Setup Devices
-    // We need a 6ch-capable virtual audio device to support 5.1
-    // Prioritize known multi-channel virtual devices first
-    let requested_device = std::env::var("AEQ_E2E_DEVICE").ok();
-    let device_names = requested_device.as_deref().map_or_else(
-        || {
-            vec![
-                "BlackHole 16ch",
-                "BlackHole 64ch",
-                "BlackHole 6ch",
-                "SotF Virtual Audio",
-                "SotF Virtual Device",
-                "SotF Virtual Output",
-            ]
-        },
-        |name| vec![name],
-    );
-
-    let mut output_setup = None;
-    let mut input_setup = None;
-
-    for name in device_names {
-        if let Some(out) = find_device(name, false)
-            && let Some(in_) = find_device(name, true)
-            && out.1.channels() >= 6
-            && in_.1.channels() >= 6
-        {
-            output_setup = Some(out);
-            input_setup = Some(in_);
-            println!("Found device: {}", name);
-            break;
-        }
-    }
-
-    if output_setup.is_none() || input_setup.is_none() {
-        assert!(
-            requested_device.is_none(),
-            "Requested loopback device {requested_device:?} requires input and output configurations with at least six channels"
-        );
-        println!(
-            "SKIPPING test: virtual audio device with 6+ channels not found. Configure AEQ_E2E_DEVICE or install BlackHole 16ch/64ch."
-        );
+    let Some(((out_device, out_config), (in_device, in_config))) =
+        common::loopback_pair(6..=u16::MAX)
+    else {
         return;
-    }
-
-    let (out_device, out_config) = output_setup.unwrap();
-    let (in_device, in_config) = input_setup.unwrap();
+    };
     let sample_rate = out_config.sample_rate() as f64;
 
     println!("Using Output: {}", out_device.description().unwrap().name());
@@ -66,6 +22,7 @@ fn test_upmixer_real_audio_loopback() {
     // 2. Configure Engine with Upmixer
     // We use the 'test_engine_config_with' pattern manually since we can't access test modules easily
     let mut config = EngineConfig::default();
+    config.allow_virtual_output = true;
     config.output_device = Some(out_device.description().unwrap().name().to_string());
     config.output_sample_rate = sample_rate as u32;
     config.output_channels = 6; // Force 6 channels for 5.1

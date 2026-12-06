@@ -36,6 +36,159 @@ mod tests_decoder {
         temp_file
     }
 
+    struct ClockReader {
+        inner: Box<dyn symphonia::core::formats::FormatReader>,
+        first: bool,
+        fail_seek: bool,
+        sought: std::sync::Arc<std::sync::Mutex<Option<i64>>>,
+    }
+
+    impl symphonia::core::formats::FormatReader for ClockReader {
+        fn format_info(&self) -> &symphonia::core::formats::FormatInfo {
+            self.inner.format_info()
+        }
+        fn media_info(&self) -> &symphonia::core::formats::MediaInfo {
+            self.inner.media_info()
+        }
+        fn metadata(&mut self) -> symphonia::core::meta::Metadata<'_> {
+            self.inner.metadata()
+        }
+        fn tracks(&self) -> &[symphonia::core::formats::Track] {
+            self.inner.tracks()
+        }
+        fn seek(
+            &mut self,
+            _: symphonia::core::formats::SeekMode,
+            to: symphonia::core::formats::SeekTo,
+        ) -> symphonia::core::errors::Result<symphonia::core::formats::SeekedTo> {
+            use symphonia::core::formats::{SeekTo, SeekedTo};
+            use symphonia::core::units::Timestamp;
+            let SeekTo::Timestamp { ts, track_id } = to else {
+                panic!("expected timestamp")
+            };
+            *self.sought.lock().unwrap() = Some(ts.get());
+            if self.fail_seek {
+                return Err(symphonia::core::errors::Error::Unsupported("seek"));
+            }
+            Ok(SeekedTo {
+                track_id,
+                required_ts: ts,
+                actual_ts: Timestamp::new(ts.get() - 2),
+            })
+        }
+        fn next_packet(
+            &mut self,
+        ) -> symphonia::core::errors::Result<Option<symphonia::core::packet::Packet>> {
+            use symphonia::core::packet::Packet;
+            use symphonia::core::units::{Duration, Timestamp};
+            if self.first {
+                self.first = false;
+                return Ok(Some(Packet::new(
+                    0,
+                    Timestamp::new(100),
+                    Duration::new(10),
+                    vec![0],
+                )));
+            }
+            self.inner.next_packet()
+        }
+        fn into_inner<'s>(self: Box<Self>) -> symphonia::core::io::MediaSourceStream<'s>
+        where
+            Self: 's,
+        {
+            self.inner.into_inner()
+        }
+    }
+
+    struct CorruptFirst {
+        inner: Box<dyn symphonia::core::codecs::audio::AudioDecoder>,
+        first: bool,
+        resets: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl symphonia::core::codecs::audio::AudioDecoder for CorruptFirst {
+        fn reset(&mut self) {
+            self.resets
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.inner.reset();
+        }
+        fn codec_info(&self) -> &symphonia::core::codecs::CodecInfo {
+            self.inner.codec_info()
+        }
+        fn codec_params(&self) -> &symphonia::core::codecs::audio::AudioCodecParameters {
+            self.inner.codec_params()
+        }
+        fn decode_ref(
+            &mut self,
+            packet: &symphonia::core::packet::PacketRef<'_>,
+        ) -> symphonia::core::errors::Result<symphonia::core::audio::GenericAudioBufferRef<'_>>
+        {
+            if self.first {
+                self.first = false;
+                return Err(symphonia::core::errors::Error::DecodeError("corrupt"));
+            }
+            self.inner.decode_ref(packet)
+        }
+        fn finalize(&mut self) -> symphonia::core::codecs::audio::FinalizeResult {
+            self.inner.finalize()
+        }
+        fn last_decoded(&self) -> symphonia::core::audio::GenericAudioBufferRef<'_> {
+            self.inner.last_decoded()
+        }
+    }
+
+    #[test]
+    fn non_sample_timebase_tracks_skips_and_seeks() {
+        use std::sync::{
+            Arc, Mutex,
+            atomic::{AtomicUsize, Ordering},
+        };
+        use symphonia::core::units::{TimeBase, Timestamp};
+        let wav = create_test_wav();
+        let mut decoder = SymphoniaDecoder::new(wav.path()).unwrap();
+        let sought = Arc::new(Mutex::new(None));
+        decoder.format_reader = Box::new(ClockReader {
+            inner: decoder.format_reader,
+            first: true,
+            fail_seek: false,
+            sought: sought.clone(),
+        });
+        let resets = Arc::new(AtomicUsize::new(0));
+        decoder.decoder = Box::new(CorruptFirst {
+            inner: decoder.decoder,
+            first: true,
+            resets: resets.clone(),
+        });
+        decoder.time_base = TimeBase::try_new(1, 1_000);
+        decoder.start_ts = Timestamp::new(100);
+
+        let audio = decoder.decode_next().unwrap().unwrap();
+        assert_eq!(audio.frame_position, 480);
+        assert_eq!(decoder.position(), 480 + audio.frame_count() as u64);
+        decoder.seek(4_800).unwrap();
+        assert_eq!(*sought.lock().unwrap(), Some(200));
+        assert_eq!(decoder.position(), 4_704);
+        assert_eq!(resets.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn failed_seek_preserves_pending_stream_audio() {
+        use std::sync::{Arc, Mutex};
+        let wav = create_test_wav();
+        let mut decoder = SymphoniaDecoder::new(wav.path()).unwrap();
+        decoder.format_reader = Box::new(ClockReader {
+            inner: decoder.format_reader,
+            first: false,
+            fail_seek: true,
+            sought: Arc::new(Mutex::new(None)),
+        });
+        let mut pending = DecodedAudio::new(decoder.spec.clone());
+        pending.samples = vec![0.5, -0.5];
+        decoder.pending_decoded = Some(pending);
+        assert!(decoder.seek(0).is_err());
+        assert_eq!(decoder.decode_next().unwrap().unwrap().samples, [0.5, -0.5]);
+    }
+
     #[test]
     fn test_symphonia_decoder_creation_fails_for_nonexistent() {
         let result = SymphoniaDecoder::new("nonexistent.flac");
@@ -120,6 +273,32 @@ mod tests_decoder {
         let format = SymphoniaDecoder::format_from_codec(well_known::CODEC_ID_ALAC);
         assert_eq!(format, AudioFormat::Alac);
         assert!(format.is_lossless());
+    }
+
+    #[test]
+    fn unrecognized_probed_codec_is_not_reported_as_mp3() {
+        let format = SymphoniaDecoder::format_from_codec(well_known::CODEC_ID_PCM_S16BE);
+        assert_eq!(format, AudioFormat::Unknown);
+        assert_eq!(format.as_str(), "Unknown");
+    }
+
+    #[test]
+    fn extensionless_big_endian_pcm_decodes_without_mp3_label() {
+        use std::io::Cursor;
+        use symphonia::core::formats::probe::Hint;
+
+        let mut aiff = Vec::new();
+        aiff.extend_from_slice(b"FORM\0\0\0\x32AIFFCOMM\0\0\0\x12");
+        aiff.extend_from_slice(&[0, 1, 0, 0, 0, 2, 0, 16]);
+        aiff.extend_from_slice(&[0x40, 0x0e, 0xbb, 0x80, 0, 0, 0, 0, 0, 0]);
+        aiff.extend_from_slice(b"SSND\0\0\0\x0c\0\0\0\0\0\0\0\0");
+        aiff.extend_from_slice(&[0x40, 0x00, 0xc0, 0x00]);
+        let mut decoder =
+            SymphoniaDecoder::from_media_source(Box::new(Cursor::new(aiff)), Hint::new(), "stream")
+                .unwrap();
+        assert_eq!(decoder.format(), AudioFormat::Unknown);
+        let audio = decoder.decode_next().unwrap().unwrap();
+        assert_eq!(audio.samples, [0.5, -0.5]);
     }
 
     #[test]

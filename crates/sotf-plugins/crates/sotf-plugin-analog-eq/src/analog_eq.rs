@@ -276,7 +276,7 @@ impl AnalogEqPlugin {
             }
             "analog_color" => {
                 self.color = value;
-                self.stage.set_color(value)?;
+                self.stage.set_color_for_automation(value)?;
             }
             "analog_character" => {
                 self.character = value;

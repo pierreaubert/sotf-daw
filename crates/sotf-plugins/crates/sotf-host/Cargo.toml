@@ -58,6 +58,7 @@ external-plugin-au = [
 worker-test-backend = []
 
 [dependencies]
+bytemuck = { workspace = true }
 gpui-builder = { workspace = true }
 gpui-design = { workspace = true }
 serde = { workspace = true }

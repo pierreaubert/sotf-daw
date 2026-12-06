@@ -12,8 +12,6 @@ use std::sync::Arc;
 /// Adapter to convert InPlacePlugin to Plugin
 pub struct InPlacePluginAdapter<T: InPlacePlugin> {
     pub(super) plugin: T,
-    /// Legacy f64 fallback storage for processors without subdivision support.
-    scratch: Vec<f32>,
     bounded: BoundedInPlace,
 }
 
@@ -21,51 +19,8 @@ impl<T: InPlacePlugin> InPlacePluginAdapter<T> {
     pub fn new(plugin: T) -> Self {
         Self {
             plugin,
-            scratch: Vec::new(),
             bounded: BoundedInPlace::default(),
         }
-    }
-
-    fn ensure_scratch(&mut self, len: usize) {
-        if self.scratch.len() < len {
-            self.scratch.resize(len, 0.0);
-        }
-    }
-
-    fn process_in_place_f64(
-        &mut self,
-        buffer: &mut [f64],
-        context: &ProcessContext,
-    ) -> Result<usize, String> {
-        if self.plugin.supports_f64() {
-            return self.plugin.process_in_place_f64(buffer, context);
-        }
-        if self.plugin.supports_direct_buffer_processing() {
-            return self.plugin.process_in_place_f64(buffer, context);
-        }
-        if self.plugin.supports_bounded_subdivision() {
-            let channels = [self.plugin.input_channels(), self.plugin.channels()];
-            validate_process_block_f64(buffer, buffer, context, channels[0], channels[0])?;
-            self.bounded.validate(channels, context)?;
-            let plugin = &mut self.plugin;
-            return bounded_in_place::fallback_in_place(
-                &mut self.bounded.f32_samples,
-                buffer,
-                context,
-                channels[0],
-                |work, context| plugin.process_in_place(work, context),
-            );
-        }
-        self.ensure_scratch(buffer.len());
-        let scratch = &mut self.scratch[..buffer.len()];
-        for (dst, &src) in scratch.iter_mut().zip(buffer.iter()) {
-            *dst = src as f32;
-        }
-        let frames = self.plugin.process_in_place(scratch, context)?;
-        for (dst, &src) in buffer.iter_mut().zip(scratch.iter()) {
-            *dst = src as f64;
-        }
-        Ok(frames)
     }
 }
 
@@ -189,9 +144,17 @@ impl<T: InPlacePlugin> Plugin for InPlacePluginAdapter<T> {
         if subdivide || channels[0] != channels[1] {
             self.bounded.validate(channels, context)?;
         }
+        if channels[0] == channels[1] && !subdivide && !self.plugin.supports_f64() {
+            return bounded_in_place::legacy_f64_out_of_place(
+                input,
+                output,
+                context,
+                |work, ctx| self.plugin.process_in_place(work, ctx),
+            );
+        }
         if channels[0] == channels[1] && (!subdivide || self.plugin.supports_f64()) {
             output.copy_from_slice(input);
-            self.process_in_place_f64(output, context)
+            self.plugin.process_in_place_f64(output, context)
         } else {
             let plugin = &mut self.plugin;
             if plugin.supports_f64() {
@@ -258,6 +221,10 @@ impl<T: InPlacePlugin> Plugin for InPlacePluginAdapter<T> {
 
     fn tail_length(&self) -> super::TailLength {
         self.plugin.tail_length()
+    }
+
+    fn drain_cutoff_frames(&self) -> Option<u64> {
+        self.plugin.drain_cutoff_frames()
     }
 
     fn tail_support(&self) -> Option<u64> {

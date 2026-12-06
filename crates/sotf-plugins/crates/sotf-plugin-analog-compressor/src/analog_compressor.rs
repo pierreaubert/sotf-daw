@@ -321,7 +321,7 @@ impl AnalogCompressorPlugin {
             }
             "analog_color" => {
                 self.color = value.as_float().unwrap_or(self.color);
-                self.stage.set_color(self.color)?;
+                self.stage.set_color_for_automation(self.color)?;
             }
             "analog_character" => {
                 self.character = value.as_float().unwrap_or(self.character);

@@ -296,16 +296,11 @@ impl CrossfeedPlugin {
         if params.mb_low_freq_hz >= params.mb_mid_high_freq_hz {
             return Err("multiband crossover frequencies must be strictly ascending".to_string());
         }
-        let nyquist = sample_rate as f32 * 0.5;
-        for (name, frequency) in [
-            ("bauer_fcut_hz", params.bauer_fcut_hz),
-            ("mb_low_freq_hz", params.mb_low_freq_hz),
-            ("mb_mid_high_freq_hz", params.mb_mid_high_freq_hz),
-        ] {
-            if frequency >= nyquist {
-                return Err(format!("{name} must be below Nyquist ({nyquist} Hz)"));
-            }
-        }
+        // Frequencies at or above Nyquist are not a configuration error: a
+        // host may activate at any positive sample rate, and the stored
+        // parameter must survive a later return to a higher rate. The
+        // biquad/LR4 design clamps the effective frequency into the open
+        // Nyquist interval, so only absolute ranges are validated here.
         Ok(())
     }
 

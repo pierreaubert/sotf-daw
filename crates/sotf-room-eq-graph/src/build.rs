@@ -74,15 +74,16 @@ fn build_linear_room_eq_graph(
 ) -> anyhow::Result<sotf_audio::engine::PluginGraphConfig> {
     use sotf_audio::engine::{PluginGraphConfig, PluginGraphEdgeConfig, PluginGraphNodeConfig};
 
-    // Driver branches need parallel paths into a per-channel summing matrix
-    // and can't be collapsed into a single multichannel plugin without
-    // changing audio behavior. Fall through to the legacy per-channel
-    // emission when any channel has drivers.
-    let has_drivers = output
-        .channels
-        .values()
-        .any(|chain| chain.drivers.as_ref().is_some_and(|d| !d.is_empty()));
-    if has_drivers {
+    // Only gain and EQ can be collected into the factored channel arrays.
+    // Other operations must stay in their original channel and chain order.
+    let needs_branches = output.channels.values().any(|chain| {
+        chain.drivers.as_ref().is_some_and(|d| !d.is_empty())
+            || chain
+                .plugins
+                .iter()
+                .any(|plugin| !matches!(plugin.plugin_type.as_str(), "gain" | "eq"))
+    });
+    if needs_branches {
         return build_linear_room_eq_graph_legacy(output);
     }
 
@@ -169,21 +170,7 @@ fn build_linear_room_eq_graph(
                         filters_pre[idx].extend(arr.iter().cloned());
                     }
                 }
-                _ => {
-                    // Other plugin types in the linear (no-routing, no-driver)
-                    // path are uncommon. If we encounter them, emit them
-                    // verbatim into the global tail so behavior isn't silently
-                    // dropped.
-                    let node = add_node(
-                        plugin.plugin_type.clone(),
-                        plugin.parameters.clone(),
-                        current_channels,
-                    );
-                    if let Some(prev) = global_tail {
-                        edges.push(PluginGraphEdgeConfig::new(prev, node));
-                    }
-                    global_tail = Some(node);
-                }
+                _ => unreachable!("non-factorable plugins use channel branches"),
             }
         }
     }
@@ -295,7 +282,7 @@ fn build_linear_room_eq_graph_legacy(
             edges.push(PluginGraphEdgeConfig::new(global_tail, isolate));
         }
         if let Some(chain) = output.channels.get(channel_name) {
-            append_channel_dsp_graph_branch(
+            let branch_end = append_channel_dsp_graph_branch(
                 &mut add_node,
                 &mut edges,
                 isolate,
@@ -304,6 +291,19 @@ fn build_linear_room_eq_graph_legacy(
                 current_channels,
                 channel_name,
             );
+            let output_isolate = add_node(
+                "matrix".to_string(),
+                single_channel_matrix_parameters(
+                    current_channels,
+                    channel_index,
+                    channel_index,
+                    1.0,
+                    format!("room_eq_output_select_{channel_name}"),
+                    None,
+                ),
+                current_channels,
+            );
+            edges.push(PluginGraphEdgeConfig::new(branch_end, output_isolate));
         }
     }
 

@@ -275,6 +275,11 @@ pub trait ParametricInPlacePlugin: Send {
         crate::plugin::TailLength::Unknown
     }
 
+    /// Deliberate native drain cutoff; see [`crate::plugin::Plugin::drain_cutoff_frames`].
+    fn drain_cutoff_frames(&self) -> Option<u64> {
+        None
+    }
+
     /// State-independent zero-input response bound; see [`crate::plugin::Plugin::tail_support`].
     fn tail_support(&self) -> Option<u64> {
         None
@@ -394,10 +399,19 @@ pub trait ParametricInPlacePlugin: Send {
 }
 
 /// Adapter that turns a [`ParametricInPlacePlugin`] into a standard [`InPlacePlugin`].
+///
+/// For legacy f32 plugins that do not support bounded subdivision, direct
+/// [`InPlacePlugin::process_in_place_f64`] calls may allocate when a block
+/// exceeds previous scratch capacity. On a processing error they leave the
+/// original f64 buffer unchanged. Realtime callers can instead use
+/// [`Plugin::process_f64`] with separate input and output buffers, or use a
+/// plugin supporting native f64 or bounded subdivision.
 #[derive(Debug)]
 pub struct ParametricInPlacePluginAdapter<T: ParametricInPlacePlugin> {
     plugin: T,
-    /// Legacy f64 fallback storage for processors without subdivision support.
+    /// Direct in-place legacy f64 calls can grow this storage. Realtime callers
+    /// should use `Plugin::process_f64` with separate input and output buffers,
+    /// or use a plugin that supports bounded subdivision or native f64.
     scratch: Vec<f32>,
     bounded: BoundedInPlace,
 }
@@ -590,6 +604,10 @@ impl<T: ParametricInPlacePlugin> InPlacePlugin for ParametricInPlacePluginAdapte
         self.plugin.tail_length()
     }
 
+    fn drain_cutoff_frames(&self) -> Option<u64> {
+        self.plugin.drain_cutoff_frames()
+    }
+
     fn tail_support(&self) -> Option<u64> {
         self.plugin.tail_support()
     }
@@ -747,6 +765,14 @@ impl<T: ParametricInPlacePlugin> Plugin for ParametricInPlacePluginAdapter<T> {
         if subdivide || channels[0] != channels[1] {
             self.bounded.validate(channels, context)?;
         }
+        if channels[0] == channels[1] && !subdivide && !self.plugin.supports_f64() {
+            return bounded_in_place::legacy_f64_out_of_place(
+                input,
+                output,
+                context,
+                |work, ctx| self.plugin.process_in_place(work, ctx),
+            );
+        }
         if channels[0] == channels[1] && (!subdivide || self.plugin.supports_f64()) {
             output.copy_from_slice(input);
             InPlacePlugin::process_in_place_f64(self, output, context)
@@ -818,6 +844,10 @@ impl<T: ParametricInPlacePlugin> Plugin for ParametricInPlacePluginAdapter<T> {
         self.plugin.tail_length()
     }
 
+    fn drain_cutoff_frames(&self) -> Option<u64> {
+        self.plugin.drain_cutoff_frames()
+    }
+
     fn tail_support(&self) -> Option<u64> {
         self.plugin.tail_support()
     }
@@ -850,6 +880,90 @@ impl<T: ParametricInPlacePlugin> Plugin for ParametricInPlacePluginAdapter<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Legacy {
+        fail: bool,
+        calls: usize,
+    }
+    impl ParametricInPlacePlugin for Legacy {
+        fn info(&self) -> PluginInfo {
+            PluginInfo::new("legacy", "1", "test")
+        }
+        fn channels(&self) -> usize {
+            2
+        }
+        fn parameter_schema(&self) -> ParameterSchema {
+            Vec::new()
+        }
+        fn current_values(&self) -> ParameterSet {
+            ParameterSet::new()
+        }
+        fn apply_values(&mut self, _: ParameterSet) -> PluginResult<()> {
+            Ok(())
+        }
+        fn process_in_place(
+            &mut self,
+            samples: &mut [f32],
+            ctx: &ProcessContext,
+        ) -> PluginResult<usize> {
+            self.calls += 1;
+            assert_eq!(samples.len(), ctx.num_frames * 2);
+            for sample in samples {
+                *sample *= 0.5;
+            }
+            if self.fail {
+                Err("expected".into())
+            } else {
+                Ok(ctx.num_frames)
+            }
+        }
+    }
+
+    #[test]
+    fn legacy_out_of_place_f64_is_allocation_free_and_preserves_error_output() {
+        let mut plugin = ParametricInPlacePluginAdapter::new(Legacy {
+            fail: false,
+            calls: 0,
+        });
+        for frames in [1, 17, 1025] {
+            let input: Vec<f64> = (0..frames * 2).map(|i| i as f64 + 0.1).collect();
+            let mut output = vec![0.0; input.len()];
+            let context = ProcessContext::new(48_000, frames);
+            crate::assert_no_allocs("parametric legacy f64 bridge", || {
+                assert_eq!(
+                    Plugin::process_f64(&mut plugin, &input, &mut output, &context).unwrap(),
+                    frames
+                );
+            });
+            for (&actual, &source) in output.iter().zip(&input) {
+                assert_eq!(actual, f64::from((source as f32) * 0.5));
+            }
+        }
+        assert_eq!(plugin.plugin.calls, 3);
+        plugin.plugin.fail = true;
+        let input = [0.1, 2.0];
+        let mut output = [8.0, 8.0];
+        assert!(
+            Plugin::process_f64(
+                &mut plugin,
+                &input,
+                &mut output,
+                &ProcessContext::new(48_000, 1)
+            )
+            .is_err()
+        );
+        assert_eq!(output, input);
+        let mut in_place = input;
+        assert!(
+            InPlacePlugin::process_in_place_f64(
+                &mut plugin,
+                &mut in_place,
+                &ProcessContext::new(48_000, 1),
+            )
+            .is_err()
+        );
+        assert_eq!(in_place, input);
+    }
 
     struct NativePrecision;
 

@@ -1110,7 +1110,7 @@ fn gate_modes_restore_through_native_activation_with_independent_gain_caps() {
 }
 
 #[test]
-fn gate_stereo_only_layout_explicitly_rejects_external_key_state() {
+fn gate_stereo_only_layout_defers_external_key_state() {
     let layout = GateModeWrapper::AUDIO_IO_LAYOUTS[0];
     assert_eq!(layout.main_input_channels.unwrap().get(), 2);
     assert_eq!(layout.main_output_channels.unwrap().get(), 2);
@@ -1119,7 +1119,7 @@ fn gate_stereo_only_layout_explicitly_rejects_external_key_state() {
         params: restored_params("Gate", &[("mode", 2.0), ("sidechain_external", 1.0)]),
         ..Default::default()
     };
-    assert!(!wrapper.initialize(
+    assert!(wrapper.initialize(
         &layout,
         &BufferConfig {
             sample_rate: 48_000.0,
@@ -1129,7 +1129,12 @@ fn gate_stereo_only_layout_explicitly_rejects_external_key_state() {
         },
         &mut TestContext
     ));
-    assert!(wrapper.inner.is_none());
+    let inner = wrapper.inner.as_ref().expect("deferred candidate");
+    assert_eq!(inner.input_channels(), 2);
+    assert_eq!(
+        inner.get_parameter(&"sidechain_external".into()),
+        Some(sotf_host::parameters::ParameterValue::Bool(false))
+    );
 }
 
 #[test]

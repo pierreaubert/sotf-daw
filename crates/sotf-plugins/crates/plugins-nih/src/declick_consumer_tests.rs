@@ -5,8 +5,8 @@
 //! `sotf_nih_plugin!`, a latency-capturing init context, planar callbacks,
 //! and direct inner-plugin inspection (`latency_samples`, `get_parameter`,
 //! bridge `save_state`). Structural Declick edits (mode, bands,
-//! crossover_hz, repair_width) must fail silent until host reactivation
-//! without touching DSP history; live edits (enabled, sensitivity,
+//! crossover_hz, repair_width) take effect on reactivation. Until then
+//! the prepared DSP keeps processing. Live edits (enabled, sensitivity,
 //! link_channels, frequency_skew, audition_residual) apply immediately.
 //! Audio oracles reuse the frozen declick contract (5%-of-amplitude repair
 //! error, 0.05 damage, recall/precision at least 0.95, 1e-5 regrouping).
@@ -78,7 +78,7 @@ fn restored(overrides: &[(&str, f64)]) -> Arc<crate::params::DynamicParams> {
             info.default_value = *value;
         }
     }
-    crate::params::DynamicParams::from_infos(&infos)
+    crate::params::DynamicParams::from_infos_for_plugin("Declick", &infos)
 }
 
 /// Non-default overrides exercising every appended control.
@@ -460,15 +460,13 @@ fn declick_nih_live_edits_apply_without_reactivation() {
 }
 
 #[test]
-fn declick_nih_structural_change_fails_silent_until_reactivation() {
+fn declick_nih_repair_width_changes_audio_only_after_reactivation() {
     let (corrupted, _clean, _is_click) = stereo_fixture();
     let overrides = nondefault_overrides(0.0);
     let (mut wrapper, _) = make(RATE_48K, &overrides);
     let (mut reference, _) = make(RATE_48K, &overrides);
     let warm = &corrupted[..600 * 2];
     assert_eq!(render(&mut wrapper, warm), render(&mut reference, warm));
-    // A structural width edit without reactivation fails silent: Error
-    // status, zeroed output, and the accepted inner setup untouched.
     let mut widened = overrides.clone();
     for (id, value) in widened.iter_mut() {
         if *id == "repair_width" {
@@ -476,15 +474,17 @@ fn declick_nih_structural_change_fails_silent_until_reactivation() {
         }
     }
     wrapper.params = restored(&widened);
-    let (status, rejected) = callback(&mut wrapper, &corrupted[600 * 2..856 * 2]);
-    assert!(matches!(status, ProcessStatus::Error(_)), "{status:?}");
-    assert!(rejected.iter().all(|&sample| sample == 0.0));
+    let pending = &corrupted[600 * 2..856 * 2];
+    assert_eq!(
+        render(&mut wrapper, pending),
+        render(&mut reference, pending)
+    );
     assert_eq!(
         inner_get(&wrapper, "repair_width"),
         Some(sotf_host::ParameterValue::Int(WIDTH as i32))
     );
     assert_eq!(wrapper.inner.as_ref().unwrap().latency_samples(), LATENCY);
-    // Returning to the accepted setup resumes the exact previous DSP state.
+    // Cancelling the edit preserves the stream history.
     wrapper.params = restored(&overrides);
     assert_eq!(
         render(&mut wrapper, &corrupted[..1024]),
@@ -551,28 +551,35 @@ fn declick_nih_reset_is_deterministic() {
 
 #[test]
 fn declick_nih_structural_restart_adopts_and_continues() {
-    // Host restart flow for the four structural controls (now visible
-    // manual restart params, never live-mutated): pre-restart audio is
-    // finite and fully counted, the un-reactivated swap fails silent,
-    // reactivation adopts the new topology AND its latency, and audio
-    // continues exactly like a freshly built twin (bitwise adoption +
-    // continuation, no drops or corruption across the boundary).
     let (corrupted, _clean, _is_click) = stereo_fixture();
     let structural = nondefault_overrides(0.0);
     let (mut fresh, fresh_latency) = make(RATE_48K, &structural);
     assert_eq!(fresh_latency, LATENCY);
     let (mut wrapper, old_latency) = make(RATE_48K, &[]);
+    let (mut original, _) = make(RATE_48K, &[]);
     assert_eq!(old_latency, LEGACY_LATENCY);
     let mid = corrupted.len() / 4 * 2;
     let (before, after) = corrupted.split_at(mid);
     let pre = render(&mut wrapper, before);
+    assert_eq!(pre, render(&mut original, before));
     assert_eq!(pre.len(), before.len());
     assert!(pre.iter().all(|v| v.is_finite()));
     wrapper.params = restored(&structural);
+    let live_controls: Vec<_> = structural
+        .iter()
+        .copied()
+        .filter(|(id, _)| !matches!(*id, "mode" | "bands" | "crossover_hz" | "repair_width"))
+        .collect();
+    original.params = restored(&live_controls);
     let probe_len = after.len().min(514);
-    let (status, rejected) = callback(&mut wrapper, &after[..probe_len]);
-    assert!(matches!(status, ProcessStatus::Error(_)), "{status:?}");
-    assert!(rejected.iter().all(|&sample| sample == 0.0));
+    assert_eq!(
+        render(&mut wrapper, &after[..probe_len]),
+        render(&mut original, &after[..probe_len])
+    );
+    assert_eq!(
+        wrapper.inner.as_ref().unwrap().latency_samples(),
+        old_latency
+    );
     let reported = initialize(&mut wrapper, RATE_48K);
     assert_eq!(reported, LATENCY);
     assert_eq!(wrapper.inner.as_ref().unwrap().latency_samples(), LATENCY);

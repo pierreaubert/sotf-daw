@@ -16,6 +16,7 @@ use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, Track, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
+use symphonia::core::units::{TimeBase, Timestamp};
 
 /// Unified Symphonia decoder implementation supporting all audio formats
 pub struct SymphoniaDecoder {
@@ -31,6 +32,8 @@ pub struct SymphoniaDecoder {
     pub(super) position: u64,
     /// Track ID in the format
     pub(super) track_id: u32,
+    pub(super) time_base: Option<TimeBase>,
+    pub(super) start_ts: Timestamp,
     /// Decoded packet consumed during channel probing for non-seekable sources.
     pub(super) pending_decoded: Option<DecodedAudio>,
     /// End of stream flag
@@ -86,6 +89,8 @@ impl SymphoniaDecoder {
             })?;
 
         let track_id = track.id;
+        let time_base = track.time_base;
+        let start_ts = track.start_ts;
         let total_frames = track.num_frames;
         let codec_params = Self::audio_codec_params_from_track(track)?;
 
@@ -171,6 +176,8 @@ impl SymphoniaDecoder {
             decoder: final_decoder,
             position: 0,
             track_id,
+            time_base,
+            start_ts,
             pending_decoded,
             eof: false,
         })
@@ -190,7 +197,7 @@ impl SymphoniaDecoder {
             | well_known::CODEC_ID_PCM_S32LE
             | well_known::CODEC_ID_PCM_F32LE
             | well_known::CODEC_ID_PCM_F64LE => AudioFormat::Wav,
-            _ => AudioFormat::Mp3, // fallback
+            _ => AudioFormat::Unknown,
         }
     }
 
@@ -295,6 +302,8 @@ impl SymphoniaDecoder {
             })?;
 
         let track_id = track.id;
+        let time_base = track.time_base;
+        let start_ts = track.start_ts;
         let total_frames = track.num_frames;
         let codec_params = Self::audio_codec_params_from_track(track)?;
 
@@ -405,6 +414,8 @@ impl SymphoniaDecoder {
             decoder: final_decoder,
             position: 0,
             track_id,
+            time_base,
+            start_ts,
             pending_decoded: None,
             eof: false,
         })
@@ -548,6 +559,31 @@ impl SymphoniaDecoder {
         }
         Ok(true)
     }
+
+    fn frame_at_timestamp(&self, ts: i128, time_base: TimeBase) -> u64 {
+        let ticks = ts.saturating_sub(i128::from(self.start_ts.get())).max(0) as u128;
+        let scaled = ticks.saturating_mul(u128::from(time_base.numer.get()));
+        let denom = u128::from(time_base.denom.get());
+        let rate = u128::from(self.spec.sample_rate);
+        let frames = (scaled / denom)
+            .saturating_mul(rate)
+            .saturating_add((scaled % denom) * rate / denom);
+        frames.min(u128::from(u64::MAX)) as u64
+    }
+
+    fn skip_packet(&mut self, pts: Timestamp, duration: u64) -> AudioDecoderResult<()> {
+        let time_base = self.time_base.ok_or_else(|| {
+            AudioDecoderError::DecodingFailed(
+                "Cannot timestamp a skipped packet without a track time base".to_string(),
+            )
+        })?;
+        let start = i128::from(pts.get());
+        let frames = self
+            .frame_at_timestamp(start + i128::from(duration), time_base)
+            .saturating_sub(self.frame_at_timestamp(start, time_base));
+        self.position = self.position.saturating_add(frames);
+        Ok(())
+    }
 }
 
 impl AudioDecoder for SymphoniaDecoder {
@@ -573,7 +609,7 @@ impl AudioDecoder for SymphoniaDecoder {
             let frame_count = pending.frame_count();
             dest.frame_position = self.position;
             dest.samples.extend_from_slice(&pending.samples);
-            self.position += frame_count as u64;
+            self.position = self.position.saturating_add(frame_count as u64);
             return Ok(frame_count);
         }
 
@@ -585,12 +621,14 @@ impl AudioDecoder for SymphoniaDecoder {
                 Ok(Some(packet)) => packet,
                 Ok(None) => {
                     self.eof = true;
+                    dest.frame_position = self.position;
                     return Ok(0);
                 }
                 Err(SymphoniaError::IoError(ref err))
                     if err.kind() == std::io::ErrorKind::UnexpectedEof =>
                 {
                     self.eof = true;
+                    dest.frame_position = self.position;
                     return Ok(0);
                 }
                 Err(SymphoniaError::DecodeError(msg)) => {
@@ -625,15 +663,13 @@ impl AudioDecoder for SymphoniaDecoder {
             let decoded_audio_buf = match self.decoder.decode(&packet) {
                 Ok(buf) => buf,
                 Err(SymphoniaError::DecodeError(msg)) => {
-                    // Advance position by the packet's declared duration so
-                    // timestamps stay roughly in sync after skipping.
-                    self.position += packet.dur.get();
+                    self.skip_packet(packet.pts, packet.dur.get())?;
                     self.check_error_limit(&mut consecutive_errors, msg, "corrupted packet")?;
                     continue;
                 }
                 Err(SymphoniaError::ResetRequired) => {
                     self.decoder.reset();
-                    self.position += packet.dur.get();
+                    self.skip_packet(packet.pts, packet.dur.get())?;
                     self.check_error_limit(
                         &mut consecutive_errors,
                         "reset required",
@@ -651,29 +687,44 @@ impl AudioDecoder for SymphoniaDecoder {
             };
 
             let frame_count = decoded_audio_buf.frames() as u64;
+            dest.frame_position = self.position;
 
             // Convert directly into destination buffer
             Self::convert_audio_buffer_into(decoded_audio_buf, &mut dest.samples)?;
 
-            self.position += frame_count;
+            self.position = self.position.saturating_add(frame_count);
 
             return Ok(frame_count as usize);
         }
     }
 
     fn seek(&mut self, frame_position: u64) -> AudioDecoderResult<()> {
-        self.pending_decoded = None;
-        // Use Symphonia's seek functionality
-        // frame_position is in PCM frames (track time-base). Use TimeStamp, not Time-in-seconds.
+        let time_base = self.time_base.ok_or_else(|| {
+            AudioDecoderError::SeekFailed("Cannot seek without a track time base".to_string())
+        })?;
+        let divisor = u128::from(self.spec.sample_rate) * u128::from(time_base.numer.get());
+        if divisor == 0 {
+            return Err(AudioDecoderError::SeekFailed(
+                "Cannot seek with a zero sample rate".to_string(),
+            ));
+        }
+        let ticks = u128::from(frame_position) * u128::from(time_base.denom.get()) / divisor;
+        let ts = i128::from(self.start_ts.get()) + ticks as i128;
+        let ts = i64::try_from(ts).map_err(|_| {
+            AudioDecoderError::SeekFailed("Seek timestamp out of range".to_string())
+        })?;
         match self.format_reader.seek(
             symphonia::core::formats::SeekMode::Accurate,
             symphonia::core::formats::SeekTo::Timestamp {
-                ts: symphonia::core::units::Timestamp::new(frame_position as i64),
+                ts: Timestamp::new(ts),
                 track_id: self.track_id,
             },
         ) {
             Ok(seeked) => {
-                self.position = seeked.actual_ts.get().max(0) as u64;
+                self.decoder.reset();
+                self.pending_decoded = None;
+                self.position =
+                    self.frame_at_timestamp(i128::from(seeked.actual_ts.get()), time_base);
                 self.eof = false;
                 Ok(())
             }

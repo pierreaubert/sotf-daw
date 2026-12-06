@@ -450,6 +450,17 @@ macro_rules! sotf_nih_sample_accurate {
     };
 }
 
+#[doc(hidden)]
+#[macro_export]
+macro_rules! sotf_nih_render_mode_requires_reactivation {
+    ("LinearPhaseEQ") => {
+        true
+    };
+    ($other:literal) => {
+        false
+    };
+}
+
 /// DSP channel counts for the fixed layouts exported by the NIH binaries.
 #[doc(hidden)]
 #[macro_export]
@@ -1329,6 +1340,7 @@ macro_rules! sotf_nih_plugin {
         clap_id: $clap_id:literal,
         vst3_class_id: $vst3_id:expr,
         channels: $channels:literal
+        $(, clap_state_only: $state_only:expr)?
     ) => {
         pub struct $struct_name {
             params: std::sync::Arc<$crate::params::DynamicParams>,
@@ -1348,6 +1360,7 @@ macro_rules! sotf_nih_plugin {
             band_split_active_output_buses: u64,
             band_split_last_vst3_output_buses: Option<(usize, u64)>,
             band_split_vst3_legacy_packed: bool,
+            crossover_prepared_geometry: Option<(i32, i32, i32)>,
             crossover_input_layout_index: usize,
             crossover_active_output_buses: u64,
             crossover_host_to_sotf: [usize; 16],
@@ -1448,6 +1461,7 @@ macro_rules! sotf_nih_plugin {
                     band_split_active_output_buses: 0,
                     band_split_last_vst3_output_buses: None,
                     band_split_vst3_legacy_packed: false,
+                    crossover_prepared_geometry: None,
                     crossover_input_layout_index: 0,
                     crossover_active_output_buses: 1,
                     crossover_host_to_sotf: [0; 16],
@@ -1652,7 +1666,8 @@ macro_rules! sotf_nih_plugin {
                 if matches!($plugin_type, "Crossover") && crossover_input_layout_index.is_none() {
                     return false;
                 }
-                let crossover_output_bands = if matches!($plugin_type, "Crossover") {
+                let mut crossover_geometry_override = None;
+                let mut crossover_output_bands = if matches!($plugin_type, "Crossover") {
                     let Some(output_bands) =
                         $crate::wrapper::crossover_configured_output_bands(&self.params)
                     else {
@@ -1678,7 +1693,22 @@ macro_rules! sotf_nih_plugin {
                                 return false;
                             };
                             if layout_output_channels != input_channels * output_bands {
-                                return false;
+                                if self.params.crossover_state_restore_is_pending()
+                                    || input_channels == 0
+                                    || layout_output_channels % input_channels != 0
+                                {
+                                    return false;
+                                }
+                                let accepted_bands = layout_output_channels / input_channels;
+                                if !(1..=4).contains(&accepted_bands) {
+                                    return false;
+                                }
+                                let geometry = self.crossover_prepared_geometry.filter(|&(mode, topology, count)| {
+                                    let bands = if mode == 2 && topology == 0 { (count + 2) as usize } else { 1 };
+                                    bands == accepted_bands
+                                }).unwrap_or_else(|| if accepted_bands == 1 { (0, 0, 0) } else { (2, 0, (accepted_bands - 2) as i32) });
+                                crossover_geometry_override = Some((geometry, accepted_bands));
+                                crossover_output_bands = Some(accepted_bands);
                             }
                         }
                         nih_plug::context::PluginApi::Vst3
@@ -2008,7 +2038,7 @@ macro_rules! sotf_nih_plugin {
                         .map(|plugin| (plugin, true))
                 } else {
                     if matches!($plugin_type, "EQ") {
-                        let Some((route, _)) = eq_pair_route.as_ref() else {
+                        let Some((route, ..)) = eq_pair_route.as_ref() else {
                             return false;
                         };
                         $crate::params::configuration::create_native_eq_plugin(
@@ -2024,11 +2054,20 @@ macro_rules! sotf_nih_plugin {
                             pair,
                         )
                     } else if matches!($plugin_type, "Crossover") {
-                        $crate::params::configuration::create_plugin_with_input_channels(
-                            $plugin_type,
-                            candidate_sample_rate,
-                            &self.params,
+                        if let Some((geometry, bands)) = crossover_geometry_override {
+                            $crate::params::configuration::create_crossover_with_geometry(
+                                candidate_sample_rate, &self.params, candidate_main_input_channels, geometry, bands,
+                            )
+                        } else {
+                            $crate::params::configuration::create_plugin_with_input_channels(
+                                $plugin_type, candidate_sample_rate, &self.params, candidate_main_input_channels,
+                            )
+                        }
+                    } else if matches!($plugin_type, "Gate" | "DeEsser") {
+                        $crate::params::configuration::create_plugin_with_key_bus(
+                            $plugin_type, candidate_sample_rate, &self.params,
                             candidate_main_input_channels,
+                            total_inputs > candidate_main_input_channels,
                         )
                     } else {
                         $crate::params::configuration::create_plugin(
@@ -2041,7 +2080,7 @@ macro_rules! sotf_nih_plugin {
                 };
                 #[cfg(not(feature = "convolution"))]
                 let plugin_result = if matches!($plugin_type, "EQ") {
-                    let Some((route, _)) = eq_pair_route.as_ref() else {
+                    let Some((route, ..)) = eq_pair_route.as_ref() else {
                         return false;
                     };
                     $crate::params::configuration::create_native_eq_plugin(
@@ -2057,11 +2096,20 @@ macro_rules! sotf_nih_plugin {
                         pair,
                     )
                 } else if matches!($plugin_type, "Crossover") {
-                    $crate::params::configuration::create_plugin_with_input_channels(
-                        $plugin_type,
-                        candidate_sample_rate,
-                        &self.params,
+                    if let Some((geometry, bands)) = crossover_geometry_override {
+                        $crate::params::configuration::create_crossover_with_geometry(
+                            candidate_sample_rate, &self.params, candidate_main_input_channels, geometry, bands,
+                        )
+                    } else {
+                        $crate::params::configuration::create_plugin_with_input_channels(
+                            $plugin_type, candidate_sample_rate, &self.params, candidate_main_input_channels,
+                        )
+                    }
+                } else if matches!($plugin_type, "Gate" | "DeEsser") {
+                    $crate::params::configuration::create_plugin_with_key_bus(
+                        $plugin_type, candidate_sample_rate, &self.params,
                         candidate_main_input_channels,
+                        total_inputs > candidate_main_input_channels,
                     )
                 } else {
                     $crate::params::configuration::create_plugin(
@@ -2138,7 +2186,9 @@ macro_rules! sotf_nih_plugin {
                                     return false;
                                 }
                             };
-                            if matches!($plugin_type, "LinearPhaseEQ") {
+                            if matches!($plugin_type, "LinearPhaseEQ")
+                                && buffer_config.process_mode != nih_plug::prelude::ProcessMode::Offline
+                            {
                                 plugin = match sotf_host::AsyncTimelinePlugin::new(
                                     plugin,
                                     candidate_sample_rate,
@@ -2157,6 +2207,11 @@ macro_rules! sotf_nih_plugin {
                                 log::error!("Failed to initialize {}: {e}", $plugin_type);
                                 return false;
                             }
+                        }
+
+                        if let Err(error) = plugin.prepare_max_block_frames(max_frames) {
+                            log::error!("Failed to prepare {} for {} frames: {error}", $plugin_type, max_frames);
+                            return false;
                         }
 
                         // Validate the complete saved state on the control thread.
@@ -2179,7 +2234,7 @@ macro_rules! sotf_nih_plugin {
                         };
                         let interleaved_in = vec![0.0; max_frames * input_channels];
                         let interleaved_out = vec![0.0; max_frames * output_channels];
-                        if let Some((route, publish_draft)) = &eq_pair_route
+                        if let Some((route, publish_draft, true)) = &eq_pair_route
                             && let Err(error) = self
                                 .params
                                 .complete_eq_pair_route(route.clone(), *publish_draft)
@@ -2255,6 +2310,11 @@ macro_rules! sotf_nih_plugin {
                         self.non_restartable_structural_fingerprint = self
                             .params
                             .non_restartable_structural_fingerprint();
+                        if matches!($plugin_type, "Crossover") {
+                            self.crossover_prepared_geometry = crossover_geometry_override.map(|(geometry, _)| geometry).or_else(|| {
+                                Some((self.params.value("mode")?.as_int()?, self.params.value("topology")?.as_int()?, self.params.value("band_count")?.as_int()?))
+                            });
+                        }
                         self.inner = Some(plugin);
                         if matches!($plugin_type, "HissReducer")
                             && let Some(inner) = self.inner.as_ref()
@@ -2303,6 +2363,12 @@ macro_rules! sotf_nih_plugin {
                     context.plugin_api(),
                     context.transport().into(),
                 )
+            }
+
+            fn deactivate(&mut self) {
+                if matches!($plugin_type, "Crossover") {
+                    self.inner = None;
+                }
             }
 
             fn reset(&mut self) {
@@ -2452,7 +2518,9 @@ macro_rules! sotf_nih_plugin {
                     self.params.structural_fingerprint() != self.structural_fingerprint;
                 if structural_state_changed {
                     let non_restartable_state_changed =
-                        if matches!($plugin_type, "DynamicEQ" | "Upmixer") {
+                        if matches!($plugin_type,
+                            "EQ" | "DynamicEQ" | "Upmixer" | "Declick" | "DeEsser" | "SpeechDenoiser" | "AnalogLimiter" | "Crossover"
+                        ) {
                             self.params.non_restartable_structural_fingerprint()
                                 != self.non_restartable_structural_fingerprint
                         } else if matches!($plugin_type, "Convolution") {
@@ -2473,10 +2541,9 @@ macro_rules! sotf_nih_plugin {
                         };
                     if non_restartable_state_changed {
                         // Construction-sized state is reconstructed by initialize().
-                        // Restartable DynamicEQ and Upmixer controls may change while
-                        // their old prepared instances continue processing. Other
-                        // structural edits fail instead of rebuilding or destroying
-                        // plugin resources on the render thread.
+                        // A host can defer reactivation. Use the prepared DSP until
+                        // then for restartable edits. Other geometry changes require
+                        // a new instance before another block can be rendered.
                         $crate::wrapper::silence_host_outputs(buffer, aux);
                         return nih_plug::prelude::ProcessStatus::Error(
                             "Structural parameter state changed; reactivate plugin",
@@ -2491,7 +2558,8 @@ macro_rules! sotf_nih_plugin {
                 } else {
                     self.bridge.sync_params_to_plugin(&self.params, plugin.as_mut())
                 };
-                if sync_result.is_err() {
+                if let Err(error) = sync_result {
+                    log::error!("Failed to sync {} parameters: {error}", $plugin_type);
                     $crate::wrapper::silence_host_outputs(buffer, aux);
                     return nih_plug::prelude::ProcessStatus::Error("Parameter update failed");
                 }
@@ -2555,6 +2623,7 @@ macro_rules! sotf_nih_plugin {
                     &ctx,
                 );
                 if !matches!(produced, Ok(frames) if frames == num_frames) {
+                    log::error!("{} processing failed: {produced:?}", $plugin_type);
                     $crate::wrapper::silence_host_outputs(buffer, aux);
                     return nih_plug::prelude::ProcessStatus::Error("Processing failed or returned an incomplete block");
                 }
@@ -2790,6 +2859,7 @@ macro_rules! sotf_nih_plugin {
 
         impl nih_plug::prelude::ClapPlugin for $struct_name {
             const CLAP_ID: &'static str = $clap_id;
+            $(const CLAP_STATE_ONLY_PARAMS: &'static [&'static str] = $state_only;)?
             const CLAP_FEATURES: &'static [nih_plug::prelude::ClapFeature] =
                 &[nih_plug::prelude::ClapFeature::AudioEffect];
             const CLAP_DESCRIPTION: Option<&'static str> = None;
@@ -2799,6 +2869,8 @@ macro_rules! sotf_nih_plugin {
                 $crate::sotf_nih_is_ambisonics!($plugin_type);
             const CLAP_SUPPORTS_SURROUND: bool =
                 $crate::sotf_nih_supports_surround!($plugin_type);
+            const CLAP_RENDER_MODE_REQUIRES_REACTIVATION: bool =
+                $crate::sotf_nih_render_mode_requires_reactivation!($plugin_type);
 
             fn clap_audio_io_layouts() -> &'static [nih_plug::prelude::AudioIOLayout] {
                 if matches!($plugin_type, "Upmixer") {
@@ -2812,6 +2884,26 @@ macro_rules! sotf_nih_plugin {
                 } else {
                     <Self as nih_plug::prelude::Plugin>::AUDIO_IO_LAYOUTS
                 }
+            }
+
+            fn clap_select_audio_io_layout(&mut self, layout_index: usize) -> Option<bool> {
+                if !matches!($plugin_type, "Crossover") {
+                    return Some(false);
+                }
+                if layout_index >= $crate::wrapper::CROSSOVER_CLAP_LAYOUTS.len() {
+                    return None;
+                }
+                let bands = layout_index % 4 + 1;
+                if $crate::wrapper::crossover_configured_output_bands(&self.params) == Some(bands) {
+                    return Some(false);
+                }
+                if self.inner.is_some() || self.params.crossover_state_restore_is_pending() {
+                    return None;
+                }
+                if self.params.set_crossover_layout_bands(bands).is_err() {
+                    return None;
+                }
+                Some(true)
             }
 
             fn clap_audio_port_type(
@@ -2842,7 +2934,7 @@ macro_rules! sotf_nih_plugin {
                 {
                     Some(clap_sys::ext::surround::CLAP_PORT_SURROUND)
                 } else if matches!($plugin_type, "Crossover")
-                    && is_input
+                    && (is_input || layout_index % 4 == 0)
                     && Self::clap_audio_io_layouts()
                         .get(layout_index)
                         .and_then(|layout| layout.main_input_channels)
@@ -2880,7 +2972,7 @@ macro_rules! sotf_nih_plugin {
                 } else if matches!($plugin_type, "Crossover") {
                     $crate::wrapper::crossover_clap_channel_map(
                         layout_index / 4,
-                        is_input,
+                        is_input || layout_index % 4 == 0,
                         port_index,
                     )
                 } else if matches!($plugin_type, "EQ") {
@@ -3064,10 +3156,21 @@ pub fn eq_config_json_with_native_route(
 
     let mut config: serde_json::Value = serde_json::from_str(&eq_config_json(|id| value(id)))
         .map_err(|error| format!("EQ native configuration is invalid: {error}"))?;
+    // SVF realization is second-order only: clamp candidate band orders so
+    // any in-range host combination constructs. Host order values are
+    // retained and take effect again under the serial topology.
+    let svf_topology = matches!(value("topology"), Some(ParameterValue::Int(1)));
     let filters = config
         .get_mut("filters")
         .and_then(serde_json::Value::as_array_mut)
         .ok_or_else(|| "EQ native configuration is missing its filter array".to_string())?;
+    if svf_topology {
+        for filter in filters.iter_mut() {
+            if let Some(object) = filter.as_object_mut() {
+                object.insert("order".to_string(), serde_json::json!(2));
+            }
+        }
+    }
     for (band, filter) in filters.iter_mut().enumerate() {
         let placement_id = format!("filter_{band}_placement");
         let placement = match value(&placement_id) {

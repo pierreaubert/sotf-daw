@@ -15,12 +15,11 @@ fn test_real_shared_memory_connection() {
 
     let shm_path = get_real_shm_path();
 
-    if !shm_path.exists() {
-        eprintln!("Shared memory not found at {:?}", shm_path);
-        eprintln!("This is expected if no app is using the HAL audio device.");
-        eprintln!("To test: Play audio through 'SotF Audio' device, then run this test.");
-        return; // Skip gracefully, don't fail
-    }
+    assert!(
+        shm_path.exists(),
+        "HAL shared memory is absent at {}",
+        shm_path.display()
+    );
 
     // Try to open the shared memory
     let buffer = SharedAudioBuffer::open(&shm_path).expect("Failed to open real shared memory");
@@ -68,10 +67,11 @@ fn test_real_shared_memory_read_audio() {
     use driver_hal::SharedAudioBuffer;
 
     let shm_path = get_real_shm_path();
-    if !shm_path.exists() {
-        eprintln!("Shared memory not found - skipping");
-        return;
-    }
+    assert!(
+        shm_path.exists(),
+        "HAL shared memory is absent at {}",
+        shm_path.display()
+    );
 
     let buffer = SharedAudioBuffer::open(&shm_path).expect("Failed to open shared memory");
 
@@ -85,10 +85,10 @@ fn test_real_shared_memory_read_audio() {
 
     println!("Read {} frames from shared memory", frames_read);
 
-    if frames_read == 0 {
-        eprintln!("No audio available - this is normal if nothing is playing");
-        return;
-    }
+    assert!(
+        frames_read > 0,
+        "no audio frames read; start the active HAL audio source"
+    );
 
     // Analyze the audio data
     let mut min_sample = f32::MAX;
@@ -97,6 +97,7 @@ fn test_real_shared_memory_read_audio() {
     let mut non_zero_count = 0;
 
     for &sample in &audio_data[..frames_read * channel_count] {
+        assert!(sample.is_finite(), "HAL audio contains a non-finite sample");
         if sample < min_sample {
             min_sample = sample;
         }
@@ -120,6 +121,7 @@ fn test_real_shared_memory_read_audio() {
         non_zero_count,
         frames_read * channel_count
     );
+    assert!(non_zero_count > 0, "HAL read contained only silence");
 
     // Verify audio is valid
     assert!(
@@ -130,21 +132,18 @@ fn test_real_shared_memory_read_audio() {
     );
 }
 
-/// Test config negotiation via shared memory
-///
-/// This verifies:
-/// - Config change requests work
-/// - The daemon responds appropriately
+/// Read the current configuration status without changing it.
 #[test]
 #[ignore = "Requires HAL driver and daemon running"]
-fn test_real_config_negotiation() {
+fn test_real_config_status_readable() {
     use driver_hal::SharedAudioBuffer;
 
     let shm_path = get_real_shm_path();
-    if !shm_path.exists() {
-        eprintln!("Shared memory not found - skipping");
-        return;
-    }
+    assert!(
+        shm_path.exists(),
+        "HAL shared memory is absent at {}",
+        shm_path.display()
+    );
 
     let buffer = SharedAudioBuffer::open(&shm_path).expect("Failed to open shared memory");
 
@@ -171,19 +170,18 @@ fn test_real_config_negotiation() {
     // disrupting the system. This test just verifies we can read the state.
 }
 
-/// Test engine_ready flag synchronization
-///
-/// Verifies that the Rust side can set engine_ready and the HAL driver sees it
+/// Read the current engine_ready flag without changing it.
 #[test]
 #[ignore = "Requires HAL driver and daemon running"]
-fn test_real_engine_ready_flag() {
+fn test_real_engine_ready_flag_readable() {
     use driver_hal::SharedAudioBuffer;
 
     let shm_path = get_real_shm_path();
-    if !shm_path.exists() {
-        eprintln!("Shared memory not found - skipping");
-        return;
-    }
+    assert!(
+        shm_path.exists(),
+        "HAL shared memory is absent at {}",
+        shm_path.display()
+    );
 
     let buffer = SharedAudioBuffer::open(&shm_path).expect("Failed to open shared memory");
 
@@ -207,10 +205,11 @@ fn test_real_shared_memory_concurrent_reads() {
     use std::thread;
 
     let shm_path = get_real_shm_path();
-    if !shm_path.exists() {
-        eprintln!("Shared memory not found - skipping");
-        return;
-    }
+    assert!(
+        shm_path.exists(),
+        "HAL shared memory is absent at {}",
+        shm_path.display()
+    );
 
     let num_threads = 4;
     let reads_per_thread = 100;
@@ -239,8 +238,11 @@ fn test_real_shared_memory_concurrent_reads() {
     }
 
     println!("Concurrent read results:");
+    let mut total_frames = 0;
     for handle in handles {
         let (thread_id, frames) = handle.join().expect("Thread panicked");
         println!("  Thread {}: {} total frames read", thread_id, frames);
+        total_frames += frames;
     }
+    assert!(total_frames > 0, "concurrent readers received no HAL audio");
 }

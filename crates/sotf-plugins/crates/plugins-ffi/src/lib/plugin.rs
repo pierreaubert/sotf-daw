@@ -361,6 +361,7 @@ fn replace_hiss_from_state(handle: &mut PluginHandle, state: &[u8]) -> Result<()
     replacement =
         plugins_bridge::prepare_standalone_plugin(replacement, handle.max_callback_frames)?;
     replacement.initialize(f64::from(handle.sample_rate))?;
+    replacement.prepare_max_block_frames(handle.max_callback_frames)?;
     if replacement.input_channels() != handle.input_channels
         || replacement.output_channels() != handle.output_channels
     {
@@ -588,6 +589,7 @@ fn replace_plugin_from_state(
     replacement =
         plugins_bridge::prepare_standalone_plugin(replacement, handle.max_callback_frames)?;
     replacement.initialize(f64::from(handle.sample_rate))?;
+    replacement.prepare_max_block_frames(handle.max_callback_frames)?;
 
     // A setup setter may change its bus widths. The host's buffers and stored
     // layout remain fixed for the lifetime of the handle.
@@ -712,6 +714,7 @@ fn replace_upmixer_from_state(handle: &mut PluginHandle, state: &[u8]) -> Result
     replacement =
         plugins_bridge::prepare_standalone_plugin(replacement, handle.max_callback_frames)?;
     replacement.initialize(f64::from(handle.sample_rate))?;
+    replacement.prepare_max_block_frames(handle.max_callback_frames)?;
     if replacement.input_channels() != handle.input_channels
         || replacement.output_channels() != handle.output_channels
     {
@@ -975,6 +978,7 @@ fn replace_crossover_from_state(
     replacement =
         plugins_bridge::prepare_standalone_plugin(replacement, handle.max_callback_frames)?;
     replacement.initialize(f64::from(handle.sample_rate))?;
+    replacement.prepare_max_block_frames(handle.max_callback_frames)?;
     if replacement.input_channels() != handle.input_channels
         || replacement.output_channels() != handle.output_channels
     {
@@ -982,16 +986,34 @@ fn replace_crossover_from_state(
     }
 
     // The runtime map changes when a restore enters or leaves FIR mode, and
-    // its default values track the committed state. Keep every old map alive
-    // because C callers may retain any previously returned info pointer.
+    // its default values track the committed state. Preserve all previously
+    // returned info pointers, reusing identical descriptor sets.
     let next_parameter_map = ParameterMap::from_plugin(&*replacement, &handle.plugin_type);
-    handle.retired_parameter_maps.push(std::mem::replace(
-        &mut handle.parameter_map,
-        next_parameter_map,
-    ));
+    install_parameter_map(handle, next_parameter_map);
     handle.plugin = replacement;
     handle.config_json = replacement_config;
     Ok(())
+}
+
+fn install_parameter_map(handle: &mut PluginHandle, mut next: ParameterMap) {
+    // Only descriptor storage is reused: `next` retains its freshly built
+    // bridge and structural-value snapshots for the replacement plugin.
+    if handle.parameter_map.has_same_infos(&next) {
+        handle.parameter_map.swap_infos(&mut next);
+        handle.parameter_map = next;
+        return;
+    }
+    if let Some(index) = handle
+        .retired_parameter_maps
+        .iter()
+        .position(|map| map.has_same_infos(&next))
+    {
+        let mut reused = handle.retired_parameter_maps.swap_remove(index);
+        reused.swap_infos(&mut next);
+    }
+    handle
+        .retired_parameter_maps
+        .push(std::mem::replace(&mut handle.parameter_map, next));
 }
 
 fn replace_dynamic_eq_from_state(handle: &mut PluginHandle, state: &[u8]) -> Result<(), String> {
@@ -1023,6 +1045,7 @@ fn replace_dynamic_eq_from_state(handle: &mut PluginHandle, state: &[u8]) -> Res
     replacement =
         plugins_bridge::prepare_standalone_plugin(replacement, handle.max_callback_frames)?;
     replacement.initialize(f64::from(handle.sample_rate))?;
+    replacement.prepare_max_block_frames(handle.max_callback_frames)?;
     if replacement.input_channels() != handle.input_channels
         || replacement.output_channels() != handle.output_channels
     {
@@ -1032,10 +1055,7 @@ fn replace_dynamic_eq_from_state(handle: &mut PluginHandle, state: &[u8]) -> Res
     // Rebuild the map so post-restore info/values match the committed plugin;
     // retired maps stay alive for previously returned info pointers.
     let next_parameter_map = ParameterMap::from_plugin(&*replacement, &handle.plugin_type);
-    handle.retired_parameter_maps.push(std::mem::replace(
-        &mut handle.parameter_map,
-        next_parameter_map,
-    ));
+    install_parameter_map(handle, next_parameter_map);
     handle.plugin = replacement;
     handle.config_json = replacement_config;
     Ok(())
@@ -1089,6 +1109,7 @@ fn replace_eq_from_state(handle: &mut PluginHandle, state: &[u8]) -> Result<(), 
     replacement =
         plugins_bridge::prepare_standalone_plugin(replacement, handle.max_callback_frames)?;
     replacement.initialize(f64::from(handle.sample_rate))?;
+    replacement.prepare_max_block_frames(handle.max_callback_frames)?;
     if replacement.input_channels() != handle.input_channels
         || replacement.output_channels() != handle.output_channels
     {
@@ -1099,10 +1120,7 @@ fn replace_eq_from_state(handle: &mut PluginHandle, state: &[u8]) -> Result<(), 
     // Crossover so post-restore reads match the committed bank. Retired maps
     // keep old info pointers valid.
     let next_parameter_map = ParameterMap::from_plugin(&*replacement, &handle.plugin_type);
-    handle.retired_parameter_maps.push(std::mem::replace(
-        &mut handle.parameter_map,
-        next_parameter_map,
-    ));
+    install_parameter_map(handle, next_parameter_map);
     handle.plugin = replacement;
     handle.config_json = replacement_config;
     Ok(())
@@ -1138,6 +1156,7 @@ fn replace_de_esser_from_state(handle: &mut PluginHandle, state: &[u8]) -> Resul
     replacement =
         plugins_bridge::prepare_standalone_plugin(replacement, handle.max_callback_frames)?;
     replacement.initialize(f64::from(handle.sample_rate))?;
+    replacement.prepare_max_block_frames(handle.max_callback_frames)?;
     if replacement.input_channels() != handle.input_channels
         || replacement.output_channels() != handle.output_channels
     {
@@ -1147,10 +1166,7 @@ fn replace_de_esser_from_state(handle: &mut PluginHandle, state: &[u8]) -> Resul
     // Rebuild the map so post-restore info/values match the committed plugin;
     // retired maps stay alive for previously returned info pointers.
     let next_parameter_map = ParameterMap::from_plugin(&*replacement, &handle.plugin_type);
-    handle.retired_parameter_maps.push(std::mem::replace(
-        &mut handle.parameter_map,
-        next_parameter_map,
-    ));
+    install_parameter_map(handle, next_parameter_map);
     handle.plugin = replacement;
     handle.config_json = replacement_config;
     Ok(())
@@ -1183,6 +1199,7 @@ fn replace_ambisonics_from_state(handle: &mut PluginHandle, state: &[u8]) -> Res
     replacement =
         plugins_bridge::prepare_standalone_plugin(replacement, handle.max_callback_frames)?;
     replacement.initialize(f64::from(handle.sample_rate))?;
+    replacement.prepare_max_block_frames(handle.max_callback_frames)?;
     if replacement.input_channels() != handle.input_channels
         || replacement.output_channels() != handle.output_channels
     {
@@ -1192,10 +1209,7 @@ fn replace_ambisonics_from_state(handle: &mut PluginHandle, state: &[u8]) -> Res
     // Rebuild the map so post-restore info/values match the committed plugin;
     // retired maps stay alive for previously returned info pointers.
     let next_parameter_map = ParameterMap::from_plugin(&*replacement, &handle.plugin_type);
-    handle.retired_parameter_maps.push(std::mem::replace(
-        &mut handle.parameter_map,
-        next_parameter_map,
-    ));
+    install_parameter_map(handle, next_parameter_map);
     handle.plugin = replacement;
     handle.config_json = replacement_config;
     Ok(())
@@ -1317,6 +1331,7 @@ fn replace_band_split_from_state(handle: &mut PluginHandle, state: &[u8]) -> Res
     replacement =
         plugins_bridge::prepare_standalone_plugin(replacement, handle.max_callback_frames)?;
     replacement.initialize(f64::from(handle.sample_rate))?;
+    replacement.prepare_max_block_frames(handle.max_callback_frames)?;
 
     if replacement.input_channels() != handle.input_channels
         || replacement.output_channels() != handle.output_channels
@@ -1416,6 +1431,7 @@ fn replace_linear_phase_eq_from_state(
         handle.max_callback_frames,
     )?;
     replacement.initialize(f64::from(handle.sample_rate))?;
+    replacement.prepare_max_block_frames(handle.max_callback_frames)?;
 
     // LinearPhaseEQ always exposes the same ten-band schema, including
     // dormant slots. Keep its map and borrowed metadata pointers stable;
@@ -1654,6 +1670,10 @@ pub extern "C" fn plugin_create(
         // Initialize plugin
         if let Err(e) = plugin.initialize(f64::from(sample_rate)) {
             set_last_error(&format!("Failed to initialize plugin: {}", e));
+            return ptr::null_mut();
+        }
+        if let Err(e) = plugin.prepare_max_block_frames(max_callback_frames) {
+            set_last_error(&format!("Failed to prepare plugin callback size: {}", e));
             return ptr::null_mut();
         }
 

@@ -687,6 +687,75 @@ fn in_place_adapter_dispatches_native_f64_without_rounding_or_allocating() {
 }
 
 #[test]
+fn legacy_f64_bridge_does_not_allocate_for_cold_or_growing_blocks() {
+    struct Legacy {
+        fail: bool,
+        calls: usize,
+    }
+    impl InPlacePlugin for Legacy {
+        fn info(&self) -> PluginInfo {
+            PluginInfo::new("legacy", "1", "test")
+        }
+        fn channels(&self) -> usize {
+            2
+        }
+        fn parameters(&self) -> Vec<Parameter> {
+            Vec::new()
+        }
+        fn set_parameter(&mut self, _: ParameterId, _: ParameterValue) -> PluginResult<()> {
+            Ok(())
+        }
+        fn get_parameter(&self, _: &ParameterId) -> Option<ParameterValue> {
+            None
+        }
+        fn process_in_place(
+            &mut self,
+            samples: &mut [f32],
+            ctx: &ProcessContext,
+        ) -> PluginResult<usize> {
+            self.calls += 1;
+            assert_eq!(samples.len(), ctx.num_frames * 2);
+            for sample in samples {
+                *sample *= 0.5;
+            }
+            if self.fail {
+                Err("expected".into())
+            } else {
+                Ok(ctx.num_frames)
+            }
+        }
+    }
+    let mut plugin = InPlacePluginAdapter::new(Legacy {
+        fail: false,
+        calls: 0,
+    });
+    for frames in [1, 17, 1025] {
+        let input: Vec<f64> = (0..frames * 2).map(|i| i as f64 + 0.1).collect();
+        let mut output = vec![0.0; input.len()];
+        let context = ProcessContext::new(48_000, frames);
+        crate::assert_no_allocs("legacy f64 bridge", || {
+            assert_eq!(
+                plugin.process_f64(&input, &mut output, &context).unwrap(),
+                frames
+            );
+        });
+        for (&actual, &source) in output.iter().zip(&input) {
+            assert_eq!(actual, f64::from((source as f32) * 0.5));
+        }
+    }
+    assert_eq!(plugin.plugin.calls, 3);
+    plugin.plugin.fail = true;
+    let input = [0.1, 2.0];
+    let mut output = [8.0, 8.0];
+    assert!(
+        plugin
+            .process_f64(&input, &mut output, &ProcessContext::new(48_000, 1))
+            .is_err()
+    );
+    assert_eq!(output, input);
+}
+
+#[test]
 fn in_place_adapter_forwards_bounded_drain_and_its_context() {
     struct TailPlugin {
         remaining: usize,

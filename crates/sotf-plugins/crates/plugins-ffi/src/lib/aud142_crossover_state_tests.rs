@@ -136,6 +136,25 @@ fn assert_valid_nontrivial(output: &[f32]) {
 }
 
 #[test]
+fn repeated_structural_presets_reuse_maps_and_keep_old_infos_alive() {
+    let mut target =
+        CrossoverHandle::new(r#"{"type":"LR24","frequency":930.0,"output":"both"}"#, 4);
+    let other = CrossoverHandle::new(r#"{"type":"LR48","frequency":930.0,"output":"both"}"#, 4);
+    let presets = [other.export_preset(), target.export_preset()];
+    let old_info = target.parameter_info(0);
+    for index in 0..100 {
+        assert_eq!(
+            target.import_preset(&presets[index % 2]),
+            PluginError::Success as i32
+        );
+        assert_eq!(info_id(old_info), "type");
+    }
+    // SAFETY: The target handle remains live and is only accessed by this test.
+    let retained = unsafe { &*target.0 }.retired_parameter_maps.len();
+    assert_eq!(retained, 1);
+}
+
+#[test]
 fn family_state_restore_rebuilds_runtime_map_and_matches_full_audio() {
     for (family, normalized_type, is_fir) in [
         ("LR48", 3.0 / 12.0, false),

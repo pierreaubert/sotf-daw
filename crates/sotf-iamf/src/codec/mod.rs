@@ -29,71 +29,54 @@ pub trait SubstreamDecoder: Send {
 pub struct LpcmDecoder {
     channels: usize,
     bit_depth: u16,
-    _sample_rate: u32,
+    little_endian: bool,
 }
 
 impl LpcmDecoder {
-    pub fn new(channels: usize, bit_depth: u16, sample_rate: u32) -> Self {
+    /// Construct a decoder for big-endian signed integer samples.
+    pub fn new(channels: usize, bit_depth: u16, _sample_rate: u32) -> Self {
         Self {
             channels,
             bit_depth,
-            _sample_rate: sample_rate,
+            little_endian: false,
         }
     }
 }
 
 impl SubstreamDecoder for LpcmDecoder {
     fn decode_frame(&mut self, payload: &[u8]) -> IamfResult<Vec<f32>> {
-        match self.bit_depth {
-            16 => {
-                // IAMF LPCM is big-endian per spec
-                let samples = payload
-                    .as_chunks::<2>()
-                    .0
-                    .iter()
-                    .map(|chunk| {
-                        let val = i16::from_be_bytes([chunk[0], chunk[1]]);
-                        val as f32 / 32768.0
-                    })
-                    .collect();
-                Ok(samples)
+        let width = match self.bit_depth {
+            16 => 2,
+            24 => 3,
+            32 => 4,
+            depth => {
+                return Err(IamfError::CodecError(format!(
+                    "Unsupported LPCM bit depth: {depth}"
+                )));
             }
-            24 => {
-                // IAMF LPCM is big-endian per spec
-                let samples = payload
-                    .as_chunks::<3>()
-                    .0
-                    .iter()
-                    .map(|chunk| {
-                        let val = (i32::from(chunk[0]) << 16)
-                            | (i32::from(chunk[1]) << 8)
-                            | i32::from(chunk[2]);
-                        // Sign extend from 24-bit
-                        let val = if val & 0x800000 != 0 {
-                            val | !0xFF_FFFF
-                        } else {
-                            val
-                        };
-                        val as f32 / 8_388_608.0
-                    })
-                    .collect();
-                Ok(samples)
-            }
-            32 => {
-                // IAMF LPCM is big-endian per spec
-                let samples = payload
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .map(|chunk| f32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
-                    .collect();
-                Ok(samples)
-            }
-            _ => Err(IamfError::CodecError(format!(
-                "Unsupported LPCM bit depth: {}",
-                self.bit_depth
-            ))),
+        };
+        if self.channels == 0
+            || !payload.len().is_multiple_of(width)
+            || !(payload.len() / width).is_multiple_of(self.channels)
+        {
+            return Err(IamfError::CodecError(
+                "Incomplete LPCM channel frame".into(),
+            ));
         }
+
+        let samples = payload.chunks_exact(width).map(|sample| {
+            // Align the sign bit with bit 31 for all three integer widths.
+            let mut bytes = [0; 4];
+            let value = if self.little_endian {
+                bytes[4 - width..].copy_from_slice(sample);
+                i32::from_le_bytes(bytes)
+            } else {
+                bytes[..width].copy_from_slice(sample);
+                i32::from_be_bytes(bytes)
+            };
+            value as f32 / 2_147_483_648.0
+        });
+        Ok(samples.collect())
     }
 
     fn channels(&self) -> usize {
@@ -112,7 +95,7 @@ pub use symphonia::{AacSubstreamDecoder, FlacSubstreamDecoder};
 /// Factory function to create a decoder for a given codec.
 ///
 /// LPCM is handled natively; AAC-LC and FLAC decode via Symphonia.
-/// Opus still needs engine-level support (no pure-Rust Opus decoder).
+/// Opus substreams return an unsupported-codec error.
 pub fn create_substream_decoder(
     codec_id: CodecId,
     channels: usize,
@@ -121,7 +104,24 @@ pub fn create_substream_decoder(
     decoder_config: &[u8],
 ) -> IamfResult<Box<dyn SubstreamDecoder>> {
     match codec_id {
-        CodecId::Lpcm => Ok(Box::new(LpcmDecoder::new(channels, bit_depth, sample_rate))),
+        CodecId::Lpcm => {
+            if !matches!(bit_depth, 16 | 24 | 32) {
+                return Err(IamfError::CodecError(format!(
+                    "Unsupported LPCM bit depth: {bit_depth}"
+                )));
+            }
+            let mut decoder = LpcmDecoder::new(channels, bit_depth, sample_rate);
+            decoder.little_endian = match decoder_config.first() {
+                None | Some(0) => false,
+                Some(1) => true,
+                Some(flags) => {
+                    return Err(IamfError::CodecError(format!(
+                        "Unsupported LPCM sample format flags: {flags}"
+                    )));
+                }
+            };
+            Ok(Box::new(decoder))
+        }
         CodecId::AacLc => Ok(Box::new(AacSubstreamDecoder::new(
             channels,
             sample_rate,
@@ -133,7 +133,7 @@ pub fn create_substream_decoder(
             decoder_config,
         )?)),
         CodecId::Opus => Err(IamfError::UnsupportedCodec(
-            "Opus decoding requires engine-level integration".into(),
+            "Opus audio in IAMF files is unsupported".into(),
         )),
     }
 }
@@ -160,10 +160,9 @@ mod tests {
     }
 
     #[test]
-    fn test_lpcm_32bit_float_decode() {
+    fn test_lpcm_32bit_integer_decode() {
         let mut decoder = LpcmDecoder::new(1, 32, 48000);
-        let val: f32 = 0.5;
-        let bytes = val.to_be_bytes(); // IAMF LPCM is big-endian
+        let bytes = 0x4000_0000_i32.to_be_bytes();
         let samples = decoder.decode_frame(&bytes).unwrap();
         assert_eq!(samples.len(), 1);
         assert!((samples[0] - 0.5).abs() < 1e-6);

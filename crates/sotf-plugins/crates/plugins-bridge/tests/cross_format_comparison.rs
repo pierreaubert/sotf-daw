@@ -258,6 +258,26 @@ fn nondefault_normalized_parameters_match_direct_typed_audio() {
 // ============================================================================
 
 #[test]
+fn stereo_imager_factory_rejects_invalid_configuration_without_panicking() {
+    let equal_cutoffs = r#"{"low_mid_freq":1000.0,"mid_high_freq":1000.0}"#;
+    for name in ["StereoImager", "stereo_imager"] {
+        let error = match create_plugin(name, 2, 48_000.0, equal_cutoffs) {
+            Ok(_) => panic!("equal cutoffs must be rejected"),
+            Err(error) => error,
+        };
+        assert!(error.contains("low_mid_freq"), "{error}");
+        assert!(create_plugin(name, 1, 48_000.0, "{}").is_err());
+        assert!(create_plugin(
+            name,
+            2,
+            48_000.0,
+            r#"{"low_mid_freq":999.0,"mid_high_freq":1000.0}"#,
+        )
+        .is_ok());
+    }
+}
+
+#[test]
 fn supported_default_factory_configurations_create_successfully() {
     let mut failures = Vec::new();
 

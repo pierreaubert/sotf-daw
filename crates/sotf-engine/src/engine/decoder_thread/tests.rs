@@ -1012,3 +1012,116 @@ fn buffered_explicit_capture_is_drained_without_synthetic_frame_pacing() {
         "ready capture was artificially paced: {elapsed:?}"
     );
 }
+
+#[test]
+#[serial_test::serial]
+fn idle_service_pcm_responds_to_pause_stop_and_shutdown() {
+    use crate::decoder::service_resolver::{
+        ResolvedServiceStream, clear_service_stream_resolver, set_service_stream_resolver,
+    };
+    use std::io::{ErrorKind, Read};
+    use std::sync::Arc;
+    struct Guard;
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            clear_service_stream_resolver();
+        }
+    }
+    struct IdleReader(std::sync::mpsc::Sender<()>);
+    impl Read for IdleReader {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            let _ = self.0.send(());
+            std::thread::sleep(Duration::from_millis(20));
+            Err(ErrorKind::WouldBlock.into())
+        }
+    }
+    let _guard = Guard;
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    set_service_stream_resolver(Arc::new(move |_, _| {
+        Ok(ResolvedServiceStream::Pcm {
+            sample_rate: 48_000,
+            channels: 2,
+            bits_per_sample: 32,
+            total_frames: None,
+            reader: Box::new(IdleReader(entered_tx.clone())),
+        })
+    }));
+    let (message_tx, message_rx) = std::sync::mpsc::sync_channel(8);
+    let (event_tx, event_rx) = crossbeam::channel::bounded(32);
+    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (_recycle_tx, recycle_rx) = std::sync::mpsc::channel();
+    let (command_tx, command_rx) = std::sync::mpsc::channel();
+    let (async_error_tx, async_error_rx) = std::sync::mpsc::channel();
+    let handle = std::thread::spawn(move || {
+        run_decoder_thread(
+            message_tx,
+            command_rx,
+            response_tx,
+            event_tx,
+            48_000,
+            1024,
+            recycle_rx,
+            DsdOutputMode::Disabled,
+            async_error_tx,
+            Arc::new(std::sync::atomic::AtomicU64::new(0)),
+        )
+    });
+    let source = || crate::AudioSource::ServiceStream {
+        service: crate::ServiceId::Spotify,
+        track_id: "idle".into(),
+    };
+    command_tx.send(DecoderCommand::Play(source(), 1)).unwrap();
+    assert!(matches!(
+        message_rx.recv_timeout(BARRIER_DEADLINE).unwrap(),
+        DecoderMessage::Flush
+    ));
+    assert!(matches!(
+        response_rx.recv_timeout(BARRIER_DEADLINE).unwrap(),
+        DecoderResponse::Ok
+    ));
+    entered_rx.recv_timeout(BARRIER_DEADLINE).unwrap();
+    command_tx.send(DecoderCommand::Pause).unwrap();
+    assert!(matches!(
+        response_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+        DecoderResponse::Ok
+    ));
+    while entered_rx.try_recv().is_ok() {}
+    command_tx.send(DecoderCommand::Resume).unwrap();
+    assert!(matches!(
+        response_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+        DecoderResponse::Ok
+    ));
+    entered_rx.recv_timeout(BARRIER_DEADLINE).unwrap();
+    command_tx.send(DecoderCommand::Stop).unwrap();
+    assert!(matches!(
+        message_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+        DecoderMessage::Flush
+    ));
+    assert!(matches!(
+        response_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+        DecoderResponse::Ok
+    ));
+    while entered_rx.try_recv().is_ok() {}
+    command_tx.send(DecoderCommand::Play(source(), 2)).unwrap();
+    assert!(matches!(
+        message_rx.recv_timeout(BARRIER_DEADLINE).unwrap(),
+        DecoderMessage::Flush
+    ));
+    assert!(matches!(
+        response_rx.recv_timeout(BARRIER_DEADLINE).unwrap(),
+        DecoderResponse::Ok
+    ));
+    entered_rx.recv_timeout(BARRIER_DEADLINE).unwrap();
+    command_tx.send(DecoderCommand::Shutdown).unwrap();
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        done_tx.send(handle.join()).unwrap();
+    });
+    done_rx
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(async_error_rx.try_recv().is_err());
+    assert!(!event_rx.try_iter().any(|event| matches!(event, ThreadEvent::DecoderTagged { event, .. } if matches!(*event, ThreadEvent::DecoderError(_) | ThreadEvent::DecoderEndOfStream))));
+}

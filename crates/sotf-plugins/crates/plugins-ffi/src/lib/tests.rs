@@ -64,6 +64,32 @@ fn test_plugin_lifecycle() {
 }
 
 #[test]
+fn negotiated_large_blocks_survive_creation_and_state_reload() {
+    let frames = 16_384;
+    let config = c"{\"_sotf_max_callback_frames\":16384}";
+    let input = vec![0.01_f32; frames * 2];
+    let mut output = vec![0.0_f32; frames * 2];
+    for kind in [c"Denoiser", c"DynamicEQ"] {
+        let handle = plugin_create(kind.as_ptr(), config.as_ptr(), 48_000, 2, 2);
+        assert!(!handle.is_null(), "{}", kind.to_string_lossy());
+        assert_eq!(
+            plugin_process(handle, input.as_ptr(), output.as_mut_ptr(), frames),
+            0
+        );
+        let mut length = 0;
+        let state = plugin_save_state(handle, &mut length);
+        assert!(!state.is_null());
+        assert_eq!(plugin_load_state(handle, state, length), 0);
+        plugin_free_state(state, length);
+        assert_eq!(
+            plugin_process(handle, input.as_ptr(), output.as_mut_ptr(), frames),
+            0
+        );
+        plugin_destroy(handle);
+    }
+}
+
+#[test]
 fn linear_phase_eq_direct_adapter_enforces_callback_bound_and_silences_error() {
     let plugin_type = CString::new("LinearPhaseEQ").unwrap();
     let config = CString::new(

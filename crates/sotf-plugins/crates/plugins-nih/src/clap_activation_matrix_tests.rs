@@ -119,6 +119,11 @@ activation_matrix_test!(
     multiband_compressor_activation_matrix,
     SotfMultibandCompressor
 );
+activation_matrix_test!(
+    "multiband-expander",
+    multiband_expander_activation_matrix,
+    SotfMultibandExpander
+);
 activation_matrix_test!("saturation", saturation_activation_matrix, SotfSaturation);
 activation_matrix_test!(
     "spectrum-analyzer",

@@ -74,7 +74,8 @@ fn fallible_factory_constructor_rejects_invalid_serialized_state() {
 
     let mut low_rate = DynamicEqPluginParams::default();
     low_rate.bands[0].frequency = 10_000.0;
-    assert!(DynamicEqPlugin::try_from_params_at_sample_rate(1, low_rate, 16_000).is_err());
+    let plugin = DynamicEqPlugin::try_from_params_at_sample_rate(1, low_rate, 16_000).unwrap();
+    assert_eq!(plugin.bands[0].frequency, 10_000.0);
 }
 
 #[test]
@@ -836,7 +837,8 @@ fn initialize_clamps_filter_centres_below_nyquist() {
         .unwrap_err();
     plugin.bands[0].frequency = 20_000.0;
     plugin.initialize(32_000.0).unwrap();
-    assert!(plugin.bands[0].frequency < 16_000.0);
+    // The design clamps below Nyquist; the stored centre is preserved.
+    assert_eq!(plugin.bands[0].frequency, 20_000.0);
 }
 
 #[test]

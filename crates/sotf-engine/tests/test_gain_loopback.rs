@@ -6,68 +6,29 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 mod common;
-use common::find_device;
 
 #[test]
 fn test_gain_loopback_verification() {
-    let requested_device = std::env::var("AEQ_E2E_DEVICE").ok();
-    let device_names = requested_device.as_deref().map_or_else(
-        || {
-            vec![
-                "BlackHole 2ch",
-                "BlackHole 16ch",
-                "BlackHole 64ch",
-                "SotF Virtual Audio",
-                "SotF Virtual Device",
-                "SotF Virtual Output",
-            ]
-        },
-        |name| vec![name],
-    );
-    let mut output_setup = None;
-    let mut input_setup = None;
-
-    for name in device_names {
-        if let Some(out) = find_device(name, false)
-            && let Some(in_) = find_device(name, true)
-        {
-            output_setup = Some(out);
-            input_setup = Some(in_);
-            println!("Found device: {}", name);
-            break;
-        }
-    }
-
-    if output_setup.is_none() || input_setup.is_none() {
-        assert!(
-            requested_device.is_none(),
-            "Requested loopback device {requested_device:?} has no usable input/output pair"
-        );
-        println!("SKIPPING test: virtual audio device not found.");
+    let Some(((out_device, out_config), (in_device, in_config))) =
+        common::loopback_pair(2..=u16::MAX)
+    else {
         return;
-    }
-
-    let (out_device, out_config) = output_setup.unwrap();
-    let (in_device, in_config) = input_setup.unwrap();
+    };
     let sample_rate = out_config.sample_rate() as f64;
 
     // Parameters
-    let input_gain_db = -6.0; // Input signal level (approx 0.5 amplitude)
-    let plugin_gain_db = 6.0; // Gain to apply (+6dB, factor approx 2.0)
-    // Expected output peak = 0dBFS (1.0 amplitude)
+    let input_gain_db = -24.0;
+    let plugin_gain_db = 6.0;
 
     // Generate Signal
     let duration_secs = 2.0;
     let num_samples = (duration_secs * sample_rate) as usize;
     let amplitude = 10.0f64.powf(input_gain_db / 20.0);
-    let mut source_signal = Vec::with_capacity(num_samples);
-    for i in 0..num_samples {
-        let t = i as f64 / sample_rate;
-        source_signal.push((t * 440.0 * 2.0 * std::f64::consts::PI).sin() * amplitude);
-    }
+    let frequencies = [440.0, 880.0];
 
     // Audio Engine
     let mut config = EngineConfig::default();
+    config.allow_virtual_output = true;
     config.output_device = Some(out_device.description().unwrap().name().to_string());
     config.output_sample_rate = sample_rate as u32;
     config.output_channels = 2;
@@ -78,7 +39,7 @@ fn test_gain_loopback_verification() {
     let engine = match AudioEngine::new(config) {
         Ok(e) => e,
         Err(e) => {
-            println!("Engine init failed: {}", e);
+            common::loopback_unavailable(format_args!("Engine init failed: {}", e));
             return;
         }
     };
@@ -92,10 +53,13 @@ fn test_gain_loopback_verification() {
     };
     let temp_file = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
     let mut writer = hound::WavWriter::create(temp_file.path(), spec).unwrap();
-    for &sample in &source_signal {
-        let amp = (sample * i16::MAX as f64) as i16;
-        writer.write_sample(amp).unwrap();
-        writer.write_sample(amp).unwrap();
+    for frame in 0..num_samples {
+        for frequency in frequencies {
+            let phase = std::f64::consts::TAU * frequency * frame as f64 / sample_rate;
+            writer
+                .write_sample((phase.sin() * amplitude * f64::from(i16::MAX)) as i16)
+                .unwrap();
+        }
     }
     writer.finalize().unwrap();
 
@@ -117,7 +81,7 @@ fn test_gain_loopback_verification() {
 
     // Playback
     if let Err(e) = engine.play(temp_file.path().to_path_buf()) {
-        println!("Playback failed: {}", e);
+        common::loopback_unavailable(format_args!("Playback failed: {}", e));
         return;
     }
     std::thread::sleep(Duration::from_secs_f64(duration_secs + 0.5));
@@ -126,48 +90,49 @@ fn test_gain_loopback_verification() {
     // Analysis
     let buffer = captured_samples.lock().unwrap();
     if buffer.is_empty() {
-        println!("SKIPPING test: No audio captured from loopback device.");
+        common::loopback_unavailable(format_args!("No audio captured from loopback device."));
         return;
     }
-    let captured_ch0: Vec<f32> = buffer.iter().step_by(channels).cloned().collect();
-
-    // Calculate RMS of steady state (skip first 0.5s, take 1s)
-    let start_idx = (0.5 * sample_rate) as usize;
-    let end_idx = start_idx + (1.0 * sample_rate) as usize;
-    if captured_ch0.len() < end_idx {
+    let frames = buffer.len() / channels;
+    let start = sample_rate as usize / 2;
+    let end = start + sample_rate as usize;
+    if frames < end {
+        common::loopback_unavailable(format_args!("Captured {frames} frames, need {end}"));
+        return;
+    }
+    let window = &buffer[start * channels..end * channels];
+    if window
+        .chunks_exact(channels)
+        .all(|frame| frame[..2].iter().all(|x| x.abs() < 0.001))
+    {
+        common::loopback_unavailable(format_args!("No stereo signal in the capture window"));
+        return;
+    }
+    let expected_peak = 10.0_f64.powf((input_gain_db + plugin_gain_db) / 20.0);
+    for channel in 0..2 {
+        let measure_peak = |frequency: f64| {
+            let (mut re, mut im) = (0.0, 0.0);
+            for (i, frame) in window.chunks_exact(channels).enumerate() {
+                let phase = std::f64::consts::TAU * frequency * i as f64 / sample_rate;
+                let (sine, cosine) = phase.sin_cos();
+                re += f64::from(frame[channel]) * cosine;
+                im += f64::from(frame[channel]) * sine;
+            }
+            2.0 * re.hypot(im) / (end - start) as f64
+        };
+        let peak = measure_peak(frequencies[channel]);
+        let bleed = measure_peak(frequencies[1 - channel]);
         println!(
-            "SKIPPING test: Recording too short ({} samples, need {}).",
-            captured_ch0.len(),
-            end_idx
+            "Captured {frames} frames. Channel {channel}, {} Hz: peak {peak:.6}, other tone {bleed:.6}",
+            frequencies[channel]
         );
-        return;
-    }
-
-    let mut sum_sq = 0.0;
-    for &sample in &captured_ch0[start_idx..end_idx] {
-        sum_sq += sample * sample;
-    }
-    let rms = (sum_sq / (end_idx - start_idx) as f32).sqrt();
-    let db_fs = 20.0 * rms.log10();
-
-    println!("Measured RMS: {:.4} ({:.2} dBFS)", rms, db_fs);
-
-    if rms < 0.001 {
-        println!(
-            "SKIPPING test: No signal detected in loopback capture (virtual audio device may not be routing audio)."
+        assert!(
+            (peak - expected_peak).abs() < 0.05 * expected_peak,
+            "Expected peak {expected_peak}, measured {peak} on channel {channel}"
         );
-        return;
+        assert!(
+            bleed < 0.05 * expected_peak,
+            "Opposite-channel tone measured {bleed} on channel {channel}"
+        );
     }
-
-    // Expected: 0 dBFS Peak -> RMS = 0.7071
-    let expected_rms = std::f32::consts::FRAC_1_SQRT_2;
-    // Allow 5% tolerance due to analog/digital approximations
-    assert!(
-        (rms - expected_rms).abs() < 0.05,
-        "RMS mismatch. Expected {:.4}, got {:.4}",
-        expected_rms,
-        rms
-    );
-
-    println!("Test PASSED: Gain verified.");
 }

@@ -162,3 +162,32 @@ fn check_frames(actual: usize, expected: usize) -> PluginResult<()> {
     }
     Ok(())
 }
+/// Run one whole legacy f32 block using the out-of-place f64 output as workspace.
+/// On error the output matches the input, as it did before the f32 call.
+pub(crate) fn legacy_f64_out_of_place(
+    input: &[f64],
+    output: &mut [f64],
+    context: &ProcessContext,
+    process: impl FnOnce(&mut [f32], &ProcessContext) -> Result<usize, String>,
+) -> Result<usize, String> {
+    let samples: &mut [f32] = bytemuck::cast_slice_mut(output);
+    for (dst, &src) in samples.iter_mut().zip(input) {
+        *dst = src as f32;
+    }
+    let result = process(&mut samples[..input.len()], context);
+    match result {
+        Ok(frames) => {
+            // Widen backwards so that writing each f64 cannot overwrite an
+            // f32 sample that has yet to be read.
+            for i in (0..input.len()).rev() {
+                let pair: [f32; 2] = bytemuck::cast(samples[i] as f64);
+                samples[2 * i..2 * i + 2].copy_from_slice(&pair);
+            }
+            Ok(frames)
+        }
+        Err(error) => {
+            output.copy_from_slice(input);
+            Err(error)
+        }
+    }
+}

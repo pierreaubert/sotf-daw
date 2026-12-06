@@ -64,7 +64,7 @@ fn test_process_rejects_short_and_preserves_oversized_buffer_tail() {
 }
 
 #[test]
-fn test_from_params_rejects_nonfinite_and_above_nyquist_values() {
+fn test_from_params_rejects_nonfinite_values_and_accepts_above_nyquist() {
     let mut params = LinearPhaseEqPluginParams {
         accuracy_mode: false,
         num_filters: 1,
@@ -84,7 +84,9 @@ fn test_from_params_rejects_nonfinite_and_above_nyquist_values() {
     };
     assert!(LinearPhaseEqPlugin::from_params(1, 48_000, params.clone()).is_err());
     params.filters[0].frequency = 12_000.0;
-    assert!(LinearPhaseEqPlugin::from_params(1, 22_050, params.clone()).is_err());
+    // Above Nyquist at this rate: stored, with only its in-band prototype
+    // response contributing to the FIR target.
+    assert!(LinearPhaseEqPlugin::from_params(1, 22_050, params.clone()).is_ok());
     params.filters[0].frequency = 1_000.0;
     params.filters[0].q = 0.0;
     assert!(LinearPhaseEqPlugin::from_params(1, 48_000, params).is_err());

@@ -10,7 +10,7 @@ use sotf_host::parameters::{Parameter, ParameterId, ParameterValue};
 use sotf_host::plugin::{
     Plugin, PluginCompileMetadata, PluginCostClass, PluginInfo, PluginResult, ProcessContext,
 };
-use sotf_host::smoothing::Smoother;
+use sotf_host::smoothing::{LinearSmoother, Smoother};
 
 const ALLPASS_SECTIONS: usize = 3;
 pub(super) const IDENTITY_RADIUS: f32 = 0.9999;
@@ -60,8 +60,10 @@ pub struct MonoToStereoPlugin {
     pub(super) last_input: f32,
     was_duplicate_fast_path: bool,
     initialized: bool,
+    has_processed_audio: bool,
     pub(super) haas_delay_ms: f32,
     pub(super) haas_delay_samples: usize,
+    haas_delay_smoother: LinearSmoother,
     pub(super) haas_delay_buf: Vec<f32>,
     pub(super) haas_delay_write_pos: usize,
     pub(super) haas_delay_mask: usize,
@@ -99,8 +101,10 @@ impl MonoToStereoPlugin {
             last_input: 0.0,
             was_duplicate_fast_path: false,
             initialized: false,
+            has_processed_audio: false,
             haas_delay_ms: default_haas_delay_ms(),
             haas_delay_samples: 0,
+            haas_delay_smoother: LinearSmoother::new(0.0, PARAM_SMOOTH_MS, 44_100),
             haas_delay_buf: vec![0.0; HAAS_DELAY_BUF_SIZE],
             haas_delay_write_pos: 0,
             haas_delay_mask: HAAS_DELAY_BUF_SIZE - 1,
@@ -128,7 +132,14 @@ impl MonoToStereoPlugin {
 
     pub(super) fn set_param_value(&mut self, index: usize, value: f64) {
         match index {
-            0 => self.stereo_width.set_target(MS[0].clamp_f64(value) as f32),
+            0 => {
+                let target = MS[0].clamp_f64(value) as f32;
+                if self.has_processed_audio {
+                    self.stereo_width.set_target(target);
+                } else {
+                    self.stereo_width.reset(target);
+                }
+            }
             1 => {
                 self.haas_delay_ms = value as f32;
                 self.update_haas_delay_samples();
@@ -190,12 +201,6 @@ impl MonoToStereoPlugin {
         if !sample_rate.is_finite() || sample_rate <= 0.0 {
             return Err("sample rate must be greater than zero".to_string());
         }
-        if params.decor_high_hz >= sample_rate as f32 * 0.5 {
-            return Err(format!(
-                "decor_high_hz must be below Nyquist ({:.1} Hz) at {sample_rate} Hz",
-                sample_rate as f32 * 0.5
-            ));
-        }
         let mut plugin = Self::try_from_params(channels, params)?;
         plugin.sample_rate = sample_rate;
         plugin.stereo_width.set_time(PARAM_SMOOTH_MS, sample_rate);
@@ -212,6 +217,12 @@ impl MonoToStereoPlugin {
     pub(super) fn update_haas_delay_samples(&mut self) {
         let computed = ((self.haas_delay_ms / 1000.0) * self.sample_rate as f32).round() as usize;
         self.haas_delay_samples = computed.min(HAAS_DELAY_BUF_SIZE - 1);
+        let target = self.haas_delay_samples as f32;
+        if !self.has_processed_audio {
+            self.haas_delay_smoother.reset(target);
+        } else if target != self.haas_delay_smoother.target() {
+            self.haas_delay_smoother.set_target(target);
+        }
     }
 
     fn prepare_decorrelator(&mut self) {
@@ -229,7 +240,7 @@ impl MonoToStereoPlugin {
         let first_order_frequency = if self.freq_dependent {
             (high * 2.0).min(self.sample_rate as f32 * 0.45)
         } else {
-            low
+            low.min(self.sample_rate as f32 * 0.45)
         };
         let tangent =
             (std::f32::consts::PI * first_order_frequency / self.sample_rate as f32).tan();
@@ -281,9 +292,18 @@ impl MonoToStereoPlugin {
         // Keep recent right-path history even while Haas is disabled. A live
         // delay change must not read stale audio from before an identity span.
         self.haas_delay_buf[self.haas_delay_write_pos] = sample;
-        let read_pos = (self.haas_delay_write_pos + HAAS_DELAY_BUF_SIZE - self.haas_delay_samples)
+        let delay = self.haas_delay_smoother.advance();
+        let integer_delay = delay.floor() as usize;
+        let fraction = delay - integer_delay as f32;
+        let read_pos = (self.haas_delay_write_pos + HAAS_DELAY_BUF_SIZE - integer_delay)
             & self.haas_delay_mask;
-        output[frame * 2 + 1] = self.haas_delay_buf[read_pos];
+        output[frame * 2 + 1] = if fraction == 0.0 {
+            self.haas_delay_buf[read_pos]
+        } else {
+            let older_pos = (read_pos + HAAS_DELAY_BUF_SIZE - 1) & self.haas_delay_mask;
+            self.haas_delay_buf[read_pos] * (1.0 - fraction)
+                + self.haas_delay_buf[older_pos] * fraction
+        };
         self.haas_delay_write_pos = (self.haas_delay_write_pos + 1) & self.haas_delay_mask;
     }
 }
@@ -347,16 +367,14 @@ impl Plugin for MonoToStereoPlugin {
         if !sample_rate.is_finite() || sample_rate <= 0.0 {
             return Err("sample rate must be greater than zero".to_string());
         }
-        if self.decor_high_hz >= sample_rate as f32 * 0.5 {
-            return Err(format!(
-                "decor_high_hz must be below Nyquist ({:.1} Hz) at {sample_rate} Hz",
-                sample_rate as f32 * 0.5
-            ));
-        }
+        // decor_high_hz above Nyquist is clamped inside prepare_decorrelator;
+        // the stored value survives a return to a higher rate.
         self.sample_rate = sample_rate;
         self.stereo_width.set_time(PARAM_SMOOTH_MS, sample_rate);
         self.prepare_decorrelator();
         self.update_haas_delay_samples();
+        self.haas_delay_smoother =
+            LinearSmoother::new(self.haas_delay_samples as f32, PARAM_SMOOTH_MS, sample_rate);
         self.reset();
         self.initialized = true;
         Ok(())
@@ -368,7 +386,9 @@ impl Plugin for MonoToStereoPlugin {
         self.first_order_y1 = 0.0;
         self.last_input = 0.0;
         self.was_duplicate_fast_path = false;
+        self.has_processed_audio = false;
         self.stereo_width.reset(self.stereo_width.target());
+        self.haas_delay_smoother.reset(self.haas_delay_samples as f32);
         self.haas_delay_buf.fill(0.0);
         self.haas_delay_write_pos = 0;
         #[cfg(test)]
@@ -407,6 +427,8 @@ impl Plugin for MonoToStereoPlugin {
         if frames == 0 {
             return Ok(0);
         }
+
+        self.has_processed_audio = true;
 
         let settled = (self.stereo_width.current() - self.stereo_width.target()).abs() < 1.0e-5;
         let settled_width = self.stereo_width.target();

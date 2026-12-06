@@ -231,6 +231,83 @@ fn native_drain_matches_direct_convolution_including_final_tap() {
 }
 
 #[test]
+fn upc_partial_partition_reset_and_reload_clear_accumulated_history() {
+    let first = write_impulse(&[vec![1000; 4099]], 48_000);
+    let second = write_impulse(&[vec![-700; 3075]], 48_000);
+    let params = |file: &ImpulseFile| ConvolutionPluginParams {
+        ir_file: file.0.to_str().unwrap().into(),
+        use_nupc: false,
+        ..Default::default()
+    };
+    let mut active = ConvolutionPlugin::from_params(3, 48_000, params(&first)).unwrap();
+    let input = vec![0.125; 517 * 3];
+    feed(&mut active, &input);
+    active.reset();
+    let mut fresh = ConvolutionPlugin::from_params(3, 48_000, params(&first)).unwrap();
+    fresh.reset();
+    let signal = vec![0.25; 1379 * 3];
+    let mut actual = feed(&mut active, &signal);
+    let mut expected = feed(&mut fresh, &signal);
+    actual.extend(finish(&mut active));
+    expected.extend(finish(&mut fresh));
+    assert_eq!(actual, expected);
+
+    active.reset();
+    feed(&mut active, &input);
+    active.load_ir(second.0.to_str().unwrap()).unwrap();
+    let mut replacement = ConvolutionPlugin::from_params(3, 48_000, params(&second)).unwrap();
+    let mut actual = feed(&mut active, &signal);
+    let mut expected = feed(&mut replacement, &signal);
+    actual.extend(finish(&mut active));
+    expected.extend(finish(&mut replacement));
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn upc_overlapping_history_blocks_match_direct_convolution() {
+    let length = 8195;
+    let ir: Vec<Vec<i16>> = (0..2)
+        .map(|channel| {
+            (0..length)
+                .map(|tap| ((tap * 17 + channel * 11) % 127) as i16 - 63)
+                .collect()
+        })
+        .collect();
+    let file = write_impulse(&ir, 48_000);
+    let mut plugin = ConvolutionPlugin::from_params(
+        3,
+        48_000,
+        ConvolutionPluginParams {
+            ir_file: file.0.to_str().unwrap().into(),
+            use_nupc: false,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    plugin.reset();
+    let mut input = vec![0.0; 3302 * 3];
+    for (frame, values) in [
+        (0, [0.5, -0.25, 0.125]),
+        (1089, [-0.25, 0.5, 0.25]),
+        (2179, [0.125, 0.25, -0.5]),
+        (3301, [0.25, -0.125, 0.5]),
+    ] {
+        input[frame * 3..frame * 3 + 3].copy_from_slice(&values);
+    }
+    let direct = direct_convolution(&input, &ir);
+    let mut actual = feed(&mut plugin, &input);
+    actual.extend(finish(&mut plugin));
+    assert_eq!(actual.len(), direct.len() + 1024 * 3);
+    for (index, &sample) in actual.iter().enumerate() {
+        let expected = index.checked_sub(1024 * 3).map_or(0.0, |i| direct[i]);
+        assert!(
+            (f64::from(sample) - expected).abs() < 1e-5,
+            "sample {index}: got {sample}, expected {expected}"
+        );
+    }
+}
+
+#[test]
 fn inactive_dry_delay_is_emitted_at_end_of_stream() {
     let mut plugin = ConvolutionPlugin::new(2, 48_000);
     let input = [0.75, -0.25];

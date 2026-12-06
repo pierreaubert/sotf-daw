@@ -160,28 +160,31 @@ impl DynEqBand {
             return Ok(());
         }
 
-        let maximum = Self::max_frequency(sample_rate);
-        if !self.frequency.is_finite() || !(20.0..=maximum).contains(&self.frequency) {
+        if !self.frequency.is_finite() || self.frequency < 20.0 {
             let kind = if self.shape == DynEqShape::Tilt {
                 "tilt pivot"
             } else {
                 "shelf cutoff"
             };
             return Err(format!(
-                "{kind} {} Hz is outside 20..={maximum} Hz at {sample_rate} Hz",
+                "{kind} {} Hz must be finite and at least 20 Hz",
                 self.frequency
             ));
         }
+        // Rebuild clamps the stored frequency to max_frequency(sample_rate)
+        // before designing, so preflight the design at that effective value
+        // instead of rejecting activation at low rates.
+        let effective = self.frequency.min(Self::max_frequency(sample_rate));
         let valid = match self.shape {
             DynEqShape::Tilt => design_tilt_coefficients(
-                self.frequency as f64,
+                effective as f64,
                 sample_rate,
                 self.target_gain_db as f64,
             )
             .is_some(),
             _ => design_shelf_coefficients(
                 self.shape,
-                self.frequency as f64,
+                effective as f64,
                 sample_rate,
                 self.target_gain_db as f64,
                 self.shelf_slope as f64,
@@ -204,10 +207,12 @@ impl DynEqBand {
 
     pub(super) fn rebuild_sidechain_filters(&mut self, sample_rate: impl Into<f64>) {
         let sample_rate = sample_rate.into();
-        self.frequency = self.frequency.clamp(20.0, Self::max_frequency(sample_rate));
+        // Design at the rate-clamped effective frequency; the stored host
+        // frequency is never mutated by the sample rate.
+        let frequency = self.frequency.clamp(20.0, Self::max_frequency(sample_rate));
         match self.shape {
             DynEqShape::Peak => {
-                let (f_low, f_high) = bandpass_edges(self.frequency, self.q);
+                let (f_low, f_high) = bandpass_edges(frequency, self.q);
                 let f_high = f_high.min(Self::max_frequency(sample_rate));
                 for hp in &mut self.sidechain_bp_hp {
                     *hp = Biquad::new(
@@ -232,7 +237,7 @@ impl DynEqBand {
                 for lp in &mut self.sidechain_bp_lp {
                     *lp = Biquad::new(
                         BiquadFilterType::Lowpass,
-                        self.frequency as f64,
+                        frequency as f64,
                         sample_rate,
                         std::f64::consts::FRAC_1_SQRT_2,
                         0.0,
@@ -243,7 +248,7 @@ impl DynEqBand {
                 for hp in &mut self.sidechain_bp_hp {
                     *hp = Biquad::new(
                         BiquadFilterType::Highpass,
-                        self.frequency as f64,
+                        frequency as f64,
                         sample_rate,
                         std::f64::consts::FRAC_1_SQRT_2,
                         0.0,
@@ -257,7 +262,7 @@ impl DynEqBand {
 
     pub(super) fn rebuild_eq_filters(&mut self, sample_rate: impl Into<f64>) {
         let sample_rate = sample_rate.into();
-        self.frequency = self.frequency.clamp(20.0, Self::max_frequency(sample_rate));
+        let frequency = self.frequency.clamp(20.0, Self::max_frequency(sample_rate));
         match self.shape {
             DynEqShape::Peak => {
                 self.non_peak_coefficients = None;
@@ -265,7 +270,7 @@ impl DynEqBand {
                 for eq in &mut self.eq_filters {
                     *eq = Biquad::new(
                         BiquadFilterType::Peak,
-                        self.frequency as f64,
+                        frequency as f64,
                         sample_rate,
                         self.q as f64,
                         self.target_gain_db as f64,
@@ -274,7 +279,7 @@ impl DynEqBand {
             }
             DynEqShape::Tilt => {
                 self.non_peak_coefficients = design_tilt_coefficients(
-                    self.frequency as f64,
+                    frequency as f64,
                     sample_rate,
                     self.target_gain_db as f64,
                 );
@@ -283,7 +288,7 @@ impl DynEqBand {
                 for eq in &mut self.eq_filters {
                     *eq = Biquad::new(
                         BiquadFilterType::Peak,
-                        self.frequency as f64,
+                        frequency as f64,
                         sample_rate,
                         self.q as f64,
                         0.0,
@@ -293,7 +298,7 @@ impl DynEqBand {
             shape => {
                 self.non_peak_coefficients = design_shelf_coefficients(
                     shape,
-                    self.frequency as f64,
+                    frequency as f64,
                     sample_rate,
                     self.target_gain_db as f64,
                     self.shelf_slope as f64,
@@ -303,7 +308,7 @@ impl DynEqBand {
                 for eq in &mut self.eq_filters {
                     *eq = Biquad::new(
                         BiquadFilterType::Peak,
-                        self.frequency as f64,
+                        frequency as f64,
                         sample_rate,
                         self.q as f64,
                         0.0,

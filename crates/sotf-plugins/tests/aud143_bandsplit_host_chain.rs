@@ -288,6 +288,51 @@ fn dawhost_band_split_merge_chain_matches_legacy_complex_capture() {
     }
 }
 
+#[test]
+fn factory_defaults_and_legacy_presets_reconstruct_through_host() {
+    let input = sine_input();
+    for slope in ["LR24", "LR48"] {
+        for bands in [2, 3, 4] {
+            let mut params = sotf_plugin_band_split::params::Params::default();
+            params.frequency = 1_000.0;
+            params.frequency_2 = 1_200.0;
+            params.frequency_3 = 4_800.0;
+            params.num_bands = bands;
+            params.crossover_type = slope.to_owned();
+            let cutoffs = &([1_000.0, 1_200.0, 4_800.0])[..bands - 1];
+            for legacy in [false, true] {
+                let mut saved = serde_json::to_value(&params).unwrap();
+                if legacy {
+                    saved.as_object_mut().unwrap().remove("recombination_mode");
+                }
+                let split =
+                    sotf_plugins::create_plugin("band_split", &saved, 2, SAMPLE_RATE).unwrap();
+                let mut host = DawHost::new(2, SAMPLE_RATE);
+                host.add_plugin(split).unwrap();
+                host.add_plugin(Box::new(BandMergePlugin::new(2, bands).unwrap()))
+                    .unwrap();
+                let mut output = vec![0.0; input.len()];
+                host.process(&input, &mut output).unwrap();
+                let expected = if legacy {
+                    legacy_sum(slope, cutoffs)
+                } else {
+                    cutoffs.iter().fold(Complex::ONE, |result, &cutoff| {
+                        let (low, high) = low_high_response(slope, cutoff);
+                        result * (low + high)
+                    })
+                };
+                for channel in 0..2 {
+                    let actual = project(&output, channel) * project(&input, channel).reciprocal();
+                    assert!(
+                        actual.distance(expected) < RESPONSE_TOLERANCE,
+                        "{slope} {bands} bands legacy={legacy} channel={channel}: {actual:?} vs {expected:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 fn populated_split(slope: &str) -> BandSplitPlugin {
     let mut plugin = BandSplitPlugin::new_multiband(2, &[500.0, 1_200.0, 4_000.0], slope).unwrap();
     plugin.initialize(f64::from(SAMPLE_RATE)).unwrap();

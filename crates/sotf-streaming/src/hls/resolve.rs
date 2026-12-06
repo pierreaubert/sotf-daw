@@ -24,13 +24,26 @@ pub(super) fn resolve_playlist(
 
 pub(super) fn resolve_byte_range(
     pending: PendingByteRange,
-    last_end: &mut Option<u64>,
+    url: &Url,
+    previous: &mut Option<(Url, u64)>,
 ) -> io::Result<HlsByteRange> {
-    let offset = pending.offset.unwrap_or_else(|| last_end.unwrap_or(0));
+    let offset = match pending.offset {
+        Some(offset) => offset,
+        None => previous
+            .as_ref()
+            .filter(|(previous_url, _)| previous_url == url)
+            .map(|(_, end)| *end)
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "implicit HLS byte range requires a preceding range on the same resource",
+                )
+            })?,
+    };
     let range = HlsByteRange {
         offset,
         length: pending.length,
     };
-    *last_end = Some(range.end_exclusive()?);
+    *previous = Some((url.clone(), range.end_exclusive()?));
     Ok(range)
 }

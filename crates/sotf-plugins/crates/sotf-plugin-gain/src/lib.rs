@@ -199,13 +199,7 @@ impl GainPlugin {
         if Self::validate_gain_db(db).is_err() {
             return;
         }
-        if let Some(channel) = self.channel_gains_smoothers.first() {
-            self.global_gain_smoother.reset(channel.current());
-        }
-        self.global_gain_db = db;
-        self.global_gain_smoother.set_target(Self::db_to_linear(db));
-        self.channel_gains_db.clear();
-        self.channel_gains_smoothers.clear();
+        self.set_global_target(db, Self::db_to_linear(db));
     }
     /// Set global linear gain; invalid values follow [`Self::set_gain_db`]'s
     /// compatibility no-op contract.
@@ -214,13 +208,19 @@ impl GainPlugin {
         if !g.is_finite() || g <= 0.0 || Self::validate_gain_db(db).is_err() {
             return;
         }
+        self.set_global_target(db, g);
+    }
+
+    fn set_global_target(&mut self, db: f32, gain: f32) {
         if let Some(channel) = self.channel_gains_smoothers.first() {
             self.global_gain_smoother.reset(channel.current());
         }
-        self.global_gain_smoother.set_target(g);
+        self.global_gain_smoother.set_target(gain);
+        for smoother in &mut self.channel_gains_smoothers {
+            smoother.set_target(gain);
+        }
         self.global_gain_db = db;
         self.channel_gains_db.clear();
-        self.channel_gains_smoothers.clear();
     }
     /// Replace every channel gain at once, snapping smoothers to the targets.
     ///
@@ -255,14 +255,10 @@ impl GainPlugin {
         }
         Self::validate_gain_db(db)?;
         if self.channel_gains_db.is_empty() {
-            self.channel_gains_db = vec![self.global_gain_db; self.channels];
-            let mut smoother = Smoother::new(
-                self.global_gain_smoother.current(),
-                self.smoothing_ms,
-                self.sample_rate,
-            );
-            smoother.set_target(self.global_gain_smoother.target());
-            self.channel_gains_smoothers = vec![smoother; self.channels];
+            self.channel_gains_db
+                .resize(self.channels, self.global_gain_db);
+            self.channel_gains_smoothers
+                .resize(self.channels, self.global_gain_smoother);
         }
         self.channel_gains_db[ch] = db;
         self.channel_gains_smoothers[ch].set_target(Self::db_to_linear(db));
@@ -375,7 +371,7 @@ impl GainPlugin {
         if nf == 0 {
             return Ok(0);
         }
-        if self.is_per_channel() {
+        if !self.channel_gains_smoothers.is_empty() {
             if self
                 .channel_gains_smoothers
                 .iter()
@@ -390,6 +386,11 @@ impl GainPlugin {
                     smoother.reset(*gain);
                 }
                 apply_per_channel_gain_simd(buffer, self.channels, &self.cached_gains);
+                if !self.is_per_channel() {
+                    self.global_gain_smoother
+                        .reset(self.global_gain_smoother.target());
+                    self.channel_gains_smoothers.clear();
+                }
                 #[cfg(test)]
                 {
                     self.last_process_path = GainProcessPath::SettledBlock;
@@ -410,6 +411,9 @@ impl GainPlugin {
                     &mut buffer[off..off + self.channels],
                     &self.cached_gains,
                 );
+            }
+            if !self.is_per_channel() {
+                self.global_gain_smoother = self.channel_gains_smoothers[0];
             }
         } else {
             if Self::smoother_is_settled(&self.global_gain_smoother) {
@@ -675,6 +679,9 @@ impl ParametricPlugin for GainPlugin {
     fn plugin_reset(&mut self) {
         self.global_gain_smoother
             .reset(Self::db_to_linear(self.global_gain_db));
+        if !self.is_per_channel() {
+            self.channel_gains_smoothers.clear();
+        }
         for (smoother, &gain_db) in self
             .channel_gains_smoothers
             .iter_mut()
@@ -741,7 +748,7 @@ impl ParametricPlugin for GainPlugin {
     }
 
     fn compiled_static_gain(&self) -> Option<f32> {
-        if self.is_per_channel() {
+        if !self.channel_gains_smoothers.is_empty() {
             return None;
         }
         let current = self.global_gain_smoother.current();
@@ -1370,6 +1377,7 @@ mod tests {
             .process(&input, &mut output, &ProcessContext::new(1_000, 10))
             .unwrap();
         let channel_zero_gain = output[18];
+        let channel_one_gain = output[19];
 
         plugin.set_gain_db(-6.0);
         let mut next = vec![0.0; 2];
@@ -1377,6 +1385,18 @@ mod tests {
             .process(&[1.0, 1.0], &mut next, &ProcessContext::new(1_000, 1))
             .unwrap();
         assert!((next[0] - channel_zero_gain).abs() < 0.02);
+        assert!((next[1] - channel_one_gain).abs() < 0.02);
+        assert!(!plugin.is_per_channel());
+        assert!(plugin.compiled_static_gain().is_none());
+
+        // A per-channel edit during the return to global gain starts at each
+        // channel's most recent output.
+        plugin.set_channel_gain_db(0, -12.0).unwrap();
+        let mut following = [0.0; 2];
+        plugin
+            .process(&[1.0; 2], &mut following, &ProcessContext::new(1_000, 1))
+            .unwrap();
+        assert!((following[1] - next[1]).abs() < 0.02);
     }
 
     #[test]

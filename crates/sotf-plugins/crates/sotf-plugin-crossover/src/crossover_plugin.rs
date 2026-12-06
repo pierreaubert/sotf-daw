@@ -20,19 +20,19 @@ use sotf_host::smoothing::LogSmoother;
 const FIR_DRAIN_FRAMES: usize = 256;
 const NEW_IIR_MIN_CUTOFF_HZ: f32 = 20.0;
 const NEW_IIR_MAX_CUTOFF_HZ: f32 = 20_000.0;
-// Keep new IIR poles inside the bilinear-transform region used by legacy LR24.
-const NEW_IIR_MAX_SAMPLE_RATE_RATIO: f32 = 0.495;
 const COEFFICIENT_UPDATE_SAMPLES: usize = 16;
 
-fn validate_new_iir_cutoff(frequency: f32, sample_rate: f64) -> Result<(), String> {
-    let sample_rate_limit = sample_rate as f32 * NEW_IIR_MAX_SAMPLE_RATE_RATIO;
+fn validate_new_iir_cutoff(frequency: f32, _sample_rate: f64) -> Result<(), String> {
+    // The sample rate does not bound the stored cutoff: a host may activate
+    // at any positive rate, and the value must survive a return to a higher
+    // rate. The section design clamps its effective frequency to 0.495 of
+    // the rate (see iir_family::prewarp).
     if !frequency.is_finite()
         || frequency < NEW_IIR_MIN_CUTOFF_HZ
         || frequency > NEW_IIR_MAX_CUTOFF_HZ
-        || frequency >= sample_rate_limit
     {
         return Err(format!(
-            "new IIR crossover frequency must be finite, in [{NEW_IIR_MIN_CUTOFF_HZ}, {NEW_IIR_MAX_CUTOFF_HZ}] Hz, and below {sample_rate_limit} Hz"
+            "new IIR crossover frequency must be finite and in [{NEW_IIR_MIN_CUTOFF_HZ}, {NEW_IIR_MAX_CUTOFF_HZ}] Hz"
         ));
     }
     Ok(())
@@ -240,14 +240,10 @@ impl CrossoverPlugin {
         if kind.is_new_iir() {
             validate_new_iir_frequencies(&all_freqs, sr)?;
         } else {
-            let nyquist_limit = sr as f32 * 0.5 * 0.99;
-            if all_freqs
-                .iter()
-                .any(|f| !f.is_finite() || *f <= 0.0 || *f >= nyquist_limit)
-            {
-                return Err(format!(
-                    "crossover frequencies must be finite and in (0, {nyquist_limit}) Hz"
-                ));
+            // No Nyquist bound at construction: initialize() clamps the
+            // effective realization to the activation rate.
+            if all_freqs.iter().any(|f| !f.is_finite() || *f <= 0.0) {
+                return Err("crossover frequencies must be finite and positive".into());
             }
             all_freqs.sort_by(|a, b| a.total_cmp(b));
             if all_freqs.windows(2).any(|pair| pair[0] == pair[1]) {
@@ -377,16 +373,11 @@ impl CrossoverPlugin {
             for &frequency in &channel_frequencies_hz {
                 validate_new_iir_cutoff(frequency, 48_000.0)?;
             }
-        } else {
-            let nyquist_limit = 48_000.0 * 0.5 * 0.99;
-            if channel_frequencies_hz
-                .iter()
-                .any(|f| !f.is_finite() || *f <= 0.0 || *f >= nyquist_limit)
-            {
-                return Err(format!(
-                    "channel crossover frequencies must be finite and in (0, {nyquist_limit}) Hz"
-                ));
-            }
+        } else if channel_frequencies_hz
+            .iter()
+            .any(|f| !f.is_finite() || *f <= 0.0)
+        {
+            return Err("channel crossover frequencies must be finite and positive".into());
         }
         let num_channels = channel_frequencies_hz.len();
         let sr = 48_000.0;
@@ -531,6 +522,42 @@ impl CrossoverPlugin {
         {
             parameter.default_value = ParameterValue::Float(value);
         }
+    }
+
+    /// Re-sort the active band cutoffs after a live frequency write.
+    ///
+    /// Band controls are independent host values whose identity is their
+    /// rank, so a write that crosses a neighbor re-ranks the set instead
+    /// of rejecting: sorted ascending with duplicates separated by the
+    /// 1 Hz spec step, then retargeted onto the per-rank smoothers.
+    fn resort_band_frequencies(&mut self) {
+        if self.all_frequencies.len() < 2 {
+            return;
+        }
+        let mut frequencies = self.all_frequencies.clone();
+        frequencies.sort_by(f32::total_cmp);
+        for index in 1..frequencies.len() {
+            if frequencies[index] <= frequencies[index - 1] {
+                frequencies[index] = (frequencies[index - 1] + 1.0).min(20_000.0);
+            }
+        }
+        for index in (0..frequencies.len() - 1).rev() {
+            if frequencies[index] >= frequencies[index + 1] {
+                frequencies[index] = (frequencies[index + 1] - 1.0).max(20.0);
+            }
+        }
+        self.all_frequencies.clone_from(&frequencies);
+        self.freq_smoother.set_target(frequencies[0]);
+        self.update_cached_float_parameter("frequency", frequencies[0]);
+        for (index, smoother) in self.extra_freq_smoothers.iter_mut().enumerate() {
+            if let Some(&frequency) = frequencies.get(index + 1) {
+                smoother.set_target(frequency);
+            }
+        }
+        for (index, &frequency) in frequencies.iter().enumerate().skip(1) {
+            self.update_cached_float_parameter(&format!("frequency_{}", index + 1), frequency);
+        }
+        self.rebuild_fir_crossovers();
     }
 
     pub(super) fn rebuild_fir_crossovers(&mut self) {
@@ -1152,21 +1179,13 @@ impl Plugin for CrossoverPlugin {
                 if self.kind.is_new_iir() {
                     validate_new_iir_cutoff(frequency, self.sample_rate)?;
                 }
-                if self
-                    .all_frequencies
-                    .get(1)
-                    .is_some_and(|next| frequency >= *next)
-                {
-                    return Err("frequency must remain below frequency_2".into());
-                }
                 self.freq_smoother.set_target(frequency);
-                // Update first frequency in multi-way list and re-sort to maintain
-                // sorted order. MultibandLr4Crossover requires sorted frequencies.
                 if !self.all_frequencies.is_empty() {
                     self.all_frequencies[0] = frequency;
-                    self.rebuild_fir_crossovers();
+                    self.resort_band_frequencies();
+                } else {
+                    self.update_cached_float_parameter("frequency", frequency);
                 }
-                self.update_cached_float_parameter("frequency", frequency);
             }
             Ok(())
         } else if id.as_str() == "mode" {
@@ -1188,18 +1207,9 @@ impl Plugin for CrossoverPlugin {
                     if self.kind.is_new_iir() {
                         validate_new_iir_cutoff(frequency, self.sample_rate)?;
                     }
-                    let lower = self.all_frequencies[freq_idx - 1];
-                    let upper = self.all_frequencies.get(freq_idx + 1).copied();
-                    if frequency <= lower || upper.is_some_and(|upper| frequency >= upper) {
-                        return Err(format!(
-                            "frequency_{} must remain between its neighboring crossover points",
-                            smoother_idx + 2
-                        ));
-                    }
                     self.extra_freq_smoothers[smoother_idx].set_target(frequency);
                     self.all_frequencies[freq_idx] = frequency;
-                    self.rebuild_fir_crossovers();
-                    self.update_cached_float_parameter(&id.0, frequency);
+                    self.resort_band_frequencies();
                 }
             }
             Ok(())
@@ -1221,13 +1231,8 @@ impl Plugin for CrossoverPlugin {
                 .ok_or_else(|| "channel frequency must be a float".to_string())?;
             if self.kind.is_new_iir() {
                 validate_new_iir_cutoff(val, self.sample_rate)?;
-            } else {
-                let nyquist_limit = self.sample_rate as f32 * 0.5 * 0.99;
-                if !val.is_finite() || val <= 0.0 || val >= nyquist_limit {
-                    return Err(format!(
-                        "channel frequency must be finite and in (0, {nyquist_limit}) Hz"
-                    ));
-                }
+            } else if !val.is_finite() || val <= 0.0 {
+                return Err("channel frequency must be finite and positive".into());
             }
             self.channel_frequencies_hz[ch] = val;
             if self.kind.is_new_iir() {
@@ -1304,18 +1309,13 @@ impl Plugin for CrossoverPlugin {
             for &frequency in &self.channel_frequencies_hz {
                 validate_new_iir_cutoff(frequency, sample_rate)?;
             }
-        } else {
-            let nyquist_limit = sample_rate as f32 * 0.5 * 0.99;
-            if self
-                .all_frequencies
-                .iter()
-                .chain(self.channel_frequencies_hz.iter())
-                .any(|f| !f.is_finite() || *f <= 0.0 || *f >= nyquist_limit)
-            {
-                return Err(format!(
-                    "crossover frequency exceeds sample-rate limit {nyquist_limit} Hz"
-                ));
-            }
+        } else if self
+            .all_frequencies
+            .iter()
+            .chain(self.channel_frequencies_hz.iter())
+            .any(|f| !f.is_finite() || *f <= 0.0)
+        {
+            return Err("crossover frequencies must be finite and positive".into());
         }
         if self.kind.is_new_iir() {
             self.smoother_subblock_phase = 0;

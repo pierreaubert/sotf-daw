@@ -52,13 +52,17 @@ fn seq_header_obu() -> Vec<u8> {
 }
 
 fn codec_config_lpcm_payload() -> Vec<u8> {
+    lpcm_config(0, 16)
+}
+
+fn lpcm_config(flags: u8, depth: u8) -> Vec<u8> {
     let mut payload = Vec::new();
     payload.extend_from_slice(&leb128_u32(0)); // codec_config_id
     payload.extend_from_slice(b"ipcm");
     payload.extend_from_slice(&leb128_u32(2)); // num_samples_per_frame
     payload.extend_from_slice(&0_i16.to_be_bytes()); // audio_roll_distance
-    payload.push(0); // format_flags
-    payload.push(16); // sample_size
+    payload.push(flags);
+    payload.push(depth);
     payload.extend_from_slice(&48_000u32.to_be_bytes()); // sample_rate
     payload
 }
@@ -148,14 +152,17 @@ fn audio_frame_obu(substream_id: u32, samples: &[i16]) -> Vec<u8> {
 }
 
 fn minimal_lpcm_stream() -> Vec<u8> {
+    stereo_lpcm_stream(&codec_config_lpcm_payload(), &audio_frame_obu(0, &[0; 4]))
+}
+
+fn stereo_lpcm_stream(codec_payload: &[u8], frame: &[u8]) -> Vec<u8> {
     let mut stream = Vec::new();
     stream.extend_from_slice(&seq_header_obu());
-    stream.extend_from_slice(&codec_config_lpcm_obu());
+    stream.extend_from_slice(&obu_header(0, codec_payload));
     stream.extend_from_slice(&audio_element_stereo_obu());
     stream.extend_from_slice(&mix_presentation_stereo_obu());
     stream.extend_from_slice(&temporal_delimiter_obu());
-    // 2 frames of stereo silence = 4 samples = 8 bytes
-    stream.extend_from_slice(&audio_frame_obu(0, &[0i16; 4]));
+    stream.extend_from_slice(frame);
     stream
 }
 
@@ -191,6 +198,46 @@ fn open_and_decode_minimal_lpcm_stream() {
         assert!(s.abs() < 1e-6, "expected silence, got {s}");
     }
     assert!(decoder.is_eof());
+}
+
+#[test]
+fn lpcm_rejects_invalid_format_and_incomplete_stereo_frames() {
+    for (flags, depth) in [(2, 16), (0, 8)] {
+        let stream = stereo_lpcm_stream(&lpcm_config(flags, depth), &audio_frame_obu(0, &[0; 4]));
+        assert!(matches!(
+            IamfDecoder::open(Cursor::new(stream)),
+            Err(IamfError::CodecError(_))
+        ));
+    }
+    for sample_bytes in [1, 2, 3] {
+        let stream = stereo_lpcm_stream(
+            &codec_config_lpcm_payload(),
+            &obu_header(6, &[0; 3][..sample_bytes]),
+        );
+        let mut decoder = IamfDecoder::open(Cursor::new(stream)).unwrap();
+        assert!(matches!(
+            decoder.decode_next(&mut [0.0; 4]),
+            Err(IamfError::CodecError(_))
+        ));
+    }
+}
+
+#[test]
+fn unused_codec_descriptor_does_not_change_the_selected_render_format() {
+    let mut unused = lpcm_config(0, 32);
+    unused[0] = 23;
+    let rate_offset = unused.len() - 4;
+    unused[rate_offset..].copy_from_slice(&44_100_u32.to_be_bytes());
+    let mut bytes = minimal_lpcm_stream();
+    bytes.splice(
+        seq_header_obu().len()..seq_header_obu().len(),
+        obu_header(0, &unused),
+    );
+    let decoder = IamfDecoder::open(Cursor::new(bytes)).unwrap();
+    assert_eq!(
+        (decoder.spec().sample_rate, decoder.spec().bit_depth),
+        (48_000, 16)
+    );
 }
 
 // =============================================================================
@@ -447,16 +494,13 @@ fn open_rejects_channel_element_with_zero_layers() {
 }
 
 #[test]
-fn decode_next_rejects_out_of_range_substream_id() {
-    // Crafted bitstream: the element references substream ID 7 but only one
-    // decoder slot exists. Decoding must return an error, not panic on the
-    // out-of-bounds slot access.
+fn decode_routes_by_declared_substream_id() {
     let mut element = Vec::new();
     element.extend_from_slice(&leb128_u32(0)); // audio_element_id
     element.push(0x00); // Channel
     element.extend_from_slice(&leb128_u32(0)); // codec_config_id
     element.extend_from_slice(&leb128_u32(1)); // num_substreams
-    element.extend_from_slice(&leb128_u32(7)); // substream_id 7: no such slot
+    element.extend_from_slice(&leb128_u32(7)); // valid non-contiguous substream ID
     element.extend_from_slice(&leb128_u32(0)); // num_parameters
     element.push(0x20); // num_layers=1 (top 3 bits)
     element.push(0x10);
@@ -469,13 +513,17 @@ fn decode_next_rejects_out_of_range_substream_id() {
     stream.extend_from_slice(&obu_header(1, &element));
     stream.extend_from_slice(&mix_presentation_stereo_obu());
     stream.extend_from_slice(&temporal_delimiter_obu());
-    stream.extend_from_slice(&audio_frame_obu(7, &[0i16; 4]));
-
-    let mut decoder = IamfDecoder::open(Cursor::new(&stream)).unwrap();
-    let mut output = vec![0.0_f32; 4];
-    let err = decoder.decode_next(&mut output).unwrap_err();
-    assert!(
-        matches!(err, IamfError::ParseError(_)),
-        "out-of-range substream ID must be a ParseError, got {err:?}"
-    );
+    for id in [7, 8] {
+        let mut bytes = stream.clone();
+        bytes.extend_from_slice(&audio_frame_obu(id, &[8192, -16384, -8192, 16384]));
+        let mut decoder = IamfDecoder::open(Cursor::new(bytes)).unwrap();
+        let mut output = Vec::new();
+        let result = decoder.decode_next_into(&mut output);
+        if id == 7 {
+            assert_eq!(result.unwrap(), 2);
+            assert_eq!(output, [0.25, -0.5, -0.25, 0.5]);
+        } else {
+            assert!(matches!(result, Err(IamfError::ParseError(_))));
+        }
+    }
 }

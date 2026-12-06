@@ -7,42 +7,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 mod common;
-use common::find_device;
 
 #[test]
 #[serial]
 fn test_channel_mute_loopback_verification() {
-    let device_names = [
-        "BlackHole 2ch",
-        "BlackHole 16ch",
-        "BlackHole 64ch",
-        "SotF Virtual Audio",
-        "SotF Virtual Device",
-        "SotF Virtual Output",
-    ];
-    let mut output_setup = None;
-    let mut input_setup = None;
-
-    for name in device_names {
-        if let Some(out) = find_device(name, false)
-            && let Some(in_) = find_device(name, true)
-            && out.1.channels() == 2
-            && in_.1.channels() == 2
-        {
-            output_setup = Some(out);
-            input_setup = Some(in_);
-            println!("Found device: {}", name);
-            break;
-        }
-    }
-
-    if output_setup.is_none() || input_setup.is_none() {
-        println!("SKIPPING test: stereo virtual loopback device not found.");
+    let Some(((out_device, out_config), (in_device, in_config))) = common::loopback_pair(2..=2)
+    else {
         return;
-    }
-
-    let (out_device, out_config) = output_setup.unwrap();
-    let (in_device, in_config) = input_setup.unwrap();
+    };
     let sample_rate = out_config.sample_rate() as f64;
 
     // Generate stereo signal with different frequencies per channel
@@ -71,7 +43,7 @@ fn test_channel_mute_loopback_verification() {
     let engine = match AudioEngine::new(config) {
         Ok(e) => e,
         Err(e) => {
-            println!("Engine init failed: {}", e);
+            common::loopback_unavailable(format_args!("Engine init failed: {}", e));
             return;
         }
     };
@@ -116,7 +88,7 @@ fn test_channel_mute_loopback_verification() {
 
     // Playback
     if let Err(e) = engine.play(temp_file.path().to_path_buf()) {
-        println!("Playback failed: {}", e);
+        common::loopback_unavailable(format_args!("Playback failed: {}", e));
         return;
     }
     std::thread::sleep(Duration::from_secs_f64(duration_secs + 0.5));
@@ -127,9 +99,7 @@ fn test_channel_mute_loopback_verification() {
     if buffer.is_empty() {
         let callback_count = engine.get_state().playback_callback_count;
         if callback_count == 0 {
-            eprintln!(
-                "Skipping channel-mute loopback assertion: virtual output produced no callbacks"
-            );
+            common::loopback_unavailable(format_args!("virtual output produced no callbacks"));
             return;
         }
         panic!("No audio captured despite {callback_count} output callbacks");
@@ -204,37 +174,10 @@ fn test_channel_mute_loopback_verification() {
 #[test]
 #[serial]
 fn test_channel_solo_loopback_verification() {
-    let device_names = [
-        "BlackHole 2ch",
-        "BlackHole 16ch",
-        "BlackHole 64ch",
-        "SotF Virtual Audio",
-        "SotF Virtual Device",
-        "SotF Virtual Output",
-    ];
-    let mut output_setup = None;
-    let mut input_setup = None;
-
-    for name in device_names {
-        if let Some(out) = find_device(name, false)
-            && let Some(in_) = find_device(name, true)
-            && out.1.channels() == 2
-            && in_.1.channels() == 2
-        {
-            output_setup = Some(out);
-            input_setup = Some(in_);
-            println!("Found device: {}", name);
-            break;
-        }
-    }
-
-    if output_setup.is_none() || input_setup.is_none() {
-        println!("SKIPPING test: stereo virtual loopback device not found.");
+    let Some(((out_device, out_config), (in_device, in_config))) = common::loopback_pair(2..=2)
+    else {
         return;
-    }
-
-    let (out_device, out_config) = output_setup.unwrap();
-    let (in_device, in_config) = input_setup.unwrap();
+    };
     let sample_rate = out_config.sample_rate() as f64;
 
     let duration_secs = 2.0;
@@ -261,7 +204,7 @@ fn test_channel_solo_loopback_verification() {
     let engine = match AudioEngine::new(config) {
         Ok(e) => e,
         Err(e) => {
-            println!("Engine init failed: {}", e);
+            common::loopback_unavailable(format_args!("Engine init failed: {}", e));
             return;
         }
     };
@@ -306,7 +249,7 @@ fn test_channel_solo_loopback_verification() {
 
     // Playback
     if let Err(e) = engine.play(temp_file.path().to_path_buf()) {
-        println!("Playback failed: {}", e);
+        common::loopback_unavailable(format_args!("Playback failed: {}", e));
         return;
     }
     std::thread::sleep(Duration::from_secs_f64(duration_secs + 0.5));
@@ -317,9 +260,7 @@ fn test_channel_solo_loopback_verification() {
     if buffer.is_empty() {
         let callback_count = engine.get_state().playback_callback_count;
         if callback_count == 0 {
-            eprintln!(
-                "Skipping channel-solo loopback assertion: virtual output produced no callbacks"
-            );
+            common::loopback_unavailable(format_args!("virtual output produced no callbacks"));
             return;
         }
         panic!("No audio captured despite {callback_count} output callbacks");

@@ -421,7 +421,7 @@ pub fn create_plugin(
             let params: sotf_plugin_stereo_imager::StereoImagerPluginParams =
                 parse_params(config_json)?;
             let plugin =
-                sotf_plugin_stereo_imager::StereoImagerPlugin::from_params(channels, params);
+                sotf_plugin_stereo_imager::StereoImagerPlugin::try_from_params(channels, params)?;
             Ok(Box::new(ParametricInPlacePluginAdapter::new(plugin)))
         }
 

@@ -10,6 +10,7 @@ pub(super) fn playback_buffer_capacity(sample_rate: u32, channels: usize, buffer
     reason = "recovery diagnostic: one argument per observed stream/callback counter"
 )]
 pub(super) fn playback_recovery_reason(
+    paused: bool,
     current_stream_errors: u64,
     last_stream_error_count: &mut u64,
     current_callbacks: u64,
@@ -20,6 +21,9 @@ pub(super) fn playback_recovery_reason(
     frames_written: u64,
     coreaudio_identity_reason: Option<String>,
 ) -> Option<(PlaybackIncidentKind, String)> {
+    if paused {
+        return None;
+    }
     if current_stream_errors != *last_stream_error_count {
         *last_stream_error_count = current_stream_errors;
         Some((

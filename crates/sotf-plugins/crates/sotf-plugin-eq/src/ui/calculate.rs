@@ -140,4 +140,55 @@ mod tests {
         let high_rate = calculate_band_response(&band(8, 96_000.0), 18_000.0);
         assert!((low_rate - high_rate).abs() > 0.01);
     }
+
+    #[test]
+    fn alternating_editors_keep_their_own_response_at_each_frequency() {
+        use super::super::render::cached_eq_curves;
+        use std::f64::consts::TAU;
+
+        // Magnitude of a second-order peaking EQ evaluated directly on the unit circle.
+        fn peak_db(band: &EqBandView, frequency: f64) -> f64 {
+            let center = TAU * band.frequency / band.sample_rate;
+            let omega = TAU * frequency / band.sample_rate;
+            let gain = 10_f64.powf(band.gain_db / 40.0);
+            let real = omega.cos() - center.cos();
+            let imag = omega.sin() * center.sin() / (2.0 * band.q);
+            20.0 * (real.hypot(imag * gain) / real.hypot(imag / gain)).log10()
+        }
+
+        let boost = EqBandView {
+            filter_type: BiquadFilterType::Peak,
+            gain_db: 6.0,
+            ..band(2, 48_000.0)
+        };
+        let cut = EqBandView {
+            gain_db: -9.0,
+            sample_rate: 96_000.0,
+            ..boost.clone()
+        };
+        let other = EqBandView {
+            frequency: 8_000.0,
+            gain_db: 3.0,
+            ..cut.clone()
+        };
+        let editor_a = [boost];
+        let editor_b = [cut, other];
+        let grid = [1_500.0, 2_000.0, 8_000.0, 18_000.0];
+        let first = cached_eq_curves(&editor_a, &grid);
+        let second = cached_eq_curves(&editor_b, &grid);
+        let again = cached_eq_curves(&editor_a, &grid);
+        assert_eq!(first, again);
+        for (curves, bands) in [(first, editor_a.as_slice()), (second, editor_b.as_slice())] {
+            assert_eq!(curves.band_responses.len(), bands.len());
+            for (index, frequency) in grid.into_iter().enumerate() {
+                let mut combined = 0.0;
+                for (response, band) in curves.band_responses.iter().zip(bands) {
+                    let expected = peak_db(band, frequency);
+                    assert!((response[index] - expected).abs() < 1e-8);
+                    combined += expected;
+                }
+                assert!((curves.combined_response[index] - combined).abs() < 1e-8);
+            }
+        }
+    }
 }

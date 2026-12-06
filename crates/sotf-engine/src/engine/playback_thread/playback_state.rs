@@ -18,6 +18,7 @@ pub(in crate::engine) struct PlaybackState {
     pub(super) capacity: usize,
     pub(super) volume: Arc<AtomicU32>, // Atomic f32 stored as u32 bits
     pub(super) muted: Arc<AtomicBool>,
+    pub(super) paused: AtomicBool,
     pub(super) volume_ramp: VolumeRampState,
     pub(super) flush_requested: Arc<AtomicBool>,
     /// Stop-armed emission latch (defense-in-depth).
@@ -54,6 +55,7 @@ impl PlaybackState {
             capacity,
             volume: Arc::new(AtomicU32::new(1.0f32.to_bits())),
             muted: Arc::new(AtomicBool::new(false)),
+            paused: AtomicBool::new(false),
             volume_ramp: VolumeRampState::new(1.0),
             flush_requested: Arc::new(AtomicBool::new(false)),
             stop_latched: AtomicBool::new(false),
@@ -101,6 +103,8 @@ pub(super) fn copy_playback_controls(from: &PlaybackState, to: &PlaybackState) {
         .store(from.volume.load(Ordering::Relaxed), Ordering::Relaxed);
     to.muted
         .store(from.muted.load(Ordering::Relaxed), Ordering::Relaxed);
+    to.paused
+        .store(from.paused.load(Ordering::Acquire), Ordering::Release);
     let target = if to.muted.load(Ordering::Relaxed) {
         0.0
     } else {
@@ -109,8 +113,8 @@ pub(super) fn copy_playback_controls(from: &PlaybackState, to: &PlaybackState) {
     to.volume_ramp.snap_to(target);
     // Meter atomics are SHARED via `new_sharing_meters`, never copied
     // here: accumulation continues uninterrupted on every rebuild
-    // path, and rebuild order is irrelevant. Control flags
-    // (flush/latch/active) deliberately do NOT transfer: the new
+    // path, and rebuild order is irrelevant. The paused state transfers,
+    // while flush/latch/active deliberately do NOT: the new
     // stream starts undisrupted, and an inherited latch with no
     // upcoming boundary would wedge it silent.
 }
@@ -231,6 +235,10 @@ pub(in crate::engine) fn read_ring_buffer(
             .last_buffer_level
             .store(fill_percent as u64, Ordering::Relaxed);
 
+        return false;
+    }
+    if state.paused.load(Ordering::Acquire) {
+        scratch[..requested].fill(0.0);
         return false;
     }
 

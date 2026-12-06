@@ -32,6 +32,8 @@ pub(super) struct PartitionLevel {
     pub(super) input_fill: usize,
     /// Zero prehistory prefix restored together with the output-queue cursor.
     pub(super) initial_phase: usize,
+    pub(super) spread_partitions: bool,
+    pub(super) next_partition: usize,
     /// Scratch buffers
     pub(super) fft_time: Vec<f32>,
     pub(super) fft_scratch: Vec<Complex<f32>>,
@@ -99,6 +101,8 @@ impl PartitionLevel {
             input_accum: vec![0.0; block_size],
             input_fill: 0,
             initial_phase: 0,
+            spread_partitions: false,
+            next_partition: 1,
             fft_time: vec![0.0; fft_size],
             fft_scratch: vec![Complex::new(0.0, 0.0); scratch_len],
             fft_spectrum: vec![Complex::new(0.0, 0.0); bins],
@@ -128,6 +132,22 @@ impl PartitionLevel {
         self.input_fill += 1;
         self.output_queue_pos += 1;
 
+        // Before the next input FFT exists, tail partition p > 0 uses the
+        // previous FDL head at p - 1. Accumulate those products as input arrives;
+        // partition zero is added when the new FFT becomes available.
+        if self.spread_partitions {
+            let count = self.kernel.ir_partitions.len();
+            let end = 1 + ((count - 1) * self.input_fill).div_ceil(self.kernel.block_size);
+            for p in self.next_partition..end {
+                let index = (self.fdl_head + p - 1) % count;
+                complex_mul_add_simd(
+                    &mut self.fft_sum,
+                    &self.fdl[index],
+                    &self.kernel.ir_partitions[p],
+                );
+            }
+            self.next_partition = end;
+        }
         if self.input_fill == self.kernel.block_size {
             self.process_block();
             self.input_fill = 0;
@@ -162,14 +182,22 @@ impl PartitionLevel {
         self.fdl[self.fdl_head].copy_from_slice(&self.fft_spectrum);
 
         // Convolve: Y = Σ IR[p] ⊙ FDL[p]
-        self.fft_sum.fill(Complex::default());
-        for p in 0..num_parts {
-            let fdl_idx = (self.fdl_head + p) % num_parts;
+        if self.spread_partitions {
             complex_mul_add_simd(
                 &mut self.fft_sum,
-                &self.fdl[fdl_idx],
-                &self.kernel.ir_partitions[p],
+                &self.fdl[self.fdl_head],
+                &self.kernel.ir_partitions[0],
             );
+        } else {
+            self.fft_sum.fill(Complex::default());
+            for p in 0..num_parts {
+                let fdl_idx = (self.fdl_head + p) % num_parts;
+                complex_mul_add_simd(
+                    &mut self.fft_sum,
+                    &self.fdl[fdl_idx],
+                    &self.kernel.ir_partitions[p],
+                );
+            }
         }
 
         // A real inverse stores only DC through Nyquist. Endpoints must be
@@ -194,6 +222,10 @@ impl PartitionLevel {
         // Shift out consumed samples, keep overlap tail
         self.output_accum.copy_within(b..self.kernel.fft_size, 0);
         self.output_accum[b..].fill(0.0);
+        if self.spread_partitions {
+            self.fft_sum.fill(Complex::default());
+            self.next_partition = 1;
+        }
     }
 
     pub(super) fn reset(&mut self) {
@@ -208,5 +240,9 @@ impl PartitionLevel {
         self.output_delay_pos = 0;
         self.input_accum.fill(0.0);
         self.input_fill = self.initial_phase;
+        self.fft_sum.fill(Complex::default());
+        self.next_partition = 1
+            + ((self.kernel.ir_partitions.len() - 1) * self.initial_phase)
+                .div_ceil(self.kernel.block_size);
     }
 }

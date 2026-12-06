@@ -82,6 +82,9 @@ mod speech_restore_tests;
 #[cfg(all(test, feature = "aae"))]
 #[path = "params_aae_solo_tests.rs"]
 mod aae_solo_tests;
+#[cfg(test)]
+#[path = "params_ordered_pair_tests.rs"]
+mod ordered_pair_tests;
 
 /// Dynamic nih-plug Params implementation built from ParamSpec metadata.
 pub struct DynamicParams {
@@ -93,6 +96,8 @@ pub struct DynamicParams {
     /// Stable declaration order used by the realtime sync path. Hash-map
     /// iteration would make same-frame adapter commands nondeterministic.
     sync_entries: Vec<ParamEntry>,
+    /// Native controls can temporarily form an invalid crossover pair.
+    ordered_frequency_pair: Option<[ParamEntry; 2]>,
     /// Precomputed AAE solo routes. The pair is admitted once per sync boundary
     /// before setters update cached metadata without touching DSP history.
     aae_solo_pair: Option<[ParamEntry; 2]>,
@@ -148,6 +153,9 @@ pub struct DynamicParams {
     hiss_learn_action: Option<HissMomentaryRoute>,
     /// Precomputed realtime route for the host clear action.
     hiss_clear_action: Option<HissMomentaryRoute>,
+    /// Rising clear edge recorded synchronously by the parameter callback;
+    /// the audio-thread forward consumes it on the next block.
+    hiss_clear_pending: AtomicBool,
 }
 
 #[derive(Clone)]
@@ -792,18 +800,6 @@ fn eq_pair_state_values(route: &EqPairRoute) -> BTreeMap<String, NativeParamValu
     values
 }
 
-fn serialized_param_matches(left: Option<&NativeParamValue>, right: &NativeParamValue) -> bool {
-    match (left, right) {
-        (Some(NativeParamValue::Bool(left)), NativeParamValue::Bool(right)) => left == right,
-        (Some(NativeParamValue::I32(left)), NativeParamValue::I32(right)) => left == right,
-        (Some(NativeParamValue::F32(left)), NativeParamValue::F32(right)) => {
-            left.to_bits() == right.to_bits()
-        }
-        (Some(NativeParamValue::String(left)), NativeParamValue::String(right)) => left == right,
-        _ => false,
-    }
-}
-
 fn serialize_eq_pair_route_field(route: &EqPairRoute) -> String {
     serde_json::json!({
         "version": 1,
@@ -1312,6 +1308,18 @@ impl DynamicParams {
             })
             .flatten();
 
+        let pair_ids = match plugin_type {
+            "StereoImager" => Some(("low_mid_freq", "mid_high_freq")),
+            "Downmix" => Some(("phase_blend_low_hz", "phase_blend_high_hz")),
+            _ => None,
+        };
+        let ordered_frequency_pair = pair_ids.and_then(|(low, high)| {
+            param_map
+                .get(low)
+                .zip(param_map.get(high))
+                .map(|(low, high)| [low.clone(), high.clone()])
+        });
+
         let upmixer_input_format_index = (plugin_type == "Upmixer")
             .then(|| param_map.get("input_format"))
             .flatten()
@@ -1324,6 +1332,7 @@ impl DynamicParams {
             int_params,
             param_map,
             sync_entries,
+            ordered_frequency_pair,
             aae_solo_pair,
             native_aae_coupled_solo,
             value_refresh_generation: AtomicU64::new(0),
@@ -1355,8 +1364,9 @@ impl DynamicParams {
                 .then(|| Mutex::new(HissProfileRestoreState::default())),
             hiss_learn_action,
             hiss_clear_action,
+            hiss_clear_pending: AtomicBool::new(false),
         };
-        if !native_aae_coupled_solo {
+        if !native_aae_coupled_solo && parameters.hiss_clear_action.is_none() {
             return Arc::new(parameters);
         }
         Arc::new_cyclic(move |weak: &std::sync::Weak<Self>| {
@@ -1393,6 +1403,29 @@ impl DynamicParams {
                     })
                     .collect();
             }
+            if let Some(route) = &parameters.hiss_clear_action {
+                let owner = weak.clone();
+                let index = route.bool_index;
+                let parameter = std::mem::replace(
+                    &mut parameters.bool_params[index],
+                    BoolParam::new("", false),
+                );
+                parameters.bool_params[index] =
+                    parameter.with_callback(Arc::new(move |value| {
+                        // Clear is momentary: record the edge for the
+                        // audio-thread forward, then return the host-visible
+                        // control to Off in the same synchronous set, so no
+                        // host readback or saved state can observe a latched
+                        // On. The reset re-enters with `false`, a no-op here.
+                        if value
+                            && let Some(owner) = owner.upgrade()
+                        {
+                            owner.hiss_clear_pending.store(true, Ordering::Release);
+                            owner.bool_params[index]
+                                .set_plain_value_for_initialization(false);
+                        }
+                    }));
+            }
             parameters
         })
     }
@@ -1413,6 +1446,18 @@ impl DynamicParams {
             };
         }
         !(values[0] && values[1])
+    }
+
+    fn validate_ordered_frequency_restore(&self, state: &PluginState) -> bool {
+        let Some([low, high]) = &self.ordered_frequency_pair else {
+            return true;
+        };
+        let value = |entry: &ParamEntry| match state.params.get(entry.id.as_str()) {
+            Some(NativeParamValue::F32(value)) if value.is_finite() => Some(*value),
+            None => Some(self.float_params[entry.index].unmodulated_plain_value()),
+            _ => None,
+        };
+        matches!((value(low), value(high)), (Some(low), Some(high)) if low <= high)
     }
 
     fn unmodulated_value(&self, entry: &ParamEntry) -> ParameterValue {
@@ -1780,13 +1825,17 @@ impl DynamicParams {
     }
 
     /// Select the committed route or an explicit pending draft for a detached
-    /// candidate. The bool indicates that a successful candidate should publish
-    /// its route back to the draft controls (state restore or Apply).
+    /// candidate. The first bool indicates that a successful candidate should
+    /// publish its route back to the draft controls (state restore or Apply);
+    /// the second indicates the route should replace the committed route. A
+    /// selected route that cannot run on this layout defers to the committed
+    /// route (or no route) without committing, so activation never fails for
+    /// in-range draft controls.
     #[doc(hidden)]
     pub fn eq_pair_route_for_initialization(
         &self,
         input_channels: usize,
-    ) -> Result<(EqPairRoute, bool), String> {
+    ) -> Result<(EqPairRoute, bool, bool), String> {
         if !self.eq_schema {
             return Err("EQ pair route requested for a non-EQ parameter set".to_string());
         }
@@ -1812,39 +1861,63 @@ impl DynamicParams {
         if invalid_restore && !apply_requested {
             return Err("saved EQ stereo-pair route is invalid".to_string());
         }
+        let route_fits = |route: &EqPairRoute| {
+            validate_eq_pair_route(route).is_ok()
+                && (!route.enabled
+                    || (!route.pairs.is_empty()
+                        && route
+                            .pairs
+                            .iter()
+                            .all(|[first, second]| {
+                                *first < input_channels && *second < input_channels
+                            })))
+        };
         // A deserialized route remains authoritative on first activation.
         // Once it has failed against the selected width, an explicit Apply is
         // the user's correction and must be allowed to replace that pending
         // restore instead of being shadowed by it forever.
         let (route, publish_draft) = if apply_requested {
-            (self.eq_pair_draft_route()?, true)
+            match self.eq_pair_draft_route() {
+                Ok(route) => (route, true),
+                Err(_) => {
+                    // An unusable draft (duplicate channels, empty enabled
+                    // route) consumes the Apply command and defers to the
+                    // committed route instead of failing activation.
+                    self.reset_eq_pair_apply_command();
+                    let fallback = committed
+                        .clone()
+                        .filter(|route| route_fits(route))
+                        .unwrap_or(EqPairRoute {
+                            enabled: false,
+                            pairs: Vec::new(),
+                        });
+                    return Ok((fallback, false, false));
+                }
+            }
         } else if let Some(route) = restored {
             (route, true)
         } else {
             (
-                committed.unwrap_or(EqPairRoute {
+                committed.clone().unwrap_or(EqPairRoute {
                     enabled: false,
                     pairs: Vec::new(),
                 }),
                 false,
             )
         };
-        validate_eq_pair_route(&route)?;
-        if route.enabled {
-            if route.pairs.is_empty() {
-                return Err(
-                    "an enabled EQ stereo-pair route must contain at least one pair".into(),
-                );
-            }
-            for [first, second] in &route.pairs {
-                if *first >= input_channels || *second >= input_channels {
-                    return Err(format!(
-                        "EQ stereo pair [{first}, {second}] exceeds the selected {input_channels}-channel layout"
-                    ));
-                }
-            }
+        if route_fits(&route) {
+            return Ok((route, publish_draft, true));
         }
-        Ok((route, publish_draft))
+        if apply_requested {
+            self.reset_eq_pair_apply_command();
+        }
+        let fallback = committed
+            .filter(|route| route_fits(route))
+            .unwrap_or(EqPairRoute {
+                enabled: false,
+                pairs: Vec::new(),
+            });
+        Ok((fallback, false, false))
     }
 
     /// Commit the route only after its detached DSP candidate initialized and
@@ -1994,10 +2067,11 @@ impl DynamicParams {
             }
         }
 
-        let expected = eq_pair_state_values(&route);
-        expected
-            .iter()
-            .all(|(id, value)| serialized_param_matches(state.params.get(id.as_str()), value))
+        // The field carries the committed route; the pair controls carry
+        // the unapplied editor draft, which may differ freely. The loop
+        // above already bounded every serialized control to its range.
+        let _ = route;
+        true
     }
 
     pub(crate) fn convolution_ir_path_for_initialization(&self) -> Option<PathBuf> {
@@ -2577,11 +2651,15 @@ impl DynamicParams {
             if self.hiss_schema && hiss_profile::is_hiss_momentary_id(entry.id.as_str()) {
                 return false;
             }
-            if self.eq_schema {
-                !entry.realtime && entry.id.as_str() != "stereo_pairs_apply"
-            } else {
-                !entry.realtime && !entry.requires_restart
+            // Crossover extra cutoffs are construction-schema controls, but
+            // the native setters retarget their smoothers live, so a change
+            // never requires a new instance before the next block.
+            if self.crossover_schema
+                && matches!(entry.id.as_str(), "frequency_2" | "frequency_3")
+            {
+                return false;
             }
+            !entry.realtime && !entry.requires_restart
         }) {
             let bits = match entry.kind {
                 ParamKind::Float => self.float_params[entry.index].value().to_bits() as u64,
@@ -2998,6 +3076,38 @@ impl DynamicParams {
     }
 
     #[doc(hidden)]
+    pub fn set_crossover_layout_bands(&self, bands: usize) -> Result<(), String> {
+        if !self.crossover_schema || !(1..=4).contains(&bands) {
+            return Err("Invalid Crossover output band count".into());
+        }
+        let mode = self.param_map.get("mode").ok_or("Missing Crossover mode")?;
+        let count = self
+            .param_map
+            .get("band_count")
+            .ok_or("Missing Crossover band count")?;
+        let topology = self
+            .param_map
+            .get("topology")
+            .ok_or("Missing Crossover topology")?;
+        if !matches!(mode.kind, ParamKind::Int)
+            || !matches!(count.kind, ParamKind::Int)
+            || !matches!(topology.kind, ParamKind::Int)
+        {
+            return Err("Invalid Crossover layout controls".into());
+        }
+        self.int_params[mode.index].set_plain_value_for_initialization(if bands == 1 {
+            0
+        } else {
+            2
+        });
+        if bands > 1 {
+            self.int_params[topology.index].set_plain_value_for_initialization(0);
+            self.int_params[count.index].set_plain_value_for_initialization((bands - 2) as i32);
+        }
+        Ok(())
+    }
+
+    #[doc(hidden)]
     pub fn complete_crossover_state_restore(&self) {
         self.crossover_state_restore_pending
             .store(false, Ordering::Release);
@@ -3078,11 +3188,48 @@ impl DynamicParams {
         sample_rate: Option<f64>,
     ) -> Result<(), String> {
         self.sync_aae_solo_pair(plugin)?;
+        if let Some([low, high]) = &self.ordered_frequency_pair {
+            let ParameterValue::Float(requested_low) = self.value_for_entry(low) else {
+                return Err("low frequency control is not a float".into());
+            };
+            let ParameterValue::Float(requested_high) = self.value_for_entry(high) else {
+                return Err("high frequency control is not a float".into());
+            };
+            if requested_low > requested_high {
+                // Live automation may temporarily cross the paired controls,
+                // and a crossed pair can also arrive at activation. Keep the
+                // candidate's current DSP pair while retaining both host
+                // values; activation must not fail for in-range controls.
+            } else {
+                let Some(ParameterValue::Float(current_high)) = plugin.get_parameter(&high.id)
+                else {
+                    return Err("high frequency control is unavailable".into());
+                };
+                let ordered = if requested_low < current_high {
+                    [(low, requested_low), (high, requested_high)]
+                } else {
+                    [(high, requested_high), (low, requested_low)]
+                };
+                for (entry, requested) in ordered {
+                    let value = ParameterValue::Float(requested);
+                    if plugin.get_parameter(&entry.id).as_ref() != Some(&value) {
+                        plugin.set_parameter(entry.id.clone(), value)?;
+                    }
+                }
+            }
+        }
         let prepared_per_channel = self
             .crossover_channel_frequency_probe
             .as_ref()
             .is_some_and(|id| plugin.get_parameter(id).is_some());
         for entry in self.sync_entries.iter().filter(|entry| entry.realtime) {
+            if self
+                .ordered_frequency_pair
+                .as_ref()
+                .is_some_and(|pair| pair.iter().any(|item| item.id == entry.id))
+            {
+                continue;
+            }
             if self.aae_solo_pair.is_some()
                 && matches!(entry.id.as_str(), "solo_early" | "solo_late")
             {
@@ -3127,17 +3274,30 @@ impl DynamicParams {
                 }
             }
             if self.crossover_schema
+                && !prepared_per_channel
+                && (entry.id.as_str().starts_with("channel_frequency_")
+                    || entry.id.as_str().starts_with("channel_mode_"))
+            {
+                // Dormant per-channel controls stay in the fixed schema;
+                // the prepared bands route does not expose them.
+                continue;
+            }
+            if self.crossover_schema
                 && matches!(
                     entry.id.as_str(),
                     "frequency" | "frequency_2" | "frequency_3"
                 )
-                && (prepared_per_channel || current.is_none())
+                && (prepared_per_channel || current.is_none() || sample_rate.is_some())
             {
                 // Keep dormant global values in the fixed native schema, but
                 // do not send them to the prepared route. Probe the live DSP
                 // topology rather than pending native structural values, so
                 // the old route can continue receiving its active cutoffs
-                // while a structural reactivation is pending.
+                // while a structural reactivation is pending. At activation
+                // the candidate was already constructed from these values
+                // (canonicalized into band order), so replaying the raw
+                // host order through the ordering-guarded setters can only
+                // reject a constructible candidate.
                 continue;
             }
             if current.as_ref() != Some(&value) {
@@ -3150,7 +3310,33 @@ impl DynamicParams {
                 {
                     continue;
                 }
-                plugin.set_parameter(entry.id.clone(), value)?;
+                let result = plugin.set_parameter(entry.id.clone(), value);
+                if result.is_err()
+                    && self.eq_schema
+                    && (entry.id.as_str() == "topology"
+                        || (entry.id.as_str().starts_with("band_")
+                            && entry.id.as_str().ends_with("_order")))
+                {
+                    // SVF/serial order compatibility is structural: keep
+                    // the prepared DSP and the host value until the host
+                    // reactivates with a compatible combination.
+                    continue;
+                }
+                if result.is_err()
+                    && self.crossover_schema
+                    && matches!(
+                        entry.id.as_str(),
+                        "frequency" | "frequency_2" | "frequency_3"
+                    )
+                {
+                    // The prepared route may reject live cutoff writes
+                    // (LinearPhase FIR redesign is structural, and the
+                    // candidate's canonical band order can differ from the
+                    // raw host order). Keep the prepared DSP and the host
+                    // value; reactivation rebuilds from the host state.
+                    continue;
+                }
+                result?;
             }
         }
         Ok(())
@@ -3191,11 +3377,21 @@ impl DynamicParams {
             }
         }
         if let Some(route) = &self.hiss_clear_action {
-            let now = self.bool_params[route.bool_index].value();
+            let now = self.hiss_clear_pending.swap(false, Ordering::AcqRel)
+                || self.bool_params[route.bool_index].value();
             if now != latch.clear {
                 latch.clear = now;
                 if now && latch.clear_immediate {
                     plugin.set_parameter(route.id.clone(), ParameterValue::Bool(true))?;
+                }
+                if now {
+                    // Clear is a momentary command: once its rising edge is
+                    // consumed the host-visible control returns to Off, so
+                    // saved state and host readback never observe a latched
+                    // On that restore would (correctly) refuse to replay.
+                    self.bool_params[route.bool_index]
+                        .set_plain_value_for_initialization(false);
+                    latch.clear = false;
                 }
             }
         }
@@ -3547,6 +3743,7 @@ unsafe impl Params for DynamicParams {
         // The immediate NIH restore path reinitializes the prepared plugin. Active
         // upmixer snapshots must use the staging hook instead of this path.
         !(self.upmixer_schema && (is_active || is_audio_thread))
+            && self.validate_ordered_frequency_restore(state)
             && self.validate_aae_solo_restore(state)
             && self.validate_eq_native_state(state)
             && self.validate_convolution_restore(state, is_active, is_audio_thread, sample_rate)
@@ -3590,18 +3787,6 @@ unsafe impl Params for DynamicParams {
                 };
                 overrides.insert(entry.id.as_str().to_string(), value);
             }
-        }
-        if self.eq_schema {
-            let route = self
-                .eq_pair_route_state
-                .as_ref()
-                .and_then(|state| state.lock().ok())
-                .and_then(|state| state.committed.clone())
-                .unwrap_or(EqPairRoute {
-                    enabled: false,
-                    pairs: Vec::new(),
-                });
-            overrides.extend(eq_pair_state_values(&route));
         }
         if self.hiss_schema {
             for id in hiss_profile::HISS_MOMENTARY_IDS {

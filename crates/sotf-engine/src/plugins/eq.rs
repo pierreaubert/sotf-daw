@@ -15,7 +15,7 @@ pub use sotf_plugins::plugin_eq::{EqBandPlacement, EqFilterTopology, KautzSectio
 /// `lambda` warping coefficient (None = auto-Bark for the active sample rate).
 /// `Kautz` uses `kautz_sections` as a parallel modal correction; the scalar
 /// frequency/q/gain are retained only as a fallback single-section descriptor.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EQFilter {
     pub filter_type: BiquadFilterType,
     pub frequency: f64,

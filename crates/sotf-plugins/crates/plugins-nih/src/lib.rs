@@ -90,6 +90,7 @@ mod clap_param_text_roundtrip_tests;
         feature = "linear-phase-eq",
         feature = "mono-to-stereo",
         feature = "multiband-compressor",
+        feature = "multiband-expander",
         feature = "saturation",
         feature = "spectrum-analyzer",
         feature = "speech-denoiser",
@@ -526,6 +527,53 @@ mod plugin {
         }
 
         #[test]
+        fn linear_phase_eq_offline_backend_renders_without_worker_deadlines() {
+            let mut plugin = SotfLinearPhaseEQ::default();
+            let config = BufferConfig {
+                sample_rate: 48_000.0,
+                min_buffer_size: Some(1),
+                max_buffer_size: 128,
+                process_mode: ProcessMode::Offline,
+            };
+            let mut context = LatencyContext(std::cell::Cell::new(u32::MAX));
+            assert!(plugin.initialize(
+                &SotfLinearPhaseEQ::AUDIO_IO_LAYOUTS[0],
+                &config,
+                &mut context
+            ));
+            let backend = plugin.inner.as_mut().unwrap();
+            assert!(
+                backend
+                    .as_any()
+                    .unwrap()
+                    .downcast_ref::<sotf_host::AsyncTimelinePlugin>()
+                    .is_none()
+            );
+            let mut energy = 0.0_f64;
+            for block in 0..80 {
+                let input: Vec<f32> = (0..256)
+                    .map(|sample| ((block * 256 + sample) as f32 * 0.037).sin() * 0.1)
+                    .collect();
+                let mut output = [0.0_f32; 256];
+                assert_eq!(
+                    backend
+                        .process(
+                            &input,
+                            &mut output,
+                            &sotf_host::ProcessContext::new(48_000, 128)
+                        )
+                        .unwrap(),
+                    128
+                );
+                energy += output
+                    .iter()
+                    .map(|sample| f64::from(*sample).powi(2))
+                    .sum::<f64>();
+            }
+            assert!(energy > 0.01, "offline output was silent: energy={energy}");
+        }
+
+        #[test]
         fn linear_phase_eq_native_mode_only_rebuild_and_legacy_restore_publish_actual_pdc() {
             let mut plugin = SotfLinearPhaseEQ::default();
             let mut initial = plugin.params.state_for_initialization_test();
@@ -754,7 +802,7 @@ mod plugin {
 
 #[cfg(feature = "dither")]
 mod plugin {
-    sotf_nih_plugin!(SotfDither, plugin_type: "Dither", name: "SOTF: Dither", clap_id: "org.spinorama.sotf.dither", vst3_class_id: *b"SotfDither000001", channels: 2);
+    sotf_nih_plugin!(SotfDither, plugin_type: "Dither", name: "SOTF: Dither", clap_id: "org.spinorama.sotf.dither", vst3_class_id: *b"SotfDither000001", channels: 2, clap_state_only: &["seed"]);
     nih_plug::nih_export_clap!(SotfDither);
     nih_plug::nih_export_vst3!(SotfDither);
 }

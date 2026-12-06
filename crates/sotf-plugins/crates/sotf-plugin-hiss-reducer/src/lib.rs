@@ -536,14 +536,10 @@ impl HissReducerPlugin {
         if !sample_rate.is_finite() || sample_rate <= 0.0 {
             return Err("sample rate must be nonzero".to_string());
         }
-        let minimum = pk(HP, "frequency_hz").min_f64() as f32;
-        let maximum = (sample_rate as f32 * 0.45).min(pk(HP, "frequency_hz").max_f64() as f32);
-        if maximum < minimum {
-            return Err(format!(
-                "sample rate {sample_rate} is too low for the {minimum} Hz minimum cutoff"
-            ));
-        }
-        Ok(maximum)
+        // At very low rates the effective cutoff sits below the parameter
+        // spec minimum; that clamps the design instead of rejecting the
+        // activation.
+        Ok((sample_rate as f32 * 0.45).min(pk(HP, "frequency_hz").max_f64() as f32))
     }
 
     fn canonicalize_params(
@@ -562,9 +558,10 @@ impl HissReducerPlugin {
             defaults.threshold_db
         };
         params.frequency_hz = if params.frequency_hz.is_finite() {
-            params
-                .frequency_hz
-                .clamp(pk(HP, "frequency_hz").min_f64() as f32, maximum_frequency)
+            params.frequency_hz.clamp(
+                (pk(HP, "frequency_hz").min_f64() as f32).min(maximum_frequency),
+                maximum_frequency,
+            )
         } else {
             defaults.frequency_hz.min(maximum_frequency)
         };
@@ -1242,16 +1239,11 @@ impl ParametricInPlacePlugin for HissReducerPlugin {
             .validate(value)
             .map_err(|error| format!("{id}: {error}"))?;
         if id.as_str() == "frequency_hz" {
-            let frequency = value
+            // Above the rate-dependent maximum the cutoff clamps at the
+            // next canonicalize; the host value itself is accepted.
+            value
                 .as_float()
                 .ok_or_else(|| "frequency_hz must be a float".to_string())?;
-            let maximum = Self::maximum_frequency(self.sample_rate)?;
-            if frequency > maximum {
-                return Err(format!(
-                    "frequency_hz must not exceed {maximum} Hz at sample rate {}",
-                    self.sample_rate
-                ));
-            }
         }
         if id.as_str() == "spectral_mode" && self.initialized {
             let requested = value

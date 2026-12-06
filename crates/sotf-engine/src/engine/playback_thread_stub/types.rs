@@ -62,6 +62,10 @@ pub(super) unsafe extern "C" fn render_callback(
         }
         return ca::noErr;
     }
+    if ctx.state.paused.load(Ordering::Acquire) {
+        out.fill(0.0);
+        return ca::noErr;
+    }
 
     // Read from ring buffer
     let available = ctx.consumer.slots();
