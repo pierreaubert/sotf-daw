@@ -184,7 +184,7 @@ pub(super) fn rebuild_playback_stream(
 }
 
 pub(super) fn request_flush(state: &PlaybackState) {
-    state.flush_requested.store(true, Ordering::Relaxed);
+    state.flush_requested.store(true, Ordering::SeqCst);
 }
 
 pub(super) fn flush_completed(
@@ -192,12 +192,12 @@ pub(super) fn flush_completed(
     producer: &Producer<f32>,
     buffer_capacity: usize,
 ) -> bool {
-    if state.flush_requested.load(Ordering::Relaxed) && producer.slots() >= buffer_capacity {
-        state.flush_requested.store(false, Ordering::Relaxed);
+    if state.flush_requested.load(Ordering::SeqCst) && producer.slots() >= buffer_capacity {
+        state.flush_requested.store(false, Ordering::SeqCst);
     }
 
-    !state.flush_requested.load(Ordering::Relaxed)
-        && !state.output_callback_active.load(Ordering::Acquire)
+    !state.flush_requested.load(Ordering::SeqCst)
+        && !state.output_callback_active.load(Ordering::SeqCst)
 }
 
 /// Read f32 samples from the ring buffer into a scratch buffer.

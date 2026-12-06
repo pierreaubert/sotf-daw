@@ -2266,6 +2266,10 @@ impl PlaybackRuntime {
                 recycle_frame_data(&self.recycle_tx, frame.data, "shutdown frame drop");
                 return RuntimeDecision::Break;
             }
+            if ring_blocked && self.handle_stream_recovery() == RuntimeDecision::Break {
+                recycle_frame_data(&self.recycle_tx, frame.data, "recovery break frame drop");
+                return RuntimeDecision::Break;
+            }
             std::thread::sleep(Duration::from_millis(SPIN_MS_RINGBUFFER));
         }
 
