@@ -62,7 +62,7 @@ pub(super) unsafe extern "C" fn render_callback(
     if ctx.state.flush_requested.load(Ordering::Acquire)
         || ctx.state.stop_latched.load(Ordering::Acquire)
     {
-        let available = ctx.consumer.slots().min(output_samples);
+        let available = ctx.consumer.slots();
         if available > 0
             && let Ok(chunk) = ctx.consumer.read_chunk(available)
         {

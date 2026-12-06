@@ -51,7 +51,8 @@ pub(super) fn read_ring_buffer(
     capacity: usize,
 ) -> bool {
     if state.flush_requested.load(Ordering::Relaxed) {
-        let available = consumer.slots().min(requested);
+        // Discard all buffered ring samples in a single callback.
+        let available = consumer.slots();
         if available > 0
             && let Ok(chunk) = consumer.read_chunk(available)
         {

@@ -215,7 +215,10 @@ pub(in crate::engine) fn read_ring_buffer(
     // emit zeros; any sample emitted before the latch is observed is
     // still metered and captured by the terminal swap before the ack.
     if state.flush_requested.load(Ordering::Relaxed) || state.stop_latched.load(Ordering::Relaxed) {
-        let available = consumer.slots().min(requested);
+        // Discard all buffered ring samples in a single callback rather than
+        // draining `requested` samples per hardware period (which added up to
+        // 200 ms of seek/flush latency).
+        let available = consumer.slots();
         if available > 0
             && let Ok(chunk) = consumer.read_chunk(available)
         {
