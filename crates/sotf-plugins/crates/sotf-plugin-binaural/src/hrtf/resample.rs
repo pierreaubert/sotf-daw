@@ -143,6 +143,13 @@ pub fn resample_sofa<S: Into<f64>>(sofa: &mut SofaFile, target_rate: S) -> Resul
         }
     }
 
+    // Scale resampled IR by source_rate / target_rate so the continuous-time
+    // transfer function H(w) = sum(h[n] e^{-jw n / fs}) preserves unity gain.
+    let gain_scale = (source_rate_exact / target_rate) as f32;
+    for sample in &mut new_impulse_responses {
+        *sample *= gain_scale;
+    }
+
     sofa.impulse_responses = new_impulse_responses;
     sofa.ir_length = new_ir_length;
     sofa.sample_rate = target_rate;
@@ -221,6 +228,10 @@ fn resample_sofa_fractional(
             out_left.copy_from_slice(&output[0][..written]);
             out_right.copy_from_slice(&output[1][..written]);
         }
+    }
+    let gain_scale = (source_rate / target_rate) as f32;
+    for sample in &mut new_impulse_responses {
+        *sample *= gain_scale;
     }
     sofa.impulse_responses = new_impulse_responses;
     sofa.ir_length = new_ir_length;
