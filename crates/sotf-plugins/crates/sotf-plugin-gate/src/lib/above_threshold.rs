@@ -4,6 +4,7 @@
 use super::buffer::AudioBuffer;
 use crate::{GateMode, GatePlugin};
 use math_audio_dsp::fast_math::{fast_log10, fast_pow10};
+use sotf_host::plugin::InPlacePlugin;
 
 impl GatePlugin {
     fn above_threshold_magnitude(&self, level_db: f32, threshold_db: f32) -> f32 {
@@ -35,16 +36,24 @@ impl GatePlugin {
         opening: f32,
         closing: f32,
     ) -> f32 {
+        let hold_samples = self.hold_samples.saturating_add(if self.lookahead_ms > 0.0 {
+            self.latency_samples()
+        } else {
+            0
+        });
         let target = if level >= opening {
             self.gate_open[channel] = true;
-            self.hold_counter[channel] = self.hold_samples;
-            self.held_effect[channel] = self.above_threshold_magnitude(
+            self.hold_counter[channel] = hold_samples;
+            let effect = self.above_threshold_magnitude(
                 20.0 * fast_log10(level.max(super::consts::EPSILON)),
                 center,
             );
-            self.held_effect[channel]
+            // Retain peak effect across the open region so smooth crossings of
+            // `opening` do not overwrite `held_effect` with ~0 dB before hysteresis/hold.
+            self.held_effect[channel] = self.held_effect[channel].max(effect);
+            effect
         } else if self.gate_open[channel] && level >= closing {
-            self.hold_counter[channel] = self.hold_samples;
+            self.hold_counter[channel] = hold_samples;
             self.held_effect[channel]
         } else {
             self.gate_open[channel] = false;
@@ -52,6 +61,7 @@ impl GatePlugin {
                 self.hold_counter[channel] -= 1;
                 self.held_effect[channel]
             } else {
+                self.held_effect[channel] = 0.0;
                 0.0
             }
         };

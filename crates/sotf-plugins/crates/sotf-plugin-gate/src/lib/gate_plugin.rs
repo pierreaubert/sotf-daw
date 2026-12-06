@@ -775,8 +775,15 @@ impl GatePlugin {
             return Err("Gate cannot process with zero channels".into());
         }
         let num_frames = context.num_frames;
-        let hs = self.hold_samples;
         let use_lookahead = self.lookahead_ms > 0.0;
+        // Extend hold by the lookahead delay so the gate does not close on the
+        // undelayed sidechain before the delayed note tail exits the lookahead buffer.
+        let lookahead_hold = if use_lookahead {
+            self.latency_samples()
+        } else {
+            0
+        };
+        let hs = self.hold_samples.saturating_add(lookahead_hold);
         let use_ext_sc = self.sidechain_external;
         let close_threshold_ratio = if self.hysteresis_db > 0.0 {
             fast_pow10(-self.hysteresis_db / DB_CONVERSION_FACTOR)
