@@ -1,3 +1,4 @@
+use super::super::output_dither::{DitheredFromF32, TpdfDither};
 use super::playback_state::PlaybackState;
 use std::sync::atomic::Ordering;
 
@@ -15,6 +16,45 @@ pub(super) fn apply_volume(
     apply_volume_ramp_only(scratch, state, channels, sample_rate);
 
     accumulate_output_meter(scratch, state);
+}
+
+/// Apply volume/mute, meter post-volume peaks, NaN-safe clamp to `[-1, 1]`,
+/// and convert to integer hardware format `T` with TPDF dither in a single
+/// scratch-read pass.
+#[inline(always)]
+pub(super) fn apply_volume_meter_clamp_and_dither<T: DitheredFromF32>(
+    scratch: &mut [f32],
+    out: &mut [T],
+    state: &PlaybackState,
+    channels: usize,
+    sample_rate: u32,
+    dither: &mut TpdfDither,
+) {
+    apply_volume_ramp_only(scratch, state, channels, sample_rate);
+    let dither_enabled = !state.muted.load(Ordering::Relaxed);
+    let mut peak = 0.0f32;
+    let mut clipped = 0u64;
+
+    for (dst, &sample) in out.iter_mut().zip(scratch.iter()) {
+        let (sample_peak, sample_clipped) = observe_sample(sample);
+        peak = peak.max(sample_peak);
+        clipped += sample_clipped;
+        let clamped = if sample.is_finite() {
+            sample.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        *dst = T::from_f32_dithered(clamped, dither, dither_enabled);
+    }
+
+    state
+        .output_peak_bits
+        .fetch_max(peak.to_bits(), Ordering::Relaxed);
+    if clipped > 0 {
+        state
+            .clipped_sample_count
+            .fetch_add(clipped, Ordering::Relaxed);
+    }
 }
 
 /// Apply volume/mute and clamp for integer hardware formats.
@@ -79,7 +119,11 @@ fn accumulate_output_meter_and_clamp(samples: &mut [f32], state: &PlaybackState)
         let (sample_peak, sample_clipped) = observe_sample(*sample);
         peak = peak.max(sample_peak);
         clipped += sample_clipped;
-        *sample = sample.clamp(-1.0, 1.0);
+        *sample = if sample.is_finite() {
+            sample.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
     }
 
     state

@@ -1,6 +1,6 @@
 use super::super::ThreadEvent;
 use super::super::output_dither::{DitheredFromF32, TpdfDither};
-use super::apply::apply_volume_clamp;
+use super::apply::apply_volume_meter_clamp_and_dither;
 use super::misc::send_playback_event;
 use super::playback_state::PlaybackState;
 use super::playback_state::read_ring_buffer;
@@ -138,21 +138,14 @@ where
                         &state_clone,
                         capacity,
                     );
-                    apply_volume_clamp(
+                    apply_volume_meter_clamp_and_dither(
                         &mut scratch[..chunk_len],
+                        &mut data[offset..offset + chunk_len],
                         &state_clone,
                         channels,
                         sample_rate,
+                        &mut dither,
                     );
-                    let dither_enabled = !state_clone.muted.load(Ordering::Relaxed);
-
-                    // Convert f32 -> target integer type
-                    for (out, &s) in data[offset..offset + chunk_len]
-                        .iter_mut()
-                        .zip(&scratch[..chunk_len])
-                    {
-                        *out = T::from_f32_dithered(s, &mut dither, dither_enabled);
-                    }
                     offset += chunk_len;
                 }
                 state_clone
