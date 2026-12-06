@@ -19,13 +19,14 @@ pub(super) fn soft_clip(x: f32, drive: f32) -> f32 {
     }
 }
 
-/// Tube: symmetric polynomial-like saturation x / (1 + |x|^n).
-/// f(-x) = -f(x), so it is an odd function. The exponent `n` (tone) controls
-/// the character of the saturation knee but does NOT add even harmonics.
+/// Tube: monotonic algebraic soft-clipper `x / (1 + |x|^n)^(1/n)`.
+/// f(-x) = -f(x), strictly increasing, and saturates asymptotically to ±1.0
+/// for all `n > 0`.
 #[inline(always)]
 pub(super) fn tube(x: f32, drive: f32, n: f32) -> f32 {
     let driven = x * drive;
-    driven / (1.0 + driven.abs().powf(n))
+    let n = n.max(1e-3);
+    driven / (1.0 + driven.abs().powf(n)).powf(1.0 / n)
 }
 
 /// Tape-style exponential saturation (memoryless sigmoid, not true hysteresis).

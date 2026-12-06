@@ -39,6 +39,26 @@ fn tube_curve_is_explicitly_odd_symmetric() {
 }
 
 #[test]
+fn tube_curve_is_strictly_monotonic_without_peak_foldback() {
+    for n in [1.5_f32, 2.0, 3.0, 4.0] {
+        let mut prev = 0.0_f32;
+        for step in 1..=20 {
+            let x = step as f32 * 0.5;
+            let y = tube(x, 1.0, n);
+            assert!(
+                y > prev && y <= 1.0,
+                "tube(x={x}, n={n}) must be strictly monotonic and bounded by 1.0 (prev={prev}, y={y})"
+            );
+            prev = y;
+        }
+        assert!(
+            prev > 0.9,
+            "tube(10.0, 1.0, n={n}) should saturate near 1.0, got {prev}"
+        );
+    }
+}
+
+#[test]
 fn low_sample_rate_rejects_exciter_at_or_above_conservative_nyquist() {
     let mut plugin = SaturationPlugin::from_validated_params(
         1,
