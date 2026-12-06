@@ -82,20 +82,25 @@ unsafe extern "C-unwind" fn input_render_callback(
     };
     let bytes = frames.saturating_mul(size_of::<f32>());
     for (channel, buffer) in buffers.iter_mut().enumerate() {
-        if buffer.mNumberChannels != 1
-            || buffer.mData.is_null()
-            || (buffer.mDataByteSize as usize) < bytes
-        {
+        if buffer.mNumberChannels != 1 {
+            return INVALID_PARAMETER;
+        }
+        // SAFETY: `channel < state.channels` and `frames <= state.max_frames`.
+        let src = unsafe { state.storage.add(channel * state.max_frames) };
+        if buffer.mData.is_null() {
+            // CoreAudio pull contract: when the AU leaves `mData` null, the
+            // host supplies its own channel buffer pointer directly.
+            buffer.mData = src.cast_mut().cast();
+            buffer.mDataByteSize = bytes as u32;
+            continue;
+        }
+        if (buffer.mDataByteSize as usize) < bytes {
             return INVALID_PARAMETER;
         }
         // SAFETY: The source channel is within fixed planar storage and the AU
         // provided at least `bytes` writable bytes for this channel.
         unsafe {
-            ptr::copy_nonoverlapping(
-                state.storage.add(channel * state.max_frames),
-                buffer.mData.cast::<f32>(),
-                frames,
-            );
+            ptr::copy_nonoverlapping(src, buffer.mData.cast::<f32>(), frames);
         }
         buffer.mDataByteSize = bytes as u32;
     }
@@ -150,13 +155,23 @@ impl AudioBufferListStorage {
         unsafe { NonNull::new_unchecked(self.words.as_mut_ptr().cast()) }
     }
 
-    fn set_frame_count(&mut self, frames: usize) {
+    fn set_frame_count(
+        &mut self,
+        frames: usize,
+        max_block_frames: usize,
+        planar_storage: &mut [f32],
+    ) {
         let bytes = frames.saturating_mul(size_of::<f32>()) as u32;
-        // SAFETY: Construction initialized exactly `channels` trailing buffers.
+        // SAFETY: Construction initialized exactly `channels` trailing buffers
+        // and `planar_storage` holds `channels * max_block_frames` samples.
         unsafe {
             let list = self.as_mut_ptr().as_mut();
             let buffers = slice::from_raw_parts_mut(list.mBuffers.as_mut_ptr(), self.channels);
-            for buffer in buffers {
+            for (channel, buffer) in buffers.iter_mut().enumerate() {
+                buffer.mData = planar_storage
+                    .as_mut_ptr()
+                    .add(channel * max_block_frames)
+                    .cast();
                 buffer.mDataByteSize = bytes;
             }
         }
@@ -461,12 +476,18 @@ impl NativeExternalPluginBackend for AudioUnitBackend {
             };
             ensure_status(status, &self.metadata.name, "schedule parameter automation")?;
         }
-        self.output_buffers.set_frame_count(frames);
+        // Re-derive raw pointers after mutating `input_storage`/`output_storage`
+        // via `&mut Vec<f32>` so Stacked Borrows provenance stays valid.
+        self._input_state.storage = self.input_storage.as_ptr();
+        self.output_buffers
+            .set_frame_count(frames, self.max_block_frames, &mut self.output_storage);
         let mut flags = AudioUnitRenderActionFlags(0);
         // SAFETY: AudioTimeStamp is a plain C structure; zero is valid for all
         // unused fields and the sample-time flag marks the populated field.
         let mut timestamp = unsafe { std::mem::zeroed::<AudioTimeStamp>() };
-        timestamp.mSampleTime = au_transport_sample_time(context);
+        // Use a strictly monotonic stream sample clock so `AUBase::Render`
+        // does not return stale cached audio when stopped or looping.
+        timestamp.mSampleTime = self.sample_position as f64;
         timestamp.mFlags = AudioTimeStampFlags::SampleTimeValid;
         // SAFETY: The initialized instance synchronously invokes the retained
         // input callback and renders into the fixed output AudioBufferList.
@@ -487,10 +508,7 @@ impl NativeExternalPluginBackend for AudioUnitBackend {
                     self.output_storage[channel * self.max_block_frames + frame];
             }
         }
-        self.sample_position = context
-            .transport
-            .sample_position
-            .saturating_add(frames as u64);
+        self.sample_position = self.sample_position.saturating_add(frames as u64);
         Ok(())
     }
 
@@ -1424,5 +1442,39 @@ mod tests {
                 .unwrap_err()
                 .contains("read-only")
         );
+    }
+
+    #[test]
+    fn input_render_callback_assigns_host_buffer_when_mdata_is_null() {
+        let mut storage = [0.25f32, 0.5, -0.25, -0.5];
+        let mut input_state = AudioUnitInputState {
+            storage: storage.as_mut_ptr(),
+            channels: 1,
+            max_frames: 4,
+        };
+        let mut flags = AudioUnitRenderActionFlags(0);
+        let ts = unsafe { std::mem::zeroed::<AudioTimeStamp>() };
+        let mut abl = AudioBufferList {
+            mNumberBuffers: 1,
+            mBuffers: [AudioBuffer {
+                mNumberChannels: 1,
+                mDataByteSize: 0,
+                mData: ptr::null_mut(),
+            }],
+        };
+
+        let status = unsafe {
+            input_render_callback(
+                NonNull::from(&mut input_state).cast(),
+                NonNull::from(&mut flags),
+                NonNull::from(&ts),
+                0,
+                4,
+                &mut abl,
+            )
+        };
+        assert_eq!(status, NO_ERR, "AU pull callback must supply mData when null");
+        assert_eq!(abl.mBuffers[0].mData, storage.as_mut_ptr().cast());
+        assert_eq!(abl.mBuffers[0].mDataByteSize, (4 * size_of::<f32>()) as u32);
     }
 }
