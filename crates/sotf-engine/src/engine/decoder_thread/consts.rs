@@ -15,14 +15,13 @@ pub(super) const HAL_RECONNECT_INTERVAL: Duration = Duration::from_secs(1);
 #[cfg_attr(not(all(target_os = "macos", feature = "hal")), allow(dead_code))]
 pub(super) const HAL_INPUT_RUNAWAY_PEAK_LIMIT: f32 = 8.0;
 
-/// Default engine block size (frames) used to pre-size decoder/processing
-/// scratch buffers (covers typical 256–2048 frame blocks; larger blocks grow
-/// on demand once without retaining 60–140 MiB for stereo playback).
-pub(super) const MAX_ENGINE_BLOCK_FRAMES: usize = 2048;
+/// Maximum engine block size (frames) used to pre-size decoder/processing
+/// scratch buffers. Blocks larger than this still work, but may allocate once
+/// on the first oversized call.
+pub(super) const MAX_ENGINE_BLOCK_FRAMES: usize = 8192;
 
-/// Default source width used to pre-size engine decoder scratch buffers (up to 7.1).
-/// Wider streams (up to `EngineConfig::MAX_INPUT_CHANNELS`) grow buffers on demand.
-pub(super) const MAX_ENGINE_CHANNELS: usize = 8;
+/// Maximum source width used to pre-size engine decoder scratch buffers.
+pub(super) const MAX_ENGINE_CHANNELS: usize = crate::EngineConfig::MAX_INPUT_CHANNELS;
 
 /// Worst-case interleaved sample count for one engine block.
 pub(super) const MAX_ENGINE_SAMPLE_CAPACITY: usize = MAX_ENGINE_BLOCK_FRAMES * MAX_ENGINE_CHANNELS;

@@ -78,7 +78,7 @@ impl PlaybackThread {
         clippy::too_many_arguments,
         reason = "constructor mirrors run_playback_thread argument list"
     )]
-    pub(in crate::engine) fn new(
+    pub fn new(
         message_rx: crossbeam::channel::Receiver<ProcessingMessage>,
         event_tx: impl Into<super::EventSender>,
         sample_rate: u32,

@@ -9,7 +9,10 @@ impl ManagerCommandHandler for PauseCommand {
     fn execute(&self, ctx: &mut ManagerContext) -> ManagerResponse {
         log::debug!("[Manager Thread] Pause");
 
-        if ctx.state.load().playback_state != PlaybackState::Playing {
+        let current_state = ctx.state.load().playback_state.clone();
+        if current_state == PlaybackState::Paused
+            || (current_state == PlaybackState::Stopped && !ctx.config.driver_mode)
+        {
             return ManagerResponse::Ok;
         }
 

@@ -3,7 +3,8 @@ use sotf_audio::engine::{
     AudioFrame, OutputAccessMode, PlaybackCommand, PlaybackStopRequest, PlaybackThread,
     ProcessingMessage, ThreadEvent,
 };
-use std::sync::mpsc::{channel, sync_channel};
+use crossbeam::channel::unbounded as channel;
+use std::sync::mpsc::sync_channel;
 use std::time::Duration;
 
 fn event_channel() -> (

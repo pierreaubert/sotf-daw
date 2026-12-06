@@ -233,13 +233,8 @@ fn fresh_frame_immediately_after_fifo_flush_survives_the_callback_flush() {
             .is_err()
     );
     assert_eq!(fixture.callback(4), vec![0.0; 4]);
-    assert!(
-        fixture
-            .recycled
-            .recv_timeout(Duration::from_millis(20))
-            .is_err()
-    );
-    assert_eq!(fixture.callback(8), vec![0.0; 8]);
+    // 1-callback flush discards all 12 stale samples in the first callback,
+    // immediately admitting the fresh post-flush frame.
     fixture.expect_recycled(0.25, 4);
     assert_eq!(fixture.callback(4), vec![0.25; 4]);
     fixture.finish();

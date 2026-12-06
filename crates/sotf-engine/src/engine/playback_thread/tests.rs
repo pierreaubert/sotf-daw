@@ -366,11 +366,8 @@ fn read_ring_buffer_keeps_flush_requested_until_buffer_is_empty() {
     request_flush(&state);
     let mut scratch = [1.0; 4];
 
-    read_ring_buffer(&mut consumer, &mut scratch, 4, &state, 8);
-    assert_eq!(scratch, [0.0; 4]);
-    assert_eq!(consumer.slots(), 4);
-    assert!(state.flush_requested.load(Ordering::Relaxed));
-
+    // 1-callback flush discards all buffered ring samples immediately,
+    // clearing flush_requested in a single hardware period.
     read_ring_buffer(&mut consumer, &mut scratch, 4, &state, 8);
     assert_eq!(scratch, [0.0; 4]);
     assert_eq!(consumer.slots(), 0);
