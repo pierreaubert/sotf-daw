@@ -3243,23 +3243,46 @@ impl DawHost {
     }
 
     fn path_output_frames(&self, id: NodeId, frames: usize) -> usize {
+        let mut stack_memo = [None; 64];
+        if self.plugins.len() <= stack_memo.len() {
+            self.path_output_frames_memo(id, frames, &mut stack_memo[..self.plugins.len()])
+        } else {
+            let mut heap_memo = vec![None; self.plugins.len()];
+            self.path_output_frames_memo(id, frames, &mut heap_memo)
+        }
+    }
+
+    fn path_output_frames_memo(
+        &self,
+        id: NodeId,
+        frames: usize,
+        memo: &mut [Option<usize>],
+    ) -> usize {
+        if let Some(cached) = memo.get(id).copied().flatten() {
+            return cached;
+        }
         let input_frames = self
             .predecessors
             .get(id)
             .into_iter()
             .flatten()
-            .map(|edge| self.path_output_frames(edge.from_node, frames))
+            .map(|edge| self.path_output_frames_memo(edge.from_node, frames, memo))
             .max()
             .unwrap_or(frames);
-        if self.nodes[&id].bypassed {
-            return input_frames;
+        let result = if self.nodes[&id].bypassed {
+            input_frames
+        } else {
+            Self::plugin_output_frames_for_input_isolated(
+                self.plugins[id].as_ref().unwrap().as_ref(),
+                id,
+                &self.nodes[&id].name,
+                input_frames,
+            )
+        };
+        if let Some(slot) = memo.get_mut(id) {
+            *slot = Some(result);
         }
-        Self::plugin_output_frames_for_input_isolated(
-            self.plugins[id].as_ref().unwrap().as_ref(),
-            id,
-            &self.nodes[&id].name,
-            input_frames,
-        )
+        result
     }
 
     /// Stream-independent upper bound on whole-host production for `f`
@@ -3288,20 +3311,48 @@ impl DawHost {
     /// [`Self::path_output_frames`]. Bypassed nodes pass the count
     /// through; any unknown envelope answers `None`.
     fn path_output_envelope(&self, id: NodeId, frames: usize) -> Option<usize> {
+        let mut stack_memo = [None; 64];
+        if self.plugins.len() <= stack_memo.len() {
+            self.path_output_envelope_memo(id, frames, &mut stack_memo[..self.plugins.len()])
+        } else {
+            let mut heap_memo = vec![None; self.plugins.len()];
+            self.path_output_envelope_memo(id, frames, &mut heap_memo)
+        }
+    }
+
+    fn path_output_envelope_memo(
+        &self,
+        id: NodeId,
+        frames: usize,
+        memo: &mut [Option<usize>],
+    ) -> Option<usize> {
+        if let Some(cached) = memo.get(id).copied().flatten() {
+            return Some(cached);
+        }
         let mut input_frames: Option<usize> = None;
         if let Some(predecessors) = self.predecessors.get(id) {
             for edge in predecessors {
-                let path = self.path_output_envelope(edge.from_node, frames)?;
+                let path = self.path_output_envelope_memo(edge.from_node, frames, memo)?;
                 input_frames = Some(input_frames.map_or(path, |current| current.max(path)));
             }
         }
         let input_frames = input_frames.unwrap_or(frames);
         let node = self.nodes.get(&id)?;
-        if node.bypassed {
-            return Some(input_frames);
+        let result = if node.bypassed {
+            input_frames
+        } else {
+            let plugin = self.plugins.get(id)?.as_ref()?;
+            Self::plugin_output_frames_envelope_isolated(
+                plugin.as_ref(),
+                id,
+                &node.name,
+                input_frames,
+            )?
+        };
+        if let Some(slot) = memo.get_mut(id) {
+            *slot = Some(result);
         }
-        let plugin = self.plugins.get(id)?.as_ref()?;
-        Self::plugin_output_frames_envelope_isolated(plugin.as_ref(), id, &node.name, input_frames)
+        Some(result)
     }
 
     /// Largest per-call node-buffer need at MAX_BLOCK_FRAMES: the block
@@ -10404,6 +10455,24 @@ impl DawHost {
     }
 
     fn path_latency_ticks(&self, id: NodeId, clock: ExactClock) -> Result<u128, String> {
+        let mut stack_memo = [None; 64];
+        if self.plugins.len() <= stack_memo.len() {
+            self.path_latency_ticks_memo(id, clock, &mut stack_memo[..self.plugins.len()])
+        } else {
+            let mut heap_memo = vec![None; self.plugins.len()];
+            self.path_latency_ticks_memo(id, clock, &mut heap_memo)
+        }
+    }
+
+    fn path_latency_ticks_memo(
+        &self,
+        id: NodeId,
+        clock: ExactClock,
+        memo: &mut [Option<u128>],
+    ) -> Result<u128, String> {
+        if let Some(cached) = memo.get(id).copied().flatten() {
+            return Ok(cached);
+        }
         let own = if self.nodes.get(&id).is_some_and(|node| node.bypassed) {
             0
         } else {
@@ -10421,13 +10490,20 @@ impl DawHost {
         let edges = self.predecessors.get(id).unwrap_or(&self.edges);
         let mut predecessors = edges.iter().filter(|edge| edge.to_node == id);
         let Some(first) = predecessors.next() else {
+            if let Some(slot) = memo.get_mut(id) {
+                *slot = Some(own_ticks);
+            }
             return Ok(own_ticks);
         };
-        let first_ticks = self.path_latency_ticks(first.from_node, clock)?;
+        let first_ticks = self.path_latency_ticks_memo(first.from_node, clock, memo)?;
         if predecessors.next().is_none() {
-            return own_ticks
+            let total = own_ticks
                 .checked_add(first_ticks)
-                .ok_or_else(|| "Graph latency exceeds the exact clock range".to_owned());
+                .ok_or_else(|| "Graph latency exceeds the exact clock range".to_owned())?;
+            if let Some(slot) = memo.get_mut(id) {
+                *slot = Some(total);
+            }
+            return Ok(total);
         }
         let input_rate = self
             .node_input_sample_rates
@@ -10440,7 +10516,7 @@ impl DawHost {
                 .filter(|edge| edge.to_node == id)
                 .try_fold(0_usize, |maximum, edge| {
                     let frames = Self::latency_ticks_to_frames(
-                        self.path_latency_ticks(edge.from_node, clock)?,
+                        self.path_latency_ticks_memo(edge.from_node, clock, memo)?,
                         clock,
                         input_rate,
                     )?;
@@ -10451,7 +10527,7 @@ impl DawHost {
                 .iter()
                 .filter(|edge| edge.to_node == id)
                 .try_fold(0_u128, |maximum, edge| {
-                    let ticks = self.path_latency_ticks(edge.from_node, clock)?;
+                    let ticks = self.path_latency_ticks_memo(edge.from_node, clock, memo)?;
                     let frames = Self::latency_ticks_to_frames(ticks, clock, input_rate)?;
                     let compensation = (max_frames - frames) as u128;
                     let compensation_ticks = compensation
@@ -10464,9 +10540,13 @@ impl DawHost {
                     })?;
                     Ok::<_, String>(maximum.max(candidate))
                 })?;
-        own_ticks
+        let total = own_ticks
             .checked_add(predecessor_ticks)
-            .ok_or_else(|| "Graph latency exceeds the exact clock range".to_owned())
+            .ok_or_else(|| "Graph latency exceeds the exact clock range".to_owned())?;
+        if let Some(slot) = memo.get_mut(id) {
+            *slot = Some(total);
+        }
+        Ok(total)
     }
     /// Compute the cumulative latency from graph inputs to each node, then create
     /// compensation delay buffers for edges feeding into merge points where path
