@@ -410,27 +410,42 @@ impl PeriodTracker {
     }
 
     fn recompute(&mut self, now: u64) {
-        let sample = |index: usize| -> f32 {
-            // Window index 0 is the oldest sample, ending at `now`.
-            let seq = now - (TRACK_WINDOW - 1) as u64 + index as u64;
-            self.ring[(seq % TRACK_WINDOW as u64) as usize]
-        };
-        let mut energy = 0.0_f32;
+        // `self.ring` holds binary 0.0 / 1.0 triggers, so autocorrelation at lag
+        // `L` equals the number of trigger index pairs `(i, j)` with `j - i == L`.
+        // Collecting active indices into a fixed stack buffer avoids ~360k dense
+        // zero-multiplies per recompute while producing bit-identical results.
+        let mut ones = [0u16; TRACK_WINDOW];
+        let mut ones_len = 0usize;
+        let base_seq = now - (TRACK_WINDOW - 1) as u64;
         for index in 0..TRACK_WINDOW {
-            energy += sample(index).powi(2);
+            let seq = base_seq + index as u64;
+            if self.ring[(seq % TRACK_WINDOW as u64) as usize] != 0.0 {
+                ones[ones_len] = index as u16;
+                ones_len += 1;
+            }
         }
+        let energy = ones_len as f32;
         if energy < TRACK_MIN_ENERGY {
             self.locked_period = None;
             return;
         }
+        let mut counts = [0u16; MAX_PERIOD_SAMPLES + 1];
+        for i in 0..ones_len {
+            let a = ones[i] as usize;
+            for &b_u16 in &ones[i + 1..ones_len] {
+                let diff = b_u16 as usize - a;
+                if diff > MAX_PERIOD_SAMPLES {
+                    break;
+                }
+                if diff >= MIN_PERIOD_SAMPLES {
+                    counts[diff] += 1;
+                }
+            }
+        }
         let mut best_lag = MIN_PERIOD_SAMPLES;
         let mut best_norm = 0.0_f32;
         for lag in MIN_PERIOD_SAMPLES..=MAX_PERIOD_SAMPLES {
-            let mut corr = 0.0_f32;
-            for index in lag..TRACK_WINDOW {
-                corr += sample(index) * sample(index - lag);
-            }
-            let norm = corr / energy;
+            let norm = counts[lag] as f32 / energy;
             if norm > best_norm {
                 best_norm = norm;
                 best_lag = lag;
