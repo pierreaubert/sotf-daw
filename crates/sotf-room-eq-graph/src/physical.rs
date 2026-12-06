@@ -267,6 +267,17 @@ pub(super) fn build_physical_room_eq_graph(
         ));
     }
 
+    let mut output_tails = Vec::with_capacity(physical.outputs.len());
+    for (output, sum) in physical.outputs.iter().zip(output_sums) {
+        let Some(mut tail) = sum else { continue };
+        for plugin in native_plugins(&output.plugins, width)? {
+            let node = add(plugin.plugin_type.clone(), plugin.parameters.clone());
+            edges.push(PluginGraphEdgeConfig::new(tail, node));
+            tail = node;
+        }
+        output_tails.push(tail);
+    }
+
     let mut egress = vec![0.0_f32; output_count * width];
     for index in 0..output_count {
         egress[index * width + index] = 1.0;
@@ -278,13 +289,7 @@ pub(super) fn build_physical_room_eq_graph(
             "output_channels": output_count, "matrix": egress,
         }),
     );
-    for (output, sum) in physical.outputs.iter().zip(output_sums) {
-        let Some(mut tail) = sum else { continue };
-        for plugin in native_plugins(&output.plugins, width)? {
-            let node = add(plugin.plugin_type.clone(), plugin.parameters.clone());
-            edges.push(PluginGraphEdgeConfig::new(tail, node));
-            tail = node;
-        }
+    for tail in output_tails {
         edges.push(PluginGraphEdgeConfig::new(tail, merge));
     }
     Ok(PluginGraphConfig { nodes, edges })
