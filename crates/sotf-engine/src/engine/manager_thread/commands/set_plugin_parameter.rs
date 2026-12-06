@@ -53,7 +53,13 @@ impl ManagerCommandHandler for SetPluginParameterCommand {
                         .playback
                         .reconfigure(output_sample_rate, playback_channels)
                     {
-                        Ok(actual) => (actual.channels, actual.sample_rate),
+                        Ok(actual) => {
+                            super::super::thread_event_visitor::adopt_output_generation(
+                                &mut new_state,
+                                actual.output_generation,
+                            );
+                            (actual.channels, actual.sample_rate)
+                        }
                         Err(error) => {
                             let reason = format!(
                                 "Parameter update committed, but playback output reconfiguration failed: {error}"

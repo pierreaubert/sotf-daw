@@ -714,6 +714,22 @@ pub(super) fn handle_processing_command(
                         plugin_index
                     );
                     let output_channels = state.host.output_channels();
+                    if output_channels != state.channels && state.prev_host.is_some() {
+                        // A channel-count change invalidates an active crossfade's
+                        // `prev_process_buffer` geometry; retire `prev_host` immediately.
+                        if let Some(host) = state.prev_host.take() {
+                            let old_path_delay = std::mem::take(&mut state.old_path_delay);
+                            let new_path_delay = std::mem::take(&mut state.new_path_delay);
+                            state.retire(GcItem::HostTransition {
+                                host,
+                                old_path_delay,
+                                new_path_delay,
+                            });
+                        }
+                        state.crossfade_progress = 1.0;
+                        state.crossfade_frames = 0;
+                        state.crossfade_through_silence = false;
+                    }
                     state.channels = output_channels;
                     let output_sample_rate =
                         match state.host.output_sample_rate_native(state.sample_rate) {
