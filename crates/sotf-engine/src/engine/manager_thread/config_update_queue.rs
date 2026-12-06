@@ -123,6 +123,18 @@ impl ConfigUpdateQueue {
         true
     }
 
+    /// Discard any queued file-watcher/signal config reloads after a direct
+    /// user chain or graph update supersedes them.
+    pub(super) fn clear_pending(&mut self) {
+        if !self.queue.is_empty() {
+            log::debug!(
+                "[Manager Thread] Clearing {} superseded queued config update(s)",
+                self.queue.len()
+            );
+            self.queue.clear();
+        }
+    }
+
     /// Check if we can start processing the next update
     pub(super) fn can_process_next(&self) -> bool {
         !self.update_in_progress && !self.queue.is_empty()

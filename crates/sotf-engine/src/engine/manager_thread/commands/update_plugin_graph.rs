@@ -24,7 +24,10 @@ impl ManagerCommandHandler for UpdatePluginGraphCommand {
             ctx.config.oversampling_policy,
             Some(ctx.config.frame_size),
         ) {
-            Ok(()) => ManagerResponse::Ok,
+            Ok(()) => {
+                ctx.config_queue.clear_pending();
+                ManagerResponse::Ok
+            }
             Err(e) => {
                 let message = e.to_string();
                 ManagerResponse::Error(message)

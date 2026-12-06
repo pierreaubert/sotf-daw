@@ -43,6 +43,7 @@ impl ManagerCommandHandler for UpdatePluginChainCommand {
             ctx.config.oversampling_policy,
         ) {
             Ok(()) => {
+                ctx.config_queue.clear_pending();
                 log::trace!("[Manager Thread] UpdatePluginChain: Update applied successfully");
                 ManagerResponse::Ok
             }
