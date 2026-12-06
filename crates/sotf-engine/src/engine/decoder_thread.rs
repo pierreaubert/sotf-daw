@@ -143,6 +143,49 @@ impl DecoderThread {
         Ok(request_id)
     }
 
+    pub fn recv_response_for(
+        &self,
+        request_id: u64,
+        timeout: std::time::Duration,
+    ) -> Result<DecoderResponse, std::sync::mpsc::RecvTimeoutError> {
+        let deadline = std::time::Instant::now() + timeout;
+        let mut inbox = self
+            .response_inbox
+            .lock()
+            .map_err(|_| std::sync::mpsc::RecvTimeoutError::Disconnected)?;
+        if let Some(response) = inbox.buffered.remove(&request_id) {
+            return Ok(response);
+        }
+
+        loop {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            let response = if remaining.is_zero() {
+                match inbox.rx.try_recv() {
+                    Ok(r) => r,
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        return Err(std::sync::mpsc::RecvTimeoutError::Timeout);
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        return Err(std::sync::mpsc::RecvTimeoutError::Disconnected);
+                    }
+                }
+            } else {
+                inbox.rx.recv_timeout(remaining)?
+            };
+            let Some(response_id) = inbox.pending.pop_front() else {
+                log::warn!("[Decoder Thread] Received an acknowledgement with no pending request");
+                continue;
+            };
+            if inbox.abandoned.remove(&response_id) {
+                continue;
+            }
+            if response_id == request_id {
+                return Ok(response);
+            }
+            inbox.buffered.insert(response_id, response);
+        }
+    }
+
     pub fn try_recv_response_for(&self, request_id: u64) -> Option<DecoderResponse> {
         let mut inbox = self.response_inbox.lock().ok()?;
         if let Some(response) = inbox.buffered.remove(&request_id) {

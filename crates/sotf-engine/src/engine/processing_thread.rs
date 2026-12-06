@@ -249,6 +249,51 @@ impl ProcessingThread {
         );
     }
 
+    pub fn recv_response_for(
+        &self,
+        request_id: u64,
+        timeout: std::time::Duration,
+    ) -> Result<ProcessingResponse, std::sync::mpsc::RecvTimeoutError> {
+        let deadline = std::time::Instant::now() + timeout;
+        let mut inbox = self
+            .response_inbox
+            .lock()
+            .map_err(|_| std::sync::mpsc::RecvTimeoutError::Disconnected)?;
+        if let Some(response) = inbox.buffered.remove(&request_id) {
+            if let Ok(mut tickets) = self.request_tickets.lock() {
+                tickets.remove(&request_id);
+            }
+            return Ok(response);
+        }
+
+        loop {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            let reply = if remaining.is_zero() {
+                match inbox.rx.try_recv() {
+                    Ok(r) => r,
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        return Err(std::sync::mpsc::RecvTimeoutError::Timeout);
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        return Err(std::sync::mpsc::RecvTimeoutError::Disconnected);
+                    }
+                }
+            } else {
+                inbox.rx.recv_timeout(remaining)?
+            };
+            if let Ok(mut tickets) = self.request_tickets.lock() {
+                tickets.remove(&reply.id);
+            }
+            if inbox.abandoned.remove(&reply.id) {
+                continue;
+            }
+            if reply.id == request_id {
+                return Ok(reply.response);
+            }
+            inbox.buffered.insert(reply.id, reply.response);
+        }
+    }
+
     pub fn try_recv_response_for(&self, request_id: u64) -> Option<ProcessingResponse> {
         let mut inbox = self.response_inbox.lock().ok()?;
         if let Some(response) = inbox.buffered.remove(&request_id) {

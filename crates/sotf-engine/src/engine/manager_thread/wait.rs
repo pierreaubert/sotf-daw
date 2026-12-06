@@ -1,6 +1,6 @@
 use super::super::{DecoderThread, ProcessingThread};
-use super::consts::SPIN_MS_SLEEP_MANAGER;
 use super::error::ConfigError;
+use std::sync::mpsc::RecvTimeoutError;
 
 pub(in crate::engine::manager_thread) fn wait_for_processing_ack(
     processing: &ProcessingThread,
@@ -12,38 +12,48 @@ pub(in crate::engine::manager_thread) fn wait_for_processing_ack(
     let mut reconciling_claimed_request = false;
 
     loop {
-        if let Some(response) = processing.try_recv_response_for(request_id) {
-            match response {
-                super::super::ProcessingResponse::Ok => return Ok(()),
-                super::super::ProcessingResponse::Error(e) => return Err(e),
-                _ => continue,
+        let active_deadline = if reconciling_claimed_request {
+            reconciliation_deadline
+        } else {
+            deadline
+        };
+        let remaining = active_deadline.saturating_duration_since(std::time::Instant::now());
+
+        match processing.recv_response_for(request_id, remaining) {
+            Ok(super::super::ProcessingResponse::Ok) => return Ok(()),
+            Ok(super::super::ProcessingResponse::Error(e)) => return Err(e),
+            Ok(_) => continue,
+            Err(RecvTimeoutError::Disconnected) => {
+                processing.abandon_request(request_id);
+                return Err(
+                    "Processing thread stopped while completing a claimed command".to_string(),
+                );
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                if !reconciling_claimed_request {
+                    if !processing.cancel_request(request_id) {
+                        reconciling_claimed_request = true;
+                        continue;
+                    }
+                    processing.abandon_request(request_id);
+                    return Err(format!(
+                        "Timed out waiting for processing thread acknowledgment after {}ms",
+                        timeout.as_millis()
+                    ));
+                }
+                if processing.is_finished() {
+                    processing.abandon_request(request_id);
+                    return Err(
+                        "Processing thread stopped while completing a claimed command".to_string(),
+                    );
+                }
+                processing.quarantine();
+                processing.abandon_request(request_id);
+                return Err(
+                    "Processing worker quarantined after a claimed command stalled".into(),
+                );
             }
         }
-
-        if !reconciling_claimed_request && std::time::Instant::now() >= deadline {
-            if !reconciling_claimed_request && !processing.cancel_request(request_id) {
-                reconciling_claimed_request = true;
-                continue;
-            }
-            processing.abandon_request(request_id);
-            return Err(format!(
-                "Timed out waiting for processing thread acknowledgment after {}ms",
-                timeout.as_millis()
-            ));
-        }
-
-        if reconciling_claimed_request && processing.is_finished() {
-            processing.abandon_request(request_id);
-            return Err("Processing thread stopped while completing a claimed command".to_string());
-        }
-
-        if reconciling_claimed_request && std::time::Instant::now() >= reconciliation_deadline {
-            processing.quarantine();
-            processing.abandon_request(request_id);
-            return Err("Processing worker quarantined after a claimed command stalled".into());
-        }
-
-        std::thread::sleep(std::time::Duration::from_millis(SPIN_MS_SLEEP_MANAGER));
     }
 }
 
@@ -55,43 +65,56 @@ pub(in crate::engine::manager_thread) fn wait_for_parameter_update(
     let deadline = std::time::Instant::now() + timeout;
     let reconciliation_deadline = deadline + timeout.min(std::time::Duration::from_secs(1));
     let mut reconciling_claimed_request = false;
+
     loop {
-        if let Some(response) = processing.try_recv_response_for(request_id) {
-            match response {
-                super::super::ProcessingResponse::ParameterUpdated {
-                    output_channels,
-                    output_sample_rate,
-                    latency_samples,
-                } => return Ok((output_channels, output_sample_rate, latency_samples)),
-                super::super::ProcessingResponse::Error(e) => return Err(e),
-                _ => continue,
+        let active_deadline = if reconciling_claimed_request {
+            reconciliation_deadline
+        } else {
+            deadline
+        };
+        let remaining = active_deadline.saturating_duration_since(std::time::Instant::now());
+
+        match processing.recv_response_for(request_id, remaining) {
+            Ok(super::super::ProcessingResponse::ParameterUpdated {
+                output_channels,
+                output_sample_rate,
+                latency_samples,
+            }) => return Ok((output_channels, output_sample_rate, latency_samples)),
+            Ok(super::super::ProcessingResponse::Error(e)) => return Err(e),
+            Ok(_) => continue,
+            Err(RecvTimeoutError::Disconnected) => {
+                processing.abandon_request(request_id);
+                return Err(
+                    "Processing thread stopped while completing a claimed parameter update"
+                        .to_string(),
+                );
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                if !reconciling_claimed_request {
+                    if !processing.cancel_request(request_id) {
+                        reconciling_claimed_request = true;
+                        continue;
+                    }
+                    processing.abandon_request(request_id);
+                    return Err(format!(
+                        "Timed out waiting for parameter update after {}ms",
+                        timeout.as_millis()
+                    ));
+                }
+                if processing.is_finished() {
+                    processing.abandon_request(request_id);
+                    return Err(
+                        "Processing thread stopped while completing a claimed parameter update"
+                            .to_string(),
+                    );
+                }
+                processing.quarantine();
+                processing.abandon_request(request_id);
+                return Err(
+                    "Processing worker quarantined after a claimed parameter update stalled".into(),
+                );
             }
         }
-        if !reconciling_claimed_request && std::time::Instant::now() >= deadline {
-            if !reconciling_claimed_request && !processing.cancel_request(request_id) {
-                reconciling_claimed_request = true;
-                continue;
-            }
-            processing.abandon_request(request_id);
-            return Err(format!(
-                "Timed out waiting for parameter update after {}ms",
-                timeout.as_millis()
-            ));
-        }
-        if reconciling_claimed_request && processing.is_finished() {
-            processing.abandon_request(request_id);
-            return Err(
-                "Processing thread stopped while completing a claimed parameter update".to_string(),
-            );
-        }
-        if reconciling_claimed_request && std::time::Instant::now() >= reconciliation_deadline {
-            processing.quarantine();
-            processing.abandon_request(request_id);
-            return Err(
-                "Processing worker quarantined after a claimed parameter update stalled".into(),
-            );
-        }
-        std::thread::sleep(std::time::Duration::from_millis(SPIN_MS_SLEEP_MANAGER));
     }
 }
 
@@ -107,61 +130,67 @@ pub(in crate::engine::manager_thread) fn wait_for_plugin_chain_update(
     let mut reconciling_committed_update = false;
 
     loop {
-        if let Some(response) = processing.try_recv_response_for(request_id) {
-            match response {
-                super::super::ProcessingResponse::PluginChainUpdated {
-                    generation: response_generation,
-                    output_channels,
-                    output_sample_rate,
-                    latency_samples,
-                    ..
-                } if response_generation == generation => {
-                    return Ok((output_channels, output_sample_rate, latency_samples));
-                }
-                super::super::ProcessingResponse::PluginChainUpdated { .. } => continue,
-                super::super::ProcessingResponse::Error(reason) => {
-                    return Err(ConfigError::ProcessingError { reason });
-                }
+        let active_deadline = if reconciling_committed_update {
+            reconciliation_deadline
+        } else {
+            deadline
+        };
+        let remaining = active_deadline.saturating_duration_since(std::time::Instant::now());
+
+        match processing.recv_response_for(request_id, remaining) {
+            Ok(super::super::ProcessingResponse::PluginChainUpdated {
+                generation: response_generation,
+                output_channels,
+                output_sample_rate,
+                latency_samples,
+                ..
+            }) if response_generation == generation => {
+                return Ok((output_channels, output_sample_rate, latency_samples));
+            }
+            Ok(super::super::ProcessingResponse::PluginChainUpdated { .. }) => continue,
+            Ok(super::super::ProcessingResponse::Error(reason)) => {
+                return Err(ConfigError::ProcessingError { reason });
+            }
+            Ok(
                 super::super::ProcessingResponse::PluginData(_)
                 | super::super::ProcessingResponse::ParameterUpdated { .. }
-                | super::super::ProcessingResponse::Ok => {
-                    continue;
+                | super::super::ProcessingResponse::Ok,
+            ) => continue,
+            Err(RecvTimeoutError::Disconnected) => {
+                processing.invalidate_host_update(generation);
+                return Err(ConfigError::ProcessingError {
+                    reason: "Processing thread stopped after claiming a host update before it acknowledged the terminal state".to_string(),
+                });
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                if !reconciling_committed_update {
+                    if !ticket.cancel() {
+                        // Processing atomically claimed the update before our timeout.
+                        // It is no longer cancellable, so reconcile its matching ACK
+                        // instead of returning a false failure for a committed host.
+                        reconciling_committed_update = true;
+                        continue;
+                    }
+                    processing.invalidate_host_update(generation);
+                    return Err(ConfigError::TimeoutError {
+                        waited_ms: timeout.as_millis() as u64,
+                    });
                 }
+                if processing.is_finished() {
+                    processing.invalidate_host_update(generation);
+                    return Err(ConfigError::ProcessingError {
+                        reason: "Processing thread stopped after claiming a host update before it acknowledged the terminal state".to_string(),
+                    });
+                }
+                processing.quarantine();
+                processing.invalidate_host_update(generation);
+                processing.abandon_request(request_id);
+                return Err(ConfigError::ProcessingError {
+                    reason: "Processing worker quarantined after a claimed host update stalled"
+                        .into(),
+                });
             }
         }
-
-        if !reconciling_committed_update && std::time::Instant::now() >= deadline {
-            if !reconciling_committed_update && !ticket.cancel() {
-                // Processing atomically claimed the update before our timeout.
-                // It is no longer cancellable, so reconcile its matching ACK
-                // instead of returning a false failure for a committed host.
-                reconciling_committed_update = true;
-                continue;
-            }
-
-            processing.invalidate_host_update(generation);
-            return Err(ConfigError::TimeoutError {
-                waited_ms: timeout.as_millis() as u64,
-            });
-        }
-
-        if reconciling_committed_update && processing.is_finished() {
-            processing.invalidate_host_update(generation);
-            return Err(ConfigError::ProcessingError {
-                reason: "Processing thread stopped after claiming a host update before it acknowledged the terminal state".to_string(),
-            });
-        }
-
-        if reconciling_committed_update && std::time::Instant::now() >= reconciliation_deadline {
-            processing.quarantine();
-            processing.invalidate_host_update(generation);
-            processing.abandon_request(request_id);
-            return Err(ConfigError::ProcessingError {
-                reason: "Processing worker quarantined after a claimed host update stalled".into(),
-            });
-        }
-
-        std::thread::sleep(std::time::Duration::from_millis(SPIN_MS_SLEEP_MANAGER));
     }
 }
 
@@ -170,24 +199,21 @@ pub(in crate::engine::manager_thread) fn wait_for_decoder_ack(
     request_id: u64,
     timeout: std::time::Duration,
 ) -> Result<(), String> {
-    let start = std::time::Instant::now();
-
-    while start.elapsed() < timeout {
-        if let Some(response) = decoder.try_recv_response_for(request_id) {
-            return match response {
-                super::super::DecoderResponse::Ok => Ok(()),
-                super::super::DecoderResponse::Error(e) => Err(e),
-            };
+    match decoder.recv_response_for(request_id, timeout) {
+        Ok(super::super::DecoderResponse::Ok) => Ok(()),
+        Ok(super::super::DecoderResponse::Error(e)) => Err(e),
+        Err(RecvTimeoutError::Disconnected) => {
+            decoder.abandon_request(request_id);
+            Err("Decoder thread exited before acknowledging command".to_string())
         }
-
-        std::thread::sleep(std::time::Duration::from_millis(SPIN_MS_SLEEP_MANAGER));
+        Err(RecvTimeoutError::Timeout) => {
+            decoder.abandon_request(request_id);
+            Err(format!(
+                "Timed out waiting for decoder thread acknowledgment after {}ms",
+                timeout.as_millis()
+            ))
+        }
     }
-
-    decoder.abandon_request(request_id);
-    Err(format!(
-        "Timed out waiting for decoder thread acknowledgment after {}ms",
-        timeout.as_millis()
-    ))
 }
 
 #[cfg(test)]
