@@ -985,3 +985,19 @@ fn test_default_shared_memory_path_is_user_isolated() {
         path_str
     );
 }
+
+#[test]
+fn test_open_rejects_zero_sample_rate_and_uses_raw_mmap() {
+    let temp_file = NamedTempFile::new().expect("Failed to create temp file");
+    let buffer =
+        SharedAudioBuffer::create_or_open(temp_file.path(), 48_000, 16, 2).expect("create");
+    // SharedAudioBuffer must hold MmapRaw to avoid &mut [u8] aliasing UB across processes.
+    let _: &memmap2::MmapRaw = &buffer.mmap;
+
+    // Corrupt sample_rate to 0 and verify open() rejects it.
+    buffer.header().sample_rate.store(0, Ordering::Release);
+    let err = SharedAudioBuffer::open(temp_file.path())
+        .err()
+        .expect("open() must reject sample_rate == 0");
+    assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+}

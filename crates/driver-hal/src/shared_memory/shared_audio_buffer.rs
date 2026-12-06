@@ -35,7 +35,7 @@ use super::validate::open_existing_shared_memory_file;
 #[cfg(test)]
 use super::validate::open_shared_memory_file;
 use crate::reader_state::ReaderIdentity;
-use memmap2::MmapMut;
+use memmap2::MmapRaw;
 use std::io;
 #[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
@@ -57,7 +57,7 @@ use consts::CONFIGURING_IO_MASK;
 
 /// Shared audio buffer for communication with Swift HAL driver
 pub struct SharedAudioBuffer {
-    pub(super) mmap: MmapMut,
+    pub(super) mmap: MmapRaw,
     pub(super) path: PathBuf,
     #[cfg(unix)]
     pub(super) backing_device: u64,
@@ -429,7 +429,7 @@ impl SharedAudioBuffer {
         // valid for the length we set. Cross-process truncation under us
         // would SIGBUS the next access; we mitigate that by the per-UID
         // path which enforces one daemon per user.
-        let mmap = unsafe { MmapMut::map_mut(&file)? };
+        let mmap = MmapRaw::map_raw(&file)?;
         let mut buffer = Self {
             backing_length: mmap.len() as u64,
             descriptor_server: None,
@@ -571,7 +571,7 @@ impl SharedAudioBuffer {
             // SAFETY: create_region validated an allocated Darwin shm extent.
             // Its size cannot change, and the unpublished object has no audio
             // participants until the fully initialized rendezvous is renamed.
-            let mmap = unsafe { memmap2::MmapOptions::new().len(length).map_mut(&region)? };
+            let mmap = memmap2::MmapOptions::new().len(length).map_raw(&region)?;
             let mut replacement = Self {
                 mmap,
                 path: path.to_path_buf(),
@@ -702,18 +702,18 @@ impl SharedAudioBuffer {
     ) -> io::Result<Self> {
         // SAFETY: supplied by open_brokered's immutable descriptor validation,
         // or by the explicit unsafe fixture constructor's caller contract.
-        let mmap = unsafe { memmap2::MmapOptions::new().len(length).map_mut(&file)? };
+        let mmap = memmap2::MmapOptions::new().len(length).map_raw(&file)?;
 
         let header_size = std::mem::size_of::<SharedAudioHeader>();
         let audio_offset = (header_size + 63) & !63;
 
-        if mmap.len() < header_size {
+        if mmap.len() < audio_offset {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 format!(
                     "Shared memory too small for header: {} bytes, need {} bytes",
                     mmap.len(),
-                    header_size
+                    audio_offset
                 ),
             ));
         }
@@ -746,12 +746,12 @@ impl SharedAudioBuffer {
         let channel_count = header.channel_count.load(Ordering::Acquire) as usize;
         let sample_rate = header.sample_rate.load(Ordering::Acquire);
 
-        if buffer_frames == 0 || channel_count == 0 {
+        if buffer_frames == 0 || channel_count == 0 || sample_rate == 0 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 format!(
-                    "Invalid shared memory configuration: buffer_frames={}, channel_count={}",
-                    buffer_frames, channel_count
+                    "Invalid shared memory configuration: buffer_frames={}, channel_count={}, sample_rate={}",
+                    buffer_frames, channel_count, sample_rate
                 ),
             ));
         }
@@ -766,10 +766,18 @@ impl SharedAudioBuffer {
             ));
         }
 
-        let audio_capacity =
-            ring_capacity_samples(buffer_frames, channel_count, sample_rate).unwrap_or(usize::MAX);
-
-        let required_size = audio_offset + audio_capacity * std::mem::size_of::<f32>();
+        let required_size = ring_capacity_samples(buffer_frames, channel_count, sample_rate)
+            .and_then(|audio_capacity| audio_capacity.checked_mul(std::mem::size_of::<f32>()))
+            .and_then(|audio_bytes| audio_offset.checked_add(audio_bytes))
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "Shared memory geometry overflow: buffer_frames={}, channel_count={}, sample_rate={}",
+                        buffer_frames, channel_count, sample_rate
+                    ),
+                )
+            })?;
         if mmap.len() < required_size {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
