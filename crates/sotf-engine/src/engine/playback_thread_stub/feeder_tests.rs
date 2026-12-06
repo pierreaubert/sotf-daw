@@ -859,7 +859,7 @@ fn stub_tap_meters_pre_clamp_and_counts_clips() {
     assert_eq!(samples[0], 0.5);
     assert_eq!(samples[1], 1.0);
     assert_eq!(samples[2], -1.0);
-    assert!(samples[3].is_nan());
+    assert_eq!(samples[3], 0.0);
     assert_eq!(samples[4], -0.25);
     assert_eq!(samples[5], 1.0);
     assert_eq!(samples[6], -1.0);

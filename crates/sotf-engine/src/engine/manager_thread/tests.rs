@@ -812,8 +812,9 @@ fn test_start_network_stream_server_updates_state_and_publishes_audio() {
     );
     assert_ne!(current.network_endpoint.port, 0);
 
+    // With 0 connected clients, publish() fast-paths without allocating or queueing.
     assert!(handle.publish(&[0.0, 0.0, 0.25, -0.25], 2, 2, 48_000));
-    assert_eq!(handle.stats().published_chunks, 1);
+    assert_eq!(handle.stats().published_chunks, 0);
 
     server.shutdown();
 }
