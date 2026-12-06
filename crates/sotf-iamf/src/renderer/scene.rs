@@ -147,12 +147,13 @@ impl SceneRenderer {
                     ch_idx += n_ch;
                 }
 
-                // Apply demixing matrix: ambi[acn] = sum(demix[acn][ss_ch] * ss[ss_ch])
+                // Apply demixing matrix (IAMF §3.6.3.2 / RFC 8486 column-major):
+                // ambi[acn] = sum_ss(demix[ss_ch * ambi_channels + acn] * ss[ss_ch])
                 for frame in 0..num_frames {
                     for acn in 0..self.ambi_channels {
                         let mut sum = 0.0_f32;
                         for ss_ch in 0..ss_channels {
-                            let matrix_idx = acn * ss_channels + ss_ch;
+                            let matrix_idx = ss_ch * self.ambi_channels + acn;
                             if matrix_idx < self.demixing_matrix.len() {
                                 sum += self.demixing_matrix[matrix_idx]
                                     * self.ss_buf[frame * ss_channels + ss_ch];

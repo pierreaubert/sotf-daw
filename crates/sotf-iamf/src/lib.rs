@@ -326,11 +326,19 @@ impl IamfDecoder {
             output_layout: sub_mix.output_layout,
         };
 
-        // Pre-allocate decode scratch buffers
+        // Pre-allocate decode scratch buffers (bounded to prevent OOM DoS on crafted headers).
+        const MAX_IAMF_SAMPLES_PER_FRAME: usize = 65_536;
         let num_decoders = presentation.decoders.len();
         let frames_per_block = spec.num_samples_per_frame as usize;
+        if frames_per_block == 0 || frames_per_block > MAX_IAMF_SAMPLES_PER_FRAME {
+            return Err(IamfError::ParseError(format!(
+                "num_samples_per_frame {frames_per_block} out of range 1..={MAX_IAMF_SAMPLES_PER_FRAME}"
+            )));
+        }
         let out_ch = output_layout.total_channels;
-        let out_buf_len = frames_per_block * out_ch;
+        let out_buf_len = frames_per_block.checked_mul(out_ch).ok_or_else(|| {
+            IamfError::ParseError("IAMF output buffer size overflow".to_string())
+        })?;
 
         let decoded_bufs: Vec<Option<Vec<f32>>> = (0..num_decoders).map(|_| None).collect();
         let element_out_bufs: Vec<Vec<f32>> = (0..presentation.renderers.len())
