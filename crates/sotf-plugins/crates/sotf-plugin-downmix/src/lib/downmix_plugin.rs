@@ -484,10 +484,11 @@ impl DownmixPlugin {
                             right_gain: (effective_gain * pan_angle.sin()).max(0.0),
                         };
                     } else if azimuth < 1.0 {
-                        // Center channel
+                        // Center channel: center_gain_db (default -3 dB) already specifies
+                        // the per-ear fold-down attenuation (do not double-attenuate by 0.707).
                         self.target_coeffs[s.channel] = DownmixCoeffs {
-                            left_gain: c_lin * 0.707,
-                            right_gain: c_lin * 0.707,
+                            left_gain: c_lin,
+                            right_gain: c_lin,
                         };
                     } else if azimuth < 45.0 {
                         // Front L/R
@@ -553,12 +554,13 @@ impl DownmixPlugin {
             .unwrap_or(0)
     }
 
-    /// Check if a speaker channel index is a surround channel.
+    /// Check if a speaker channel index is a surround channel (side/rear, |azimuth| >= 80°).
+    /// Excludes front wide speakers (WL/WR at ±60°).
     pub(super) fn is_surround_channel(&self, ch: usize) -> Option<usize> {
         if let Some(config) = self.speaker_config {
             let mut surround_idx = 0;
             for s in config.speakers {
-                if !s.is_lfe && s.azimuth.abs() >= 45.0 && s.elevation.abs() <= 10.0 {
+                if !s.is_lfe && s.azimuth.abs() >= 80.0 && s.elevation.abs() <= 10.0 {
                     if s.channel == ch {
                         return Some(surround_idx);
                     }
@@ -572,7 +574,7 @@ impl DownmixPlugin {
     /// Check if a speaker channel is a center channel (|azimuth| < 1°).
     pub(super) fn is_center_channel(&self, ch: usize) -> bool {
         self.speaker_config
-            .and_then(|cfg| cfg.speakers.get(ch))
+            .and_then(|cfg| cfg.speakers.iter().find(|s| s.channel == ch))
             .map(|s| !s.is_lfe && s.azimuth.abs() < 1.0 && s.elevation.abs() <= 10.0)
             .unwrap_or(false)
     }
@@ -685,7 +687,10 @@ impl DownmixPlugin {
             // Lt/Rt is encoded in the frequency domain so the surround branch is a
             // true unity-magnitude quadrature rotation. DC and Nyquist cannot carry
             // a real-signal quadrature component and are cleared below.
-            const ATTEN: f32 = std::f32::consts::FRAC_1_SQRT_2;
+            // Dolby Pro Logic / BS.775: Lt = L + 0.707*C - 0.707*j*S where
+            // S = 0.707*(Ls + Rs) => 0.5 (-6 dB) per surround channel avoids +3 dB overload.
+            const CENTER_ATTEN: f32 = std::f32::consts::FRAC_1_SQRT_2;
+            const SURROUND_ATTEN: f32 = 0.5;
             let quadrature = Complex::new(0.0, 1.0);
             for ch in 0..self.input_ch {
                 let channel_fft = &self.fft_output[ch * num_bins..(ch + 1) * num_bins];
@@ -694,12 +699,12 @@ impl DownmixPlugin {
                 }
                 if self.is_center_channel(ch) {
                     for (bin, &sample) in channel_fft.iter().enumerate() {
-                        self.out_freq_l[bin] += sample * ATTEN;
-                        self.out_freq_r[bin] += sample * ATTEN;
+                        self.out_freq_l[bin] += sample * CENTER_ATTEN;
+                        self.out_freq_r[bin] += sample * CENTER_ATTEN;
                     }
                 } else if self.is_surround_channel(ch).is_some() {
                     for (bin, &sample) in channel_fft.iter().enumerate() {
-                        let shifted = sample * quadrature * -ATTEN;
+                        let shifted = sample * quadrature * -SURROUND_ATTEN;
                         self.out_freq_l[bin] += shifted;
                         self.out_freq_r[bin] -= shifted;
                     }
@@ -777,10 +782,9 @@ impl DownmixPlugin {
                         }
                     }
 
-                    // Phase alignment is magnitude preserving: it may rotate the
-                    // ordinary downmix, but never replaces it with a linear sum of
-                    // input magnitudes. Confidence tends to zero when the phase
-                    // vector is unstable/cancelling, avoiding frame-to-frame flips.
+                    // Energy-preserving active phase alignment: recover energy lost to
+                    // out-of-phase channel cancellation (up to sqrt(sum |g_i X_i|^2))
+                    // without attenuating in-phase sums or shrinking magnitude during lerp.
                     for (ordinary, phase_vec, energy_sum) in [
                         (&mut self.out_freq_l[bin], phase_vec_l, energy_sum_l),
                         (&mut self.out_freq_r[bin], phase_vec_r, energy_sum_r),
@@ -790,10 +794,25 @@ impl DownmixPlugin {
                             let phase_norm = phase_norm_sq.sqrt();
                             let confidence = (phase_norm / energy_sum).clamp(0.0, 1.0);
                             let ordinary_mag = ordinary.norm();
-                            let aligned = phase_vec * (ordinary_mag / phase_norm);
+                            let target_mag = ordinary_mag.max(energy_sum.sqrt());
                             let effective_blend = blend * confidence;
-                            *ordinary =
-                                *ordinary * (1.0 - effective_blend) + aligned * effective_blend;
+                            let blended_mag =
+                                ordinary_mag + effective_blend * (target_mag - ordinary_mag);
+                            let u_aligned = phase_vec * (1.0 / phase_norm);
+                            let dir = if ordinary_mag > 1e-12 {
+                                let u_ord = *ordinary * (1.0 / ordinary_mag);
+                                let mixed =
+                                    u_ord * (1.0 - effective_blend) + u_aligned * effective_blend;
+                                let mixed_norm = mixed.norm();
+                                if mixed_norm > 1e-12 {
+                                    mixed * (1.0 / mixed_norm)
+                                } else {
+                                    u_aligned
+                                }
+                            } else {
+                                u_aligned
+                            };
+                            *ordinary = dir * blended_mag;
                         }
                     }
                 }
@@ -1006,7 +1025,6 @@ impl Plugin for DownmixPlugin {
         let calls = if !self.has_input
             || self.drain_remaining == Some(0)
             || !self.uses_spectral_path()
-            || !self.has_finite_support()
         {
             1
         } else {
@@ -1030,7 +1048,7 @@ impl Plugin for DownmixPlugin {
         if !output.len().is_multiple_of(2) {
             return Err("Downmix drain requires whole stereo frames".into());
         }
-        if !self.has_input || self.drain_remaining == Some(0) || !self.has_finite_support() {
+        if !self.has_input || self.drain_remaining == Some(0) {
             return Ok(PluginDrainResult::COMPLETE);
         }
         if !self.uses_spectral_path() {
