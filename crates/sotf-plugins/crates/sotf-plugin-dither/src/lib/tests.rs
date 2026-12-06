@@ -447,8 +447,8 @@ fn test_noise_shaping_feedback_excludes_dither_term() {
     let shaped = f64::from(input);
     let dithered = shaped + f64::from(tpdf) * f64::from(plugin.inv_scale);
     let quantized = (dithered * f64::from(plugin.scale)).round() * f64::from(plugin.inv_scale);
-    let expected_error = (quantized - dithered) as f32;
-    let stale_error = (quantized - shaped) as f32;
+    let expected_error = (quantized - shaped) as f32;
+    let unshaped_dither_error = (quantized - dithered) as f32;
 
     assert!(
         tpdf.abs() > 0.0,
@@ -456,15 +456,15 @@ fn test_noise_shaping_feedback_excludes_dither_term() {
     );
     assert!(
         (plugin.error_history[0][0] - expected_error).abs() < 1e-6,
-        "expected feedback residual to exclude explicit dither"
+        "expected Lipshitz-Vanderkooy-Wannamaker feedback residual `quantized - shaped`"
     );
     assert!(
-        (expected_error - stale_error).abs() > 1e-9,
+        (expected_error - unshaped_dither_error).abs() > 1e-9,
         "TPDF should distinguish the two residual definitions"
     );
     assert_eq!(
         plugin.error_history[0][0], expected_error,
-        "stored error history should match the quantizer-input residual"
+        "stored error history should match total quantizer+dither error"
     );
 }
 
@@ -1623,4 +1623,65 @@ fn seeded_plugin(channels: usize) -> DitherPlugin {
         .set_parameter(ParameterId::from("seed"), ParameterValue::Int(1))
         .unwrap();
     plugin
+}
+
+#[test]
+fn tpdf_with_noise_shaping_attenuates_3khz_band_by_over_12db() {
+    let n = 4096usize;
+    let sr = 48_000.0_f64;
+
+    let mut unshaped = DitherPlugin::from_params(
+        1,
+        DitherPluginParams {
+            seed: 42,
+            bit_depth: 0, // 16-bit
+            noise_shaping: false,
+            dither_type: 0, // TPDF
+        },
+    );
+    unshaped.initialize(sr).unwrap();
+    let mut buf_unshaped = vec![0.0_f32; n];
+    unshaped
+        .process_in_place(&mut buf_unshaped, &make_context(n))
+        .unwrap();
+
+    let mut shaped = DitherPlugin::from_params(
+        1,
+        DitherPluginParams {
+            seed: 42,
+            bit_depth: 0, // 16-bit
+            noise_shaping: true,
+            dither_type: 0, // TPDF
+        },
+    );
+    shaped.initialize(sr).unwrap();
+    let mut buf_shaped = vec![0.0_f32; n];
+    shaped
+        .process_in_place(&mut buf_shaped, &make_context(n))
+        .unwrap();
+
+    // Measure average power at 3 kHz (bin k = 256 at N=4096, sr=48000) across 2..4 kHz.
+    let band_power = |buf: &[f32]| -> f64 {
+        let mut total = 0.0_f64;
+        for k in 200..=300 {
+            let mut re = 0.0_f64;
+            let mut im = 0.0_f64;
+            let omega = 2.0 * std::f64::consts::PI * k as f64 / n as f64;
+            for (i, &x) in buf.iter().enumerate() {
+                let angle = omega * i as f64;
+                re += f64::from(x) * angle.cos();
+                im -= f64::from(x) * angle.sin();
+            }
+            total += re * re + im * im;
+        }
+        total
+    };
+
+    let p_unshaped = band_power(&buf_unshaped);
+    let p_shaped = band_power(&buf_shaped);
+    let reduction_db = 10.0 * (p_unshaped / p_shaped.max(1e-30)).log10();
+    assert!(
+        reduction_db > 12.0,
+        "Wannamaker noise shaping with TPDF must attenuate 2.3-3.5 kHz noise floor by >12 dB, got {reduction_db:.2} dB"
+    );
 }

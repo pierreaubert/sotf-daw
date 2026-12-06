@@ -508,9 +508,10 @@ impl ParametricInPlacePlugin for DitherPlugin {
 
                 // Compute quantization error and store for noise shaping
                 if noise_shaping {
-                    // Feedback only quantizer error relative to its actual input.
-                    // Subtracting `dithered` excludes explicit dither from the state.
-                    let error = quantized - dithered;
+                    // Lipshitz-Vanderkooy-Wannamaker noise shaping feeds back total
+                    // quantizer + dither error `y[n] - (x[n] - H(z)*e[n])` so both
+                    // quantization and TPDF dither noise are shaped out of 2-5 kHz.
+                    let error = quantized - shaped;
                     Self::push_error(
                         &mut self.error_history[c],
                         &mut self.error_history_heads[c],
