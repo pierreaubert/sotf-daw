@@ -127,7 +127,7 @@ struct Worker {
     decoder_tx: Option<crossbeam::channel::Sender<DecoderMessage>>,
     command_tx: crossbeam::channel::Sender<ProcessingRequest>,
     response_rx: Receiver<ProcessingReply>,
-    output_rx: Option<Receiver<ProcessingMessage>>,
+    output_rx: Option<crossbeam::channel::Receiver<ProcessingMessage>>,
     event_rx: crossbeam::channel::Receiver<ThreadEvent>,
     finished_rx: Receiver<Result<(), String>>,
     decoder_recycle_rx: Receiver<Vec<f32>>,
@@ -151,7 +151,7 @@ impl Worker {
         let (decoder_tx, decoder_rx) = crossbeam::channel::unbounded();
         // A rendezvous channel guarantees that the injected command is
         // observed while the EOS send is pending, independent of scheduling.
-        let (output_tx, output_rx) = mpsc::sync_channel(0);
+        let (output_tx, output_rx) = crossbeam::channel::bounded(0);
         let (command_tx, command_rx) = crossbeam::channel::unbounded();
         let (response_tx, response_rx) = mpsc::channel();
         let (event_tx, event_rx) = crossbeam::channel::bounded(32);
@@ -224,7 +224,7 @@ impl Worker {
         worker
     }
 
-    fn output(&self) -> &Receiver<ProcessingMessage> {
+    fn output(&self) -> &crossbeam::channel::Receiver<ProcessingMessage> {
         self.output_rx.as_ref().unwrap()
     }
     fn send_frame(&self, sample: f32) {
@@ -374,7 +374,7 @@ fn assert_shutdown_interrupts(tail_frames: usize) {
     assert!(
         matches!(
             worker.output().recv_timeout(WAIT),
-            Err(mpsc::RecvTimeoutError::Disconnected)
+            Err(crossbeam::channel::RecvTimeoutError::Disconnected)
         ),
         "shutdown emitted an ordinary EOS or stale tail"
     );
@@ -402,7 +402,7 @@ fn drain_error_notifies_and_disconnects_without_success_eos() {
     assert!(
         matches!(
             worker.output().recv_timeout(WAIT),
-            Err(mpsc::RecvTimeoutError::Disconnected)
+            Err(crossbeam::channel::RecvTimeoutError::Disconnected)
         ),
         "failed drain emitted ordinary EOS"
     );
@@ -436,7 +436,7 @@ fn blocked_playback_receiver_times_out_without_success_eos() {
         assert_eq!(worker.drain_calls.load(Ordering::SeqCst), 1);
         assert!(matches!(
             worker.output().recv_timeout(WAIT),
-            Err(mpsc::RecvTimeoutError::Disconnected),
+            Err(crossbeam::channel::RecvTimeoutError::Disconnected),
         ));
     }
 }
@@ -467,7 +467,7 @@ fn shutdown_interrupts_zero_output_drain_progress() {
     assert_eq!(worker.drain_calls.load(Ordering::SeqCst), 1);
     assert!(matches!(
         worker.output().recv_timeout(WAIT),
-        Err(mpsc::RecvTimeoutError::Disconnected)
+        Err(crossbeam::channel::RecvTimeoutError::Disconnected)
     ));
 }
 
@@ -685,7 +685,7 @@ fn nonconvergent_drain_reports_failure_and_disconnects() {
     assert_eq!(worker.drain_calls.load(Ordering::SeqCst), 4_096);
     assert!(matches!(
         worker.output().recv_timeout(WAIT),
-        Err(mpsc::RecvTimeoutError::Disconnected)
+        Err(crossbeam::channel::RecvTimeoutError::Disconnected)
     ));
 }
 
@@ -964,7 +964,7 @@ fn terminal_replacement_restarted_drain_observes_shutdown() {
     worker.finished();
     assert!(matches!(
         worker.output().recv_timeout(WAIT),
-        Err(mpsc::RecvTimeoutError::Disconnected)
+        Err(crossbeam::channel::RecvTimeoutError::Disconnected)
     ));
     assert_eq!(new_calls.load(Ordering::SeqCst), 1);
 }

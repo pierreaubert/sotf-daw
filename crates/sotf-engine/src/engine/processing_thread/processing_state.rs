@@ -890,7 +890,7 @@ pub(super) fn update_plugin_data_cache(
 #[allow(clippy::too_many_arguments)] // thread entrypoint receives all channel endpoints from constructor
 pub(super) fn run_processing_thread(
     decoder_rx: crossbeam::channel::Receiver<DecoderMessage>,
-    message_tx: SyncSender<ProcessingMessage>,
+    message_tx: crossbeam::channel::Sender<ProcessingMessage>,
     command_rx: crossbeam::channel::Receiver<ProcessingRequest>,
     response_tx: Sender<ProcessingReply>,
     event_tx: impl Into<super::super::EventSender>,

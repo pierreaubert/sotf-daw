@@ -46,8 +46,8 @@ use std::time::{Duration, Instant};
     reason = "thread entry point: one argument per playback runtime resource"
 )]
 pub(super) fn run_playback_thread(
-    message_rx: Receiver<ProcessingMessage>,
-    command_rx: Receiver<PlaybackCommand>,
+    message_rx: crossbeam::channel::Receiver<ProcessingMessage>,
+    command_rx: crossbeam::channel::Receiver<PlaybackCommand>,
     event_tx: super::super::EventSender,
     sample_rate: u32,
     buffer_ms: u32,
@@ -94,8 +94,8 @@ pub(super) fn run_playback_thread(
 }
 
 struct PlaybackRuntimeParams {
-    message_rx: Receiver<ProcessingMessage>,
-    command_rx: Receiver<PlaybackCommand>,
+    message_rx: crossbeam::channel::Receiver<ProcessingMessage>,
+    command_rx: crossbeam::channel::Receiver<PlaybackCommand>,
     event_tx: super::super::EventSender,
     sample_rate: u32,
     buffer_ms: u32,
@@ -118,8 +118,8 @@ struct PlaybackRuntime {
     incident: Option<PlaybackIncident>,
     incident_baseline: (u64, u64),
     pending_output_event: Option<ThreadEvent>,
-    message_rx: Receiver<ProcessingMessage>,
-    command_rx: Receiver<PlaybackCommand>,
+    message_rx: crossbeam::channel::Receiver<ProcessingMessage>,
+    command_rx: crossbeam::channel::Receiver<PlaybackCommand>,
     event_tx: super::super::EventSender,
     recycle_tx: SyncSender<Vec<f32>>,
     host: Option<cpal::Host>,
@@ -417,8 +417,8 @@ mod lab_tests {
     use std::sync::mpsc::{channel, sync_channel};
 
     fn runtime() -> PlaybackRuntime {
-        let (_message_tx, message_rx) = channel();
-        let (_command_tx, command_rx) = channel();
+        let (_message_tx, message_rx) = crossbeam::channel::unbounded();
+        let (_command_tx, command_rx) = crossbeam::channel::unbounded();
         let (event_tx, _event_rx) = crossbeam::channel::bounded(64);
         PlaybackRuntime::new(PlaybackRuntimeParams {
             message_rx,
@@ -2223,8 +2223,8 @@ impl PlaybackRuntime {
             Ok(ProcessingMessage::Frame(frame)) => self.handle_frame(frame),
             Ok(ProcessingMessage::EndOfStream) => self.handle_end_of_stream(),
             Ok(ProcessingMessage::Flush) => self.handle_flush(),
-            Err(TryRecvError::Empty) => self.handle_empty_queue(),
-            Err(TryRecvError::Disconnected) => self.handle_disconnected_queue(),
+            Err(crossbeam::channel::TryRecvError::Empty) => self.handle_empty_queue(),
+            Err(crossbeam::channel::TryRecvError::Disconnected) => self.handle_disconnected_queue(),
         }
     }
 
@@ -2350,8 +2350,25 @@ impl PlaybackRuntime {
 
     fn handle_empty_queue(&mut self) -> RuntimeDecision {
         if self.drain.paused || !self.drain.end_of_stream {
-            std::thread::sleep(Duration::from_millis(1));
-            return RuntimeDecision::Continue;
+            crossbeam::channel::select! {
+                recv(self.command_rx) -> res => {
+                    return match res {
+                        Ok(command) => self.handle_command(command),
+                        Err(_) => RuntimeDecision::Break,
+                    };
+                }
+                recv(self.message_rx) -> res => {
+                    return match res {
+                        Ok(ProcessingMessage::Frame(frame)) => self.handle_frame(frame),
+                        Ok(ProcessingMessage::EndOfStream) => self.handle_end_of_stream(),
+                        Ok(ProcessingMessage::Flush) => self.handle_flush(),
+                        Err(_) => self.handle_disconnected_queue(),
+                    };
+                }
+                default(Duration::from_millis(50)) => {
+                    return RuntimeDecision::Continue;
+                }
+            }
         }
 
         if self.producer.slots() >= self.buffer_capacity {

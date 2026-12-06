@@ -972,7 +972,7 @@ fn processing_hot_path_uses_prepared_buffers_for_output_and_crossfade() {
 
 #[test]
 fn send_or_interrupt_delivers_message_when_buffer_has_space() {
-    let (tx, rx) = std::sync::mpsc::sync_channel::<u32>(4);
+    let (tx, rx) = crossbeam::channel::bounded::<u32>(4);
     let (cmd_tx, cmd_rx) = crossbeam::channel::unbounded::<super::ProcessingRequest>();
 
     let handle = std::thread::spawn(move || send_or_interrupt(&tx, &cmd_rx, 42));
@@ -987,7 +987,7 @@ fn send_or_interrupt_delivers_message_when_buffer_has_space() {
 #[test]
 fn send_or_interrupt_returns_command_when_interrupted_during_backpressure() {
     // Buffer capacity 1, pre-fill it so the next send blocks
-    let (tx, rx) = std::sync::mpsc::sync_channel::<u32>(1);
+    let (tx, rx) = crossbeam::channel::bounded::<u32>(1);
     tx.send(99).unwrap(); // Fill the buffer
 
     let (cmd_tx, cmd_rx) = crossbeam::channel::unbounded::<super::ProcessingRequest>();
@@ -1006,7 +1006,7 @@ fn send_or_interrupt_returns_command_when_interrupted_during_backpressure() {
 
 #[test]
 fn send_or_interrupt_errors_when_channel_disconnected() {
-    let (tx, rx) = std::sync::mpsc::sync_channel::<u32>(4);
+    let (tx, rx) = crossbeam::channel::bounded::<u32>(4);
     let (_cmd_tx, cmd_rx) = crossbeam::channel::unbounded::<super::ProcessingRequest>();
     drop(rx); // Disconnect the receiver
 

@@ -17,7 +17,7 @@ use std::time::Duration;
 fn eos_publishes_final_true_peak_to_shared_ui_cache() {
     let wait = Duration::from_secs(2);
     let (decoder_tx, decoder_rx) = crossbeam::channel::unbounded();
-    let (output_tx, output_rx) = mpsc::sync_channel(2);
+    let (output_tx, output_rx) = crossbeam::channel::bounded(2);
     let (command_tx, command_rx) = crossbeam::channel::unbounded();
     let (response_tx, response_rx) = mpsc::channel();
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);

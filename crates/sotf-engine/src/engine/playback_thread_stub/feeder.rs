@@ -13,8 +13,8 @@ use std::sync::mpsc::{Receiver, SyncSender};
     reason = "Keeps native worker dependencies explicit for portable protocol tests"
 )]
 pub(super) fn run_feeder(
-    message_rx: Receiver<ProcessingMessage>,
-    command_rx: Receiver<PlaybackCommand>,
+    message_rx: crossbeam::channel::Receiver<ProcessingMessage>,
+    command_rx: crossbeam::channel::Receiver<PlaybackCommand>,
     event_tx: super::super::EventSender,
     sample_rate: u32,
     channels: usize,
@@ -344,7 +344,7 @@ pub(super) fn run_feeder(
                 flush_dropping = prepared_pause_flushes != 0;
                 flushes_processed = flushes_processed.wrapping_add(1);
             }
-            Err(std::sync::mpsc::TryRecvError::Empty) => {
+            Err(crossbeam::channel::TryRecvError::Empty) => {
                 if end_of_stream {
                     // Check if ring buffer has drained
                     if producer.slots() >= buffer_capacity {
@@ -382,7 +382,7 @@ pub(super) fn run_feeder(
                     std::thread::sleep(std::time::Duration::from_millis(1));
                 }
             }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+            Err(crossbeam::channel::TryRecvError::Disconnected) => {
                 if end_of_stream {
                     // Reenter the outer loop between waits so shutdown and
                     // control commands remain responsive after disconnection.

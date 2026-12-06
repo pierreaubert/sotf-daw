@@ -140,7 +140,7 @@ struct Worker {
     decoder_tx: Option<crossbeam::channel::Sender<DecoderMessage>>,
     command_tx: crossbeam::channel::Sender<ProcessingRequest>,
     response_rx: Receiver<ProcessingReply>,
-    output_rx: Option<Receiver<ProcessingMessage>>,
+    output_rx: Option<crossbeam::channel::Receiver<ProcessingMessage>>,
     event_rx: crossbeam::channel::Receiver<ThreadEvent>,
     finished_rx: Receiver<Result<(), String>>,
     thread: Option<JoinHandle<()>>,
@@ -150,7 +150,7 @@ struct Worker {
 impl Worker {
     fn new(host: PluginHost) -> Self {
         let (decoder_tx, decoder_rx) = crossbeam::channel::unbounded();
-        let (output_tx, output_rx) = mpsc::sync_channel(0);
+        let (output_tx, output_rx) = crossbeam::channel::bounded(0);
         let (command_tx, command_rx) = crossbeam::channel::unbounded();
         let (response_tx, response_rx) = mpsc::channel();
         let (event_tx, event_rx) = crossbeam::channel::bounded(32);
@@ -210,7 +210,7 @@ impl Worker {
         worker
     }
 
-    fn output(&self) -> &Receiver<ProcessingMessage> {
+    fn output(&self) -> &crossbeam::channel::Receiver<ProcessingMessage> {
         self.output_rx.as_ref().unwrap()
     }
 
@@ -331,7 +331,7 @@ fn worker_delivers_external_key_lookahead_tail_at_eos() {
     assert!(
         matches!(
             worker.output().try_recv(),
-            Err(mpsc::TryRecvError::Disconnected)
+            Err(crossbeam::channel::TryRecvError::Disconnected)
         ),
         "worker must disconnect after shutdown, emitting nothing further"
     );

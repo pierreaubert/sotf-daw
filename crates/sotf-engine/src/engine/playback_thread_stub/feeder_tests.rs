@@ -113,7 +113,7 @@ fn render(context: &mut RenderContext, output: &mut [f32]) {
 struct Fixture {
     // Drop the worker first, while all queues still exist, to guarantee shutdown on panic.
     worker: PlaybackThread,
-    messages: Option<Sender<ProcessingMessage>>,
+    messages: Option<crossbeam::channel::Sender<ProcessingMessage>>,
     events: crossbeam::channel::Receiver<ThreadEvent>,
     recycled: Receiver<Vec<f32>>,
     stopped: Receiver<Result<(), String>>,
@@ -131,8 +131,8 @@ impl Fixture {
             producer.push(sample).unwrap();
         }
         let state = Arc::new(PlaybackState::new(capacity));
-        let (message_tx, message_rx) = mpsc::channel();
-        let (command_tx, command_rx) = mpsc::channel();
+        let (message_tx, message_rx) = crossbeam::channel::unbounded();
+        let (command_tx, command_rx) = crossbeam::channel::unbounded();
         let (event_tx, event_rx) = crossbeam::channel::unbounded();
         let (recycle_tx, recycle_rx) = mpsc::sync_channel(64);
         let (stopped_tx, stopped_rx) = mpsc::sync_channel(1);
@@ -247,7 +247,7 @@ fn fresh_frame_immediately_after_fifo_flush_survives_the_callback_flush() {
 
 #[test]
 fn fresh_stub_worker_reports_running_exit_status() {
-    let (command_tx, _command_rx) = std::sync::mpsc::channel();
+    let (command_tx, _command_rx) = crossbeam::channel::unbounded();
     let worker = PlaybackThread {
         command_tx,
         thread_handle: None,
@@ -1222,7 +1222,7 @@ fn stub_sharing_peak_constructor_aliases_passed_atomic() {
 
 #[test]
 fn stub_wrapper_retained_probe_returns_shared_atomic() {
-    let (command_tx, _command_rx) = std::sync::mpsc::channel();
+    let (command_tx, _command_rx) = crossbeam::channel::unbounded();
     let retained = Arc::new(AtomicU32::new(0.25f32.to_bits()));
     let worker = PlaybackThread {
         command_tx,

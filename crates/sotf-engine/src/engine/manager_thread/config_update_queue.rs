@@ -220,7 +220,7 @@ pub(super) fn run_manager_thread(
     log::debug!("[Manager Thread] Queue capacity: {} frames", queue_capacity);
 
     let (decoder_tx, decoder_rx) = crossbeam::channel::bounded(queue_capacity);
-    let (processing_tx, processing_rx) = sync_channel(queue_capacity);
+    let (processing_tx, processing_rx) = crossbeam::channel::bounded(queue_capacity);
     // Split reliable lifecycle events (unbounded, never dropped) from
     // high-frequency telemetry (bounded, non-blocking try_send).
     let (event_tx, event_rx) = super::super::event_channel(256);

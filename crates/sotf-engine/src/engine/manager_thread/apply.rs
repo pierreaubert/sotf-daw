@@ -497,9 +497,9 @@ mod tests {
         input_channels: usize,
         processing: ProcessingThread,
         decoder_tx: crossbeam::channel::Sender<DecoderMessage>,
-        frame_rx: Receiver<ProcessingMessage>,
+        frame_rx: crossbeam::channel::Receiver<ProcessingMessage>,
         playback: PlaybackThread,
-        playback_command_rx: Option<Receiver<PlaybackCommand>>,
+        playback_command_rx: Option<crossbeam::channel::Receiver<PlaybackCommand>>,
         state: Arc<ArcSwap<AudioEngineState>>,
         config_queue: ConfigUpdateQueue,
         // Keep the event receiver alive on every platform; only the Linux
@@ -514,7 +514,7 @@ mod tests {
     impl RunningEngineRoute {
         fn new(input_channels: usize) -> Self {
             let (decoder_tx, decoder_rx) = crossbeam::channel::unbounded();
-            let (frame_tx, frame_rx) = mpsc::sync_channel(8);
+            let (frame_tx, frame_rx) = crossbeam::channel::bounded(8);
             let (event_tx, event_rx) = crossbeam::channel::bounded(64);
             let (gc_tx, gc_rx): (GcSender, crossbeam::channel::Receiver<GcItem>) =
                 crossbeam::channel::bounded(64);
@@ -604,7 +604,7 @@ mod tests {
                     .as_ref()
                     .expect("playback probe remains available")
                     .try_recv(),
-                Err(std::sync::mpsc::TryRecvError::Empty)
+                Err(crossbeam::channel::TryRecvError::Empty)
             ));
         }
 
@@ -1338,7 +1338,7 @@ mod tests {
         assert!(
             matches!(
                 playback_commands.try_recv(),
-                Err(std::sync::mpsc::TryRecvError::Empty)
+                Err(crossbeam::channel::TryRecvError::Empty)
             ),
             "a failed candidate must not reconfigure playback"
         );
@@ -1481,7 +1481,7 @@ mod tests {
         assert!(
             matches!(
                 playback_commands.try_recv(),
-                Err(std::sync::mpsc::TryRecvError::Empty)
+                Err(crossbeam::channel::TryRecvError::Empty)
             ),
             "an invalid candidate must not reconfigure playback"
         );
@@ -1572,7 +1572,7 @@ mod tests {
         ));
         assert!(matches!(
             playback_commands.try_recv(),
-            Err(std::sync::mpsc::TryRecvError::Empty)
+            Err(crossbeam::channel::TryRecvError::Empty)
         ));
 
         let current = state.load();
@@ -1757,7 +1757,7 @@ mod tests {
                 .as_ref()
                 .expect("playback probe remains available")
                 .try_recv(),
-            Err(mpsc::TryRecvError::Empty)
+            Err(crossbeam::channel::TryRecvError::Empty)
         ));
         let committed_state = live.state.load();
         assert_eq!(committed_state.num_channels, CHANNELS);
@@ -1820,7 +1820,7 @@ mod tests {
         assert!(
             matches!(
                 playback_commands.try_recv(),
-                Err(std::sync::mpsc::TryRecvError::Empty)
+                Err(crossbeam::channel::TryRecvError::Empty)
             ),
             "a failed external candidate must not reconfigure playback"
         );
@@ -1930,7 +1930,7 @@ mod tests {
         assert!(
             matches!(
                 playback_commands.try_recv(),
-                Err(std::sync::mpsc::TryRecvError::Empty)
+                Err(crossbeam::channel::TryRecvError::Empty)
             ),
             "a failed graph candidate must not reconfigure playback"
         );

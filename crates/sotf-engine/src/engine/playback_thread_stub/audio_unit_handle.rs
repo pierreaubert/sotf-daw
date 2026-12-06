@@ -192,8 +192,8 @@ impl Drop for AudioUnitHandle {
     reason = "Keeps native worker dependencies explicit for the iOS playback thread"
 )]
 pub(super) fn run_playback_ios(
-    message_rx: Receiver<ProcessingMessage>,
-    command_rx: Receiver<PlaybackCommand>,
+    message_rx: crossbeam::channel::Receiver<ProcessingMessage>,
+    command_rx: crossbeam::channel::Receiver<PlaybackCommand>,
     event_tx: super::super::EventSender,
     sample_rate: u32,
     buffer_ms: u32,

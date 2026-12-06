@@ -107,7 +107,7 @@ struct Worker {
     decoder_tx: Option<crossbeam::channel::Sender<DecoderMessage>>,
     command_tx: crossbeam::channel::Sender<ProcessingRequest>,
     response_rx: Receiver<ProcessingReply>,
-    output_rx: Option<Receiver<ProcessingMessage>>,
+    output_rx: Option<crossbeam::channel::Receiver<ProcessingMessage>>,
     decoder_recycle_rx: Receiver<Vec<f32>>,
     thread: Option<JoinHandle<Result<(), String>>>,
     _gc_rx: crossbeam::channel::Receiver<GcItem>,
@@ -117,7 +117,7 @@ struct Worker {
 impl Worker {
     fn new() -> Self {
         let (decoder_tx, decoder_rx) = crossbeam::channel::unbounded();
-        let (output_tx, output_rx) = mpsc::sync_channel(0);
+        let (output_tx, output_rx) = crossbeam::channel::bounded(0);
         let (command_tx, command_rx) = crossbeam::channel::unbounded();
         let (response_tx, response_rx) = mpsc::channel();
         let (event_tx, event_rx) = crossbeam::channel::bounded(32);
@@ -249,7 +249,7 @@ fn invalid_runtime_clock_returns_error_and_retires_the_host() {
     // Observe that failure with a deadline instead of joining a blocked sender.
     assert!(matches!(
         worker.output_rx.as_ref().unwrap().recv_timeout(WAIT),
-        Err(mpsc::RecvTimeoutError::Disconnected)
+        Err(crossbeam::channel::RecvTimeoutError::Disconnected)
     ));
     let result = worker.thread.take().unwrap().join().unwrap();
     let error = result.unwrap_err();

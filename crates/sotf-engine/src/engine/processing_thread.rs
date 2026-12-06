@@ -125,7 +125,7 @@ impl ProcessingThread {
     #[allow(clippy::too_many_arguments)] // thread constructor takes many channel endpoints
     pub(in crate::engine) fn new(
         decoder_rx: crossbeam::channel::Receiver<DecoderMessage>,
-        message_tx: SyncSender<ProcessingMessage>,
+        message_tx: crossbeam::channel::Sender<ProcessingMessage>,
         event_tx: impl Into<super::EventSender>,
         sample_rate: u32,
         channels: usize,

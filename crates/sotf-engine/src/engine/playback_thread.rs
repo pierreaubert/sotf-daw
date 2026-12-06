@@ -41,7 +41,7 @@ const PLAYBACK_RECONFIGURE_TIMEOUT: std::time::Duration = std::time::Duration::f
 
 /// Playback thread handle
 pub struct PlaybackThread {
-    command_tx: Sender<PlaybackCommand>,
+    command_tx: crossbeam::channel::Sender<PlaybackCommand>,
     thread_handle: Option<std::thread::JoinHandle<()>>,
     pending_stop_acks: PendingStopAcks,
     exit_status: WorkerExitStatus,
@@ -57,8 +57,8 @@ pub struct PlaybackThread {
 
 impl PlaybackThread {
     #[cfg(test)]
-    pub(in crate::engine) fn command_probe() -> (Self, Receiver<PlaybackCommand>) {
-        let (command_tx, command_rx) = std::sync::mpsc::channel();
+    pub(in crate::engine) fn command_probe() -> (Self, crossbeam::channel::Receiver<PlaybackCommand>) {
+        let (command_tx, command_rx) = crossbeam::channel::unbounded();
         (
             Self {
                 command_tx,
@@ -79,7 +79,7 @@ impl PlaybackThread {
         reason = "constructor mirrors run_playback_thread argument list"
     )]
     pub(in crate::engine) fn new(
-        message_rx: Receiver<ProcessingMessage>,
+        message_rx: crossbeam::channel::Receiver<ProcessingMessage>,
         event_tx: impl Into<super::EventSender>,
         sample_rate: u32,
         buffer_ms: u32,
@@ -108,7 +108,7 @@ impl PlaybackThread {
     /// Start the same processing consumer with an explicitly selected output backend.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::engine) fn new_with_sink(
-        message_rx: Receiver<ProcessingMessage>,
+        message_rx: crossbeam::channel::Receiver<ProcessingMessage>,
         event_tx: impl Into<super::EventSender>,
         sample_rate: u32,
         buffer_ms: u32,
@@ -121,7 +121,7 @@ impl PlaybackThread {
         sink_type: SinkType,
     ) -> Result<Self, String> {
         let event_tx = event_tx.into();
-        let (command_tx, command_rx) = std::sync::mpsc::channel();
+        let (command_tx, command_rx) = crossbeam::channel::unbounded();
         let (startup_tx, startup_rx) = std::sync::mpsc::sync_channel(1);
         let exit_status = WorkerExitStatus::new();
         let worker_exit_status = exit_status.clone();

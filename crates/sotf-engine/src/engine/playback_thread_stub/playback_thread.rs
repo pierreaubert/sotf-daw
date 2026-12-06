@@ -17,7 +17,7 @@ use std::sync::mpsc::SyncSender;
 use std::sync::mpsc::{Receiver, Sender};
 
 pub struct PlaybackThread {
-    pub(super) command_tx: Sender<PlaybackCommand>,
+    pub(super) command_tx: crossbeam::channel::Sender<PlaybackCommand>,
     pub(super) thread_handle: Option<std::thread::JoinHandle<()>>,
     pub(super) pending_stop_acks: PendingStopAcks,
     pub(super) exit_status: WorkerExitStatus,
@@ -38,7 +38,7 @@ impl PlaybackThread {
 
     #[cfg(target_os = "ios")]
     pub fn new(
-        message_rx: Receiver<ProcessingMessage>,
+        message_rx: crossbeam::channel::Receiver<ProcessingMessage>,
         event_tx: impl Into<super::super::EventSender>,
         sample_rate: u32,
         buffer_ms: u32,
@@ -49,7 +49,7 @@ impl PlaybackThread {
         _allow_virtual_output: bool,
         _output_access: crate::OutputAccessMode,
     ) -> Result<Self, String> {
-        let (command_tx, command_rx) = std::sync::mpsc::channel();
+        let (command_tx, command_rx) = crossbeam::channel::unbounded();
         let exit_status = WorkerExitStatus::new();
         let worker_exit_status = exit_status.clone();
         // Wrapper-created peak atomic, shared with the feeder state so
@@ -111,7 +111,7 @@ impl PlaybackThread {
     #[cfg(target_os = "ios")]
     #[allow(clippy::too_many_arguments)]
     pub fn new_with_sink(
-        message_rx: Receiver<ProcessingMessage>,
+        message_rx: crossbeam::channel::Receiver<ProcessingMessage>,
         event_tx: impl Into<super::super::EventSender>,
         sample_rate: u32,
         buffer_ms: u32,

@@ -393,6 +393,7 @@ mod tests {
     fn fresh_engine_cannot_resume_without_a_committed_source() {
         let config = EngineConfig {
             sink_type: crate::SinkType::LabNull,
+            driver_mode: true,
             ..EngineConfig::default()
         };
         let engine = AudioEngine::new(config).unwrap();
