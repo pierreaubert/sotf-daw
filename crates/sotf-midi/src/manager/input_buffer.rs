@@ -128,7 +128,9 @@ impl InputBuffer {
             }
             self.sysex.extend_from_slice(message);
             if message.last() == Some(&0xF7) {
-                let data = std::mem::take(&mut self.sysex);
+                let data = self.sysex.clone();
+                self.sysex.clear();
+                self.sysex.shrink_to(256);
                 return Some(Ok(MidiMessage::from_sysex_buffer(data)));
             }
             return None;

@@ -5,6 +5,9 @@ use super::types::TempoEvent;
 #[derive(Debug, Clone)]
 pub(super) struct TempoMap {
     pub(super) events: Vec<TempoEvent>,
+    /// Precomputed cumulative elapsed tick-microseconds at each tempo event
+    /// (`sum_i (tick_{i+1} - tick_i) * us_per_beat_i`), enabling O(log T) lookup.
+    cumulative_tick_us: Vec<f64>,
 }
 
 impl TempoMap {
@@ -29,39 +32,38 @@ impl TempoMap {
             deduped.push(event);
         }
 
-        Self { events: deduped }
+        let mut cumulative_tick_us = Vec::with_capacity(deduped.len());
+        let mut acc = 0.0_f64;
+        let mut last_tick = 0_u64;
+        let mut tempo_us = Self::DEFAULT_US_PER_BEAT as f64;
+        for event in &deduped {
+            if event.tick > last_tick {
+                acc += (event.tick - last_tick) as f64 * tempo_us;
+            }
+            cumulative_tick_us.push(acc);
+            last_tick = event.tick;
+            tempo_us = event.microseconds_per_beat as f64;
+        }
+
+        Self {
+            events: deduped,
+            cumulative_tick_us,
+        }
     }
 
     pub(super) fn samples_for_tick(&self, tick: u64, ticks_per_beat: f64, sample_rate: u32) -> u64 {
-        let mut sample_position = 0.0;
-        let mut last_tick = 0u64;
-        let mut tempo_us_per_beat = Self::DEFAULT_US_PER_BEAT as f64;
-
-        for event in &self.events {
-            if event.tick > tick {
-                break;
-            }
-            if event.tick > last_tick {
-                sample_position += ticks_to_samples_f64(
-                    event.tick - last_tick,
-                    tempo_us_per_beat,
-                    ticks_per_beat,
-                    sample_rate,
-                );
-            }
-            last_tick = event.tick;
-            tempo_us_per_beat = event.microseconds_per_beat as f64;
+        // Find the last tempo event with event.tick <= tick via O(log T) binary search.
+        let idx = self
+            .events
+            .partition_point(|event| event.tick <= tick)
+            .saturating_sub(1);
+        let event = self.events[idx];
+        let mut total_tick_us = self.cumulative_tick_us[idx];
+        if tick > event.tick {
+            total_tick_us += (tick - event.tick) as f64 * event.microseconds_per_beat as f64;
         }
-
-        if tick > last_tick {
-            sample_position += ticks_to_samples_f64(
-                tick - last_tick,
-                tempo_us_per_beat,
-                ticks_per_beat,
-                sample_rate,
-            );
-        }
-
-        sample_position as u64
+        let samples = (total_tick_us / 1_000_000.0) * (sample_rate as f64) / ticks_per_beat;
+        let _ = ticks_to_samples_f64;
+        samples as u64
     }
 }
