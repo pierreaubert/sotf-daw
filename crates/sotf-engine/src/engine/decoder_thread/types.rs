@@ -89,6 +89,9 @@ pub(super) fn run_decoder_thread(
         if let Some(cmd) = command {
             match cmd {
                 DecoderCommand::Play(source, attempt) => {
+                    // Flush-before-ack: emit Flush even if cancelled so the manager's
+                    // flushes_sent / prepared_pause_flushes counters stay in lockstep.
+                    message_tx.send(DecoderMessage::Flush).ok();
                     if attempt <= cancelled_attempt_through.load(Ordering::Acquire) {
                         response_tx
                             .send(DecoderResponse::Error("Play request cancelled".into()))
@@ -99,8 +102,6 @@ pub(super) fn run_decoder_thread(
                     // when the open below NACKs (tried-and-died still
                     // consumed the attempt — manager stays converged).
                     state.current_attempt = attempt;
-                    // Flush-before-ack: see DecoderMessage::Flush invariant.
-                    message_tx.send(DecoderMessage::Flush).ok();
                     state.stop();
                     #[cfg(feature = "streaming")]
                     state.clear_stream_metadata(&event_tx);
@@ -127,6 +128,9 @@ pub(super) fn run_decoder_thread(
                     }
                 }
                 DecoderCommand::PlayAt(source, position, attempt) => {
+                    // Flush-before-ack: emit Flush even if cancelled so the manager's
+                    // flushes_sent / prepared_pause_flushes counters stay in lockstep.
+                    message_tx.send(DecoderMessage::Flush).ok();
                     if attempt <= cancelled_attempt_through.load(Ordering::Acquire) {
                         response_tx
                             .send(DecoderResponse::Error("Play request cancelled".into()))
@@ -135,8 +139,6 @@ pub(super) fn run_decoder_thread(
                     }
                     // Adopt-first: see the Play arm.
                     state.current_attempt = attempt;
-                    // Flush-before-ack: see DecoderMessage::Flush invariant.
-                    message_tx.send(DecoderMessage::Flush).ok();
                     state.stop();
                     #[cfg(feature = "streaming")]
                     state.clear_stream_metadata(&event_tx);
@@ -319,6 +321,7 @@ pub(super) fn run_decoder_thread(
                                 }
                             }
                             DecoderCommand::Play(path, attempt) => {
+                                message_tx.send(DecoderMessage::Flush).ok();
                                 if attempt <= cancelled_attempt_through.load(Ordering::Acquire) {
                                     response_tx
                                         .send(DecoderResponse::Error(
@@ -329,7 +332,6 @@ pub(super) fn run_decoder_thread(
                                 }
                                 // Adopt-first: see the top-of-loop Play arm.
                                 state.current_attempt = attempt;
-                                message_tx.send(DecoderMessage::Flush).ok();
                                 state.stop();
                                 #[cfg(feature = "streaming")]
                                 state.clear_stream_metadata(&event_tx);
@@ -363,6 +365,7 @@ pub(super) fn run_decoder_thread(
                                 }
                             }
                             DecoderCommand::PlayAt(path, position, attempt) => {
+                                message_tx.send(DecoderMessage::Flush).ok();
                                 if attempt <= cancelled_attempt_through.load(Ordering::Acquire) {
                                     response_tx
                                         .send(DecoderResponse::Error(
@@ -373,7 +376,6 @@ pub(super) fn run_decoder_thread(
                                 }
                                 // Adopt-first: see the top-of-loop Play arm.
                                 state.current_attempt = attempt;
-                                message_tx.send(DecoderMessage::Flush).ok();
                                 state.stop();
                                 #[cfg(feature = "streaming")]
                                 state.clear_stream_metadata(&event_tx);

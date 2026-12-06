@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 #[test]
-fn cancelled_play_attempt_never_flushes_or_opens_a_source() {
+fn cancelled_play_attempt_flushes_without_opening_source() {
     let (message_tx, message_rx) = std::sync::mpsc::sync_channel(4);
     let (event_tx, _event_rx) = crossbeam::channel::bounded(4);
     let (response_tx, response_rx) = std::sync::mpsc::channel();
@@ -45,6 +45,11 @@ fn cancelled_play_attempt_never_flushes_or_opens_a_source() {
     assert!(matches!(
         response_rx.try_recv(),
         Ok(DecoderResponse::Error(_))
+    ));
+    // Must still emit Flush so the manager's flushes_sent counter stays in lockstep.
+    assert!(matches!(
+        message_rx.try_recv(),
+        Ok(DecoderMessage::Flush)
     ));
     assert!(message_rx.try_recv().is_err());
 }
