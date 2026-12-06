@@ -255,10 +255,11 @@ impl UpmixerPlugin {
             let transition_end = bandpass_bin + transition_half;
             let transition_width = (transition_end - transition_start) as f32;
 
-            // LFE Band (smooth LR4 split up to 4*lfe_cutoff_bin, capped at transition_start)
+            // LFE Band (smooth LR4 split up to 4*lfe_cutoff_bin, capped at transition_start,
+            // never shrinking below lfe_cutoff_bin + 1 for small FFT sizes)
             let lfe_rolloff_bin = (lfe_cutoff_bin.saturating_mul(4))
-                .max(lfe_cutoff_bin + 1)
-                .min(transition_start);
+                .min(transition_start)
+                .max(lfe_cutoff_bin + 1);
             let lfe_end = lfe_rolloff_bin.min(end_bin);
             if start_bin < lfe_end {
                 for i in start_bin..lfe_end {

@@ -2834,8 +2834,9 @@ mod upmixer_tests {
         // output, which the envelope then detects as "activity".
         let silent_input = vec![0.0_f32; num_frames * 2];
 
-        // After just 2 blocks of silence, check the envelope
-        for _ in 0..2 {
+        // After 3 blocks of silence (1 hop STFT latency + 2+ blocks of true 1x release),
+        // check the envelope decays purely according to the configured release time.
+        for _ in 0..3 {
             let mut output = vec![0.0_f32; num_frames * 6];
             plugin
                 .process(&silent_input, &mut output, &context)
