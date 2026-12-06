@@ -401,6 +401,9 @@ impl ResamplerPlugin {
     /// Offline callers can trim this many leading frames after feeding enough
     /// zero tail to retain the complete time-aligned signal.
     pub fn output_delay_frames(&self) -> usize {
+        if self.is_unity_passthrough() {
+            return 0;
+        }
         self.resampler
             .as_ref()
             .map(|resampler| resampler.output_delay())
