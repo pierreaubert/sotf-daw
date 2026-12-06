@@ -483,10 +483,10 @@ impl Plugin for AmbisonicsDecoderPlugin {
                 self.crossover.as_mut(),
             )
         {
-            // Dual-band path: split each ambisonics channel into LF and HF,
-            // apply the basic matrix to LF and the max-rE matrix to HF, then sum.
-            let lf_frame = &mut self.lf_frame;
-            let hf_frame = &mut self.hf_frame;
+            // Dual-band path: since D_maxre = D_basic * diag(max_re_weights),
+            // D_basic * lf + D_maxre * hf = D_basic * (lf + diag(max_re_weights) * hf).
+            // Combining LF and max-rE-weighted HF before decoding halves the GEMV cost.
+            let max_re_weights = &dm_ref.max_re_weights;
 
             for frame in 0..num_frames {
                 let in_off = frame * in_ch;
@@ -495,15 +495,12 @@ impl Plugin for AmbisonicsDecoderPlugin {
                     let sample = input[in_off + ch];
                     let sample = if sample.is_subnormal() { 0.0 } else { sample };
                     let (lf, hf) = crossover.process(sample, ch);
-                    self.lf_ambi_frame[ch] = lf;
-                    self.hf_ambi_frame[ch] = hf;
+                    self.lf_ambi_frame[ch] = lf + hf * max_re_weights[ch];
                 }
-                basic_ref.decode_frame(&self.lf_ambi_frame[..in_ch], lf_frame);
-                dm_ref.decode_frame(&self.hf_ambi_frame[..in_ch], hf_frame);
-
-                for s in 0..out_ch {
-                    output[out_off + s] = lf_frame[s] + hf_frame[s];
-                }
+                basic_ref.decode_frame(
+                    &self.lf_ambi_frame[..in_ch],
+                    &mut output[out_off..out_off + out_ch],
+                );
                 if input[in_off..in_off + in_ch].iter().all(|sample| *sample == 0.0)
                     && output[out_off..out_off + out_ch].iter().all(|sample| sample.abs() <= DRAIN_QUIET_LEVEL)
                 {
