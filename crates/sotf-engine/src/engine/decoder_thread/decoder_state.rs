@@ -429,7 +429,7 @@ impl DecoderState {
 
     pub(super) fn send_decoder_message(
         &mut self,
-        message_tx: &SyncSender<DecoderMessage>,
+        message_tx: &crossbeam::channel::Sender<DecoderMessage>,
         command_rx: &Receiver<DecoderCommand>,
         response_tx: &Sender<DecoderResponse>,
         message: DecoderMessage,
@@ -473,7 +473,7 @@ impl DecoderState {
     )]
     pub(super) fn send_prepared_frame(
         &mut self,
-        message_tx: &SyncSender<DecoderMessage>,
+        message_tx: &crossbeam::channel::Sender<DecoderMessage>,
         command_rx: &Receiver<DecoderCommand>,
         response_tx: &Sender<DecoderResponse>,
         sample_len: usize,
@@ -503,7 +503,7 @@ impl DecoderState {
     )]
     pub(super) fn emit_resample_staging(
         &mut self,
-        message_tx: &SyncSender<DecoderMessage>,
+        message_tx: &crossbeam::channel::Sender<DecoderMessage>,
         command_rx: &Receiver<DecoderCommand>,
         response_tx: &Sender<DecoderResponse>,
         frame_size: usize,
@@ -568,7 +568,7 @@ impl DecoderState {
     /// Decode and send chunks
     pub(super) fn decode_chunk(
         &mut self,
-        message_tx: &SyncSender<DecoderMessage>,
+        message_tx: &crossbeam::channel::Sender<DecoderMessage>,
         command_rx: &Receiver<DecoderCommand>,
         response_tx: &Sender<DecoderResponse>,
         event_tx: &super::super::EventSender,
@@ -1119,7 +1119,7 @@ impl DecoderState {
     /// - `Ok((false, Some(cmd)))` — send was interrupted by a command that must be handled
     pub(super) fn process_hal_input(
         &mut self,
-        message_tx: &SyncSender<DecoderMessage>,
+        message_tx: &crossbeam::channel::Sender<DecoderMessage>,
         #[cfg_attr(
             not(all(target_os = "macos", feature = "hal")),
             allow(unused_variables)

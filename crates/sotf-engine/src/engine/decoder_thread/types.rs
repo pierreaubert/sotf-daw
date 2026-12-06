@@ -30,7 +30,7 @@ pub(super) enum DecoderLoopAction {
     reason = "thread entry point: one argument per decoder runtime resource"
 )]
 pub(super) fn run_decoder_thread(
-    message_tx: SyncSender<DecoderMessage>,
+    message_tx: crossbeam::channel::Sender<DecoderMessage>,
     command_rx: Receiver<DecoderCommand>,
     response_tx: Sender<DecoderResponse>,
     event_tx: impl Into<super::super::EventSender>,

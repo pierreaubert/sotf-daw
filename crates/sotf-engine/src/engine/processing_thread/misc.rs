@@ -9,7 +9,7 @@ use std::time::Duration;
 /// along with the command so the caller can handle both without data loss.
 pub(super) fn send_or_interrupt<T>(
     tx: &SyncSender<T>,
-    rx: &Receiver<ProcessingRequest>,
+    rx: &crossbeam::channel::Receiver<ProcessingRequest>,
     mut msg: T,
 ) -> Result<Option<(ProcessingRequest, Option<T>)>, String> {
     let mut retries = 0;

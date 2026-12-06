@@ -30,7 +30,7 @@ enum DrainMode {
 struct TailPlugin {
     drain_calls: Arc<AtomicUsize>,
     reset_calls: Arc<AtomicUsize>,
-    command_on_drain: Option<(Sender<ProcessingRequest>, ProcessingRequest)>,
+    command_on_drain: Option<(crossbeam::channel::Sender<ProcessingRequest>, ProcessingRequest)>,
     inject_after: usize,
     tail_frames: usize,
     remaining: usize,
@@ -124,8 +124,8 @@ impl Plugin for TailPlugin {
 }
 
 struct Worker {
-    decoder_tx: Option<Sender<DecoderMessage>>,
-    command_tx: Sender<ProcessingRequest>,
+    decoder_tx: Option<crossbeam::channel::Sender<DecoderMessage>>,
+    command_tx: crossbeam::channel::Sender<ProcessingRequest>,
     response_rx: Receiver<ProcessingReply>,
     output_rx: Option<Receiver<ProcessingMessage>>,
     event_rx: crossbeam::channel::Receiver<ThreadEvent>,
@@ -148,11 +148,11 @@ impl Worker {
         mode: DrainMode,
         inject_after: usize,
     ) -> Self {
-        let (decoder_tx, decoder_rx) = mpsc::channel();
+        let (decoder_tx, decoder_rx) = crossbeam::channel::unbounded();
         // A rendezvous channel guarantees that the injected command is
         // observed while the EOS send is pending, independent of scheduling.
         let (output_tx, output_rx) = mpsc::sync_channel(0);
-        let (command_tx, command_rx) = mpsc::channel();
+        let (command_tx, command_rx) = crossbeam::channel::unbounded();
         let (response_tx, response_rx) = mpsc::channel();
         let (event_tx, event_rx) = crossbeam::channel::bounded(32);
         let (gc_tx, gc_rx) = crossbeam::channel::bounded(32);

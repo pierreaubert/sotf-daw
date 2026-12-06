@@ -11,11 +11,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender};
 
-/// Short wait used while audio is active and the decoder queue briefly runs dry.
-const ACTIVE_EMPTY_SLEEP_PROCESSING_US: u64 = 100;
-/// Coarser wait once playback has explicitly stopped or reached end of stream.
-const IDLE_EMPTY_SLEEP_PROCESSING_MS: u64 = 1;
-
 /// Maximum engine block size (frames) used to pre-size processing scratch buffers.
 const MAX_ENGINE_BLOCK_FRAMES: usize = 8192;
 /// Maximum input width prepared for processing, crossfade and recycle-fallback
@@ -894,9 +889,9 @@ pub(super) fn update_plugin_data_cache(
 /// Main processing thread function
 #[allow(clippy::too_many_arguments)] // thread entrypoint receives all channel endpoints from constructor
 pub(super) fn run_processing_thread(
-    decoder_rx: Receiver<DecoderMessage>,
+    decoder_rx: crossbeam::channel::Receiver<DecoderMessage>,
     message_tx: SyncSender<ProcessingMessage>,
-    command_rx: Receiver<ProcessingRequest>,
+    command_rx: crossbeam::channel::Receiver<ProcessingRequest>,
     response_tx: Sender<ProcessingReply>,
     event_tx: impl Into<super::super::EventSender>,
     sample_rate: u32,
@@ -949,8 +944,6 @@ pub(super) fn run_processing_thread(
         channels
     );
 
-    let mut decoder_stream_active = true;
-
     let mut terminal_rate_error = None;
     macro_rules! checked_processing_rate {
         ($label:lifetime, $result:expr) => {
@@ -965,31 +958,38 @@ pub(super) fn run_processing_thread(
     }
 
     'processing: loop {
-        // Check for commands (non-blocking)
-        if let Ok(request) = command_rx.try_recv() {
+        // Priority-drain any already-queued commands before reading audio frames.
+        while let Ok(request) = command_rx.try_recv() {
             match handle_processing_command(request, &mut state, &response_tx, &event_tx) {
-                CommandOutcome::Shutdown => break,
-                CommandOutcome::Stopped => decoder_stream_active = false,
-                CommandOutcome::Continue => {}
+                CommandOutcome::Shutdown => break 'processing,
+                CommandOutcome::Stopped | CommandOutcome::Continue => {}
             }
         }
 
-        // Process audio from decoder. Use a timeout receive instead of
-        // try_recv + sleep so arriving frames wake the processing thread
-        // immediately while idle engines still back off.
-        let message = if decoder_stream_active {
-            decoder_rx.recv_timeout(std::time::Duration::from_micros(
-                ACTIVE_EMPTY_SLEEP_PROCESSING_US,
-            ))
-        } else {
-            decoder_rx.recv_timeout(std::time::Duration::from_millis(
-                IDLE_EMPTY_SLEEP_PROCESSING_MS,
-            ))
+        // Wait reactively with zero idle wakeups for either a command or a decoded frame.
+        let message = crossbeam::channel::select! {
+            recv(command_rx) -> result => {
+                match result {
+                    Ok(request) => {
+                        if matches!(
+                            handle_processing_command(request, &mut state, &response_tx, &event_tx),
+                            CommandOutcome::Shutdown
+                        ) {
+                            break 'processing;
+                        }
+                        continue 'processing;
+                    }
+                    Err(_) => {
+                        log::debug!("[Processing Thread] Command channel disconnected");
+                        break 'processing;
+                    }
+                }
+            }
+            recv(decoder_rx) -> result => result,
         };
 
         match message {
             Ok(DecoderMessage::Frame(frame)) => {
-                decoder_stream_active = true;
                 let output_channels = state.output_channels();
 
                 // Query plugin chain for actual output size (accounts for resampler)
@@ -1107,7 +1107,7 @@ pub(super) fn run_processing_thread(
                                         &event_tx,
                                     );
                                     if outcome != CommandOutcome::Continue {
-                                        decoder_stream_active = false;
+                                        
                                         if let Some(ProcessingMessage::Frame(frame)) =
                                             pending_msg.take()
                                         {
@@ -1159,7 +1159,7 @@ pub(super) fn run_processing_thread(
                 // deliberately excluded from this realtime loop.
             }
             Ok(DecoderMessage::EndOfStream) => 'eos: loop {
-                decoder_stream_active = false;
+                
                 // Finalize every stateful plugin before publishing EOS. Drain
                 // output is already propagated through downstream plugins by
                 // DawHost, so a resampler followed by another buffered plugin
@@ -1176,7 +1176,7 @@ pub(super) fn run_processing_thread(
                         ) {
                             CommandOutcome::Shutdown => break 'processing,
                             CommandOutcome::Stopped => {
-                                decoder_stream_active = false;
+                                
                                 continue 'processing;
                             }
                             CommandOutcome::Continue => {}
@@ -1262,7 +1262,7 @@ pub(super) fn run_processing_thread(
                                     match outcome {
                                         CommandOutcome::Shutdown => break 'processing,
                                         CommandOutcome::Stopped => {
-                                            decoder_stream_active = false;
+                                            
                                             continue 'processing;
                                         }
                                         CommandOutcome::Continue => {}
@@ -1313,7 +1313,7 @@ pub(super) fn run_processing_thread(
                             ) {
                                 CommandOutcome::Shutdown => break 'processing,
                                 CommandOutcome::Stopped => {
-                                    decoder_stream_active = false;
+                                    
                                     pending_msg = None;
                                 }
                                 CommandOutcome::Continue => {}
@@ -1345,7 +1345,6 @@ pub(super) fn run_processing_thread(
                 break 'eos;
             },
             Ok(DecoderMessage::Flush) => {
-                decoder_stream_active = true;
                 // Reset plugin state (IIR filter history, compressor envelopes,
                 // limiter lookahead, upmixer FFT buffers) so that stale pre-seek
                 // audio doesn't cause transient artifacts in post-seek output.
@@ -1369,9 +1368,7 @@ pub(super) fn run_processing_thread(
                                 // Flush carries no stream content, so it is
                                 // never stale — not even across channel
                                 // changes — and the pending send retries.
-                                CommandOutcome::Stopped => {
-                                    decoder_stream_active = false;
-                                }
+                                CommandOutcome::Stopped => {}
                                 CommandOutcome::Continue => {}
                             }
                         }
@@ -1380,8 +1377,7 @@ pub(super) fn run_processing_thread(
                     }
                 }
             }
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            Err(_) => {
                 log::debug!("[Processing Thread] Decoder queue disconnected");
                 break;
             }

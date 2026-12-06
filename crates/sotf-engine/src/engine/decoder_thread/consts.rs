@@ -40,7 +40,7 @@ pub(super) const DECODER_LOCAL_FRAME_CAPACITY: usize = MAX_ENGINE_SAMPLE_CAPACIT
 
 /// Helper to send a message with backpressure handling and interruption support
 pub(super) fn send_or_interrupt<T>(
-    tx: &SyncSender<T>,
+    tx: &crossbeam::channel::Sender<T>,
     rx: &Receiver<DecoderCommand>,
     mut msg: T,
 ) -> Result<Option<(DecoderCommand, T)>, String> {
@@ -48,7 +48,7 @@ pub(super) fn send_or_interrupt<T>(
     loop {
         match tx.try_send(msg) {
             Ok(_) => return Ok(None),
-            Err(std::sync::mpsc::TrySendError::Full(returned_msg)) => {
+            Err(crossbeam::channel::TrySendError::Full(returned_msg)) => {
                 // Buffer full - check for interruption
                 if let Ok(cmd) = rx.try_recv() {
                     return Ok(Some((cmd, returned_msg)));

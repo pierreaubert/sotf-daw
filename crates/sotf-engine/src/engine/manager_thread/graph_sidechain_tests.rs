@@ -86,7 +86,7 @@ fn refused_sidechain_graph_preserves_working_host_and_engine_snapshot() {
     assert!(
         matches!(
             processing_commands.try_recv(),
-            Err(std::sync::mpsc::TryRecvError::Empty)
+            Err(crossbeam::channel::TryRecvError::Empty)
         ),
         "a failed candidate must not replace the processing host"
     );

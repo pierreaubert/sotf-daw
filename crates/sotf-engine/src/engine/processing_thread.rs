@@ -76,7 +76,7 @@ struct ProcessingResponseInbox {
 
 /// Processing thread handle
 pub struct ProcessingThread {
-    command_tx: Sender<ProcessingRequest>,
+    command_tx: crossbeam::channel::Sender<ProcessingRequest>,
     response_inbox: Mutex<ProcessingResponseInbox>,
     request_tickets: Mutex<HashMap<u64, ProcessingCommandTicket>>,
     next_request_id: AtomicU64,
@@ -88,15 +88,18 @@ pub struct ProcessingThread {
 
 impl ProcessingThread {
     #[cfg(test)]
-    pub(in crate::engine) fn command_probe() -> (Self, Receiver<ProcessingRequest>) {
+    pub(in crate::engine) fn command_probe() -> (Self, crossbeam::channel::Receiver<ProcessingRequest>) {
         let (processing, commands, _replies) = Self::response_probe();
         (processing, commands)
     }
 
     #[cfg(test)]
-    pub(in crate::engine) fn response_probe()
-    -> (Self, Receiver<ProcessingRequest>, Sender<ProcessingReply>) {
-        let (command_tx, command_rx) = std::sync::mpsc::channel();
+    pub(in crate::engine) fn response_probe() -> (
+        Self,
+        crossbeam::channel::Receiver<ProcessingRequest>,
+        Sender<ProcessingReply>,
+    ) {
+        let (command_tx, command_rx) = crossbeam::channel::unbounded();
         let (response_tx, response_rx) = std::sync::mpsc::channel();
         (
             Self {
@@ -121,7 +124,7 @@ impl ProcessingThread {
     /// Create and start the processing thread
     #[allow(clippy::too_many_arguments)] // thread constructor takes many channel endpoints
     pub(in crate::engine) fn new(
-        decoder_rx: Receiver<DecoderMessage>,
+        decoder_rx: crossbeam::channel::Receiver<DecoderMessage>,
         message_tx: SyncSender<ProcessingMessage>,
         event_tx: impl Into<super::EventSender>,
         sample_rate: u32,
@@ -133,7 +136,7 @@ impl ProcessingThread {
         #[cfg(feature = "streaming")] network_stream_tap: Option<sotf_streaming::PcmStreamHandle>,
     ) -> Result<Self, String> {
         let event_tx = event_tx.into();
-        let (command_tx, command_rx) = std::sync::mpsc::channel();
+        let (command_tx, command_rx) = crossbeam::channel::unbounded();
         let (response_tx, response_rx) = std::sync::mpsc::channel();
         let host_generation = Arc::new(AtomicU64::new(0));
         let processing_host_generation = Arc::clone(&host_generation);

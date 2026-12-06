@@ -496,7 +496,7 @@ mod tests {
     struct RunningEngineRoute {
         input_channels: usize,
         processing: ProcessingThread,
-        decoder_tx: Sender<DecoderMessage>,
+        decoder_tx: crossbeam::channel::Sender<DecoderMessage>,
         frame_rx: Receiver<ProcessingMessage>,
         playback: PlaybackThread,
         playback_command_rx: Option<Receiver<PlaybackCommand>>,
@@ -513,7 +513,7 @@ mod tests {
 
     impl RunningEngineRoute {
         fn new(input_channels: usize) -> Self {
-            let (decoder_tx, decoder_rx) = mpsc::channel();
+            let (decoder_tx, decoder_rx) = crossbeam::channel::unbounded();
             let (frame_tx, frame_rx) = mpsc::sync_channel(8);
             let (event_tx, event_rx) = crossbeam::channel::bounded(64);
             let (gc_tx, gc_rx): (GcSender, crossbeam::channel::Receiver<GcItem>) =
@@ -1331,7 +1331,7 @@ mod tests {
         assert!(
             matches!(
                 processing_commands.try_recv(),
-                Err(std::sync::mpsc::TryRecvError::Empty)
+                Err(crossbeam::channel::TryRecvError::Empty)
             ),
             "a failed candidate must not replace the processing host"
         );
@@ -1468,7 +1468,7 @@ mod tests {
         assert!(
             matches!(
                 processing_commands.try_recv(),
-                Err(std::sync::mpsc::TryRecvError::Empty)
+                Err(crossbeam::channel::TryRecvError::Empty)
             ),
             "an invalid candidate must not replace the processing host"
         );
@@ -1568,7 +1568,7 @@ mod tests {
         );
         assert!(matches!(
             processing_commands.try_recv(),
-            Err(std::sync::mpsc::TryRecvError::Empty)
+            Err(crossbeam::channel::TryRecvError::Empty)
         ));
         assert!(matches!(
             playback_commands.try_recv(),
@@ -1813,7 +1813,7 @@ mod tests {
         assert!(
             matches!(
                 processing_commands.try_recv(),
-                Err(std::sync::mpsc::TryRecvError::Empty)
+                Err(crossbeam::channel::TryRecvError::Empty)
             ),
             "a failed external candidate must not send a host replacement"
         );
@@ -1923,7 +1923,7 @@ mod tests {
         assert!(
             matches!(
                 processing_commands.try_recv(),
-                Err(std::sync::mpsc::TryRecvError::Empty)
+                Err(crossbeam::channel::TryRecvError::Empty)
             ),
             "a failed graph candidate must not send a host replacement"
         );

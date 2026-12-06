@@ -104,8 +104,8 @@ impl Plugin for DoubleRate {
 }
 
 struct Worker {
-    decoder_tx: Option<Sender<DecoderMessage>>,
-    command_tx: Sender<ProcessingRequest>,
+    decoder_tx: Option<crossbeam::channel::Sender<DecoderMessage>>,
+    command_tx: crossbeam::channel::Sender<ProcessingRequest>,
     response_rx: Receiver<ProcessingReply>,
     output_rx: Option<Receiver<ProcessingMessage>>,
     decoder_recycle_rx: Receiver<Vec<f32>>,
@@ -116,9 +116,9 @@ struct Worker {
 
 impl Worker {
     fn new() -> Self {
-        let (decoder_tx, decoder_rx) = mpsc::channel();
+        let (decoder_tx, decoder_rx) = crossbeam::channel::unbounded();
         let (output_tx, output_rx) = mpsc::sync_channel(0);
-        let (command_tx, command_rx) = mpsc::channel();
+        let (command_tx, command_rx) = crossbeam::channel::unbounded();
         let (response_tx, response_rx) = mpsc::channel();
         let (event_tx, event_rx) = crossbeam::channel::bounded(32);
         let (gc_tx, gc_rx) = crossbeam::channel::bounded(32);

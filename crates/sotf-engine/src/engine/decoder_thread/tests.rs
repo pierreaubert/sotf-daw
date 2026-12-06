@@ -14,7 +14,7 @@ use std::time::Duration;
 
 #[test]
 fn cancelled_play_attempt_flushes_without_opening_source() {
-    let (message_tx, message_rx) = std::sync::mpsc::sync_channel(4);
+    let (message_tx, message_rx) = crossbeam::channel::bounded(4);
     let (event_tx, _event_rx) = crossbeam::channel::bounded(4);
     let (response_tx, response_rx) = std::sync::mpsc::channel();
     let (_recycle_tx, recycle_rx) = std::sync::mpsc::channel();
@@ -178,7 +178,7 @@ fn decoder_late_reply_cannot_acknowledge_a_newer_request() {
 
 #[test]
 fn send_or_interrupt_returns_unsent_message_with_interrupting_command() {
-    let (message_tx, message_rx) = std::sync::mpsc::sync_channel(1);
+    let (message_tx, message_rx) = crossbeam::channel::bounded(1);
     message_tx.send(DecoderMessage::EndOfStream).unwrap();
 
     let (command_tx, command_rx) = std::sync::mpsc::channel();
@@ -200,7 +200,7 @@ fn send_or_interrupt_returns_unsent_message_with_interrupting_command() {
 
 #[test]
 fn send_or_interrupt_errors_when_queue_stays_full() {
-    let (message_tx, _message_rx) = std::sync::mpsc::sync_channel(1);
+    let (message_tx, _message_rx) = crossbeam::channel::bounded(1);
     message_tx.send(DecoderMessage::EndOfStream).unwrap();
 
     let (_command_tx, command_rx) = std::sync::mpsc::channel();
@@ -212,7 +212,7 @@ fn send_or_interrupt_errors_when_queue_stays_full() {
 
 #[test]
 fn silent_source_fallback_send_is_interruptible_when_queue_full() {
-    let (message_tx, message_rx) = std::sync::mpsc::sync_channel(1);
+    let (message_tx, message_rx) = crossbeam::channel::bounded(1);
     message_tx.send(DecoderMessage::Flush).unwrap();
     let (command_tx, command_rx) = std::sync::mpsc::channel();
     let (response_tx, _response_rx) = std::sync::mpsc::channel();
@@ -377,7 +377,7 @@ fn silent_source_fallback_uses_configured_channel_count() {
         state.hal_reader = None;
     }
 
-    let (message_tx, message_rx) = std::sync::mpsc::sync_channel(1);
+    let (message_tx, message_rx) = crossbeam::channel::bounded(1);
     let (_command_tx, command_rx) = std::sync::mpsc::channel();
     let (response_tx, _response_rx) = std::sync::mpsc::channel();
 
@@ -402,7 +402,7 @@ fn silent_source_fallback_uses_configured_channel_count() {
 /// promptly instead of waiting forever for the next command.
 #[test]
 fn paused_decoder_thread_exits_on_disconnected_sender() {
-    let (message_tx, _message_rx) = std::sync::mpsc::sync_channel(4);
+    let (message_tx, _message_rx) = crossbeam::channel::bounded(4);
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
     let (response_tx, response_rx) = std::sync::mpsc::channel();
     let (recycle_tx, recycle_rx) = std::sync::mpsc::channel();
@@ -457,7 +457,7 @@ fn paused_decoder_thread_exits_on_disconnected_sender() {
 #[test]
 fn play_sends_flush_before_ack() {
     let (temp, _mono) = sotf_testkit::audio::temp_sine_wav(0.5, 48_000, 2, 440.0).unwrap();
-    let (message_tx, message_rx) = std::sync::mpsc::sync_channel(4);
+    let (message_tx, message_rx) = crossbeam::channel::bounded(4);
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
     let (response_tx, response_rx) = std::sync::mpsc::channel();
     let (recycle_tx, recycle_rx) = std::sync::mpsc::channel();
@@ -565,7 +565,7 @@ fn playat_seek_failure_reverts_to_silence() {
         })
     }));
 
-    let (message_tx, message_rx) = std::sync::mpsc::sync_channel(4);
+    let (message_tx, message_rx) = crossbeam::channel::bounded(4);
     let (event_tx, event_rx) = crossbeam::channel::bounded(32);
     let (response_tx, response_rx) = std::sync::mpsc::channel();
     let (recycle_tx, recycle_rx) = std::sync::mpsc::channel();
@@ -738,7 +738,7 @@ fn test_resample_staging_emits_full_frame_size_blocks() {
 #[test]
 fn mixed_stream_commands_emit_exactly_one_flush_each() {
     let (temp, _mono) = sotf_testkit::audio::temp_sine_wav(0.5, 48_000, 2, 440.0).unwrap();
-    let (message_tx, message_rx) = std::sync::mpsc::sync_channel(4);
+    let (message_tx, message_rx) = crossbeam::channel::bounded(4);
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
     let (response_tx, response_rx) = std::sync::mpsc::channel();
     let (recycle_tx, recycle_rx) = std::sync::mpsc::channel();
@@ -846,7 +846,7 @@ fn async_decode_error_reports_adopted_tag_and_replay_recovers() {
     // receipts order every step (the stuck trip itself takes
     // production time; the deadline fails loud, it never sleeps).
     let (temp, _mono) = sotf_testkit::audio::temp_sine_wav(2.0, 48_000, 2, 440.0).unwrap();
-    let (message_tx, message_rx) = std::sync::mpsc::sync_channel(4);
+    let (message_tx, message_rx) = crossbeam::channel::bounded(4);
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
     let (response_tx, response_rx) = std::sync::mpsc::channel();
     let (recycle_tx, recycle_rx) = std::sync::mpsc::channel();
@@ -970,7 +970,7 @@ fn buffered_explicit_capture_is_drained_without_synthetic_frame_pacing() {
             FRAMES
         }
     }
-    let (message_tx, message_rx) = std::sync::mpsc::sync_channel(8);
+    let (message_tx, message_rx) = crossbeam::channel::bounded(8);
     let (event_tx, _event_rx) = crossbeam::channel::bounded(64);
     let (recycle_tx, recycle_rx) = std::sync::mpsc::channel();
     let mut decoder = super::DecoderThread::new(
@@ -1051,7 +1051,7 @@ fn idle_service_pcm_responds_to_pause_stop_and_shutdown() {
             reader: Box::new(IdleReader(entered_tx.clone())),
         })
     }));
-    let (message_tx, message_rx) = std::sync::mpsc::sync_channel(8);
+    let (message_tx, message_rx) = crossbeam::channel::bounded(8);
     let (event_tx, event_rx) = crossbeam::channel::bounded(32);
     let (response_tx, response_rx) = std::sync::mpsc::channel();
     let (_recycle_tx, recycle_rx) = std::sync::mpsc::channel();

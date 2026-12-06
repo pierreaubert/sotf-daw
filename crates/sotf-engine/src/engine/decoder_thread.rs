@@ -40,7 +40,7 @@ struct DecoderResponseInbox {
 impl DecoderThread {
     /// Create and start the decoder thread
     pub(in crate::engine) fn new(
-        message_tx: SyncSender<DecoderMessage>,
+        message_tx: crossbeam::channel::Sender<DecoderMessage>,
         event_tx: impl Into<super::EventSender>,
         target_sample_rate: u32,
         frame_size: usize,

@@ -973,7 +973,7 @@ fn processing_hot_path_uses_prepared_buffers_for_output_and_crossfade() {
 #[test]
 fn send_or_interrupt_delivers_message_when_buffer_has_space() {
     let (tx, rx) = std::sync::mpsc::sync_channel::<u32>(4);
-    let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<super::ProcessingRequest>();
+    let (cmd_tx, cmd_rx) = crossbeam::channel::unbounded::<super::ProcessingRequest>();
 
     let handle = std::thread::spawn(move || send_or_interrupt(&tx, &cmd_rx, 42));
 
@@ -990,7 +990,7 @@ fn send_or_interrupt_returns_command_when_interrupted_during_backpressure() {
     let (tx, rx) = std::sync::mpsc::sync_channel::<u32>(1);
     tx.send(99).unwrap(); // Fill the buffer
 
-    let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<super::ProcessingRequest>();
+    let (cmd_tx, cmd_rx) = crossbeam::channel::unbounded::<super::ProcessingRequest>();
 
     // Send a command that will be found during the backpressure retry
     cmd_tx.send(request(ProcessingCommand::Stop)).unwrap();
@@ -1007,7 +1007,7 @@ fn send_or_interrupt_returns_command_when_interrupted_during_backpressure() {
 #[test]
 fn send_or_interrupt_errors_when_channel_disconnected() {
     let (tx, rx) = std::sync::mpsc::sync_channel::<u32>(4);
-    let (_cmd_tx, cmd_rx) = std::sync::mpsc::channel::<super::ProcessingRequest>();
+    let (_cmd_tx, cmd_rx) = crossbeam::channel::unbounded::<super::ProcessingRequest>();
     drop(rx); // Disconnect the receiver
 
     let result = send_or_interrupt(&tx, &cmd_rx, 42);
@@ -1017,7 +1017,7 @@ fn send_or_interrupt_errors_when_channel_disconnected() {
 
 #[test]
 fn correlated_processing_wait_buffers_unmatched_response() {
-    let (command_tx, _command_rx) = std::sync::mpsc::channel();
+    let (command_tx, _command_rx) = crossbeam::channel::unbounded();
     let (response_tx, response_rx) = std::sync::mpsc::channel();
     let processing = super::ProcessingThread {
         command_tx,
@@ -1332,16 +1332,12 @@ fn plugin_cache_update_skips_missing_spare_without_allocating() {
 fn processing_thread_idle_wait_blocks_instead_of_micro_spinning() {
     let source = include_str!("processing_state.rs");
     assert!(
-        source.contains("let mut decoder_stream_active = true"),
-        "processing thread should start in low-latency mode before the first decoded frame"
+        source.contains("crossbeam::channel::select!"),
+        "processing thread should block reactively on select! over command_rx and decoder_rx"
     );
     assert!(
-        source.contains("IDLE_EMPTY_SLEEP_PROCESSING_MS"),
-        "processing thread should use a coarser wait after the decoder has gone idle"
-    );
-    assert!(
-        source.contains("recv_timeout"),
-        "processing thread should wake immediately when decoder frames arrive"
+        !source.contains("ACTIVE_EMPTY_SLEEP_PROCESSING_US"),
+        "processing thread must not micro-spin at 10 kHz when idle"
     );
     assert!(
         !source.contains("TryRecvError::Empty"),
