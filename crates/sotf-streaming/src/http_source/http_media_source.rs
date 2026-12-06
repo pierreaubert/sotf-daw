@@ -263,7 +263,9 @@ impl HttpMediaSource {
 
     /// Attempt to reconnect with exponential backoff.
     pub(super) fn reconnect(&mut self) -> io::Result<()> {
-        let offset = self.position;
+        // Non-seekable live streams (e.g. internet radio / ICY) cannot resume
+        // via HTTP 206 Range requests; reconnect from offset 0 instead.
+        let offset = if self.seekable { self.position } else { 0 };
         if let Some(next) = self.next_reconnect_at
             && Instant::now() < next
         {
