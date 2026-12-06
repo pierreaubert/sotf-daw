@@ -127,20 +127,37 @@ impl ChannelCorrelationMonitor {
     }
 
     /// Internal helper: ingest a slice whose length is an exact multiple of
-    /// `channels`. Faster path used for the bulk of the data.
+    /// `channels`. Uses block-factorized decay in 64-frame tiles so the O(N^2)
+    /// `decay_state` sweep runs once per tile instead of once per sample while
+    /// remaining mathematically identical (callback-partition invariant).
     pub(super) fn accumulate_aligned_frames(&mut self, body: &[f32]) {
+        const TILE_FRAMES: usize = 64;
         let n = self.channels;
         let num_frames = body.len() / n;
         if num_frames == 0 {
             return;
         }
-        for f in 0..num_frames {
-            let base = f * n;
-            for ch in 0..n {
-                self.frame_scratch[ch] = body[base + ch] as f64;
+        let inv_decay = if self.decay > 0.0 {
+            1.0 / self.decay
+        } else {
+            0.0
+        };
+        let mut frame_offset = 0;
+        while frame_offset < num_frames {
+            let tile = (num_frames - frame_offset).min(TILE_FRAMES);
+            self.decay_state(tile);
+            // Weight for the first frame in the tile is decay^(tile - 1),
+            // stepping up by 1/decay to 1.0 on the final frame of the tile.
+            let mut w = self.decay.powi((tile - 1) as i32);
+            for f in 0..tile {
+                let base = (frame_offset + f) * n;
+                for ch in 0..n {
+                    self.frame_scratch[ch] = body[base + ch] as f64;
+                }
+                self.fma_frame_weighted(w);
+                w *= inv_decay;
             }
-            self.decay_state(1);
-            self.fma_frame();
+            frame_offset += tile;
         }
         self.samples_seen = self.samples_seen.saturating_add(num_frames as u64);
     }
@@ -164,23 +181,31 @@ impl ChannelCorrelationMonitor {
     }
 
     /// FMA the current `frame_scratch` into `sum_xx` (diagonal) and the
-    /// strict upper triangle of `sum_xy`. Inner loop is unit-stride and
-    /// vectorisable.
+    /// strict upper triangle of `sum_xy` with scalar weight `w`.
     #[inline]
-    pub(super) fn fma_frame(&mut self) {
+    pub(super) fn fma_frame_weighted(&mut self, w: f64) {
         let n = self.channels;
-        self.weight += 1.0;
+        self.weight += w;
         for i in 0..n {
             let xi = self.frame_scratch[i];
-            self.sum_x[i] += xi;
-            self.sum_xx[i] += xi * xi;
+            let wxi = w * xi;
+            self.sum_x[i] += wxi;
+            self.sum_xx[i] += wxi * xi;
             let row_start = (i * (2 * n - i - 1)) / 2;
             #[allow(clippy::needless_range_loop)]
             for j in (i + 1)..n {
                 let slot = row_start + (j - i - 1);
-                self.sum_xy[slot] += xi * self.frame_scratch[j];
+                self.sum_xy[slot] += wxi * self.frame_scratch[j];
             }
         }
+    }
+
+    /// FMA the current `frame_scratch` into `sum_xx` (diagonal) and the
+    /// strict upper triangle of `sum_xy`. Inner loop is unit-stride and
+    /// vectorisable.
+    #[inline]
+    pub(super) fn fma_frame(&mut self) {
+        self.fma_frame_weighted(1.0);
     }
 
     /// Write the current Pearson r matrix into `data`. Diagonal = 1.0,
