@@ -437,90 +437,85 @@ impl SymphoniaDecoder {
         // Get mutable slice to write into
         let output = &mut samples[current_len..];
 
+        #[inline]
+        fn interleave_planes<T: Copy + symphonia::core::audio::sample::Sample>(
+            buf: &symphonia::core::audio::AudioBuffer<T>,
+            output: &mut [f32],
+            duration: usize,
+            channels_count: usize,
+            convert: impl Fn(T) -> f32,
+        ) {
+            if channels_count == 1 {
+                let plane = buf.plane(0).expect("decoded channel");
+                for (dst, &src) in output.iter_mut().zip(&plane[..duration]) {
+                    *dst = convert(src);
+                }
+            } else if channels_count == 2 {
+                let left = buf.plane(0).expect("decoded channel");
+                let right = buf.plane(1).expect("decoded channel");
+                for (dst, (&l, &r)) in output
+                    .chunks_exact_mut(2)
+                    .zip(left[..duration].iter().zip(&right[..duration]))
+                {
+                    dst[0] = convert(l);
+                    dst[1] = convert(r);
+                }
+            } else {
+                for ch in 0..channels_count {
+                    let plane = buf.plane(ch).expect("decoded channel");
+                    for (frame, &src) in plane[..duration].iter().enumerate() {
+                        output[frame * channels_count + ch] = convert(src);
+                    }
+                }
+            }
+        }
+
         match audio_buf {
             GenericAudioBufferRef::U8(buf) => {
-                for frame in 0..duration {
-                    for ch in 0..channels_count {
-                        output[frame * channels_count + ch] =
-                            buf.plane(ch).expect("decoded channel")[frame] as f32 / 128.0 - 1.0;
-                    }
-                }
+                interleave_planes(buf, output, duration, channels_count, |s| {
+                    s as f32 * (1.0 / 128.0) - 1.0
+                });
             }
             GenericAudioBufferRef::U16(buf) => {
-                for frame in 0..duration {
-                    for ch in 0..channels_count {
-                        output[frame * channels_count + ch] =
-                            buf.plane(ch).expect("decoded channel")[frame] as f32 / 32768.0 - 1.0;
-                    }
-                }
+                interleave_planes(buf, output, duration, channels_count, |s| {
+                    s as f32 * (1.0 / 32768.0) - 1.0
+                });
             }
             GenericAudioBufferRef::U24(buf) => {
-                for frame in 0..duration {
-                    for ch in 0..channels_count {
-                        output[frame * channels_count + ch] =
-                            (buf.plane(ch).expect("decoded channel")[frame].inner() as f32)
-                                / 8388608.0
-                                - 1.0;
-                    }
-                }
+                interleave_planes(buf, output, duration, channels_count, |s| {
+                    (s.inner() as f32) * (1.0 / 8388608.0) - 1.0
+                });
             }
             GenericAudioBufferRef::U32(buf) => {
-                for frame in 0..duration {
-                    for ch in 0..channels_count {
-                        output[frame * channels_count + ch] =
-                            buf.plane(ch).expect("decoded channel")[frame] as f32 / 2147483648.0
-                                - 1.0;
-                    }
-                }
+                interleave_planes(buf, output, duration, channels_count, |s| {
+                    s as f32 * (1.0 / 2147483648.0) - 1.0
+                });
             }
             GenericAudioBufferRef::S8(buf) => {
-                for frame in 0..duration {
-                    for ch in 0..channels_count {
-                        output[frame * channels_count + ch] =
-                            buf.plane(ch).expect("decoded channel")[frame] as f32 / 128.0;
-                    }
-                }
+                interleave_planes(buf, output, duration, channels_count, |s| {
+                    s as f32 * (1.0 / 128.0)
+                });
             }
             GenericAudioBufferRef::S16(buf) => {
-                for frame in 0..duration {
-                    for ch in 0..channels_count {
-                        output[frame * channels_count + ch] =
-                            buf.plane(ch).expect("decoded channel")[frame] as f32 / 32768.0;
-                    }
-                }
+                interleave_planes(buf, output, duration, channels_count, |s| {
+                    s as f32 * (1.0 / 32768.0)
+                });
             }
             GenericAudioBufferRef::S24(buf) => {
-                for frame in 0..duration {
-                    for ch in 0..channels_count {
-                        output[frame * channels_count + ch] =
-                            (buf.plane(ch).expect("decoded channel")[frame].inner() as f32)
-                                / 8388608.0;
-                    }
-                }
+                interleave_planes(buf, output, duration, channels_count, |s| {
+                    (s.inner() as f32) * (1.0 / 8388608.0)
+                });
             }
             GenericAudioBufferRef::S32(buf) => {
-                for frame in 0..duration {
-                    for ch in 0..channels_count {
-                        output[frame * channels_count + ch] =
-                            buf.plane(ch).expect("decoded channel")[frame] as f32 / 2147483648.0;
-                    }
-                }
+                interleave_planes(buf, output, duration, channels_count, |s| {
+                    s as f32 * (1.0 / 2147483648.0)
+                });
             }
             GenericAudioBufferRef::F32(buf) => {
-                for frame in 0..duration {
-                    for ch in 0..channels_count {
-                        output[frame * channels_count + ch] =
-                            buf.plane(ch).expect("decoded channel")[frame];
-                    }
-                }
+                interleave_planes(buf, output, duration, channels_count, |s| s);
             }
             GenericAudioBufferRef::F64(buf) => {
-                for frame in 0..duration {
-                    for ch in 0..channels_count {
-                        output[frame * channels_count + ch] =
-                            buf.plane(ch).expect("decoded channel")[frame] as f32;
-                    }
-                }
+                interleave_planes(buf, output, duration, channels_count, |s| s as f32);
             }
         }
 
