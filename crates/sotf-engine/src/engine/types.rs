@@ -983,6 +983,183 @@ impl ThreadEvent {
             event: Box::new(self),
         }
     }
+
+    /// Returns true for high-frequency telemetry events that may be dropped
+    /// under backpressure without breaking engine state-machine invariants.
+    /// Lifecycle and error events return false and are delivered reliably.
+    pub(in crate::engine) fn is_telemetry(&self) -> bool {
+        match self {
+            Self::PositionUpdate(_)
+            | Self::PlaybackOutputMeter { .. }
+            | Self::PlaybackStats { .. }
+            | Self::PlaybackUnderrun(_) => true,
+            Self::DecoderTagged { event, .. } => event.is_telemetry(),
+            Self::DecoderEndOfStream
+            | Self::DecoderGaplessTransition(_)
+            | Self::DecoderError(_)
+            | Self::StreamMetadataChanged(_)
+            | Self::PlaybackOutputChanged { .. }
+            | Self::PlaybackDrained { .. }
+            | Self::ProcessingError(_)
+            | Self::ProcessingWarning(_)
+            | Self::ThreadPanic(_)
+            | Self::SeekComplete
+            | Self::PluginLatencyUpdate(_) => false,
+            #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+            Self::IsolatedExternalPluginWorkerStatuses(_) => false,
+        }
+    }
+}
+
+/// Split event sender: reliable unbounded delivery for lifecycle/error events,
+/// bounded non-blocking delivery for high-frequency telemetry.
+#[derive(Clone, Debug)]
+pub struct EventSender {
+    lifecycle: crossbeam::channel::Sender<ThreadEvent>,
+    telemetry: crossbeam::channel::Sender<ThreadEvent>,
+}
+
+/// Trait unifying [`EventSender`] and raw `crossbeam::channel::Sender<ThreadEvent>`
+/// for internal helpers and unit tests.
+pub(in crate::engine) trait EventSend {
+    fn try_send(
+        &self,
+        event: ThreadEvent,
+    ) -> Result<(), crossbeam::channel::TrySendError<ThreadEvent>>;
+}
+
+impl EventSend for EventSender {
+    fn try_send(
+        &self,
+        event: ThreadEvent,
+    ) -> Result<(), crossbeam::channel::TrySendError<ThreadEvent>> {
+        EventSender::try_send(self, event)
+    }
+}
+
+impl EventSend for crossbeam::channel::Sender<ThreadEvent> {
+    fn try_send(
+        &self,
+        event: ThreadEvent,
+    ) -> Result<(), crossbeam::channel::TrySendError<ThreadEvent>> {
+        crossbeam::channel::Sender::try_send(self, event)
+    }
+}
+
+impl EventSender {
+    /// Route lifecycle events to the reliable unbounded channel and telemetry
+    /// events to the bounded non-blocking channel.
+    ///
+    /// Note: on an unbounded channel, `try_send` never returns `Full` (only
+    /// `Disconnected`), while still remaining non-blocking if a test wraps a
+    /// bounded sender via `From<Sender<ThreadEvent>>`.
+    pub(in crate::engine) fn try_send(
+        &self,
+        event: ThreadEvent,
+    ) -> Result<(), crossbeam::channel::TrySendError<ThreadEvent>> {
+        if event.is_telemetry() {
+            self.telemetry.try_send(event)
+        } else {
+            self.lifecycle.try_send(event)
+        }
+    }
+}
+
+impl From<crossbeam::channel::Sender<ThreadEvent>> for EventSender {
+    fn from(tx: crossbeam::channel::Sender<ThreadEvent>) -> Self {
+        Self {
+            lifecycle: tx.clone(),
+            telemetry: tx,
+        }
+    }
+}
+
+/// Split event receiver paired with [`EventSender`].
+pub(in crate::engine) struct EventReceiver {
+    lifecycle: crossbeam::channel::Receiver<ThreadEvent>,
+    telemetry: crossbeam::channel::Receiver<ThreadEvent>,
+}
+
+impl EventReceiver {
+    pub(in crate::engine) fn lifecycle(&self) -> &crossbeam::channel::Receiver<ThreadEvent> {
+        &self.lifecycle
+    }
+
+    pub(in crate::engine) fn telemetry(&self) -> &crossbeam::channel::Receiver<ThreadEvent> {
+        &self.telemetry
+    }
+
+    /// Drain lifecycle events with priority over telemetry events.
+    pub(in crate::engine) fn try_recv(&self) -> Result<ThreadEvent, crossbeam::channel::TryRecvError> {
+        match self.lifecycle.try_recv() {
+            Ok(event) => Ok(event),
+            Err(crossbeam::channel::TryRecvError::Empty) => self.telemetry.try_recv(),
+            Err(crossbeam::channel::TryRecvError::Disconnected) => match self.telemetry.try_recv() {
+                Ok(event) => Ok(event),
+                Err(_) => Err(crossbeam::channel::TryRecvError::Disconnected),
+            },
+        }
+    }
+
+    #[cfg(test)]
+    #[allow(dead_code)]
+    pub(in crate::engine) fn recv_timeout(
+        &self,
+        timeout: std::time::Duration,
+    ) -> Result<ThreadEvent, crossbeam::channel::RecvTimeoutError> {
+        if let Ok(event) = self.lifecycle.try_recv() {
+            return Ok(event);
+        }
+        crossbeam::channel::select! {
+            recv(self.lifecycle) -> res => res.map_err(|_| crossbeam::channel::RecvTimeoutError::Disconnected),
+            recv(self.telemetry) -> res => res.map_err(|_| crossbeam::channel::RecvTimeoutError::Disconnected),
+            default(timeout) => Err(crossbeam::channel::RecvTimeoutError::Timeout),
+        }
+    }
+}
+
+/// Create a split reliable-lifecycle / bounded-telemetry event channel pair.
+pub(in crate::engine) fn event_channel(telemetry_bound: usize) -> (EventSender, EventReceiver) {
+    let (lifecycle_tx, lifecycle_rx) = crossbeam::channel::unbounded();
+    let (telemetry_tx, telemetry_rx) = crossbeam::channel::bounded(telemetry_bound);
+    (
+        EventSender {
+            lifecycle: lifecycle_tx,
+            telemetry: telemetry_tx,
+        },
+        EventReceiver {
+            lifecycle: lifecycle_rx,
+            telemetry: telemetry_rx,
+        },
+    )
+}
+
+#[cfg(test)]
+mod event_channel_tests {
+    use super::*;
+
+    #[test]
+    fn telemetry_flood_never_drops_lifecycle_events() {
+        let (tx, rx) = event_channel(4);
+        // Saturate the bounded telemetry channel beyond capacity.
+        for i in 0..32 {
+            let _ = tx.try_send(ThreadEvent::PositionUpdate(i as f64));
+        }
+        // Lifecycle events must still be delivered reliably and prioritized.
+        tx.try_send(ThreadEvent::SeekComplete).unwrap();
+        tx.try_send(ThreadEvent::PlaybackDrained {
+            epoch: 1,
+            epoch_peak_max: 0.5,
+            flush_gen: 1,
+        })
+        .unwrap();
+
+        assert!(matches!(rx.try_recv(), Ok(ThreadEvent::SeekComplete)));
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(ThreadEvent::PlaybackDrained { epoch: 1, .. })
+        ));
+    }
 }
 
 /// Allocate a process-wide stream/incident identity on a control thread.

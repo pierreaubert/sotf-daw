@@ -120,10 +120,10 @@ impl ProcessingThread {
 
     /// Create and start the processing thread
     #[allow(clippy::too_many_arguments)] // thread constructor takes many channel endpoints
-    pub fn new(
+    pub(in crate::engine) fn new(
         decoder_rx: Receiver<DecoderMessage>,
         message_tx: SyncSender<ProcessingMessage>,
-        event_tx: crossbeam::channel::Sender<ThreadEvent>,
+        event_tx: impl Into<super::EventSender>,
         sample_rate: u32,
         channels: usize,
         plugin_data_cache: super::PluginDataCache,
@@ -132,6 +132,7 @@ impl ProcessingThread {
         decoder_recycle_tx: SyncSender<Vec<f32>>,
         #[cfg(feature = "streaming")] network_stream_tap: Option<sotf_streaming::PcmStreamHandle>,
     ) -> Result<Self, String> {
+        let event_tx = event_tx.into();
         let (command_tx, command_rx) = std::sync::mpsc::channel();
         let (response_tx, response_rx) = std::sync::mpsc::channel();
         let host_generation = Arc::new(AtomicU64::new(0));

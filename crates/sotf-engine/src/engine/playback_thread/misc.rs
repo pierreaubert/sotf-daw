@@ -28,7 +28,7 @@ pub(in crate::engine) fn write_chunk_bulk(mut chunk: WriteChunkUninit<'_, f32>, 
 }
 
 pub(super) fn send_playback_event(
-    event_tx: &crossbeam::channel::Sender<ThreadEvent>,
+    event_tx: &super::super::EventSender,
     event: ThreadEvent,
     context: &str,
 ) {

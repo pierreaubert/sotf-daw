@@ -21,7 +21,7 @@ pub(super) fn build_output_stream(
     device: &Device,
     config: &StreamConfig,
     state: Arc<PlaybackState>,
-    event_tx: crossbeam::channel::Sender<ThreadEvent>,
+    event_tx: super::super::EventSender,
     consumer: Consumer<f32>,
     sample_format: SampleFormat,
 ) -> Result<Stream, String> {
@@ -48,7 +48,7 @@ pub(super) fn build_output_stream_f32(
     device: &Device,
     config: &StreamConfig,
     state: Arc<PlaybackState>,
-    event_tx: crossbeam::channel::Sender<ThreadEvent>,
+    event_tx: super::super::EventSender,
     mut consumer: Consumer<f32>,
 ) -> Result<Stream, String> {
     let state_clone = Arc::clone(&state);
@@ -99,7 +99,7 @@ pub(super) fn build_output_stream_int<T>(
     device: &Device,
     config: &StreamConfig,
     state: Arc<PlaybackState>,
-    event_tx: crossbeam::channel::Sender<ThreadEvent>,
+    event_tx: super::super::EventSender,
     mut consumer: Consumer<f32>,
 ) -> Result<Stream, String>
 where

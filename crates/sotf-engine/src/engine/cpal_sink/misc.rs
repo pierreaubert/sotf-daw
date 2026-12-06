@@ -26,7 +26,7 @@ pub(super) fn should_fallback_from_virtual_default(
 }
 
 pub(super) fn send_thread_event(
-    event_tx: &crossbeam::channel::Sender<ThreadEvent>,
+    event_tx: &super::super::EventSender,
     event: ThreadEvent,
     context: &str,
 ) {

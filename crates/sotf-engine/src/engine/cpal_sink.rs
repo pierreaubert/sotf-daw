@@ -38,7 +38,7 @@ pub struct CpalSink {
     output_format: SampleFormat,
     buffer_capacity: usize,
     channels: usize,
-    event_tx: Option<crossbeam::channel::Sender<ThreadEvent>>,
+    event_tx: Option<super::EventSender>,
     allow_virtual_output: bool,
     stall_check: StallCheckState,
     pending_output_event: Option<ThreadEvent>,
@@ -198,7 +198,7 @@ impl CpalSink {
         logical_channels: usize,
         buffer_capacity: usize,
         output_format: SampleFormat,
-        event_tx: crossbeam::channel::Sender<ThreadEvent>,
+        event_tx: super::EventSender,
         volume: f32,
         muted: bool,
     ) -> Result<(Producer<f32>, Arc<CpalPlaybackState>, Stream), String> {
@@ -231,7 +231,7 @@ impl AudioSink for CpalSink {
     fn open(
         &mut self,
         config: SinkConfig,
-        event_tx: crossbeam::channel::Sender<ThreadEvent>,
+        event_tx: super::EventSender,
     ) -> Result<SinkOpenResult, String> {
         Self::validate_config(&config)?;
         self.allow_virtual_output = config.allow_virtual_output;

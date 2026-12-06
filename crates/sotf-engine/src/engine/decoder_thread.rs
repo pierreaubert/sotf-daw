@@ -39,14 +39,15 @@ struct DecoderResponseInbox {
 
 impl DecoderThread {
     /// Create and start the decoder thread
-    pub fn new(
+    pub(in crate::engine) fn new(
         message_tx: SyncSender<DecoderMessage>,
-        event_tx: crossbeam::channel::Sender<ThreadEvent>,
+        event_tx: impl Into<super::EventSender>,
         target_sample_rate: u32,
         frame_size: usize,
         recycle_rx: Receiver<Vec<f32>>,
         dsd_output: DsdOutputMode,
     ) -> Result<Self, String> {
+        let event_tx = event_tx.into();
         let (command_tx, command_rx) = std::sync::mpsc::channel();
         let (response_tx, response_rx) = std::sync::mpsc::channel();
         // Reliable async-error channel (unbounded: send never blocks;

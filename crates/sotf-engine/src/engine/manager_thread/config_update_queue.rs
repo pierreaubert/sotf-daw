@@ -35,11 +35,16 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, Sender, sync_channel};
 
 fn drain_thread_events(
-    event_rx: &crossbeam::channel::Receiver<ThreadEvent>,
+    event_rx: &super::super::EventReceiver,
     state: &Arc<ArcSwap<AudioEngineState>>,
 ) -> usize {
+    let lifecycle_iter = event_rx.lifecycle().try_iter();
+    let telemetry_iter = event_rx
+        .telemetry()
+        .try_iter()
+        .take(MAX_THREAD_EVENTS_PER_TICK);
     super::thread_event_visitor::update_state_with_events(
-        event_rx.try_iter().take(MAX_THREAD_EVENTS_PER_TICK),
+        lifecycle_iter.chain(telemetry_iter),
         state,
     )
 }
@@ -216,9 +221,9 @@ pub(super) fn run_manager_thread(
 
     let (decoder_tx, decoder_rx) = sync_channel(queue_capacity);
     let (processing_tx, processing_rx) = sync_channel(queue_capacity);
-    // Event delivery is bounded so a stalled manager cannot force allocations
-    // on decoder/processing/playback threads. Producers use nonblocking sends.
-    let (event_tx, event_rx) = crossbeam::channel::bounded(256);
+    // Split reliable lifecycle events (unbounded, never dropped) from
+    // high-frequency telemetry (bounded, non-blocking try_send).
+    let (event_tx, event_rx) = super::super::event_channel(256);
 
     // Use bounded channels for recycling to avoid growth allocations.
     // Double capacity to ensure plenty of buffers are available for the entire pipeline.
@@ -711,7 +716,7 @@ mod event_drain_tests {
             seeking: true,
             ..AudioEngineState::default()
         }));
-        let (event_tx, event_rx) = crossbeam::channel::bounded(MAX_THREAD_EVENTS_PER_TICK + 16);
+        let (event_tx, event_rx) = super::super::super::event_channel(MAX_THREAD_EVENTS_PER_TICK + 16);
 
         for position in 0..(MAX_THREAD_EVENTS_PER_TICK + 10) {
             event_tx
@@ -720,13 +725,14 @@ mod event_drain_tests {
         }
         event_tx.try_send(ThreadEvent::SeekComplete).unwrap();
 
+        // Lifecycle events (SeekComplete) are prioritized and drained on the first tick,
+        // along with up to MAX_THREAD_EVENTS_PER_TICK telemetry events.
         assert_eq!(
             drain_thread_events(&event_rx, &state),
-            MAX_THREAD_EVENTS_PER_TICK
+            MAX_THREAD_EVENTS_PER_TICK + 1
         );
-        assert!(state.load().seeking);
-        assert_eq!(drain_thread_events(&event_rx, &state), 11);
         assert!(!state.load().seeking);
+        assert_eq!(drain_thread_events(&event_rx, &state), 10);
         assert_eq!(drain_thread_events(&event_rx, &state), 0);
     }
 

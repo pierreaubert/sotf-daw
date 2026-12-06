@@ -366,7 +366,7 @@ impl DecoderState {
     #[cfg(feature = "streaming")]
     pub(super) fn clear_stream_metadata(
         &mut self,
-        event_tx: &crossbeam::channel::Sender<ThreadEvent>,
+        event_tx: &super::super::EventSender,
     ) {
         self.stream_metadata_rx = None;
         if self.stream_metadata.take().is_some() {
@@ -382,7 +382,7 @@ impl DecoderState {
     #[cfg(feature = "streaming")]
     pub(super) fn poll_stream_metadata(
         &mut self,
-        event_tx: &crossbeam::channel::Sender<ThreadEvent>,
+        event_tx: &super::super::EventSender,
     ) {
         use std::sync::mpsc::TryRecvError;
 
@@ -571,7 +571,7 @@ impl DecoderState {
         message_tx: &SyncSender<DecoderMessage>,
         command_rx: &Receiver<DecoderCommand>,
         response_tx: &Sender<DecoderResponse>,
-        event_tx: &crossbeam::channel::Sender<ThreadEvent>,
+        event_tx: &super::super::EventSender,
         frame_size: usize,
         target_sample_rate: u32,
     ) -> Result<DecoderLoopAction, String> {

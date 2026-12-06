@@ -39,7 +39,7 @@ impl PlaybackThread {
     #[cfg(target_os = "ios")]
     pub fn new(
         message_rx: Receiver<ProcessingMessage>,
-        event_tx: crossbeam::channel::Sender<ThreadEvent>,
+        event_tx: impl Into<super::super::EventSender>,
         sample_rate: u32,
         buffer_ms: u32,
         channels: usize,
@@ -112,7 +112,7 @@ impl PlaybackThread {
     #[allow(clippy::too_many_arguments)]
     pub fn new_with_sink(
         message_rx: Receiver<ProcessingMessage>,
-        event_tx: crossbeam::channel::Sender<ThreadEvent>,
+        event_tx: impl Into<super::super::EventSender>,
         sample_rate: u32,
         buffer_ms: u32,
         channels: usize,

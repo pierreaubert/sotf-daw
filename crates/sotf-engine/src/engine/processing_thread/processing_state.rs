@@ -594,7 +594,7 @@ pub(super) fn handle_processing_command(
     request: ProcessingRequest,
     state: &mut ProcessingState,
     response_tx: &Sender<ProcessingReply>,
-    event_tx: &crossbeam::channel::Sender<ThreadEvent>,
+    event_tx: &impl super::super::EventSend,
 ) -> CommandOutcome {
     let _ = event_tx;
     let ProcessingRequest {
@@ -898,7 +898,7 @@ pub(super) fn run_processing_thread(
     message_tx: SyncSender<ProcessingMessage>,
     command_rx: Receiver<ProcessingRequest>,
     response_tx: Sender<ProcessingReply>,
-    event_tx: crossbeam::channel::Sender<ThreadEvent>,
+    event_tx: impl Into<super::super::EventSender>,
     sample_rate: u32,
     channels: usize,
     plugin_data_cache: super::super::PluginDataCache,
@@ -908,6 +908,7 @@ pub(super) fn run_processing_thread(
     host_generation: Arc<AtomicU64>,
     #[cfg(feature = "streaming")] network_stream_tap: Option<sotf_streaming::PcmStreamHandle>,
 ) -> Result<(), String> {
+    let event_tx = event_tx.into();
     // Enable FTZ/DAZ CPU flags to prevent denormal numbers from causing
     // performance issues in IIR filters and other DSP code
     sotf_plugins::enable_ftz_daz();

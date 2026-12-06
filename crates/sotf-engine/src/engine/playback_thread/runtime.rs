@@ -48,7 +48,7 @@ use std::time::{Duration, Instant};
 pub(super) fn run_playback_thread(
     message_rx: Receiver<ProcessingMessage>,
     command_rx: Receiver<PlaybackCommand>,
-    event_tx: crossbeam::channel::Sender<ThreadEvent>,
+    event_tx: super::super::EventSender,
     sample_rate: u32,
     buffer_ms: u32,
     initial_channels: usize,
@@ -96,7 +96,7 @@ pub(super) fn run_playback_thread(
 struct PlaybackRuntimeParams {
     message_rx: Receiver<ProcessingMessage>,
     command_rx: Receiver<PlaybackCommand>,
-    event_tx: crossbeam::channel::Sender<ThreadEvent>,
+    event_tx: super::super::EventSender,
     sample_rate: u32,
     buffer_ms: u32,
     initial_channels: usize,
@@ -120,7 +120,7 @@ struct PlaybackRuntime {
     pending_output_event: Option<ThreadEvent>,
     message_rx: Receiver<ProcessingMessage>,
     command_rx: Receiver<PlaybackCommand>,
-    event_tx: crossbeam::channel::Sender<ThreadEvent>,
+    event_tx: super::super::EventSender,
     recycle_tx: SyncSender<Vec<f32>>,
     host: Option<cpal::Host>,
     output_device: Option<String>,
@@ -423,7 +423,7 @@ mod lab_tests {
         PlaybackRuntime::new(PlaybackRuntimeParams {
             message_rx,
             command_rx,
-            event_tx,
+            event_tx: event_tx.into(),
             sample_rate: 48_000,
             buffer_ms: 200,
             initial_channels: 2,
@@ -445,7 +445,7 @@ mod lab_tests {
     fn first_callback_stats_are_prompt_retryable_and_generation_scoped() {
         let mut runtime = runtime();
         let (tx, rx) = crossbeam::channel::bounded(1);
-        runtime.event_tx = tx;
+        runtime.event_tx = tx.into();
         // Keep periodic diagnostics out of this deterministic readiness test.
         runtime.diagnostics.diagnostic_interval = Duration::from_secs(3600);
         runtime.emit_periodic_diagnostics();
@@ -539,7 +539,7 @@ mod lab_tests {
         let (tx, rx) = crossbeam::channel::bounded(1);
         tx.try_send(ThreadEvent::ProcessingWarning("occupied".into()))
             .unwrap();
-        runtime.event_tx = tx;
+        runtime.event_tx = tx.into();
         let old_generation = runtime.state.output_generation;
         runtime.publish_output_configuration();
         assert!(runtime.pending_output_event.is_some());
@@ -2661,7 +2661,7 @@ fn output_configuration_event(
 }
 
 fn try_publish_output_event(
-    tx: &crossbeam::channel::Sender<ThreadEvent>,
+    tx: &super::super::EventSender,
     event: ThreadEvent,
 ) -> Option<ThreadEvent> {
     tx.try_send(event)

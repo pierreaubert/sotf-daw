@@ -24,7 +24,7 @@ pub(super) struct RebuildPlaybackParams<'a> {
     pub(super) requested_channels: usize,
     pub(super) buffer_ms: u32,
     pub(super) buffer_size: cpal::BufferSize,
-    pub(super) event_tx: crossbeam::channel::Sender<ThreadEvent>,
+    pub(super) event_tx: super::super::EventSender,
     pub(super) old_state: &'a PlaybackState,
 }
 

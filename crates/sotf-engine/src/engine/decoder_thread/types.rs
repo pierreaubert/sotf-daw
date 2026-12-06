@@ -33,7 +33,7 @@ pub(super) fn run_decoder_thread(
     message_tx: SyncSender<DecoderMessage>,
     command_rx: Receiver<DecoderCommand>,
     response_tx: Sender<DecoderResponse>,
-    event_tx: crossbeam::channel::Sender<ThreadEvent>,
+    event_tx: impl Into<super::super::EventSender>,
     target_sample_rate: u32,
     frame_size: usize,
     recycle_rx: Receiver<Vec<f32>>,
@@ -41,6 +41,7 @@ pub(super) fn run_decoder_thread(
     async_error_tx: Sender<DecoderAsyncError>,
     cancelled_attempt_through: Arc<AtomicU64>,
 ) -> Result<(), String> {
+    let event_tx = event_tx.into();
     // The HAL reader feeds every downstream audio stage. Leaving it at the
     // default QoS lets unrelated filesystem/UI work starve it even though the
     // CoreAudio callback itself is realtime, which presents as ring underruns.

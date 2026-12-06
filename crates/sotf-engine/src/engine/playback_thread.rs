@@ -78,9 +78,9 @@ impl PlaybackThread {
         clippy::too_many_arguments,
         reason = "constructor mirrors run_playback_thread argument list"
     )]
-    pub fn new(
+    pub(in crate::engine) fn new(
         message_rx: Receiver<ProcessingMessage>,
-        event_tx: crossbeam::channel::Sender<ThreadEvent>,
+        event_tx: impl Into<super::EventSender>,
         sample_rate: u32,
         buffer_ms: u32,
         channels: usize,
@@ -107,9 +107,9 @@ impl PlaybackThread {
 
     /// Start the same processing consumer with an explicitly selected output backend.
     #[allow(clippy::too_many_arguments)]
-    pub fn new_with_sink(
+    pub(in crate::engine) fn new_with_sink(
         message_rx: Receiver<ProcessingMessage>,
-        event_tx: crossbeam::channel::Sender<ThreadEvent>,
+        event_tx: impl Into<super::EventSender>,
         sample_rate: u32,
         buffer_ms: u32,
         channels: usize,
@@ -120,6 +120,7 @@ impl PlaybackThread {
         output_access: OutputAccessMode,
         sink_type: SinkType,
     ) -> Result<Self, String> {
+        let event_tx = event_tx.into();
         let (command_tx, command_rx) = std::sync::mpsc::channel();
         let (startup_tx, startup_rx) = std::sync::mpsc::sync_channel(1);
         let exit_status = WorkerExitStatus::new();

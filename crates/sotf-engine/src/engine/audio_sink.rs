@@ -6,7 +6,6 @@
 // the extension point for future backends; PipeWire, AirPlay, and Chromecast
 // are not implemented sink variants.
 
-use super::ThreadEvent;
 pub use crate::{SinkConfig, SinkOpenResult, SinkType};
 
 /// Output destination for processed audio.
@@ -24,7 +23,7 @@ pub trait AudioSink: Send + 'static {
     fn open(
         &mut self,
         config: SinkConfig,
-        event_tx: crossbeam::channel::Sender<ThreadEvent>,
+        event_tx: super::EventSender,
     ) -> Result<SinkOpenResult, String>;
 
     /// Write interleaved f32 samples to the sink's buffer.

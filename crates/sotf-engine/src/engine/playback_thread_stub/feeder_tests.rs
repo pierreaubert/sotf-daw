@@ -141,7 +141,7 @@ impl Fixture {
             let result = run_feeder(
                 message_rx,
                 command_rx,
-                event_tx,
+                event_tx.into(),
                 FORMAT.sample_rate,
                 FORMAT.channels,
                 producer,

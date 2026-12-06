@@ -194,7 +194,7 @@ impl Drop for AudioUnitHandle {
 pub(super) fn run_playback_ios(
     message_rx: Receiver<ProcessingMessage>,
     command_rx: Receiver<PlaybackCommand>,
-    event_tx: crossbeam::channel::Sender<ThreadEvent>,
+    event_tx: super::super::EventSender,
     sample_rate: u32,
     buffer_ms: u32,
     channels: usize,
