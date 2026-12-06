@@ -713,7 +713,16 @@ impl LinearPhaseEqPlugin {
                     }
                 })
                 .sum::<f32>();
-            let reference = if dc.is_finite() && dc.abs() > 1e-4 {
+            let has_dc_null_band = bands.iter().any(|b| {
+                b.active
+                    && matches!(
+                        b.filter_type,
+                        BiquadFilterType::Highpass
+                            | BiquadFilterType::HighpassVariableQ
+                            | BiquadFilterType::Bandpass
+                    )
+            });
+            let reference = if !has_dc_null_band && dc.is_finite() && dc.abs() > 1e-4 {
                 Some(dc)
             } else if nyquist_gain.is_finite() && nyquist_gain.abs() > 1e-4 {
                 Some(nyquist_gain)

@@ -361,6 +361,39 @@ fn auto_gain_does_not_explode_highpass_design() {
 }
 
 #[test]
+fn auto_gain_does_not_explode_low_frequency_highpass() {
+    let params = LinearPhaseEqPluginParams {
+        accuracy_mode: false,
+        num_filters: 1,
+        fir_length_index: 0, // 511 taps
+        phase_mode_index: 0,
+        auto_gain: true,
+        mix: 1.0,
+        filters: vec![BandConfig {
+            filter_type: "Highpass".to_string(),
+            frequency: 100.0,
+            q: 0.707,
+            gain_db: 0.0,
+            active: true,
+            placement: None,
+        }],
+        stereo_pairs: None,
+    };
+
+    let plugin = LinearPhaseEqPlugin::from_params(1, 48_000, params).unwrap();
+    let peak = plugin
+        .fir_coeffs
+        .iter()
+        .copied()
+        .map(f32::abs)
+        .fold(0.0f32, f32::max);
+    assert!(
+        peak < 2.0,
+        "auto-gain exploded 100 Hz high-pass FIR to unsafe peak {peak}"
+    );
+}
+
+#[test]
 fn auto_gain_normalizes_lowshelf_dc_to_unity() {
     let params = LinearPhaseEqPluginParams {
         accuracy_mode: false,
