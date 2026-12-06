@@ -1327,21 +1327,28 @@ fn test_update_engine_state_mutates_snapshot_in_place() {
 }
 
 #[test]
-fn test_manager_thread_init_failure_records_error_without_full_state_clone() {
+fn test_manager_thread_init_failure_returns_error_synchronously() {
+    // Invalid config is rejected synchronously before spawning any thread.
+    let bad_config = EngineConfig {
+        frame_size: 0,
+        ..EngineConfig::default()
+    };
+    let err = super::ManagerThread::new(bad_config)
+        .err()
+        .expect("frame_size=0 must fail validation");
+    assert!(err.contains("frame_size"), "unexpected error: {err}");
+
     // DSD bitstream required is unavailable on every platform, so
-    // run_manager_thread will fail before spawning worker threads.
+    // run_manager_thread fails during startup and ManagerThread::new
+    // propagates the error synchronously via the startup handshake.
     let config = EngineConfig {
         dsd_output: crate::DsdOutputMode::DopRequired,
         ..EngineConfig::default()
     };
 
-    let manager = super::ManagerThread::new(config).expect("manager thread should spawn");
-    // Give the manager thread time to exit and write the error state.
-    std::thread::sleep(std::time::Duration::from_millis(100));
-
-    let state = manager.get_state();
-    assert_eq!(state.playback_state, PlaybackState::Stopped);
-    let error = state.last_error.expect("last_error should be set");
+    let error = super::ManagerThread::new(config)
+        .err()
+        .expect("DopRequired init failure should be returned synchronously");
     assert!(
         error.contains("Engine manager exited with an error"),
         "unexpected error: {error}"

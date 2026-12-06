@@ -178,6 +178,7 @@ pub(super) fn run_manager_thread(
     response_tx: Sender<ManagerReply>,
     state: Arc<ArcSwap<AudioEngineState>>,
     plugin_data_cache: PluginDataCache,
+    startup_tx: &mut Option<std::sync::mpsc::SyncSender<Result<(), String>>>,
 ) -> Result<(), String> {
     log::debug!("[Manager Thread] Starting with config: {:?}", config);
     state.store(Arc::new(initial_engine_state_from_config(&config)));
@@ -451,6 +452,9 @@ pub(super) fn run_manager_thread(
         + std::time::Duration::from_millis(EXTERNAL_PLUGIN_MAINTENANCE_INTERVAL_MS);
 
     log::debug!("[Manager Thread] All threads started");
+    if let Some(tx) = startup_tx.take() {
+        let _ = tx.send(Ok(()));
+    }
 
     let mut decoder_exit_reported = false;
     let mut processing_exit_reported = false;

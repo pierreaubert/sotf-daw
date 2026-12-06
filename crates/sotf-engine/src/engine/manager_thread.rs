@@ -59,8 +59,11 @@ struct ManagerResponseInbox {
 impl ManagerThread {
     /// Create and start the manager thread
     pub fn new(config: EngineConfig) -> Result<Self, String> {
+        config.validate()?;
+
         let (command_tx, command_rx) = channel();
         let (response_tx, response_rx) = channel();
+        let (startup_tx, startup_rx) = std::sync::mpsc::sync_channel::<Result<(), String>>(1);
 
         let state = Arc::new(ArcSwap::from_pointee(AudioEngineState::default()));
         let state_clone = Arc::clone(&state);
@@ -72,6 +75,7 @@ impl ManagerThread {
         let thread_handle = std::thread::Builder::new()
             .name("manager".to_string())
             .spawn(move || {
+                let mut startup_tx = Some(startup_tx);
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     run_manager_thread(
                         config,
@@ -79,6 +83,7 @@ impl ManagerThread {
                         response_tx,
                         state_clone.clone(),
                         cache_clone,
+                        &mut startup_tx,
                     )
                 }));
                 let failure = match result {
@@ -89,12 +94,34 @@ impl ManagerThread {
                 if let Some(failure) = failure {
                     log::error!("[Manager Thread] {failure}");
                     state_helpers::update_engine_state(&state_clone, |new_state| {
-                        new_state.last_error = Some(failure);
+                        new_state.last_error = Some(failure.clone());
                         new_state.playback_state = PlaybackState::Stopped;
                     });
+                    if let Some(tx) = startup_tx.take() {
+                        let _ = tx.send(Err(failure));
+                    }
+                } else if let Some(tx) = startup_tx.take() {
+                    let _ = tx.send(Ok(()));
                 }
             })
             .map_err(|e| format!("Failed to spawn manager thread: {}", e))?;
+
+        match startup_rx.recv() {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                let _ = thread_handle.join();
+                return Err(error);
+            }
+            Err(_) => {
+                let _ = thread_handle.join();
+                let fallback = state
+                    .load()
+                    .last_error
+                    .clone()
+                    .unwrap_or_else(|| "Engine manager exited during startup".to_string());
+                return Err(fallback);
+            }
+        }
 
         Ok(Self {
             command_tx,
