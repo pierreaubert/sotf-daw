@@ -126,7 +126,9 @@ pub fn substream_order(roles: &[Role]) -> Vec<Role> {
     // Coupled pairs, in priority order: surround fronts, sides, rears,
     // then tops (§3.6.3.3: surround pairs before top pairs; front before
     // side before rear).
-    const PAIRS: [[Role; 2]; 9] = [
+    const PAIRS: [[Role; 2]; 11] = [
+        [L2, R2],
+        [L3, R3],
         [L5, R5],
         [L7, R7],
         [Sl5, Sr5],
@@ -486,8 +488,12 @@ pub fn demix_layer(
             })?;
         }
     }
-    // S5to7 reconstructs BL7/BR7 from SL5/SR5 + SL7/SR7.
+    // S5to7 reconstructs BL7/BR7 from SL5/SR5 + SL7/SR7, and carries
+    // L5/R5 forward as L7/R7 (the 7.1 front pair is unchanged from 5.1).
     if need_s7 {
+        for (tgt, src) in [(Role::L7, Role::L5), (Role::R7, Role::R5)] {
+            reconstruct(buffers, tgt, frames, |b| Ok(get1(b, src)?.to_vec()))?;
+        }
         // Base surrounds serve as the Ls/Rs inputs (positional reuse).
         for (tgt, ls, lss) in [
             (Role::Bl7, Role::Sl5, Role::Sl7),
@@ -523,9 +529,11 @@ pub fn demix_layer(
         // T2to4 fires when an earlier Z == 2 exists; TF2toT2 additionally
         // when an earlier X == 3 exists.
         if any_earlier_x3 {
+            // TF2toT2 reconstructs T2 (Hl/Hr) from 3.1.2 Tl/Tr, which T2to4
+            // then combines with delivered Hfl/Hfr to reconstruct Hbl/Hbr.
             for (tgt, t3, l3, l5) in [
-                (Role::Hfl, Role::Tl, Role::L3, Role::L5),
-                (Role::Hfr, Role::Tr, Role::R3, Role::R5),
+                (Role::Hl, Role::Tl, Role::L3, Role::L5),
+                (Role::Hr, Role::Tr, Role::R3, Role::R5),
             ] {
                 reconstruct(buffers, tgt, frames, |b| {
                     let t = get1(b, t3)?;
@@ -757,5 +765,93 @@ mod tests {
         use Role::*;
         let ordered = substream_order(&[C, L5, Lfe, R5]);
         assert_eq!(ordered, vec![L5, R5, C, Lfe]);
+    }
+
+    #[test]
+    fn substream_order_312_base_places_fronts_first() {
+        use Role::*;
+        let ordered = substream_order(layout_roles(IamfChannelLayout::Layout3_1_2));
+        assert_eq!(ordered, vec![L3, R3, Tl, Tr, C, Lfe]);
+    }
+
+    #[test]
+    fn demix_51_to_71_populates_l7_r7_and_rears() {
+        use Role::*;
+        let mut buffers = std::collections::HashMap::new();
+        for (role, val) in [
+            (L5, 0.4),
+            (R5, -0.3),
+            (Sl5, 0.5),
+            (Sr5, 0.2),
+            (C, 0.1),
+            (Lfe, 0.05),
+            (Sl7, 0.2),
+            (Sr7, 0.1),
+        ] {
+            buffers.insert(role, vec![val; 8]);
+        }
+        let frame = DemixFrame {
+            params: DmixParams::for_mode(0).unwrap(),
+            w: 0.25,
+        };
+        demix_layer(
+            &mut buffers,
+            IamfChannelLayout::Layout5_1,
+            &[IamfChannelLayout::Layout5_1],
+            IamfChannelLayout::Layout7_1,
+            &frame,
+            8,
+        )
+        .unwrap();
+        for &role in layout_roles(IamfChannelLayout::Layout7_1) {
+            assert!(
+                buffers.contains_key(&role),
+                "7.1 reconstruction missing role {role:?}"
+            );
+        }
+        assert_eq!(buffers[&L7][0], 0.4);
+        assert_eq!(buffers[&R7][0], -0.3);
+    }
+
+    #[test]
+    fn demix_312_to_514_uses_tf2to2_for_hl_hr_then_t2to4_for_hbl_hbr() {
+        use Role::*;
+        let mut buffers = std::collections::HashMap::new();
+        for (role, val) in [
+            (L3, 0.5),
+            (R3, 0.4),
+            (C, 0.1),
+            (Lfe, 0.05),
+            (Tl, 0.3),
+            (Tr, 0.25),
+            (L5, 0.45),
+            (R5, 0.35),
+            (Hfl, 0.2),
+            (Hfr, 0.15),
+        ] {
+            buffers.insert(role, vec![val; 8]);
+        }
+        let frame = DemixFrame {
+            params: DmixParams::for_mode(0).unwrap(),
+            w: 0.25,
+        };
+        demix_layer(
+            &mut buffers,
+            IamfChannelLayout::Layout3_1_2,
+            &[IamfChannelLayout::Layout3_1_2],
+            IamfChannelLayout::Layout5_1_4,
+            &frame,
+            8,
+        )
+        .unwrap();
+        for &role in layout_roles(IamfChannelLayout::Layout5_1_4) {
+            assert!(
+                buffers.contains_key(&role),
+                "3.1.2 -> 5.1.4 reconstruction missing role {role:?}"
+            );
+        }
+        // Delivered Hfl/Hfr must not be overwritten by TF2toT2
+        assert_eq!(buffers[&Hfl][0], 0.2);
+        assert_eq!(buffers[&Hfr][0], 0.15);
     }
 }
