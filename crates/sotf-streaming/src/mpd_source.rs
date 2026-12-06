@@ -203,27 +203,29 @@ fn connect_mpd_control(host: &str, port: u16, timeout: Duration) -> Result<TcpSt
 
 /// Send a command and read until OK or ACK.
 fn send_mpd(reader: &mut BufReader<TcpStream>, cmd: &str) -> Result<(), String> {
+    let cmd_label = cmd.split_whitespace().next().unwrap_or("command");
     let stream = reader.get_mut();
     stream
         .write_all(format!("{cmd}\n").as_bytes())
-        .map_err(|e| format!("MPD send '{cmd}': {e}"))?;
+        .map_err(|e| format!("MPD send '{cmd_label}': {e}"))?;
     stream
         .flush()
-        .map_err(|e| format!("MPD flush '{cmd}': {e}"))?;
+        .map_err(|e| format!("MPD flush '{cmd_label}': {e}"))?;
 
-    let mut response = String::new();
     loop {
         let mut line = String::new();
-        reader
+        let bytes_read = reader
             .read_line(&mut line)
-            .map_err(|e| format!("MPD read '{cmd}': {e}"))?;
+            .map_err(|e| format!("MPD read '{cmd_label}': {e}"))?;
+        if bytes_read == 0 {
+            return Err(format!("MPD connection closed while awaiting '{cmd_label}'"));
+        }
         if line.starts_with("OK") {
             return Ok(());
         }
         if line.starts_with("ACK") {
-            return Err(format!("MPD error for '{cmd}': {}", line.trim()));
+            return Err(format!("MPD error for '{cmd_label}': {}", line.trim()));
         }
-        response.push_str(&line);
     }
 }
 
@@ -418,5 +420,27 @@ mod tests {
         assert_eq!(mpd_quote("has\\backslash"), "\"has\\\\backslash\"");
         assert_eq!(mpd_quote("has\"quote"), "\"has\\\"quote\"");
         assert_eq!(mpd_quote("both\\and\""), "\"both\\\\and\\\"\"");
+    }
+
+    #[test]
+    fn test_send_mpd_returns_err_on_eof_without_spinning() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut srv_reader = BufReader::new(stream);
+            let mut line = String::new();
+            let _ = srv_reader.read_line(&mut line);
+            // Cleanly close without sending OK/ACK (triggers Ok(0) EOF on client).
+        });
+        let stream = TcpStream::connect(addr).unwrap();
+        let mut reader = BufReader::new(stream);
+        let err = send_mpd(&mut reader, "password secret").unwrap_err();
+        assert!(err.contains("closed"), "expected EOF error, got: {err}");
+        assert!(
+            !err.contains("secret"),
+            "MPD error must not leak plaintext password: {err}"
+        );
+        server.join().unwrap();
     }
 }

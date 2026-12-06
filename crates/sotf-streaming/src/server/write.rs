@@ -31,6 +31,10 @@ pub(super) fn write_stream_headers(
 }
 
 pub(super) fn write_http_chunk(stream: &mut TcpStream, data: &[u8]) -> io::Result<()> {
+    if data.is_empty() {
+        // Never emit a 0-length chunk mid-stream: `0\r\n\r\n` terminates HTTP chunked transfer.
+        return Ok(());
+    }
     let header = format!("{:x}\r\n", data.len());
     stream.write_all(header.as_bytes())?;
     stream.write_all(data)?;

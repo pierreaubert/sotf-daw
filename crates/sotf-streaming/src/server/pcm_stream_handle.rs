@@ -24,6 +24,16 @@ impl PcmStreamHandle {
             self.stats.dropped_chunks.fetch_add(1, Ordering::Relaxed);
             return false;
         };
+        if channels == 0
+            || sample_rate == 0
+            || num_frames.checked_mul(usize::from(channels)) != Some(samples.len())
+        {
+            self.stats.dropped_chunks.fetch_add(1, Ordering::Relaxed);
+            return false;
+        }
+        if num_frames == 0 || self.stats.client_count.load(Ordering::Relaxed) == 0 {
+            return true;
+        }
         let chunk = match PcmStreamChunk::new(samples.to_vec(), num_frames, channels, sample_rate) {
             Ok(chunk) => chunk,
             Err(e) => {

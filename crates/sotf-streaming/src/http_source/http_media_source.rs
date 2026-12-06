@@ -69,7 +69,7 @@ impl HttpMediaSource {
     /// Returns the source and a receiver for stream metadata updates (ICY title changes, etc.).
     pub fn open(url: &str) -> io::Result<(Self, mpsc::Receiver<StreamMetadata>)> {
         let client = Client::builder()
-            .timeout(Duration::from_secs(30))
+            .timeout(None)
             .connect_timeout(Duration::from_secs(10))
             .build()
             .map_err(|e| io::Error::other(e.to_string()))?;
