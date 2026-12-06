@@ -96,6 +96,9 @@ pub struct MultibandCompressorPlugin {
     pub(super) band_params: Vec<BandCompressorParams>,
     // Double precision avoids low-cutoff coefficient quantization at high sample rates.
     pub(super) crossover_points: Vec<Lr4Crossover<f64>>,
+    /// Per-band phase-compensating allpass filters (LP+HP of higher LR4 crossovers)
+    /// so 3+ band reconstructions sum to an exact flat allpass response.
+    pub(super) allpass_compensators: Vec<Vec<Lr4Crossover<f64>>>,
     pub(super) band_compressors: Vec<BandCompressor>,
     pub(super) band_buffers: Vec<f32>,
     pub(super) band_levels_db: Vec<f32>,
@@ -524,6 +527,7 @@ impl MultibandCompressorPlugin {
             detect_scratch: vec![0.0; channels],
             band_params,
             crossover_points: Vec::new(),
+            allpass_compensators: Vec::new(),
             band_compressors: bcomps,
             band_buffers: Vec::new(),
             band_levels_db: vec![-120.0; nb],
@@ -879,13 +883,30 @@ impl MultibandCompressorPlugin {
 
     pub(super) fn build_crossovers(&mut self) {
         self.crossover_points.clear();
-        for i in 0..(self.num_bands - 1) {
+        self.allpass_compensators.clear();
+        let num_xovers = self.num_bands.saturating_sub(1);
+        for i in 0..num_xovers {
             let f = self.xover_smoothers[i].target();
             self.crossover_points.push(Lr4Crossover::new(
                 f64::from(f),
                 self.sample_rate,
                 self.channels,
             ));
+        }
+        // Band b (for b < num_xovers) splits off at crossover b and misses the
+        // allpass phase shift of crossovers (b+1)..num_xovers. Add matching LR4
+        // allpass compensators (LP + HP) so all bands sum with flat magnitude.
+        for b in 0..num_xovers {
+            let mut comps = Vec::with_capacity(num_xovers.saturating_sub(b + 1));
+            for j in (b + 1)..num_xovers {
+                let f = self.xover_smoothers[j].target();
+                comps.push(Lr4Crossover::new(
+                    f64::from(f),
+                    self.sample_rate,
+                    self.channels,
+                ));
+            }
+            self.allpass_compensators.push(comps);
         }
     }
 
@@ -1704,14 +1725,21 @@ impl MultibandCompressorPlugin {
             // Advance crossover automation sample-by-sample so the output is
             // independent of host block partitioning.
             for i in 0..self.num_bands.saturating_sub(1) {
-                let freq = self.xover_smoothers[i].advance();
-                self.crossover_points[i].set_frequency(f64::from(freq));
+                let freq = f64::from(self.xover_smoothers[i].advance());
+                self.crossover_points[i].set_frequency(freq);
+                for b in 0..i {
+                    self.allpass_compensators[b][i - b - 1].set_frequency(freq);
+                }
             }
             for ch in 0..self.channels {
                 let idx = frame * self.channels + ch;
                 let mut rem = f64::from(buffer[idx]);
                 for xidx in 0..(self.num_bands - 1) {
-                    let (low, high) = self.crossover_points[xidx].process(rem, ch);
+                    let (mut low, high) = self.crossover_points[xidx].process(rem, ch);
+                    for comp in &mut self.allpass_compensators[xidx] {
+                        let (al, ah) = comp.process(low, ch);
+                        low = al + ah;
+                    }
                     self.band_buffers[xidx * stride + idx] = low as f32;
                     rem = high;
                 }
@@ -2215,6 +2243,11 @@ impl ParametricInPlacePlugin for MultibandCompressorPlugin {
         self.drain_total_frames = None;
         for x in &mut self.crossover_points {
             x.reset();
+        }
+        for comps in &mut self.allpass_compensators {
+            for c in comps {
+                c.reset();
+            }
         }
         for b in &mut self.band_compressors {
             b.envelope.fill(0.0);
