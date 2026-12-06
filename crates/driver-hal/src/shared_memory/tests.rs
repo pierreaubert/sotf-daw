@@ -1001,3 +1001,45 @@ fn test_open_rejects_zero_sample_rate_and_uses_raw_mmap() {
         .expect("open() must reject sample_rate == 0");
     assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
 }
+
+#[test]
+fn test_encrypted_write_checks_space_before_nonce_and_guards_counter_overflow() {
+    use crate::encryption::AudioCipher;
+
+    let temp_file = NamedTempFile::new().expect("Failed to create temp file");
+    let mut buffer =
+        SharedAudioBuffer::create_or_open(temp_file.path(), 48_000, 16, 2).expect("create");
+    let cipher = AudioCipher::new(&[0x5A; 32]);
+    buffer.set_key_fingerprint(*cipher.fingerprint());
+    buffer.set_encrypted(true);
+
+    let samples = [0.25_f32; 32]; // 16 frames * 2 channels
+
+    // Fill the ring until overflow occurs.
+    let mut last_counter = buffer.frame_counter();
+    loop {
+        let written = buffer.write_audio_encrypted(&samples, &cipher);
+        if written == 0 {
+            break;
+        }
+        last_counter = buffer.frame_counter();
+    }
+    // Overflow must NOT burn a frame_counter nonce.
+    assert_eq!(
+        buffer.frame_counter(),
+        last_counter,
+        "encrypted ring overflow must check free space before incrementing frame_counter"
+    );
+    assert!(buffer.encryption_overflow_count() >= 1);
+
+    // Flush ring and test u64::MAX nonce exhaustion guard (must not panic or wrap to 0).
+    buffer.flush_audio();
+    buffer.header().frame_counter.store(u64::MAX, Ordering::Release);
+    let written = buffer.write_audio_encrypted(&samples, &cipher);
+    assert_eq!(written, 0, "u64::MAX frame_counter must refuse encryption");
+    assert_eq!(
+        buffer.frame_counter(),
+        u64::MAX,
+        "frame_counter must never wrap around"
+    );
+}

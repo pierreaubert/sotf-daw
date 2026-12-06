@@ -1215,8 +1215,28 @@ impl SharedAudioBuffer {
     /// the mapping. Header initialization then resets this counter while
     /// encryption is disabled, so `(key, counter)` pairs cannot repeat across
     /// daemon lifetimes.
+    /// Atomically advance the frame counter unless it has reached `u64::MAX`.
+    /// Returns `None` on exhaustion so a ChaCha20-Poly1305 nonce can never wrap
+    /// and be reused under the same session key.
+    pub fn try_increment_frame_counter(&self) -> Option<u64> {
+        let counter = &self.header().frame_counter;
+        let mut current = counter.load(Ordering::Acquire);
+        loop {
+            let next = current.checked_add(1)?;
+            match counter.compare_exchange_weak(
+                current,
+                next,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Some(next),
+                Err(actual) => current = actual,
+            }
+        }
+    }
+
     pub fn increment_frame_counter(&self) -> u64 {
-        self.header().frame_counter.fetch_add(1, Ordering::AcqRel) + 1
+        self.try_increment_frame_counter().unwrap_or(u64::MAX)
     }
 
     /// Number of encrypted writes dropped because the ring lacked space.
@@ -2195,32 +2215,6 @@ impl SharedAudioBuffer {
             encrypted_buf.resize(encrypted_slots, 0.0);
         }
 
-        let frame_counter = self.increment_frame_counter();
-        if !write_encrypted_record_header(
-            &mut ciphertext_buf[..ENCRYPTED_RECORD_HEADER_BYTES],
-            sample_count,
-            frame_counter,
-            ciphertext_size,
-        ) {
-            log::error!("Encrypted audio record header overflow");
-            return 0;
-        }
-
-        match cipher.encrypt_into(
-            samples,
-            frame_counter,
-            &mut ciphertext_buf
-                [ENCRYPTED_RECORD_HEADER_BYTES..ENCRYPTED_RECORD_HEADER_BYTES + ciphertext_size],
-        ) {
-            Some(_) => {}
-            None => {
-                log::error!("Encryption failed - buffer too small");
-                return 0;
-            }
-        }
-
-        crate::encryption::encrypted_to_samples_into(&ciphertext_buf[..total_bytes], encrypted_buf);
-
         let write_pos = self.header().write_position.load(Ordering::Acquire);
         let read_pos = self.header().read_position.load(Ordering::Acquire);
 
@@ -2231,20 +2225,56 @@ impl SharedAudioBuffer {
             self.header()
                 .encryption_overflow_count
                 .fetch_add(1, Ordering::AcqRel);
-            log::warn!(
-                "Encrypted audio overflow: {} slots needed, {} available, frame_counter={}",
-                encrypted_slots,
-                available,
-                frame_counter
-            );
             return 0;
         }
+
+        let Some(next_write_pos) = write_pos.checked_add(encrypted_slots as u64) else {
+            self.header()
+                .encryption_overflow_count
+                .fetch_add(1, Ordering::AcqRel);
+            return 0;
+        };
+
+        let Some(frame_counter) = self.try_increment_frame_counter() else {
+            self.header()
+                .encryption_overflow_count
+                .fetch_add(1, Ordering::AcqRel);
+            return 0;
+        };
+        if !write_encrypted_record_header(
+            &mut ciphertext_buf[..ENCRYPTED_RECORD_HEADER_BYTES],
+            sample_count,
+            frame_counter,
+            ciphertext_size,
+        ) {
+            self.header()
+                .encryption_overflow_count
+                .fetch_add(1, Ordering::AcqRel);
+            return 0;
+        }
+
+        if cipher
+            .encrypt_into(
+                samples,
+                frame_counter,
+                &mut ciphertext_buf
+                    [ENCRYPTED_RECORD_HEADER_BYTES..ENCRYPTED_RECORD_HEADER_BYTES + ciphertext_size],
+            )
+            .is_none()
+        {
+            self.header()
+                .encryption_overflow_count
+                .fetch_add(1, Ordering::AcqRel);
+            return 0;
+        }
+
+        crate::encryption::encrypted_to_samples_into(&ciphertext_buf[..total_bytes], encrypted_buf);
 
         self.copy_audio_slots_from(write_pos, &encrypted_buf[..encrypted_slots]);
 
         self.header()
             .write_position
-            .store(write_pos + encrypted_slots as u64, Ordering::Release);
+            .store(next_write_pos, Ordering::Release);
 
         sample_count / channel_count
     }
