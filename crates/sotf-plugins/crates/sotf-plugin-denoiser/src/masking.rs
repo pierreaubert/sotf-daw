@@ -18,11 +18,11 @@ const EPSILON: f32 = 1e-10;
 /// Maximum spreading range in Bark
 const MAX_SPREAD_BARK: f32 = 4.0;
 
-/// Spreading slope below masker (dB/Bark, negative direction)
-const LOWER_SLOPE_DB_PER_BARK: f32 = -10.0;
+/// Spreading slope below masker (dB/Bark, steep lower skirt per Zwicker & Fastl)
+const LOWER_SLOPE_DB_PER_BARK: f32 = -25.0;
 
-/// Spreading slope above masker (dB/Bark, positive direction)
-const UPPER_SLOPE_DB_PER_BARK: f32 = -25.0;
+/// Spreading slope above masker (dB/Bark, shallow upward spread per Zwicker & Fastl)
+const UPPER_SLOPE_DB_PER_BARK: f32 = -10.0;
 
 /// Masking offset: how much below the masker level noise becomes inaudible (dB)
 const MASKING_OFFSET_DB: f32 = -15.0;

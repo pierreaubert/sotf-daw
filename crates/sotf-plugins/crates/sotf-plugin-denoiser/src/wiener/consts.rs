@@ -256,7 +256,7 @@ impl DenoiserPlugin {
             *power_b = *power_b * SPATIAL_COHERENCE_ALPHA + (1.0 - SPATIAL_COHERENCE_ALPHA) * p1;
         }
         let raw = (cross_state.re * cross_state.re + cross_state.im * cross_state.im)
-            / (*power_a * *power_b).max(SPATIAL_POWER_THRESHOLD);
+            / (*power_a * *power_b).max(SPATIAL_POWER_THRESHOLD * SPATIAL_POWER_THRESHOLD);
 
         let coherence = &mut self.spatial.spatial_coherence[pair_index][k];
         *coherence = raw.clamp(0.0, 1.0);
