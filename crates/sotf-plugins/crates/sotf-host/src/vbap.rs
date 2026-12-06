@@ -59,18 +59,28 @@ impl VbapPanner {
             .iter()
             .any(|s| !s.is_lfe && s.elevation.abs() > 1.0);
 
-        // Build 2D speaker list: non-LFE speakers only, sorted by azimuth descending
-        // (largest azimuth first = leftmost first for our convention)
+        // Build 2D speaker list: horizontal (ear-level) non-LFE speakers only,
+        // falling back to all non-LFE speakers if a layout has no ear-level speakers.
         let mut speakers_2d: Vec<Speaker2d> = speakers
             .iter()
-            .filter(|s| !s.is_lfe)
+            .filter(|s| !s.is_lfe && s.elevation.abs() <= 1.0 && s.azimuth.is_finite())
             .map(|s| Speaker2d {
                 azimuth_deg: s.azimuth,
                 channel: s.channel,
             })
             .collect();
-        // Sort by azimuth descending so we iterate left → right
-        speakers_2d.sort_by(|a, b| b.azimuth_deg.partial_cmp(&a.azimuth_deg).unwrap());
+        if speakers_2d.is_empty() {
+            speakers_2d = speakers
+                .iter()
+                .filter(|s| !s.is_lfe && s.azimuth.is_finite())
+                .map(|s| Speaker2d {
+                    azimuth_deg: s.azimuth,
+                    channel: s.channel,
+                })
+                .collect();
+        }
+        // Sort by azimuth descending so we iterate left → right (total_cmp avoids NaN panic).
+        speakers_2d.sort_by(|a, b| b.azimuth_deg.total_cmp(&a.azimuth_deg));
 
         // Build 3D speaker list: spherical to Cartesian, azimuth/elevation in radians.
         // VBAP Cartesian convention:
@@ -141,6 +151,9 @@ impl VbapPanner {
             return;
         }
 
+        // Normalize source_az into [-180, 180].
+        let source_az = ((source_az + 180.0).rem_euclid(360.0)) - 180.0;
+
         // Find the pair that brackets source_az.
         // speakers_2d is sorted descending: [left ... right]
         let mut pair_idx: Option<usize> = None;
@@ -184,17 +197,10 @@ impl VbapPanner {
             (az1, az2, source_az)
         };
 
-        let span = (effective_az1 - effective_az2).to_radians();
-        let offset = (effective_az1 - effective_src).to_radians();
+        let span_deg = effective_az1 - effective_az2;
+        let offset_deg = effective_az1 - effective_src;
 
-        // Constant-power gains using sin decomposition:
-        //   g1 = sin(az2 - src) / sin(az2 - az1)  (gain for speaker at az1)
-        //   g2 = sin(src - az1) / sin(az2 - az1)  (gain for speaker at az2)
-        // Equivalent (after sign algebra for descending sort):
-        //   g1 = sin(span - offset) / sin(span)
-        //   g2 = sin(offset) / sin(span)
-        let sin_span = span.sin();
-        if sin_span.abs() < 1e-6 {
+        if span_deg <= 1e-4 {
             // Degenerate: both speakers at same azimuth → equal contribution
             if ch1 < self.num_speakers {
                 self.gains[ch1] = std::f32::consts::FRAC_1_SQRT_2;
@@ -205,21 +211,30 @@ impl VbapPanner {
             return;
         }
 
-        let g1 = (span - offset).sin() / sin_span;
-        let g2 = offset.sin() / sin_span;
+        // Standard sin-law VBAP requires span < 180°. For wide/rear wrap spans
+        // (>= 180°, e.g. 2.0 stereo rear hemisphere), use constant-power angular
+        // panning so rear sources preserve unit energy instead of collapsing to 0.
+        let (g1_raw, g2_raw) = if span_deg >= 180.0 - 1e-4 {
+            let t = (offset_deg / span_deg).clamp(0.0, 1.0);
+            let angle = t * std::f32::consts::FRAC_PI_2;
+            (angle.cos(), angle.sin())
+        } else {
+            let span = span_deg.to_radians();
+            let offset = offset_deg.to_radians();
+            let sin_span = span.sin();
+            (
+                ((span - offset).sin() / sin_span).max(0.0),
+                (offset.sin() / sin_span).max(0.0),
+            )
+        };
 
-        // Normalize for constant power
-        let norm = (g1 * g1 + g2 * g2).sqrt().max(1e-8);
-        let g1_norm = g1 / norm;
-        let g2_norm = g2 / norm;
-
-        // Clamp to [0, 1]: negative gains can appear numerically (outside the
-        // expected bracket) and should not produce negative-phase contributions.
+        // Normalize after clamping negatives so total energy stays 1.0.
+        let norm = (g1_raw * g1_raw + g2_raw * g2_raw).sqrt().max(1e-8);
         if ch1 < self.num_speakers {
-            self.gains[ch1] = g1_norm.clamp(0.0, 1.0);
+            self.gains[ch1] = (g1_raw / norm).clamp(0.0, 1.0);
         }
         if ch2 < self.num_speakers {
-            self.gains[ch2] = g2_norm.clamp(0.0, 1.0);
+            self.gains[ch2] = (g2_raw / norm).clamp(0.0, 1.0);
         }
     }
 
@@ -418,6 +433,41 @@ mod tests {
         assert!(
             height_energy > 0.5,
             "Expected height speakers to dominate at el=90, height_energy={height_energy:.3}"
+        );
+    }
+
+    #[test]
+    fn test_horizontal_pan_in_7_1_4_never_routes_to_ceiling_speakers() {
+        let config = get_speaker_config("7.1.4").unwrap();
+        let mut panner = VbapPanner::new(config.speakers, config.total_channels);
+
+        for az in [30.0_f32, 15.0_f32] {
+            let gains = panner.pan(az, 0.0);
+            for s in config.speakers.iter().filter(|s| s.elevation.abs() > 1.0) {
+                assert_eq!(
+                    gains[s.channel], 0.0,
+                    "horizontal source at az={az} must not pan into height speaker {}",
+                    s.label
+                );
+            }
+            let energy = sum_gain_energy(gains);
+            assert!(
+                (energy - 1.0).abs() < 1e-4,
+                "expected unit energy at az={az}, got {energy}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_stereo_rear_source_preserves_unit_energy() {
+        let config = get_speaker_config("2.0").unwrap();
+        let mut panner = VbapPanner::new(config.speakers, config.total_channels);
+
+        let gains = panner.pan(180.0, 0.0);
+        let energy = sum_gain_energy(gains);
+        assert!(
+            (energy - 1.0).abs() < 1e-4,
+            "rear source on 2.0 must not collapse to silence, got gains={gains:?}, energy={energy}"
         );
     }
 }
