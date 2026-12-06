@@ -252,6 +252,9 @@ impl PlaybackThread {
         &mut self,
         state: &Arc<ArcSwap<AudioEngineState>>,
     ) {
+        if self.pending_stop_acks.is_empty() {
+            return;
+        }
         let mut new_state = (**state.load()).clone();
         if self.pending_stop_acks.collect_ready(&mut new_state) > 0 {
             state.store(Arc::new(new_state));

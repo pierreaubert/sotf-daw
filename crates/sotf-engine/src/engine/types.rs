@@ -797,8 +797,7 @@ impl PendingStopAcks {
         self.receivers.len()
     }
 
-    /// Whether no receiver is stashed (tests only).
-    #[cfg(test)]
+    /// Whether no receiver is stashed.
     pub(in crate::engine) fn is_empty(&self) -> bool {
         self.receivers.is_empty()
     }
