@@ -55,10 +55,37 @@ impl DsdPcmDecimator {
         }
         produced.then_some(self.output.as_slice())
     }
+
+    /// Push one DSD byte (8 1-bit samples) per channel using the 5×256 byte-LUT
+    /// CIC stage. Returns a PCM frame every 8 bytes (64 DSD bits).
+    pub(super) fn push_bytes(&mut self, input: &[u8], lsb_first: bool) -> Option<&[f32]> {
+        debug_assert_eq!(self.channels.len(), input.len());
+        let mut produced = true;
+        for (index, (channel, &raw_byte)) in self.channels.iter_mut().zip(input).enumerate() {
+            let msb_byte = if lsb_first {
+                raw_byte.reverse_bits()
+            } else {
+                raw_byte
+            };
+            if let Some(value) = channel.push_byte(msb_byte) {
+                self.output[index] = (value * DSD_PCM_GAIN) as f32;
+            } else {
+                produced = false;
+            }
+        }
+        produced.then_some(self.output.as_slice())
+    }
 }
+
+const CIC_LUT_BYTES: usize = 5;
 
 struct ChannelDecimator {
     cic: FirDecimator,
+    cic_lut: &'static [[f64; 256]; CIC_LUT_BYTES],
+    /// Four previous MSB-first DSD bytes (`hist[0]` = previous byte .. `hist[3]` = 4 bytes ago).
+    cic_byte_hist: [u8; CIC_LUT_BYTES - 1],
+    /// Number of valid history bytes pushed since reset (saturates at `CIC_LUT_BYTES - 1`).
+    cic_byte_valid: usize,
     intermediate: FirDecimator,
     final_stage: FirDecimator,
 }
@@ -67,6 +94,9 @@ impl ChannelDecimator {
     fn new() -> Self {
         Self {
             cic: FirDecimator::new(cic_taps(), CIC_FACTOR),
+            cic_lut: cic_byte_lut(),
+            cic_byte_hist: [0; CIC_LUT_BYTES - 1],
+            cic_byte_valid: 0,
             // At 8 × PCM rate, this stage passes audio and rejects the first
             // image that would alias into the final audio band when /4.
             intermediate: FirDecimator::new(intermediate_taps(), INTERMEDIATE_FACTOR),
@@ -78,6 +108,8 @@ impl ChannelDecimator {
 
     fn reset(&mut self) {
         self.cic.reset();
+        self.cic_byte_hist = [0; CIC_LUT_BYTES - 1];
+        self.cic_byte_valid = 0;
         self.intermediate.reset();
         self.final_stage.reset();
     }
@@ -87,10 +119,38 @@ impl ChannelDecimator {
         let stage_two = self.intermediate.push(stage_one)?;
         self.final_stage.push(stage_two)
     }
+
+    #[inline]
+    fn push_byte(&mut self, msb_byte: u8) -> Option<f64> {
+        let lut = self.cic_lut;
+        let stage_one = if self.cic_byte_valid >= CIC_LUT_BYTES - 1 {
+            lut[0][msb_byte as usize]
+                + lut[1][self.cic_byte_hist[0] as usize]
+                + lut[2][self.cic_byte_hist[1] as usize]
+                + lut[3][self.cic_byte_hist[2] as usize]
+                + lut[4][self.cic_byte_hist[3] as usize]
+        } else {
+            let mut sum = lut[0][msb_byte as usize];
+            for k in 0..self.cic_byte_valid {
+                sum += lut[k + 1][self.cic_byte_hist[k] as usize];
+            }
+            self.cic_byte_valid += 1;
+            sum
+        };
+        self.cic_byte_hist[3] = self.cic_byte_hist[2];
+        self.cic_byte_hist[2] = self.cic_byte_hist[1];
+        self.cic_byte_hist[1] = self.cic_byte_hist[0];
+        self.cic_byte_hist[0] = msb_byte;
+
+        let stage_two = self.intermediate.push(stage_one)?;
+        self.final_stage.push(stage_two)
+    }
 }
 
 struct FirDecimator {
-    taps: Arc<[f64]>,
+    taps_rev: Arc<[f64]>,
+    /// Mirrored delay line of length `2 * taps_rev.len()` so every convolution
+    /// reads a contiguous slice without wrap-around branches.
     delay: Vec<f64>,
     write: usize,
     phase: usize,
@@ -99,9 +159,11 @@ struct FirDecimator {
 
 impl FirDecimator {
     fn new(taps: Arc<[f64]>, factor: usize) -> Self {
+        let len = taps.len();
+        let taps_rev: Arc<[f64]> = taps.iter().rev().copied().collect::<Vec<_>>().into();
         Self {
-            delay: vec![0.0; taps.len()],
-            taps,
+            delay: vec![0.0; len * 2],
+            taps_rev,
             write: 0,
             phase: 0,
             factor,
@@ -116,9 +178,11 @@ impl FirDecimator {
 
     #[inline]
     fn push(&mut self, sample: f64) -> Option<f64> {
+        let n = self.taps_rev.len();
         self.delay[self.write] = sample;
+        self.delay[self.write + n] = sample;
         self.write += 1;
-        if self.write == self.delay.len() {
+        if self.write == n {
             self.write = 0;
         }
 
@@ -128,22 +192,36 @@ impl FirDecimator {
         }
         self.phase = 0;
 
+        let slice = &self.delay[self.write..self.write + n];
         let mut value = 0.0;
-        let mut index = if self.write == 0 {
-            self.delay.len() - 1
-        } else {
-            self.write - 1
-        };
-        for &tap in self.taps.iter() {
-            value += tap * self.delay[index];
-            index = if index == 0 {
-                self.delay.len() - 1
-            } else {
-                index - 1
-            };
+        for (&tap, &x) in self.taps_rev.iter().zip(slice) {
+            value += tap * x;
         }
         Some(value)
     }
+}
+
+fn cic_byte_lut() -> &'static [[f64; 256]; CIC_LUT_BYTES] {
+    static LUT: OnceLock<Box<[[f64; 256]; CIC_LUT_BYTES]>> = OnceLock::new();
+    LUT.get_or_init(|| {
+        let taps = cic_taps();
+        debug_assert!(taps.len() <= CIC_LUT_BYTES * 8);
+        let mut table = Box::new([[0.0f64; 256]; CIC_LUT_BYTES]);
+        for (byte_idx, entries) in table.iter_mut().enumerate() {
+            for (val, slot) in entries.iter_mut().enumerate() {
+                let mut sum = 0.0;
+                for bit in 0..8usize {
+                    let tap_idx = byte_idx * 8 + bit;
+                    if tap_idx < taps.len() {
+                        let s = if (val >> bit) & 1 != 0 { 1.0 } else { -1.0 };
+                        sum += taps[tap_idx] * s;
+                    }
+                }
+                *slot = sum;
+            }
+        }
+        table
+    })
 }
 
 fn cic_taps() -> Arc<[f64]> {
@@ -282,5 +360,44 @@ mod tests {
             worst_case_gain <= 1.0,
             "worst-case reconstruction gain was {worst_case_gain}"
         );
+    }
+
+    #[test]
+    fn byte_lut_matches_bit_by_bit_decimator_for_msb_and_lsb() {
+        for lsb_first in [false, true] {
+            let mut lut_dec = DsdPcmDecimator::new(2);
+            let mut bit_dec = DsdPcmDecimator::new(2);
+            let mut state = 0x1234_5678u32;
+            let mut next_byte = || {
+                state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                (state >> 24) as u8
+            };
+            let mut compared = 0usize;
+            for _ in 0..512 {
+                let b0 = next_byte();
+                let b1 = next_byte();
+                let lut_out = lut_dec.push_bytes(&[b0, b1], lsb_first).map(<[f32]>::to_vec);
+                let mut bit_out = None;
+                for bit in 0..8u32 {
+                    let shift = if lsb_first { bit } else { 7 - bit };
+                    let s0 = if (b0 >> shift) & 1 != 0 { 1.0 } else { -1.0 };
+                    let s1 = if (b1 >> shift) & 1 != 0 { 1.0 } else { -1.0 };
+                    if let Some(frame) = bit_dec.push(&[s0, s1]) {
+                        bit_out = Some(frame.to_vec());
+                    }
+                }
+                assert_eq!(lut_out.is_some(), bit_out.is_some());
+                if let (Some(l), Some(b)) = (lut_out, bit_out) {
+                    for (lv, bv) in l.iter().zip(&b) {
+                        assert!(
+                            (lv - bv).abs() < 1e-6,
+                            "lsb_first={lsb_first} frame={compared}: lut={lv} != bit={bv}"
+                        );
+                    }
+                    compared += 1;
+                }
+            }
+            assert_eq!(compared, 64);
+        }
     }
 }

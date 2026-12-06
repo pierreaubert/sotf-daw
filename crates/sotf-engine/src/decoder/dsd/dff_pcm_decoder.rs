@@ -20,7 +20,6 @@ pub struct DffPcmDecoder {
     pub(super) source_bit_position: u64,
     pub(super) pcm_position: u64,
     pub(super) decimator: DsdPcmDecimator,
-    pub(super) input_scratch: Vec<f64>,
     pub(super) pcm_scratch: Vec<f32>,
     source_byte_position: Option<u64>,
     source_byte_scratch: Vec<u8>,
@@ -72,7 +71,6 @@ impl DffPcmDecoder {
             source_bit_position: 0,
             pcm_position: 0,
             decimator: DsdPcmDecimator::new(channels),
-            input_scratch: vec![0.0; channels],
             pcm_scratch: vec![0.0; channels],
             source_byte_position: None,
             source_byte_scratch: vec![0; channels],
@@ -102,27 +100,33 @@ impl DffPcmDecoder {
 
     fn produce_frame(&mut self) -> AudioDecoderResult<()> {
         loop {
-            if self.source_bit_position < self.dsd_sample_count {
+            debug_assert!(self.source_bit_position.is_multiple_of(8));
+            if self.source_bit_position.saturating_add(8) <= self.dsd_sample_count {
                 self.load_source_bytes(self.source_bit_position / 8)?;
-                let shift = 7 - (self.source_bit_position % 8) as u32;
-                for channel in 0..self.channels {
-                    self.input_scratch[channel] =
-                        if self.source_byte_scratch[channel] & (1 << shift) != 0 {
-                            1.0
-                        } else {
-                            -1.0
-                        };
-                }
+            } else if self.source_bit_position >= self.dsd_sample_count {
+                // Alternating +1/-1 padding starting at an even bit position is 0xAA (MSB-first).
+                self.source_byte_scratch.fill(0xAA);
             } else {
-                let padding = if self.source_bit_position.is_multiple_of(2) {
-                    1.0
-                } else {
-                    -1.0
-                };
-                self.input_scratch.fill(padding);
+                self.load_source_bytes(self.source_bit_position / 8)?;
+                let valid_bits = (self.dsd_sample_count - self.source_bit_position) as u32;
+                for byte in &mut self.source_byte_scratch {
+                    let raw = *byte;
+                    let mut packed = 0u8;
+                    for bit in 0..8u32 {
+                        let is_one = if bit < valid_bits {
+                            (raw & (1 << (7 - bit))) != 0
+                        } else {
+                            bit.is_multiple_of(2)
+                        };
+                        if is_one {
+                            packed |= 1 << (7 - bit);
+                        }
+                    }
+                    *byte = packed;
+                }
             }
-            self.source_bit_position = self.source_bit_position.saturating_add(1);
-            if let Some(frame) = self.decimator.push(&self.input_scratch) {
+            self.source_bit_position = self.source_bit_position.saturating_add(8);
+            if let Some(frame) = self.decimator.push_bytes(&self.source_byte_scratch, false) {
                 self.pcm_scratch.copy_from_slice(frame);
                 return Ok(());
             }
