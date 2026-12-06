@@ -66,11 +66,36 @@ impl SampleQueue {
         }
 
         let retained = self.len();
-        let would_grow_past_consumed = retained + incoming_len > self.start;
-        if self.start >= 8192 && would_grow_past_consumed {
+        let would_reallocate = self.data.len().saturating_add(incoming_len) > self.data.capacity();
+        if would_reallocate || (self.start >= 8192 && self.start >= retained) {
             self.data.copy_within(self.start.., 0);
             self.data.truncate(retained);
             self.start = 0;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sample_queue_compacts_before_unbounded_growth() {
+        let mut q = SampleQueue::with_capacity(16_384);
+        let chunk = vec![0.5f32; 1882];
+        // Leave a small non-zero tail after each consume (like 48k->44.1k resampling).
+        q.extend_from_slice(&[1.0; 100]);
+        for _ in 0..200 {
+            q.extend_from_slice(&chunk);
+            q.consume(1882);
+        }
+        assert!(
+            q.data.capacity() <= 32_768,
+            "SampleQueue must compact instead of growing unboundedly (cap={}, start={}, len={})",
+            q.data.capacity(),
+            q.start,
+            q.data.len()
+        );
+        assert_eq!(q.len(), 100);
     }
 }
