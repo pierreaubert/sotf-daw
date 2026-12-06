@@ -430,7 +430,7 @@ impl DecoderState {
     pub(super) fn send_decoder_message(
         &mut self,
         message_tx: &crossbeam::channel::Sender<DecoderMessage>,
-        command_rx: &Receiver<DecoderCommand>,
+        command_rx: &crossbeam::channel::Receiver<DecoderCommand>,
         response_tx: &Sender<DecoderResponse>,
         message: DecoderMessage,
     ) -> Result<Option<DecoderCommand>, String> {
@@ -474,7 +474,7 @@ impl DecoderState {
     pub(super) fn send_prepared_frame(
         &mut self,
         message_tx: &crossbeam::channel::Sender<DecoderMessage>,
-        command_rx: &Receiver<DecoderCommand>,
+        command_rx: &crossbeam::channel::Receiver<DecoderCommand>,
         response_tx: &Sender<DecoderResponse>,
         sample_len: usize,
         num_frames: usize,
@@ -504,7 +504,7 @@ impl DecoderState {
     pub(super) fn emit_resample_staging(
         &mut self,
         message_tx: &crossbeam::channel::Sender<DecoderMessage>,
-        command_rx: &Receiver<DecoderCommand>,
+        command_rx: &crossbeam::channel::Receiver<DecoderCommand>,
         response_tx: &Sender<DecoderResponse>,
         frame_size: usize,
         channels: usize,
@@ -569,7 +569,7 @@ impl DecoderState {
     pub(super) fn decode_chunk(
         &mut self,
         message_tx: &crossbeam::channel::Sender<DecoderMessage>,
-        command_rx: &Receiver<DecoderCommand>,
+        command_rx: &crossbeam::channel::Receiver<DecoderCommand>,
         response_tx: &Sender<DecoderResponse>,
         event_tx: &super::super::EventSender,
         frame_size: usize,
@@ -951,10 +951,10 @@ impl DecoderState {
             Err(crate::decoder::AudioDecoderError::BufferUnderrun) => {
                 match command_rx.recv_timeout(Duration::from_millis(10)) {
                     Ok(command) => Ok(DecoderLoopAction::Interrupted(command)),
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    Err(crossbeam::channel::RecvTimeoutError::Timeout) => {
                         Ok(DecoderLoopAction::Continue)
                     }
-                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    Err(crossbeam::channel::RecvTimeoutError::Disconnected) => {
                         Ok(DecoderLoopAction::Interrupted(DecoderCommand::Shutdown))
                     }
                 }
@@ -1124,7 +1124,7 @@ impl DecoderState {
             not(all(target_os = "macos", feature = "hal")),
             allow(unused_variables)
         )]
-        command_rx: &Receiver<DecoderCommand>,
+        command_rx: &crossbeam::channel::Receiver<DecoderCommand>,
         #[cfg_attr(
             not(all(target_os = "macos", feature = "hal")),
             allow(unused_variables)

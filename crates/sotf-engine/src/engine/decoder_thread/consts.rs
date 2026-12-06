@@ -38,29 +38,42 @@ pub(super) const DECODER_LOCAL_FRAME_POOL_SIZE: usize = 8;
 
 pub(super) const DECODER_LOCAL_FRAME_CAPACITY: usize = MAX_ENGINE_SAMPLE_CAPACITY;
 
-/// Helper to send a message with backpressure handling and interruption support
+/// Helper to send a message with backpressure handling and interruption support.
+/// Uses `crossbeam::channel::Select` to wake immediately on queue space or an
+/// arriving command without polling sleeps.
 pub(super) fn send_or_interrupt<T>(
     tx: &crossbeam::channel::Sender<T>,
-    rx: &Receiver<DecoderCommand>,
-    mut msg: T,
+    rx: &crossbeam::channel::Receiver<DecoderCommand>,
+    msg: T,
 ) -> Result<Option<(DecoderCommand, T)>, String> {
-    let mut retries = 0;
-    loop {
-        match tx.try_send(msg) {
-            Ok(_) => return Ok(None),
-            Err(crossbeam::channel::TrySendError::Full(returned_msg)) => {
-                // Buffer full - check for interruption
-                if let Ok(cmd) = rx.try_recv() {
-                    return Ok(Some((cmd, returned_msg)));
-                }
-                retries += 1;
-                if retries > SEND_OR_INTERRUPT_MAX_RETRIES {
-                    return Err("Decoder output queue stuck for >200ms".to_string());
-                }
-                msg = returned_msg;
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            Err(e) => return Err(format!("Channel disconnected: {}", e)),
+    let msg = match tx.try_send(msg) {
+        Ok(()) => return Ok(None),
+        Err(crossbeam::channel::TrySendError::Full(returned_msg)) => returned_msg,
+        Err(crossbeam::channel::TrySendError::Disconnected(_)) => {
+            return Err("Channel disconnected".to_string());
         }
+    };
+    if let Ok(cmd) = rx.try_recv() {
+        return Ok(Some((cmd, msg)));
+    }
+
+    let mut msg = Some(msg);
+    let mut sel = crossbeam::channel::Select::new();
+    let send_idx = sel.send(tx);
+    let recv_idx = sel.recv(rx);
+    match sel.select_timeout(Duration::from_millis(SEND_OR_INTERRUPT_MAX_RETRIES as u64)) {
+        Ok(oper) => match oper.index() {
+            i if i == send_idx => {
+                oper.send(tx, msg.take().unwrap())
+                    .map_err(|_| "Channel disconnected".to_string())?;
+                Ok(None)
+            }
+            i if i == recv_idx => match oper.recv(rx) {
+                Ok(cmd) => Ok(Some((cmd, msg.take().unwrap()))),
+                Err(_) => Err("Command channel disconnected".to_string()),
+            },
+            _ => unreachable!(),
+        },
+        Err(_) => Err("Decoder output queue stuck for >200ms".to_string()),
     }
 }

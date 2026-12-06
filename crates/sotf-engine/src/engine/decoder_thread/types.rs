@@ -31,7 +31,7 @@ pub(super) enum DecoderLoopAction {
 )]
 pub(super) fn run_decoder_thread(
     message_tx: crossbeam::channel::Sender<DecoderMessage>,
-    command_rx: Receiver<DecoderCommand>,
+    command_rx: crossbeam::channel::Receiver<DecoderCommand>,
     response_tx: Sender<DecoderResponse>,
     event_tx: impl Into<super::super::EventSender>,
     target_sample_rate: u32,
@@ -72,18 +72,24 @@ pub(super) fn run_decoder_thread(
     );
 
     loop {
-        // Check for commands (non-blocking when playing/silent, blocking when stopped)
+        // Check for commands (non-blocking when playing/silent, blocking when stopped/paused)
         let is_active = (state.decoder.is_some() && !state.paused) || state.driver_source.active;
         let command = if is_active {
             command_rx.try_recv().ok()
-        } else {
-            // Bounded wait when stopped/paused.  This keeps shutdown latency low
-            // and lets us detect a dropped command sender promptly instead of
-            // blocking forever on a channel that will never receive a command.
-            match command_rx.recv_timeout(Duration::from_millis(SPIN_MS_SLEEP_DECODER)) {
+        } else if state.decoder.is_none() {
+            // Completely idle (no open decoder, no driver source): block with
+            // zero wakeups until a command arrives or the sender disconnects.
+            match command_rx.recv() {
                 Ok(cmd) => Some(cmd),
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(_) => break,
+            }
+        } else {
+            // Paused with an open stream: wake coarsely to poll metadata or
+            // detect cancelled attempts without 1 kHz spinning.
+            match command_rx.recv_timeout(Duration::from_millis(50)) {
+                Ok(cmd) => Some(cmd),
+                Err(crossbeam::channel::RecvTimeoutError::Timeout) => None,
+                Err(crossbeam::channel::RecvTimeoutError::Disconnected) => break,
             }
         };
 

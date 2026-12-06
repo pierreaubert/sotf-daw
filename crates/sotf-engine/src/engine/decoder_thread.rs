@@ -21,7 +21,7 @@ const DECODER_SHUTDOWN_TIMEOUT: std::time::Duration = std::time::Duration::from_
 
 /// Decoder thread handle
 pub struct DecoderThread {
-    command_tx: Sender<DecoderCommand>,
+    command_tx: crossbeam::channel::Sender<DecoderCommand>,
     response_inbox: Mutex<DecoderResponseInbox>,
     next_request_id: AtomicU64,
     cancelled_attempt_through: Arc<AtomicU64>,
@@ -48,7 +48,7 @@ impl DecoderThread {
         dsd_output: DsdOutputMode,
     ) -> Result<Self, String> {
         let event_tx = event_tx.into();
-        let (command_tx, command_rx) = std::sync::mpsc::channel();
+        let (command_tx, command_rx) = crossbeam::channel::unbounded();
         let (response_tx, response_rx) = std::sync::mpsc::channel();
         // Reliable async-error channel (unbounded: send never blocks;
         // production is bounded — one error stops its phase, and
