@@ -175,11 +175,11 @@ fn section_designs(kind: CrossoverKind) -> Result<(Vec<SectionDesign>, f64), Str
         CrossoverKind::Lr12 => (1, 2, -1.0),
         CrossoverKind::Lr48 => (4, 2, 1.0),
         CrossoverKind::Butterworth6 => (1, 1, 1.0),
-        CrossoverKind::Butterworth12 => (2, 1, 1.0),
+        CrossoverKind::Butterworth12 => (2, 1, -1.0),
         CrossoverKind::Butterworth18 => (3, 1, 1.0),
         CrossoverKind::Butterworth24 => (4, 1, 1.0),
         CrossoverKind::Butterworth30 => (5, 1, 1.0),
-        CrossoverKind::Butterworth36 => (6, 1, 1.0),
+        CrossoverKind::Butterworth36 => (6, 1, -1.0),
         CrossoverKind::Butterworth42 => (7, 1, 1.0),
         CrossoverKind::Butterworth48 => (8, 1, 1.0),
         CrossoverKind::Bessel12 => {
@@ -297,6 +297,41 @@ fn bessel_magnitude_coefficients(branch: Branch, prewarp: f64) -> SosCoefficient
                 a1: denominator_1 / denominator_0,
                 a2: denominator_2 / denominator_0,
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn butterworth_12_and_36_sum_without_cutoff_null() {
+        let sr = 48_000.0;
+        let fc = 1_000.0;
+        let frames = 4096;
+        for kind in [CrossoverKind::Butterworth12, CrossoverKind::Butterworth36] {
+            let mut xo = IirSplit::new(kind, fc as f32, sr, 1).unwrap();
+            let mut sum_energy = 0.0_f64;
+            let mut in_energy = 0.0_f64;
+            let mut low = [0.0f32; 1];
+            let mut high = [0.0f32; 1];
+            for i in 0..frames {
+                let x = (2.0 * std::f64::consts::PI * fc * i as f64 / sr).sin() as f32;
+                xo.process_frame(&[x], &mut low, &mut high);
+                if i >= frames / 2 {
+                    let s = (low[0] + high[0]) as f64;
+                    sum_energy += s * s;
+                    in_energy += (x as f64) * (x as f64);
+                }
+            }
+            let gain = (sum_energy / in_energy).sqrt();
+            // 2nd/6th-order Butterworth complementary sum at fc is +3 dB (sqrt(2) ~= 1.414),
+            // whereas inverted polarity cancels to 0.0 (-inf dB).
+            assert!(
+                (gain - std::f64::consts::SQRT_2).abs() < 0.05,
+                "{kind:?} sum gain at fc was {gain:.4}, expected ~1.414"
+            );
         }
     }
 }
