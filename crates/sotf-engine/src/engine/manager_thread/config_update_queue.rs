@@ -179,7 +179,7 @@ impl ConfigUpdateQueue {
 /// Main manager thread function
 pub(super) fn run_manager_thread(
     config: EngineConfig,
-    command_rx: Receiver<ManagerRequest>,
+    command_rx: crossbeam::channel::Receiver<ManagerRequest>,
     response_tx: Sender<ManagerReply>,
     state: Arc<ArcSwap<AudioEngineState>>,
     plugin_data_cache: PluginDataCache,
@@ -640,38 +640,64 @@ pub(super) fn run_manager_thread(
             config_update_queue.complete_processing();
         }
 
-        // Check for commands (blocking with timeout)
-        match command_rx.recv_timeout(std::time::Duration::from_millis(SPIN_MS_CHECK_MANAGER)) {
-            Ok(request) => {
-                let response = handle_command(
-                    request.command,
-                    &mut decoder_thread,
-                    &mut processing_thread,
-                    &mut playback_thread,
-                    &state,
-                    &config,
-                    &mut config_update_queue,
-                );
+        // Wait reactively for commands, lifecycle events, or telemetry bursts.
+        crossbeam::channel::select! {
+            recv(command_rx) -> result => {
+                match result {
+                    Ok(request) => {
+                        let response = handle_command(
+                            request.command,
+                            &mut decoder_thread,
+                            &mut processing_thread,
+                            &mut playback_thread,
+                            &state,
+                            &config,
+                            &mut config_update_queue,
+                        );
 
-                let should_exit = matches!(response, ManagerResponse::Shutdown);
-                if should_exit {
-                    shutdown_reply_id = Some(request.id);
-                    log::debug!("[Manager Thread] Shutdown requested; cleaning up workers");
-                    break;
-                }
-                if let Err(e) = response_tx.send(ManagerReply {
-                    id: request.id,
-                    response,
-                }) {
-                    log::trace!("[Manager Thread] Response receiver dropped: {}", e);
+                        let should_exit = matches!(response, ManagerResponse::Shutdown);
+                        if should_exit {
+                            shutdown_reply_id = Some(request.id);
+                            log::debug!("[Manager Thread] Shutdown requested; cleaning up workers");
+                            break;
+                        }
+                        if let Err(e) = response_tx.send(ManagerReply {
+                            id: request.id,
+                            response,
+                        }) {
+                            log::trace!("[Manager Thread] Response receiver dropped: {}", e);
+                        }
+                    }
+                    Err(_) => {
+                        log::debug!("[Manager Thread] Command channel disconnected");
+                        break;
+                    }
                 }
             }
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                // No command, continue
+            recv(event_rx.lifecycle()) -> result => {
+                if let Ok(event) = result {
+                    super::thread_event_visitor::update_state_with_events(
+                        std::iter::once(event)
+                            .chain(event_rx.lifecycle().try_iter())
+                            .chain(event_rx.telemetry().try_iter().take(MAX_THREAD_EVENTS_PER_TICK)),
+                        &state,
+                    );
+                }
             }
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                log::debug!("[Manager Thread] Command channel disconnected");
-                break;
+            recv(event_rx.telemetry()) -> result => {
+                if let Ok(event) = result {
+                    super::thread_event_visitor::update_state_with_events(
+                        event_rx
+                            .lifecycle()
+                            .try_iter()
+                            .chain(std::iter::once(event))
+                            .chain(event_rx.telemetry().try_iter().take(MAX_THREAD_EVENTS_PER_TICK)),
+                        &state,
+                    );
+                }
+            }
+            default(std::time::Duration::from_millis(SPIN_MS_CHECK_MANAGER)) => {
+                // Periodic housekeeping tick (worker death, config watcher, maintenance).
             }
         }
     }

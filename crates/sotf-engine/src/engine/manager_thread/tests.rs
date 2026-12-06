@@ -1361,7 +1361,7 @@ fn test_manager_thread_init_failure_returns_error_synchronously() {
 
 #[test]
 fn correlated_manager_wait_buffers_unmatched_response() {
-    let (command_tx, _command_rx) = std::sync::mpsc::channel();
+    let (command_tx, _command_rx) = crossbeam::channel::unbounded();
     let (response_tx, response_rx) = std::sync::mpsc::channel();
     let manager = super::ManagerThread {
         command_tx,
@@ -1400,7 +1400,7 @@ fn correlated_manager_wait_buffers_unmatched_response() {
 
 #[test]
 fn correlated_manager_wait_discards_an_abandoned_late_response() {
-    let (command_tx, _command_rx) = std::sync::mpsc::channel();
+    let (command_tx, _command_rx) = crossbeam::channel::unbounded();
     let (response_tx, response_rx) = std::sync::mpsc::channel();
     let manager = super::ManagerThread {
         command_tx,

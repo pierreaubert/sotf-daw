@@ -42,7 +42,7 @@ use config_update_queue::run_manager_thread;
 
 /// Manager thread handle
 pub struct ManagerThread {
-    command_tx: Sender<ManagerRequest>,
+    command_tx: crossbeam::channel::Sender<ManagerRequest>,
     response_inbox: Mutex<ManagerResponseInbox>,
     next_request_id: AtomicU64,
     state: Arc<ArcSwap<AudioEngineState>>,
@@ -61,7 +61,7 @@ impl ManagerThread {
     pub fn new(config: EngineConfig) -> Result<Self, String> {
         config.validate()?;
 
-        let (command_tx, command_rx) = channel();
+        let (command_tx, command_rx) = crossbeam::channel::unbounded();
         let (response_tx, response_rx) = channel();
         let (startup_tx, startup_rx) = std::sync::mpsc::sync_channel::<Result<(), String>>(1);
 
