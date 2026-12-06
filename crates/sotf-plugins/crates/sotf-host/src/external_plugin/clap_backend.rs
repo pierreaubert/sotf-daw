@@ -79,10 +79,59 @@ struct ClapHostRequests {
     callback: AtomicBool,
 }
 
+#[derive(Clone, Copy)]
+struct ClapMergedEvent {
+    time: u32,
+    source_rank: u8,
+    index: usize,
+}
+
 struct ClapInputEventLists<'a> {
     parameters: &'a [clap_event_param_value],
     automation: &'a [clap_event_param_value],
     midi: &'a [clap_event_midi],
+    merged: &'a [ClapMergedEvent],
+}
+
+impl<'a> ClapInputEventLists<'a> {
+    fn build(
+        parameters: &'a [clap_event_param_value],
+        automation: &'a [clap_event_param_value],
+        midi: &'a [clap_event_midi],
+        scratch: &'a mut Vec<ClapMergedEvent>,
+    ) -> Self {
+        scratch.clear();
+        for (index, event) in parameters.iter().enumerate() {
+            scratch.push(ClapMergedEvent {
+                time: event.header.time,
+                source_rank: 0,
+                index,
+            });
+        }
+        for (index, event) in automation.iter().enumerate() {
+            scratch.push(ClapMergedEvent {
+                time: event.header.time,
+                source_rank: 1,
+                index,
+            });
+        }
+        for (index, event) in midi.iter().enumerate() {
+            scratch.push(ClapMergedEvent {
+                time: event.header.time,
+                source_rank: 2,
+                index,
+            });
+        }
+        // `sort_unstable_by_key` is zero-allocation; tie-breaking on
+        // `(source_rank, index)` preserves deterministic submission order.
+        scratch.sort_unstable_by_key(|entry| (entry.time, entry.source_rank, entry.index));
+        Self {
+            parameters,
+            automation,
+            midi,
+            merged: scratch.as_slice(),
+        }
+    }
 }
 
 struct ClapLibrary {
@@ -212,6 +261,7 @@ pub(super) struct ClapBackend {
     pending_parameter_events: Vec<clap_event_param_value>,
     automation_events: Vec<clap_event_param_value>,
     midi_events: Vec<clap_event_midi>,
+    merged_input_events: Vec<ClapMergedEvent>,
     sample_rate: f64,
     is_instrument: bool,
     max_block_frames: usize,
@@ -380,6 +430,7 @@ impl ClapBackend {
             pending_parameter_events: Vec::with_capacity(pending_event_capacity),
             automation_events: Vec::with_capacity(1024),
             midi_events: Vec::with_capacity(1024),
+            merged_input_events: Vec::with_capacity(pending_event_capacity + 2048),
             sample_rate,
             is_instrument: descriptor.is_instrument,
             max_block_frames,
@@ -653,11 +704,12 @@ impl ClapBackend {
                 self.metadata.name
             )
         })?;
-        let event_lists = ClapInputEventLists {
-            parameters: &self.pending_parameter_events,
-            automation: &[],
-            midi: &[],
-        };
+        let event_lists = ClapInputEventLists::build(
+            &self.pending_parameter_events,
+            &[],
+            &[],
+            &mut self.merged_input_events,
+        );
         let input_events = clap_input_events {
             ctx: (&event_lists as *const ClapInputEventLists)
                 .cast_mut()
@@ -737,7 +789,12 @@ impl NativeExternalPluginBackend for ClapBackend {
             )
         })?;
         let binding = &self.parameter_bindings[index];
-        let numeric = parameter_value_as_f64(value);
+        let numeric = try_parameter_value_as_f64(value).ok_or_else(|| {
+            format!(
+                "CLAP plugin '{}' rejected non-numeric parameter value for '{id}'",
+                self.metadata.name
+            )
+        })?;
         self.pending_parameter_events.push(clap_event_param_value {
             header: clap_event_header {
                 size: std::mem::size_of::<clap_event_param_value>() as u32,
@@ -1078,6 +1135,9 @@ impl NativeExternalPluginBackend for ClapBackend {
                 [channel * self.max_block_frames..channel * self.max_block_frames + frames]
                 .fill(0.0);
         }
+        // Re-derive raw channel pointers after writing to `input_storage` /
+        // `output_storage` via `&mut Vec<f32>` so pointer provenance stays valid.
+        self.rebuild_channel_pointers();
 
         self.midi_events.clear();
         self.automation_events.clear();
@@ -1096,16 +1156,31 @@ impl NativeExternalPluginBackend for ClapBackend {
                     self.metadata.name, event.sample_offset
                 ));
             }
-            let binding = self
+            let (param_index, binding) = self
                 .parameter_bindings
                 .iter()
-                .find(|binding| binding.host_id == event.parameter_id)
+                .enumerate()
+                .find(|(_, binding)| binding.host_id == event.parameter_id)
                 .ok_or_else(|| {
                     format!(
                         "CLAP plugin '{}' has no automated parameter '{}'",
                         self.metadata.name, event.parameter_id
                     )
                 })?;
+            validate_clap_parameter_edit(&self.parameters[param_index], &event.value).map_err(
+                |error| {
+                    format!(
+                        "CLAP plugin '{}' rejected automated parameter '{}': {error}",
+                        self.metadata.name, event.parameter_id
+                    )
+                },
+            )?;
+            let numeric = try_parameter_value_as_f64(&event.value).ok_or_else(|| {
+                format!(
+                    "CLAP plugin '{}' rejected non-numeric automation value for '{}'",
+                    self.metadata.name, event.parameter_id
+                )
+            })?;
             self.automation_events.push(clap_event_param_value {
                 header: clap_event_header {
                     size: std::mem::size_of::<clap_event_param_value>() as u32,
@@ -1120,7 +1195,7 @@ impl NativeExternalPluginBackend for ClapBackend {
                 port_index: -1,
                 channel: -1,
                 key: -1,
-                value: parameter_value_as_f64(&event.value),
+                value: numeric,
             });
         }
         if context.midi_events.len() > self.midi_events.capacity() {
@@ -1192,11 +1267,12 @@ impl NativeExternalPluginBackend for ClapBackend {
             latency: 0,
             constant_mask: 0,
         };
-        let event_lists = ClapInputEventLists {
-            parameters: &self.pending_parameter_events,
-            automation: &self.automation_events,
-            midi: &self.midi_events,
-        };
+        let event_lists = ClapInputEventLists::build(
+            &self.pending_parameter_events,
+            &self.automation_events,
+            &self.midi_events,
+            &mut self.merged_input_events,
+        );
         let input_events = clap_input_events {
             ctx: (&event_lists as *const ClapInputEventLists)
                 .cast_mut()
@@ -2558,12 +2634,7 @@ unsafe extern "C" fn input_event_count(list: *const clap_input_events) -> u32 {
     // the plugin callback.
     unsafe {
         let events = &*((*list).ctx.cast::<ClapInputEventLists>());
-        events
-            .parameters
-            .len()
-            .saturating_add(events.automation.len())
-            .saturating_add(events.midi.len())
-            .min(u32::MAX as usize) as u32
+        events.merged.len().min(u32::MAX as usize) as u32
     }
 }
 
@@ -2574,26 +2645,25 @@ unsafe extern "C" fn input_event_get(
     if list.is_null() {
         return ptr::null();
     }
-    // SAFETY: Same event-list lifetime invariant as `parameter_event_count`.
+    // SAFETY: Same event-list lifetime invariant as `input_event_count`.
     unsafe {
         let events = &*((*list).ctx.cast::<ClapInputEventLists>());
-        let index = index as usize;
-        if let Some(event) = events.parameters.get(index) {
-            &event.header
-        } else if let Some(event) = events
-            .automation
-            .get(index.saturating_sub(events.parameters.len()))
-        {
-            &event.header
-        } else {
-            let parameter_count = events
+        let Some(entry) = events.merged.get(index as usize) else {
+            return ptr::null();
+        };
+        match entry.source_rank {
+            0 => events
                 .parameters
-                .len()
-                .saturating_add(events.automation.len());
-            events
+                .get(entry.index)
+                .map_or(ptr::null(), |event| &event.header),
+            1 => events
+                .automation
+                .get(entry.index)
+                .map_or(ptr::null(), |event| &event.header),
+            _ => events
                 .midi
-                .get(index.saturating_sub(parameter_count))
-                .map_or(ptr::null(), |event| &event.header)
+                .get(entry.index)
+                .map_or(ptr::null(), |event| &event.header),
         }
     }
 }
@@ -2698,12 +2768,13 @@ fn bounded_c_char_array<const N: usize>(chars: &[c_char; N]) -> Option<String> {
     (!value.is_empty()).then_some(value)
 }
 
-fn parameter_value_as_f64(value: &ParameterValue) -> f64 {
+fn try_parameter_value_as_f64(value: &ParameterValue) -> Option<f64> {
     match value {
-        ParameterValue::Float(value) => f64::from(*value),
-        ParameterValue::Int(value) => f64::from(*value),
-        ParameterValue::Bool(value) => f64::from(u8::from(*value)),
-        ParameterValue::String(_) => unreachable!("CLAP numeric parameter validated as string"),
+        ParameterValue::Float(value) if value.is_finite() => Some(f64::from(*value)),
+        ParameterValue::Float(_) => None,
+        ParameterValue::Int(value) => Some(f64::from(*value)),
+        ParameterValue::Bool(value) => Some(f64::from(u8::from(*value))),
+        ParameterValue::String(_) => None,
     }
 }
 
@@ -2846,11 +2917,8 @@ mod lifecycle_tests {
             port_index: 0,
             data: [0x90, 60, 100],
         }];
-        let lists = ClapInputEventLists {
-            parameters: &[],
-            automation: &[],
-            midi: &midi,
-        };
+        let mut scratch = Vec::new();
+        let lists = ClapInputEventLists::build(&[], &[], &midi, &mut scratch);
         let list = clap_input_events {
             ctx: (&lists as *const ClapInputEventLists).cast_mut().cast(),
             size: Some(input_event_count),
@@ -3067,5 +3135,49 @@ mod parameter_metadata_tests {
         assert!(roundtrip[1].read_only);
         assert_eq!(roundtrip[0].choices[1].value, ParameterValue::Int(-1));
         assert_eq!(roundtrip[0].choices[1].label, "Center");
+    }
+
+    #[test]
+    fn clap_event_list_merges_automation_and_midi_in_monotonic_time_order() {
+        let automation = [clap_event_param_value {
+            header: clap_event_header {
+                size: std::mem::size_of::<clap_event_param_value>() as u32,
+                time: 32,
+                space_id: CLAP_CORE_EVENT_SPACE_ID,
+                type_: CLAP_EVENT_PARAM_VALUE,
+                flags: CLAP_EVENT_IS_LIVE,
+            },
+            param_id: 1,
+            cookie: ptr::null_mut(),
+            note_id: -1,
+            port_index: -1,
+            channel: -1,
+            key: -1,
+            value: 0.5,
+        }];
+        let midi = [clap_event_midi {
+            header: clap_event_header {
+                size: std::mem::size_of::<clap_event_midi>() as u32,
+                time: 8,
+                space_id: CLAP_CORE_EVENT_SPACE_ID,
+                type_: CLAP_EVENT_MIDI,
+                flags: CLAP_EVENT_IS_LIVE,
+            },
+            port_index: 0,
+            data: [0x90, 60, 100],
+        }];
+        let mut scratch = Vec::new();
+        let lists = ClapInputEventLists::build(&[], &automation, &midi, &mut scratch);
+        let list = clap_input_events {
+            ctx: (&lists as *const ClapInputEventLists).cast_mut().cast(),
+            size: Some(input_event_count),
+            get: Some(input_event_get),
+        };
+        assert_eq!(unsafe { input_event_count(&list) }, 2);
+        let t0 = unsafe { (*input_event_get(&list, 0)).time };
+        let t1 = unsafe { (*input_event_get(&list, 1)).time };
+        assert_eq!((t0, t1), (8, 32), "CLAP input events must be monotonic in time");
+        assert!(try_parameter_value_as_f64(&ParameterValue::String("bad".into())).is_none());
+        assert!(try_parameter_value_as_f64(&ParameterValue::Float(f32::NAN)).is_none());
     }
 }
