@@ -47,7 +47,8 @@ fn reference(input: &[f32], mics: usize, delays: &[f32], rate: f64) -> Vec<f64> 
         coherent = alpha * coherent + (1.0 - alpha) * sum * sum / mics as f64;
         total = alpha * total + (1.0 - alpha) * aligned.iter().map(|x| x * x).sum::<f64>();
         let noise_dominant = coherent < 0.65 * total;
-        mix = mix_alpha * mix + (1.0 - mix_alpha) * if noise_dominant { 1.0 } else { 0.0 };
+        let pure_target = coherent >= 0.95 * total;
+        mix = mix_alpha * mix + (1.0 - mix_alpha) * if pure_target { 0.0 } else { 1.0 };
         if noise_dominant {
             let scale = f64::from(0.01_f32) * error / power;
             for r in 0..mics - 1 {

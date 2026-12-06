@@ -200,9 +200,16 @@ fn representable_overload_keeps_the_existing_smoothing_decay() {
     assert!(core.update_noise_covariance(&overload, &directions));
     let initial = f64::from(core.noise_cov[0].re);
     assert!(initial > 1e37 && initial < f64::from(f32::MAX));
+    // Pure silence must NOT update/erase learned noise covariance.
     let zero = vec![vec![Complex::new(0.0, 0.0)]; 2];
+    assert!(!core.update_noise_covariance(&zero, &directions));
+    // Quiet off-axis noise decays the overload covariance cleanly at alpha = 0.95.
+    let quiet_noise = vec![
+        vec![Complex::new(1e-7, 0.0)],
+        vec![Complex::new(-1e-7, 0.0)],
+    ];
     for hop in 1..=2048 {
-        assert!(core.update_noise_covariance(&zero, &directions));
+        assert!(core.update_noise_covariance(&quiet_noise, &directions));
         let expected = initial * f64::from(0.95_f32).powi(hop);
         let actual = f64::from(core.noise_cov[0].re);
         assert!(

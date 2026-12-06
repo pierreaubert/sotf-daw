@@ -210,7 +210,7 @@ impl MvdrBeamformer {
         let coherent_fraction = look_energy / total_energy.max(1e-20);
         if total_energy.is_finite() && look_energy.is_finite() && coherent_fraction.is_finite() {
             return Some(
-                total_energy <= 1e-20 || coherent_fraction < self.target_presence_threshold,
+                total_energy > 1e-20 && coherent_fraction < self.target_presence_threshold,
             );
         }
 
@@ -236,7 +236,7 @@ impl MvdrBeamformer {
         }
         let floor = f64::from(1e-20_f32);
         let coherent_fraction = look_energy / total_energy.max(floor);
-        Some(total_energy <= floor || coherent_fraction < f64::from(self.target_presence_threshold))
+        Some(total_energy > floor && coherent_fraction < f64::from(self.target_presence_threshold))
     }
 
     /// Compute MVDR weights for all bins.
