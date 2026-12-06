@@ -11,12 +11,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender};
 
-/// Maximum engine block size (frames) used to pre-size processing scratch buffers.
-const MAX_ENGINE_BLOCK_FRAMES: usize = 8192;
-/// Maximum input width prepared for processing, crossfade and recycle-fallback
-/// buffers. This also covers a newly installed wide-input host before any
-/// callback has a chance to grow its scratch storage.
-const MAX_ENGINE_CHANNELS: usize = crate::EngineConfig::MAX_INPUT_CHANNELS;
+/// Default engine block size (frames) used to pre-size processing scratch buffers.
+/// Wider or larger blocks grow on demand once without reserving 60+ MiB idle RAM.
+const MAX_ENGINE_BLOCK_FRAMES: usize = 2048;
+/// Default input width prepared for processing, crossfade and recycle-fallback
+/// buffers (up to 7.1 surround; wider streams grow on demand).
+const MAX_ENGINE_CHANNELS: usize = 8;
 /// Worst-case interleaved sample count for one engine block.
 const MAX_ENGINE_SAMPLE_CAPACITY: usize = MAX_ENGINE_BLOCK_FRAMES * MAX_ENGINE_CHANNELS;
 /// Headroom for plugins that expand channels or sample rate (e.g. resamplers).
