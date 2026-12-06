@@ -293,11 +293,7 @@ impl AudioEngine {
 
     /// Get current position in seconds
     pub fn get_position(&self) -> Result<f64, String> {
-        match self.send_recv(ManagerCommand::GetPosition)? {
-            ManagerResponse::Position(pos) => Ok(pos),
-            ManagerResponse::Error(e) => Err(e),
-            _ => Err("Unexpected response".to_string()),
-        }
+        Ok(self.manager.get_position())
     }
 
     /// Get plugin data (e.g. analyzer results) via synchronous command round-trip.

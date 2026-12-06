@@ -214,6 +214,11 @@ impl ManagerThread {
         self.state.load().playback_state.clone()
     }
 
+    /// Get just the current playback position without cloning or round-tripping.
+    pub fn get_position(&self) -> f64 {
+        self.state.load().position
+    }
+
     /// Get cached plugin data directly (no command round-trip).
     /// The processing thread updates this cache after every frame.
     pub fn get_cached_plugin_data(&self, index: usize) -> Option<Arc<dyn Any + Send + Sync>> {

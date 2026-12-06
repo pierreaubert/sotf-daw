@@ -15,6 +15,13 @@ impl ManagerCommandHandler for StopCommand {
         // before this Stop's own barrier runs.
         ctx.playback.collect_ready_stop_acks(ctx.state);
 
+        // Advance and cancel decode attempt immediately so any stale
+        // DecoderTagged events or DecoderAsyncErrors from the stopped stream
+        // are fenced out even if the decoder worker is slow or failed.
+        let stop_attempt = ctx.next_decode_attempt();
+        ctx.store_decode_attempt(stop_attempt);
+        ctx.decoder.cancel_decode_attempt(stop_attempt);
+
         let decoder_err = match ctx.send_counted_stream_command(DecoderCommand::Stop) {
             Ok(request_id) => super::super::wait::wait_for_decoder_ack(
                 ctx.decoder,
