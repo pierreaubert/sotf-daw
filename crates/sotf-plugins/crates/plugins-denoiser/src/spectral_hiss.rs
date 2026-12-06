@@ -713,17 +713,17 @@ impl SpectralHissReducer {
             }
         }
 
-        // Pass 3: link per-bin targets across channels before smoothing, so
-        // identical targets plus identical smoother evolution keep gains —
-        // and therefore the stereo image — equal.
-        if self.linked {
+        // Pass 3: link per-bin targets across channels before smoothing using
+        // the maximum (least attenuation) gain so a loud panned signal in one
+        // channel is not ducked by stationary hiss in the opposite channel.
+        if self.linked && self.channels > 0 {
             for bin in cutoff_bin..SPECTRAL_HISS_NUM_BINS {
-                let mut minimum = f32::INFINITY;
+                let mut maximum = f32::NEG_INFINITY;
                 for ch in 0..self.channels {
-                    minimum = minimum.min(self.target_gain[ch][bin]);
+                    maximum = maximum.max(self.target_gain[ch][bin]);
                 }
                 for ch in 0..self.channels {
-                    self.target_gain[ch][bin] = minimum;
+                    self.target_gain[ch][bin] = maximum;
                 }
             }
         }

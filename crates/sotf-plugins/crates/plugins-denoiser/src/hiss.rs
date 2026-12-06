@@ -248,14 +248,13 @@ impl HissReducer {
                 self.frame_high[ch] = high;
             }
 
-            // Link: share the deepest per-frame reduction across channels.
-            // Depths are clamped to 0.0..=1.0 by construction, so max from
-            // 0.0 over this frame's staged entries only; a ragged tail
-            // chunk must not reuse another frame's staging.
-            let mut shared_depth = 0.0_f32;
+            // Link: share the least per-frame reduction across channels so a
+            // loud panned signal in one channel is not ducked by hiss in the
+            // opposite channel. Depths are clamped to 0.0..=1.0 by construction.
+            let mut shared_depth = if frame.is_empty() { 0.0_f32 } else { 1.0_f32 };
             if self.linked {
                 for depth in self.frame_depth.iter().take(frame.len()) {
-                    shared_depth = shared_depth.max(*depth);
+                    shared_depth = shared_depth.min(*depth);
                 }
             }
 
@@ -268,10 +267,12 @@ impl HissReducer {
                     self.frame_depth[ch]
                 };
                 let target_gain = 1.0 - self.strength * depth;
+                // Closing (attenuating) uses slow release; opening uses fast attack
+                // so transients are not clipped.
                 let coeff = if target_gain < self.gain[ch] {
-                    self.gain_attack_coeff
-                } else {
                     self.gain_release_coeff
+                } else {
+                    self.gain_attack_coeff
                 };
                 self.gain[ch] = target_gain + coeff * (self.gain[ch] - target_gain);
                 if (self.gain[ch] - target_gain).abs() < 1e-8 {
@@ -298,8 +299,8 @@ impl HissReducer {
         self.threshold_power = 10.0_f32.powf(self.threshold_db / 10.0);
         self.fast_coeff = (-1.0 / (0.005 * sr)).exp();
         self.slow_coeff = (-1.0 / (0.100 * sr)).exp();
-        self.gain_attack_coeff = (-1.0 / (0.001 * sr)).exp();
-        self.gain_release_coeff = (-1.0 / (0.050 * sr)).exp();
+        self.gain_attack_coeff = (-1.0 / (0.005 * sr)).exp();
+        self.gain_release_coeff = (-1.0 / (0.030 * sr)).exp();
         self.persistence_samples = (0.030 * sr).round() as u32;
         self.hold_samples = (0.020 * sr).round() as u32;
         self.wet_mix_coeff = (-1.0 / (0.005 * sr)).exp();

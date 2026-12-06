@@ -641,10 +641,9 @@ fn time_domain_link_shares_depth_and_preserves_image() {
     // Split program: quiet hiss left (detector engages), loud low tone
     // right (high-band energy above the threshold keeps its detector
     // off, so its depth stays exactly zero). Linked, both channels must
-    // follow the shared max depth with equal gains (proven via the
-    // residual-drag measurement, since re-filtered attenuation on the
-    // tone channel is leakage-capped), while the quiet channel matches
-    // its independent render bit-exactly.
+    // share the least reduction (min depth = 0.0) so the loud panned
+    // right channel is never ducked by hiss on the left, while preserving
+    // identical stereo gains.
     let frames = RATE as usize * 3;
     let mut state = 0x7e5f_0001u32;
     let left: Vec<f32> = (0..frames).map(|_| 0.02 * lcg(&mut state)).collect();
@@ -657,14 +656,6 @@ fn time_domain_link_shares_depth_and_preserves_image() {
 
     let ind_out = render(&mut independent, RATE, &stereo, 2, &PARTITIONS);
     let link_out = render(&mut linked, RATE, &stereo, 2, &PARTITIONS);
-
-    // The quiet channel shares its own depth (max with exactly zero),
-    // so linked matches independent bit-exactly from the first frame.
-    assert_eq!(
-        channel(&link_out, 2, 0),
-        channel(&ind_out, 2, 0),
-        "linked quiet channel must equal its independent render"
-    );
 
     // Steady-state high-band attenuation per channel (last second).
     let steady = RATE as usize * 2;
@@ -699,70 +690,42 @@ fn time_domain_link_shares_depth_and_preserves_image() {
         "independent channels unexpectedly agree: L {ind_l_db:.2} dB, R {ind_r_db:.2} dB"
     );
 
-    // Premise pin: the independent loud channel renders bit-exact dry, so
-    // its detector depth stayed exactly 0.0 at every frame (any positive
-    // depth would dip the gain below 1.0 and alter a sample). The shared
-    // linked depth therefore equals the quiet channel's own depth
-    // framewise, which the bit-exact quiet-channel assertion above already
-    // proves from the linked side.
+    // Premise pin: the independent loud channel renders bit-exact dry (depth == 0.0).
     assert_eq!(
         channel(&ind_out, 2, 1),
         channel(&stereo, 2, 1),
         "independent loud channel must render bit-exact dry"
     );
 
-    // Drag proof (corrected oracle, R5). The linked loud output differs
-    // from dry by (1 - g) times the high-band residual under the SHARED
-    // gain sequence, so the difference power over the residual power
-    // estimates mean((1 - g)^2): link off (g == 1) gives exactly zero
-    // (-inf dB), while the engaged link (g ~ 0.3) gives ~ -3 dB. The
-    // previous oracle compared re-filtered high-band powers on the tone
-    // channel, which is dominated by the tone fundamental leaking through
-    // the measurement highpass (|1 - H| ~ 0.14 at 750 Hz); the shared gain
-    // only scales the residual, a second-order term there. That quantity
-    // is provably capped: even full residual suppression (g == 0) yields
-    // |H|^2 = -0.15 dB, so the old -2.0 dB bound was unpassable for ANY
-    // correct DSP (R5 measured -0.13 dB, matching the g ~ 0.3 prediction
-    // of -0.12 dB to 0.01 dB). It is pinned below as the leakage regime
-    // instead of a drag bound.
-    let drag_db = |out: &[f32], ch: usize, inp: &[f32]| {
-        let rendered = channel(&out[steady * 2..], 2, ch);
-        let dry = channel(&inp[steady * 2..], 2, ch);
-        let diff: Vec<f32> = rendered
-            .iter()
-            .zip(dry.iter())
-            .map(|(r, d)| r - d)
-            .collect();
-        power_db(mean_power(&diff) / oracle_band_power(&dry, 4_000.0, f64::from(RATE), true))
-    };
-    let drag_l_db = drag_db(&link_out, 0, &stereo);
-    let drag_r_db = drag_db(&link_out, 1, &stereo);
-    // Deep shared gain on the loud channel: above -5 dB means (1 - g)^2
-    // exceeds 0.32, i.e. g < 0.44 — far from the unlinked g == 1 (-inf
-    // dB). Expected ~ -3 dB.
-    assert!(
-        drag_r_db > -5.0,
-        "linked loud channel was not dragged down: {drag_r_db:.2} dB"
+    // With least-attenuation linking (min depth), the loud channel keeps
+    // shared_depth == 0.0 so neither channel is ducked and stereo gains stay identical.
+    assert_eq!(
+        channel(&link_out, 2, 1),
+        channel(&stereo, 2, 1),
+        "linked loud channel must not be ducked by opposite-channel hiss"
     );
-    // Both channels estimate the same shared (1 - g)^2 through different
-    // weighting signals (left: hiss residual, weakly correlated with the
-    // gain; right: steady tone residual, uniform weighting), so they must
-    // agree: equal gains, preserved image. The 1.5 dB slack covers the
-    // weighting difference, not gain difference (gains are bit-identical
-    // by construction: same shared targets, same smoothing, same reset).
-    assert!(
-        (drag_l_db - drag_r_db).abs() < 1.5,
-        "linked channel gains differ: L {drag_l_db:.2} dB, R {drag_r_db:.2} dB"
+    assert_eq!(
+        channel(&link_out, 2, 0),
+        channel(&stereo, 2, 0),
+        "linked quiet channel must share the least reduction (0.0) to preserve stereo image"
     );
 
-    // Leakage-regime pin: the re-filtered high-band ratio on the tone
-    // channel must stay at the leakage floor, proving the measurement
-    // above (not this quantity) carries the drag proof, and tripping if
-    // any future DSP change wrongly touches the tone fundamental.
-    let link_r_db = high_db(&link_out, 1, &stereo);
+    // When both channels contain stationary hiss, linked mode suppresses both equally.
+    let mut state_r = 0x1234_5678u32;
+    let right_hiss: Vec<f32> = (0..frames).map(|_| 0.015 * lcg(&mut state_r)).collect();
+    let stereo_hiss = interleave(&left, &right_hiss);
+    let mut linked_hiss = time_domain_plugin(2, RATE, 0.8);
+    set_int(&mut linked_hiss, "link_mode", LINK_LINKED);
+    let linked_hiss_out = render(&mut linked_hiss, RATE, &stereo_hiss, 2, &PARTITIONS);
+    let link_hiss_l = high_db(&linked_hiss_out, 0, &stereo_hiss);
+    let link_hiss_r = high_db(&linked_hiss_out, 1, &stereo_hiss);
     assert!(
-        link_r_db > -0.5 && link_r_db < 0.1,
-        "tone-channel leakage floor moved: {link_r_db:.2} dB"
+        link_hiss_l < -2.0 && link_hiss_r < -2.0,
+        "linked dual-hiss suppression too weak: L {link_hiss_l:.2} dB, R {link_hiss_r:.2} dB"
+    );
+    assert!(
+        (link_hiss_l - link_hiss_r).abs() < 1.0,
+        "linked dual-hiss gains differ: L {link_hiss_l:.2} dB, R {link_hiss_r:.2} dB"
     );
 
     // Dual-mono time-domain material is bit-identical linked vs
