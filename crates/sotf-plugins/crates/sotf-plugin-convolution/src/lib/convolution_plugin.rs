@@ -1571,8 +1571,12 @@ impl ConvolutionPlugin {
             let (_, written) = resampler
                 .process_all_into_buffer(&input_adapter, &mut output_adapter, source_len, None)
                 .map_err(|e| format!("Exact-rate IR resampling error: {e}"))?;
+            let gain_scale = (f64::from(source_rate) / target_rate) as f32;
             for channel in &mut output_channels {
                 channel.truncate(written);
+                for sample in channel.iter_mut() {
+                    *sample *= gain_scale;
+                }
             }
             return Ok(output_channels);
         }
@@ -1609,8 +1613,12 @@ impl ConvolutionPlugin {
             .process_all_into_buffer(&input_adapter, &mut output_adapter, source_len, None)
             .map_err(|e| format!("Resampling error: {e}"))?;
 
+        let gain_scale = (f64::from(source_rate) / target_rate) as f32;
         for channel in &mut output_channels {
             channel.truncate(written);
+            for sample in channel.iter_mut() {
+                *sample *= gain_scale;
+            }
         }
 
         Ok(output_channels)
