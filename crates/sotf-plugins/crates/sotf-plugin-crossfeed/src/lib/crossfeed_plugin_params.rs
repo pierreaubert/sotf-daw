@@ -278,9 +278,9 @@ impl CrossfeedPluginParams {
                 mode: CrossfeedMode::Mb,
                 mb_low_freq_hz: 150.0,
                 mb_mid_high_freq_hz: 5700.0,
-                mb_low_feed_db: 0.0,
-                mb_mid_feed_db: 6.0,
-                mb_high_feed_db: 3.0,
+                mb_low_feed_db: -3.0,
+                mb_mid_feed_db: -6.0,
+                mb_high_feed_db: -12.0,
                 ..Default::default()
             },
             CrossfeedPreset::Hrtf => Self {
