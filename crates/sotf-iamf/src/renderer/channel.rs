@@ -415,9 +415,11 @@ impl ChannelRenderer {
                         let idx = frame * nch + ch;
                         buf.push(pcm.get(idx).copied().unwrap_or(0.0));
                     }
+                    // IAMF §3.6.2 output_gain_flags is a 6-bit MSB-first field:
+                    // bit 5 (0x20) = L/M (gain_role 0) .. bit 0 (0x01) = Rtf (gain_role 5).
                     if group.gain_flags != 0
                         && let Some(bit) = gain_bit_for_role(group.layout, role)
-                        && group.gain_flags & (1 << bit) != 0
+                        && group.gain_flags & (1 << (5 - bit)) != 0
                     {
                         for sample in buf.iter_mut() {
                             *sample *= gain_lin;

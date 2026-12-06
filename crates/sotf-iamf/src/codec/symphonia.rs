@@ -160,15 +160,29 @@ impl FlacSubstreamDecoder {
                 decoder_config.len()
             )));
         }
-        let params = base_params(CODEC_ID_FLAC, sample_rate, decoder_config);
+        if !(1..=8).contains(&channels) {
+            return Err(IamfError::CodecError(format!(
+                "Invalid FLAC substream width: {channels}"
+            )));
+        }
+        // IAMF shares a single 2-channel STREAMINFO across all substreams even
+        // when an individual substream is mono (e.g. C or LFE). Patch the 3-bit
+        // (channels - 1) field at byte 12 bits [3:1] to the substream's actual
+        // width so Symphonia decodes mono frames without interleaving plane 1.
+        let mut patched_config = decoder_config.to_vec();
+        patched_config[12] = (patched_config[12] & !0x0E) | (((channels - 1) as u8) << 1);
+        let mut params = base_params(CODEC_ID_FLAC, sample_rate, &patched_config);
+        match channels {
+            1 => {
+                params.with_channels(CHANNEL_LAYOUT_MONO);
+            }
+            2 => {
+                params.with_channels(CHANNEL_LAYOUT_STEREO);
+            }
+            _ => {}
+        }
         let inner = SymFlacDecoder::try_new(&params, &AudioDecoderOptions::default())
             .map_err(|e| IamfError::CodecError(format!("FLAC setup failed: {e}")))?;
-        let channels = inner
-            .codec_params()
-            .channels
-            .as_ref()
-            .map(|c| c.count())
-            .unwrap_or(channels);
         Ok(Self { inner, channels })
     }
 }

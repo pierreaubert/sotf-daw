@@ -330,9 +330,9 @@ impl IamfDecoder {
         const MAX_IAMF_SAMPLES_PER_FRAME: usize = 65_536;
         let num_decoders = presentation.decoders.len();
         let frames_per_block = spec.num_samples_per_frame as usize;
-        if frames_per_block == 0 || frames_per_block > MAX_IAMF_SAMPLES_PER_FRAME {
+        if frames_per_block > MAX_IAMF_SAMPLES_PER_FRAME {
             return Err(IamfError::ParseError(format!(
-                "num_samples_per_frame {frames_per_block} out of range 1..={MAX_IAMF_SAMPLES_PER_FRAME}"
+                "num_samples_per_frame {frames_per_block} exceeds maximum {MAX_IAMF_SAMPLES_PER_FRAME}"
             )));
         }
         let out_ch = output_layout.total_channels;
