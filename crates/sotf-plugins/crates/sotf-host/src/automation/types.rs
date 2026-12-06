@@ -125,10 +125,13 @@ pub mod automation_utils {
                 if num_frames == 0 {
                     return values[0];
                 }
+                if sample >= num_frames {
+                    return values[values.len() - 1];
+                }
                 let num_segments = values.len() - 1;
                 let scaled = sample.saturating_mul(num_segments);
                 let segment = (scaled / num_frames).min(num_segments - 1);
-                let t = (sample * num_segments % num_frames) as f32 / num_frames as f32;
+                let t = (scaled % num_frames) as f32 / num_frames as f32;
                 let start = values[segment];
                 let end = values[segment + 1];
                 start + (end - start) * t
@@ -144,10 +147,13 @@ pub mod automation_utils {
                 if num_frames == 0 {
                     return values[0].max(*min_value);
                 }
+                if sample >= num_frames {
+                    return values[values.len() - 1].max(*min_value);
+                }
                 let num_segments = values.len() - 1;
                 let scaled = sample.saturating_mul(num_segments);
                 let segment = (scaled / num_frames).min(num_segments - 1);
-                let t = (sample * num_segments % num_frames) as f32 / num_frames as f32;
+                let t = (scaled % num_frames) as f32 / num_frames as f32;
                 let start = values[segment].max(*min_value).ln();
                 let end = values[segment + 1].max(*min_value).ln();
                 (start + (end - start) * t).exp()

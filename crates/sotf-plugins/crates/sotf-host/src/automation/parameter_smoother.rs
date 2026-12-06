@@ -97,7 +97,13 @@ impl ParameterSmoother {
     #[inline]
     pub fn process(&mut self) -> f32 {
         self.current = match self.mode {
-            SmoothingMode::Exponential => self.current + self.coeff * (self.target - self.current),
+            SmoothingMode::Exponential => {
+                if self.coeff == 0.0 {
+                    self.target
+                } else {
+                    self.current + self.coeff * (self.target - self.current)
+                }
+            }
             SmoothingMode::Linear => {
                 if self.coeff == 0.0 {
                     self.target

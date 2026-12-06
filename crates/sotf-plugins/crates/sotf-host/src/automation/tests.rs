@@ -307,3 +307,31 @@ fn test_bezier_curve_supports_in_between_segments() {
     );
     assert_eq!(eval_curve(&curve, 100, 100), 0.0);
 }
+
+#[test]
+fn test_exponential_smoother_zero_time_snaps_to_target() {
+    let mut smoother = ParameterSmoother::new(0.0, 0.0, 48_000.0);
+    smoother.mode = SmoothingMode::Exponential;
+    smoother.set_target(1.0);
+    assert_eq!(
+        smoother.process(),
+        1.0,
+        "time_ms == 0.0 in Exponential mode must snap immediately to target"
+    );
+}
+
+#[test]
+fn test_eval_curve_clamps_at_and_past_end_frame() {
+    let linear = AutomationCurve::Linear {
+        values: vec![0.0, 0.5, 1.0],
+    };
+    assert_eq!(eval_curve(&linear, 100, 100), 1.0);
+    assert_eq!(eval_curve(&linear, 150, 100), 1.0);
+
+    let exp = AutomationCurve::Exponential {
+        values: vec![10.0, 100.0, 1000.0],
+        min_value: 1.0,
+    };
+    assert!((eval_curve(&exp, 100, 100) - 1000.0).abs() < 1e-3);
+    assert!((eval_curve(&exp, 150, 100) - 1000.0).abs() < 1e-3);
+}
