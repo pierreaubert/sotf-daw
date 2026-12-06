@@ -72,6 +72,9 @@ pub struct MultibandExpanderPlugin {
     pub(super) band_params: Vec<BandExpanderParams>,
     // Double precision avoids low-cutoff coefficient quantization at high sample rates.
     pub(super) crossover_points: Vec<Lr4Crossover<f64>>,
+    /// Per-band phase-compensating allpass filters (LP+HP of higher LR4 crossovers)
+    /// so 3+ band reconstructions sum to an exact flat allpass response.
+    pub(super) allpass_compensators: Vec<Vec<Lr4Crossover<f64>>>,
     pub(super) band_expanders: Vec<BandExpander>,
     pub(super) band_buffers: Vec<f32>,
     pub(super) band_levels_db: Vec<f32>,
@@ -298,6 +301,7 @@ impl MultibandExpanderPlugin {
             processing_mode: mode_str,
             band_params,
             crossover_points: Vec::new(),
+            allpass_compensators: Vec::new(),
             band_expanders: bexps,
             band_buffers: Vec::new(),
             band_levels_db: vec![0.0; nb],
@@ -684,13 +688,27 @@ impl MultibandExpanderPlugin {
 
     pub(super) fn build_crossovers(&mut self) {
         self.crossover_points.clear();
-        for i in 0..(self.num_bands - 1) {
+        self.allpass_compensators.clear();
+        let num_xovers = self.num_bands.saturating_sub(1);
+        for i in 0..num_xovers {
             let f = self.xover_smoothers[i].target();
             self.crossover_points.push(Lr4Crossover::new(
                 f64::from(f),
                 self.sample_rate,
                 self.channels,
             ));
+        }
+        for b in 0..num_xovers {
+            let mut comps = Vec::with_capacity(num_xovers.saturating_sub(b + 1));
+            for j in (b + 1)..num_xovers {
+                let f = self.xover_smoothers[j].target();
+                comps.push(Lr4Crossover::new(
+                    f64::from(f),
+                    self.sample_rate,
+                    self.channels,
+                ));
+            }
+            self.allpass_compensators.push(comps);
         }
     }
 
@@ -1690,14 +1708,21 @@ impl MultibandExpanderPlugin {
         // Advance crossovers per sample so automation is callback-partition invariant.
         for frame in 0..nf {
             for i in 0..self.num_bands.saturating_sub(1) {
-                let frequency = self.xover_smoothers[i].advance();
-                self.crossover_points[i].set_frequency(f64::from(frequency));
+                let frequency = f64::from(self.xover_smoothers[i].advance());
+                self.crossover_points[i].set_frequency(frequency);
+                for b in 0..i {
+                    self.allpass_compensators[b][i - b - 1].set_frequency(frequency);
+                }
             }
             for ch in 0..self.channels {
                 let idx = frame * self.channels + ch;
                 let mut rem = f64::from(buffer[idx]);
                 for xidx in 0..(self.num_bands - 1) {
-                    let (low, high) = self.crossover_points[xidx].process(rem, ch);
+                    let (mut low, high) = self.crossover_points[xidx].process(rem, ch);
+                    for comp in &mut self.allpass_compensators[xidx] {
+                        let (al, ah) = comp.process(low, ch);
+                        low = al + ah;
+                    }
                     self.band_buffers[xidx * stride + idx] = low as f32;
                     rem = high;
                 }
@@ -2161,6 +2186,11 @@ impl ParametricInPlacePlugin for MultibandExpanderPlugin {
         self.dry_buffer.fill(0.0);
         for crossover in &mut self.crossover_points {
             crossover.reset();
+        }
+        for comps in &mut self.allpass_compensators {
+            for c in comps {
+                c.reset();
+            }
         }
         let threshold = self.threshold_smoother.target();
         self.threshold_smoother.reset(threshold);
