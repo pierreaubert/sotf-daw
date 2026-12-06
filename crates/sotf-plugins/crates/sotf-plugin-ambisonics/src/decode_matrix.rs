@@ -185,10 +185,11 @@ impl DecodeMatrix {
             .iter()
             .map(|speaker| (speaker.channel, speaker.to_cartesian()))
             .collect();
+        let hull_3d = has_height.then(|| Vbap3dHull::new(&physical_vectors));
         for (virtual_index, direction) in directions.iter().enumerate() {
             let mut gains = vec![0.0_f64; speaker_config.total_channels];
-            if has_height && direction.elevation.abs() > 1e-8 {
-                vbap_3d(&physical_vectors, direction.vector, &mut gains);
+            if let Some(hull) = &hull_3d {
+                hull.pan(direction.vector, &mut gains);
             } else {
                 vbap_2d(&physical_vectors, direction.azimuth, &mut gains);
             }
@@ -469,10 +470,11 @@ impl DecodeMatrix {
             .iter()
             .map(|(channel, speaker)| (*channel, speaker.to_cartesian()))
             .collect();
+        let hull_3d = has_height.then(|| Vbap3dHull::new(&physical_vectors));
         for (virtual_index, direction) in directions.iter().enumerate() {
             let mut gains = vec![0.0_f64; total_channels];
-            if has_height && direction.elevation.abs() > 1e-8 {
-                vbap_3d(&physical_vectors, direction.vector, &mut gains);
+            if let Some(hull) = &hull_3d {
+                hull.pan(direction.vector, &mut gains);
             } else {
                 vbap_2d(&physical_vectors, direction.azimuth, &mut gains);
             }
@@ -685,71 +687,156 @@ fn vbap_2d(physical: &[(usize, [f32; 3])], source_azimuth: f64, gains: &mut [f64
     }
 }
 
-fn vbap_3d(physical: &[(usize, [f32; 3])], source: [f64; 3], gains: &mut [f64]) {
-    if physical.len() < 3 {
-        vbap_2d(physical, source[0].atan2(source[1]), gains);
-        return;
-    }
-    let mut best: Option<([usize; 3], [f64; 3], f64)> = None;
-    for i in 0..physical.len() {
-        for j in (i + 1)..physical.len() {
-            for k in (j + 1)..physical.len() {
-                let matrix = [
-                    [
-                        physical[i].1[0] as f64,
-                        physical[j].1[0] as f64,
-                        physical[k].1[0] as f64,
-                    ],
-                    [
-                        physical[i].1[1] as f64,
-                        physical[j].1[1] as f64,
-                        physical[k].1[1] as f64,
-                    ],
-                    [
-                        physical[i].1[2] as f64,
-                        physical[j].1[2] as f64,
-                        physical[k].1[2] as f64,
-                    ],
-                ];
-                let Some(raw) = solve_3x3(matrix, source) else {
-                    continue;
+/// Precomputed 3D spherical convex-hull (Delaunay) triangulation for AllRAD VBAP.
+///
+/// Follows Zotter & Frank (2012): adds imaginary nadir/zenith vertices when the
+/// physical speaker layout leaves a polar cap open so the convex hull covers the
+/// entire unit sphere symmetrically without snapping lower-hemisphere directions
+/// to nearest ear-level speakers or breaking L/R symmetry on coplanar height quads.
+struct Vbap3dHull {
+    physical: Vec<(usize, [f32; 3])>,
+    triangles: Vec<([Option<usize>; 3], [[f64; 3]; 3])>,
+}
+
+impl Vbap3dHull {
+    fn new(physical: &[(usize, [f32; 3])]) -> Self {
+        let mut vertices: Vec<(Option<usize>, [f64; 3])> = physical
+            .iter()
+            .map(|&(ch, v)| {
+                let v64 = [v[0] as f64, v[1] as f64, v[2] as f64];
+                let norm = (v64[0] * v64[0] + v64[1] * v64[1] + v64[2] * v64[2]).sqrt();
+                let unit = if norm > 1e-12 {
+                    [v64[0] / norm, v64[1] / norm, v64[2] / norm]
+                } else {
+                    v64
                 };
-                if raw.iter().any(|gain| *gain < -1e-7) {
-                    continue;
-                }
-                let norm = raw
-                    .iter()
-                    .map(|gain| gain * gain)
-                    .sum::<f64>()
-                    .sqrt()
-                    .max(1e-12);
-                let candidate = [raw[0] / norm, raw[1] / norm, raw[2] / norm];
-                let score = candidate.iter().copied().fold(f64::INFINITY, f64::min);
-                if best.is_none() || score > best.unwrap().2 {
-                    best = Some((
-                        [physical[i].0, physical[j].0, physical[k].0],
-                        candidate,
-                        score,
-                    ));
+                (Some(ch), unit)
+            })
+            .collect();
+
+        // Add imaginary nadir/zenith speakers when no physical speaker covers the poles.
+        if !vertices.iter().any(|(_, v)| v[2] < -0.1) {
+            vertices.push((None, [0.0, 0.0, -1.0]));
+        }
+        if !vertices.iter().any(|(_, v)| v[2] > 0.85) {
+            vertices.push((None, [0.0, 0.0, 1.0]));
+        }
+
+        let n_verts = vertices.len();
+        let mut triangles = Vec::new();
+        for i in 0..n_verts {
+            let vi = vertices[i].1;
+            for j in (i + 1)..n_verts {
+                let vj = vertices[j].1;
+                let e1 = [vj[0] - vi[0], vj[1] - vi[1], vj[2] - vi[2]];
+                for k in (j + 1)..n_verts {
+                    let vk = vertices[k].1;
+                    let e2 = [vk[0] - vi[0], vk[1] - vi[1], vk[2] - vi[2]];
+                    let mut normal = [
+                        e1[1] * e2[2] - e1[2] * e2[1],
+                        e1[2] * e2[0] - e1[0] * e2[2],
+                        e1[0] * e2[1] - e1[1] * e2[0],
+                    ];
+                    let n_len =
+                        (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2])
+                            .sqrt();
+                    if n_len < 1e-10 {
+                        continue;
+                    }
+                    normal[0] /= n_len;
+                    normal[1] /= n_len;
+                    normal[2] /= n_len;
+                    let mut d = normal[0] * vi[0] + normal[1] * vi[1] + normal[2] * vi[2];
+                    if d < 0.0 {
+                        normal[0] = -normal[0];
+                        normal[1] = -normal[1];
+                        normal[2] = -normal[2];
+                        d = -d;
+                    }
+                    // Empty-circumcap test: all other vertices must lie on or behind this face.
+                    let mut is_hull_face = true;
+                    for (m, (_, vm)) in vertices.iter().enumerate() {
+                        if m == i || m == j || m == k {
+                            continue;
+                        }
+                        let proj = normal[0] * vm[0] + normal[1] * vm[1] + normal[2] * vm[2];
+                        if proj > d + 1e-7 {
+                            is_hull_face = false;
+                            break;
+                        }
+                    }
+                    if !is_hull_face {
+                        continue;
+                    }
+                    let matrix = [
+                        [vi[0], vj[0], vk[0]],
+                        [vi[1], vj[1], vk[1]],
+                        [vi[2], vj[2], vk[2]],
+                    ];
+                    triangles.push(([vertices[i].0, vertices[j].0, vertices[k].0], matrix));
                 }
             }
         }
+
+        Self {
+            physical: physical.to_vec(),
+            triangles,
+        }
     }
-    if let Some((channels, candidate, _)) = best {
-        gains[channels[0]] = candidate[0];
-        gains[channels[1]] = candidate[1];
-        gains[channels[2]] = candidate[2];
-        return;
+
+    fn pan(&self, source: [f64; 3], gains: &mut [f64]) {
+        if self.physical.len() < 3 || self.triangles.is_empty() {
+            vbap_2d(&self.physical, source[0].atan2(source[1]), gains);
+            return;
+        }
+        // Average over all containing convex-hull triangles (unique almost everywhere,
+        // and guarantees exact L/R symmetry on shared edges or coplanar quads).
+        let mut hit_count = 0usize;
+        for &(channels, matrix) in &self.triangles {
+            let Some(raw) = solve_3x3(matrix, source) else {
+                continue;
+            };
+            if raw.iter().any(|g| *g < -1e-7) {
+                continue;
+            }
+            let clamped = [raw[0].max(0.0), raw[1].max(0.0), raw[2].max(0.0)];
+            let norm = (clamped[0] * clamped[0] + clamped[1] * clamped[1] + clamped[2] * clamped[2])
+                .sqrt()
+                .max(1e-12);
+            for idx in 0..3 {
+                if let Some(ch) = channels[idx] {
+                    gains[ch] += clamped[idx] / norm;
+                }
+            }
+            hit_count += 1;
+        }
+        if hit_count > 0 {
+            if hit_count > 1 {
+                let inv = 1.0 / hit_count as f64;
+                for g in gains.iter_mut() {
+                    *g *= inv;
+                }
+            }
+            return;
+        }
+        let nearest = self
+            .physical
+            .iter()
+            .max_by(|(_, a), (_, b)| {
+                let da =
+                    a[0] as f64 * source[0] + a[1] as f64 * source[1] + a[2] as f64 * source[2];
+                let db =
+                    b[0] as f64 * source[0] + b[1] as f64 * source[1] + b[2] as f64 * source[2];
+                da.total_cmp(&db)
+            })
+            .expect("physical is non-empty");
+        gains[nearest.0] = 1.0;
     }
-    let nearest = physical
-        .iter()
-        .max_by(|(_, a), (_, b)| {
-            let da = a[0] as f64 * source[0] + a[1] as f64 * source[1] + a[2] as f64 * source[2];
-            let db = b[0] as f64 * source[0] + b[1] as f64 * source[1] + b[2] as f64 * source[2];
-            da.total_cmp(&db)
-        })
-        .expect("physical is non-empty");
-    gains[nearest.0] = 1.0;
+}
+
+#[cfg(test)]
+fn vbap_3d(physical: &[(usize, [f32; 3])], source: [f64; 3], gains: &mut [f64]) {
+    Vbap3dHull::new(physical).pan(source, gains);
 }
 
 fn solve_3x3(matrix: [[f64; 3]; 3], rhs: [f64; 3]) -> Option<[f64; 3]> {
@@ -1186,6 +1273,50 @@ mod tests {
                 matrix.decode_frame(&input, &mut output);
                 let energy: f32 = output.iter().map(|value| value * value).sum();
                 assert!(energy.is_finite() && energy < 100.0);
+            }
+        }
+    }
+
+    #[test]
+    fn vbap_3d_hull_preserves_lr_symmetry_on_7_1_4() {
+        let config = get_speaker_config("7.1.4").unwrap();
+        let physical: Vec<(usize, [f32; 3])> = config
+            .speakers
+            .iter()
+            .filter(|s| !s.is_lfe)
+            .map(|s| (s.channel, s.to_cartesian()))
+            .collect();
+        let hull = Vbap3dHull::new(&physical);
+        // Test upper, ear-level, and lower-hemisphere mirrored directions.
+        for &(x, y, z) in &[
+            (0.35_f64, 0.55, 0.75),
+            (0.45, -0.45, 0.77),
+            (0.5, 0.6, -0.62),
+            (0.0, 0.0, 1.0),
+        ] {
+            let norm = (x * x + y * y + z * z).sqrt();
+            let left_dir = [x / norm, y / norm, z / norm];
+            let right_dir = [-x / norm, y / norm, z / norm];
+            let mut gl = vec![0.0_f64; config.total_channels];
+            let mut gr = vec![0.0_f64; config.total_channels];
+            hull.pan(left_dir, &mut gl);
+            hull.pan(right_dir, &mut gr);
+            // Match each speaker with its L/R mirror by negated azimuth.
+            for sp in config.speakers.iter().filter(|s| !s.is_lfe) {
+                if let Some(mirror) = config.speakers.iter().find(|m| {
+                    !m.is_lfe
+                        && (m.azimuth + sp.azimuth).abs() < 1e-3
+                        && (m.elevation - sp.elevation).abs() < 1e-3
+                }) {
+                    assert!(
+                        (gl[sp.channel] - gr[mirror.channel]).abs() < 1e-9,
+                        "L/R asymmetry at ({x},{y},{z}) for {} vs {}: {} != {}",
+                        sp.label,
+                        mirror.label,
+                        gl[sp.channel],
+                        gr[mirror.channel]
+                    );
+                }
             }
         }
     }
