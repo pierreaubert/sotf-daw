@@ -444,10 +444,15 @@ impl ChannelRenderer {
             w: state.w,
         };
 
-        // 3. Reconstruct each layer step, then apply Recon Gain (§7.2.3).
+        // 3. Reconstruct each layer step and apply per-layer Recon Gain (§7.2.3)
+        // immediately after that layer's channels are reconstructed so downstream
+        // layers consume recon-gain-corrected inputs.
         let first = state.first_layout;
         let layouts = state.layouts.clone();
         let target_roles = state.target_roles.clone();
+        let recon_layers = std::mem::take(&mut state.pending.recon_layers);
+        let olen = state.olen;
+        let mut seen: HashSet<Role> = HashSet::new();
         for (i, target) in layouts.iter().enumerate().skip(1) {
             demix_layer(
                 &mut buffers,
@@ -457,32 +462,35 @@ impl ChannelRenderer {
                 &frame,
                 num_frames,
             )?;
-        }
-        let mut seen: HashSet<Role> = HashSet::new();
-        let recon: Vec<(u32, f32)> = state.pending.recon.clone();
-        let target_layout = state.layouts[state.layouts.len() - 1];
-        let olen = state.olen;
-        for (bit, gain) in recon {
-            // Resolve the recon-flag bit against the target layout; flags
-            // for channels outside the layout are malformed.
-            let Some(role) = recon_role(target_layout, bit) else {
-                return Err(IamfError::ParseError(format!(
-                    "Recon gain flag bit {bit} outside target layout {target_layout:?}"
-                )));
-            };
-            if !seen.insert(role) {
-                continue;
+            if let Some(layer_recon) = recon_layers.get(i) {
+                for &(bit, gain) in layer_recon {
+                    let Some(role) = recon_role(*target, bit) else {
+                        return Err(IamfError::ParseError(format!(
+                            "Recon gain flag bit {bit} outside layer layout {target:?}"
+                        )));
+                    };
+                    seen.insert(role);
+                    let Some(buf) = buffers.get_mut(&role) else {
+                        return Err(IamfError::ParseError(format!(
+                            "Recon gain for absent channel {role:?}"
+                        )));
+                    };
+                    let smoother = state
+                        .smoothers
+                        .entry(role)
+                        .or_insert_with(|| crate::renderer::scalable::ReconSmoother::new(olen));
+                    smoother.apply(buf, gain);
+                }
             }
-            let Some(buf) = buffers.get_mut(&role) else {
-                return Err(IamfError::ParseError(format!(
-                    "Recon gain for absent channel {role:?}"
-                )));
-            };
-            let smoother = state
-                .smoothers
-                .entry(role)
-                .or_insert_with(|| crate::renderer::scalable::ReconSmoother::new(olen));
-            smoother.apply(buf, gain);
+        }
+        // Advance any active smoother whose bit was absent this frame toward
+        // unity (1.0) so smoothers never freeze at a stale gain.
+        for (&role, smoother) in &mut state.smoothers {
+            if !seen.contains(&role)
+                && let Some(buf) = buffers.get_mut(&role)
+            {
+                smoother.apply(buf, 1.0);
+            }
         }
         state.pending = ScalableFrameParams::default();
 

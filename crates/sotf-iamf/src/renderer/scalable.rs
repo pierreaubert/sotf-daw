@@ -417,13 +417,12 @@ pub fn gain_role(layout: IamfChannelLayout, bit: u32) -> Option<Role> {
 
 /// Frame-level parameters selecting de-mixer scalars, pushed per temporal
 /// unit. `dmix_mode` overrides the element default for this frame; `None`
-/// holds the previous values. `recon` carries raw (flag-bit, linear-gain)
-/// pairs in flag-bit order; the renderer resolves bits against its target
-/// layout, so flags for channels outside the layout are malformed.
+/// holds the previous values. `recon_layers` carries per-layer `(flag-bit,
+/// linear-gain)` pairs in layer order (§3.8.3 / §7.2.3).
 #[derive(Debug, Clone, Default)]
 pub struct ScalableFrameParams {
     pub dmix_mode: Option<u8>,
-    pub recon: Vec<(u32, f32)>,
+    pub recon_layers: Vec<Vec<(u32, f32)>>,
 }
 
 /// Reconstruct one layer step: given all channels available so far in

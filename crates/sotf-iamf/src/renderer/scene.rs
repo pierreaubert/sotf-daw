@@ -77,49 +77,38 @@ impl SceneRenderer {
 
         match self.mode {
             AmbisonicsMode::Mono => {
-                // Each substream maps to one ACN channel via channel_mapping
-                let mut ss_idx = 0;
-                for _ in 0..self.coupled_substream_count {
-                    if ss_idx < substream_pcm.len() {
-                        let pcm = &substream_pcm[ss_idx];
-                        // Coupled: 2 channels per substream
-                        for frame in 0..num_frames {
-                            for ch in 0..2 {
-                                let mapping_idx = ss_idx * 2 + ch;
-                                if mapping_idx < self.channel_mapping.len() {
-                                    let acn = self.channel_mapping[mapping_idx] as usize;
-                                    if acn < self.ambi_channels {
-                                        let src = frame * 2 + ch;
-                                        if src < pcm.len() {
-                                            self.ambi_buf[frame * self.ambi_channels + acn] =
-                                                pcm[src];
-                                        }
-                                    }
+                // Per IAMF §3.6.3, channel_mapping[acn] holds the stream channel
+                // index supplying ACN channel `acn` (or 255 = absent/silent ACN).
+                let coupled_ch = self.coupled_substream_count * 2;
+                for acn in 0..self.ambi_channels {
+                    let Some(&mapped) = self.channel_mapping.get(acn) else {
+                        continue;
+                    };
+                    if mapped == 255 {
+                        continue;
+                    }
+                    let stream_ch = mapped as usize;
+                    if stream_ch < coupled_ch {
+                        let ss_idx = stream_ch / 2;
+                        let ch = stream_ch % 2;
+                        if let Some(pcm) = substream_pcm.get(ss_idx) {
+                            for frame in 0..num_frames {
+                                let src = frame * 2 + ch;
+                                if src < pcm.len() {
+                                    self.ambi_buf[frame * self.ambi_channels + acn] = pcm[src];
+                                }
+                            }
+                        }
+                    } else {
+                        let ss_idx = self.coupled_substream_count + (stream_ch - coupled_ch);
+                        if let Some(pcm) = substream_pcm.get(ss_idx) {
+                            for frame in 0..num_frames {
+                                if frame < pcm.len() {
+                                    self.ambi_buf[frame * self.ambi_channels + acn] = pcm[frame];
                                 }
                             }
                         }
                     }
-                    ss_idx += 1;
-                }
-                let uncoupled = self.substream_count - self.coupled_substream_count;
-                for _ in 0..uncoupled {
-                    if ss_idx < substream_pcm.len() {
-                        let pcm = &substream_pcm[ss_idx];
-                        let mapping_idx = self.coupled_substream_count * 2
-                            + (ss_idx - self.coupled_substream_count);
-                        if mapping_idx < self.channel_mapping.len() {
-                            let acn = self.channel_mapping[mapping_idx] as usize;
-                            if acn < self.ambi_channels {
-                                for frame in 0..num_frames {
-                                    if frame < pcm.len() {
-                                        self.ambi_buf[frame * self.ambi_channels + acn] =
-                                            pcm[frame];
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    ss_idx += 1;
                 }
             }
             AmbisonicsMode::Projection => {

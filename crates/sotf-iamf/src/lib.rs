@@ -118,16 +118,21 @@ fn scalable_params_for(
                 ParameterDataKind::ReconGain => {
                     for sb in &pb.subblocks {
                         if let ParameterData::ReconGain { layers } = &sb.param_data {
-                            for layer in layers.iter().flatten() {
+                            if out.recon_layers.len() < layers.len() {
+                                out.recon_layers.resize_with(layers.len(), Vec::new);
+                            }
+                            for (layer_idx, layer_opt) in layers.iter().enumerate() {
+                                let Some(layer) = layer_opt else {
+                                    continue;
+                                };
+                                let dst = &mut out.recon_layers[layer_idx];
+                                dst.clear();
                                 // Gains parallel the set flag bits in bit order.
                                 let mut gi = 0;
                                 for bit in 0..12u32 {
                                     if layer.flags & (1 << bit) != 0 {
                                         if let Some(&gain) = layer.gains.get(gi) {
-                                            match out.recon.iter_mut().find(|(b, _)| *b == bit) {
-                                                Some(slot) => slot.1 = gain,
-                                                None => out.recon.push((bit, gain)),
-                                            }
+                                            dst.push((bit, gain));
                                         }
                                         gi += 1;
                                     }
