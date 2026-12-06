@@ -327,25 +327,27 @@ impl SpectralCompressorPlugin {
                     threshold
                 };
 
-                let mut target_gr = compress_gr(mag_db, effective_threshold, ratio, knee);
-                if self.target_mode > 0 {
-                    let component_mask = match self.target_mode {
-                        1 => self.stft.tonal_mask[ch][k],
-                        2 => self.stft.transient_mask[ch][k],
-                        _ => 1.0,
-                    };
-                    target_gr *= component_mask;
-                }
+                let target_gr = compress_gr(mag_db, effective_threshold, ratio, knee);
                 self.stft.detector_gr[ch][k] = target_gr;
             }
             self.stft.adaptive_initialized[ch] |= use_adaptive;
 
+            // Compute tonal/transient masks from the current hop's magnitudes
+            // before applying them to detector_gr (avoids 1-hop stale masks).
             if self.target_mode > 0 {
                 self.stft.tonal_transient[ch].process(
                     &self.stft.spectral_magnitudes[ch][..num_bins],
                     &mut self.stft.tonal_mask[ch][..num_bins],
                     &mut self.stft.transient_mask[ch][..num_bins],
                 );
+                for k in 0..num_bins {
+                    let component_mask = match self.target_mode {
+                        1 => self.stft.tonal_mask[ch][k],
+                        2 => self.stft.transient_mask[ch][k],
+                        _ => 1.0,
+                    };
+                    self.stft.detector_gr[ch][k] *= component_mask;
+                }
             }
         }
 
