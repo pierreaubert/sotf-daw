@@ -65,7 +65,7 @@ fn build_routed_room_eq_graph(
     output: &DspChainOutput,
     graph: &roomeq_model::BassManagementRoutingGraph,
 ) -> anyhow::Result<sotf_audio::engine::PluginGraphConfig> {
-    let physical = roomeq_dsp::physical_routing::resolve_physical_routing(&output.channels, graph)?;
+    let physical = roomeq_model::dsp::physical_routing::resolve_physical_routing(&output.channels, graph)?;
     super::physical::build_physical_room_eq_graph(&physical, &output.global_plugins)
 }
 

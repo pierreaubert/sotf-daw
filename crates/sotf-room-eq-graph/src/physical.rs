@@ -254,7 +254,7 @@ pub(super) fn build_physical_room_eq_graph(
             tail,
         ));
         for plugin in native_plugins(
-            &roomeq_dsp::physical_routing::physical_route_plugins(route),
+            &roomeq_model::dsp::physical_routing::physical_route_plugins(route),
             width,
         )? {
             let node = add(plugin.plugin_type, plugin.parameters);

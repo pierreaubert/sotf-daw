@@ -719,17 +719,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
-name = "autoeq-artifacts"
-version = "0.5.2"
-dependencies = [
- "autoeq-core",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
-]
-
-[[package]]
 name = "autoeq-core"
 version = "0.5.15"
 dependencies = [
@@ -744,18 +733,6 @@ dependencies = [
  "serde_json",
  "sha2",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "autoeq-fir"
-version = "0.5.4"
-dependencies = [
- "autoeq-core",
- "hound",
- "math-iir-fir",
- "ndarray",
- "num-complex",
- "rustfft",
 ]
 
 [[package]]
@@ -780,31 +757,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "autoeq-objective"
-version = "0.5.3"
-dependencies = [
- "autoeq-core",
- "autoeq-measurements",
- "autoeq-optim-types",
- "log",
- "math-dsp",
- "math-iir-fir",
- "ndarray",
- "num-complex",
- "rayon",
- "schemars",
- "serde",
- "sha2",
-]
-
-[[package]]
 name = "autoeq-optim"
 version = "0.5.68"
 dependencies = [
  "autoeq-core",
  "autoeq-measurements",
- "autoeq-objective",
- "autoeq-optim-types",
  "log",
  "math-dsp",
  "math-iir-fir",
@@ -814,20 +771,12 @@ dependencies = [
  "num_cpus",
  "rand 0.10.4",
  "rand_chacha 0.10.0",
+ "rayon",
  "schemars",
  "serde",
  "serde_json",
  "sha2",
  "sotf-metaheuristics-nature",
-]
-
-[[package]]
-name = "autoeq-optim-types"
-version = "0.5.1"
-dependencies = [
- "autoeq-core",
- "schemars",
- "serde",
 ]
 
 [[package]]
@@ -7134,43 +7083,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e27ee8bb91ca0adcf0ecb116293afa12d393f9c2b9b9cd54d33e8078fe19839"
 
 [[package]]
-name = "roomeq-analysis"
-version = "0.5.12"
-dependencies = [
- "autoeq-core",
- "hound",
- "log",
- "math-dsp",
- "math-iir-fir",
- "math-rir",
- "ndarray",
- "num-complex",
- "rand 0.10.4",
- "rand_chacha 0.10.0",
- "roomeq-model",
- "rustfft",
- "schemars",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "roomeq-dsp"
-version = "0.5.1"
-dependencies = [
- "math-iir-fir",
- "roomeq-model",
- "serde_json",
-]
-
-[[package]]
 name = "roomeq-engine"
 version = "0.5.87"
 dependencies = [
  "autoeq-core",
- "autoeq-fir",
  "autoeq-measurements",
  "autoeq-optim",
+ "hound",
  "log",
  "math-dsp",
  "math-iir-fir",
@@ -7182,32 +7101,14 @@ dependencies = [
  "oxiblas-ndarray",
  "rand 0.10.4",
  "rand_chacha 0.10.0",
- "roomeq-analysis",
- "roomeq-dsp",
  "roomeq-model",
- "roomeq-quality",
  "rustfft",
  "schemars",
  "serde",
  "serde_json",
  "sha2",
  "sotf-nalgebra",
-]
-
-[[package]]
-name = "roomeq-export"
-version = "0.5.11"
-dependencies = [
- "anyhow",
- "autoeq-core",
- "hound",
- "math-iir-fir",
- "roomeq-dsp",
- "roomeq-model",
- "roomeq-quality",
- "serde",
- "serde_json",
- "zip",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -7215,25 +7116,10 @@ name = "roomeq-model"
 version = "0.5.19"
 dependencies = [
  "autoeq-core",
- "autoeq-optim-types",
  "log",
- "ndarray",
- "schemars",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "roomeq-quality"
-version = "0.5.63"
-dependencies = [
- "autoeq-core",
- "hound",
  "math-iir-fir",
  "ndarray",
  "num-complex",
- "roomeq-model",
  "rustfft",
  "schemars",
  "serde",
@@ -7246,7 +7132,6 @@ name = "roomeq-workflow"
 version = "0.5.39"
 dependencies = [
  "anyhow",
- "autoeq-artifacts",
  "autoeq-core",
  "autoeq-measurements",
  "chrono",
@@ -7258,11 +7143,8 @@ dependencies = [
  "ndarray",
  "num-complex",
  "rayon",
- "roomeq-analysis",
  "roomeq-engine",
- "roomeq-export",
  "roomeq-model",
- "roomeq-quality",
  "rusqlite",
  "rustfft",
  "same-file",
@@ -7274,6 +7156,7 @@ dependencies = [
  "sofa-reader",
  "tempfile",
  "tokio",
+ "zip",
 ]
 
 [[package]]
@@ -9594,7 +9477,6 @@ name = "sotf-room-eq-graph"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "roomeq-dsp",
  "roomeq-model",
  "serde_json",
  "sotf-engine",
