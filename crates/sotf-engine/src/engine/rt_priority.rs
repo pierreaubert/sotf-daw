@@ -273,7 +273,7 @@ pub fn join_device_workgroup(
     }
     let device_id = workgroup_ffi::audio_device_id(device_name, input)?;
     let workgroup = workgroup_ffi::fetch_io_thread_workgroup(device_id)?;
-    let mut token = workgroup_ffi::OsWorkgroupJoinToken { opaque: [0; 36] };
+    let mut token = workgroup_ffi::OsWorkgroupJoinToken::zeroed();
     let status = unsafe { workgroup_ffi::os_workgroup_join(workgroup, &mut token) };
     if status != 0 {
         log::warn!("[Workgroup] join failed for {context} (errno={status}), keeping QoS only");
@@ -306,7 +306,23 @@ mod workgroup_ffi {
 
     #[repr(C)]
     pub(super) struct OsWorkgroupJoinToken {
+        pub(super) sig: u32,
+        #[cfg(target_pointer_width = "64")]
         pub(super) opaque: [u8; 36],
+        #[cfg(target_pointer_width = "32")]
+        pub(super) opaque: [u8; 28],
+    }
+
+    impl OsWorkgroupJoinToken {
+        pub(super) const fn zeroed() -> Self {
+            Self {
+                sig: 0,
+                #[cfg(target_pointer_width = "64")]
+                opaque: [0; 36],
+                #[cfg(target_pointer_width = "32")]
+                opaque: [0; 28],
+            }
+        }
     }
 
     #[repr(C)]
@@ -342,7 +358,7 @@ mod workgroup_ffi {
         pub(super) fn os_workgroup_leave(
             workgroup: *mut c_void,
             token: *mut OsWorkgroupJoinToken,
-        ) -> i32;
+        );
         pub(super) fn os_release(object: *mut c_void);
     }
 
@@ -463,6 +479,28 @@ mod macos_tests {
         assert_eq!(audio_period_nanos(48_000, 480), Some(10_000_000));
         assert_eq!(audio_period_nanos(44_100, 128), Some(2_902_495));
         assert_eq!(audio_period_nanos(0, 128), None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn os_workgroup_join_token_matches_apple_lp64_abi() {
+        use super::workgroup_ffi::{OsWorkgroupJoinToken, os_workgroup_leave};
+        use std::ffi::c_void;
+        use std::mem::{align_of, size_of};
+
+        // Apple <os/workgroup_base.h>: struct os_workgroup_join_token_opaque_s {
+        //   uint32_t sig;
+        //   char opaque[36]; // 36 on LP64, 28 on ILP32
+        // };
+        #[cfg(target_pointer_width = "64")]
+        assert_eq!(size_of::<OsWorkgroupJoinToken>(), 40);
+        #[cfg(target_pointer_width = "32")]
+        assert_eq!(size_of::<OsWorkgroupJoinToken>(), 32);
+        assert!(align_of::<OsWorkgroupJoinToken>() >= align_of::<u32>());
+
+        // Verify os_workgroup_leave has void return type matching <os/workgroup_object.h>.
+        let _leave_fn: unsafe extern "C" fn(*mut c_void, *mut OsWorkgroupJoinToken) =
+            os_workgroup_leave;
     }
 }
 
