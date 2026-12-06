@@ -176,8 +176,11 @@ pub fn midi_to_param(midi_value: u8, min: f64, max: f64, scaling: ValueScaling) 
             }
         }
         ValueScaling::Stepped(n) => {
+            if n <= 1 {
+                return min;
+            }
             let step_index = ((norm * n as f64).floor() as u8).min(n - 1);
-            let step_size = (max - min) / (n - 1).max(1) as f64;
+            let step_size = (max - min) / (n - 1) as f64;
             min + step_index as f64 * step_size
         }
         ValueScaling::Relative => {
@@ -224,9 +227,12 @@ pub fn param_to_midi(param_value: f64, min: f64, max: f64, scaling: ValueScaling
             }
         }
         ValueScaling::Stepped(n) => {
-            let step_size = (max - min) / (n - 1).max(1) as f64;
+            if n <= 1 || (max - min).abs() < f64::EPSILON {
+                return 0;
+            }
+            let step_size = (max - min) / (n - 1) as f64;
             let step_index = ((param_value - min) / step_size).round() as u8;
-            let norm = step_index as f64 / (n - 1).max(1) as f64;
+            let norm = step_index as f64 / (n - 1) as f64;
             (norm.clamp(0.0, 1.0) * 127.0).round() as u8
         }
         ValueScaling::Relative => {
@@ -408,6 +414,14 @@ mod tests {
             let json = serde_json::to_string(&scaling).unwrap();
             let loaded: ValueScaling = serde_json::from_str(&json).unwrap();
             assert_eq!(loaded, scaling, "round-trip failed for {scaling:?}");
+        }
+    }
+
+    #[test]
+    fn test_stepped_zero_and_one_do_not_underflow() {
+        for n in [0u8, 1u8] {
+            assert_eq!(midi_to_param(64, 10.0, 20.0, ValueScaling::Stepped(n)), 10.0);
+            assert_eq!(param_to_midi(15.0, 10.0, 20.0, ValueScaling::Stepped(n)), 0);
         }
     }
 }

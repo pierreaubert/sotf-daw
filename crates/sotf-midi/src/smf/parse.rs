@@ -82,6 +82,9 @@ fn parse_header(data: &[u8], pos: &mut usize) -> Result<SmfHeader, String> {
     let num_tracks = read_u16_be(data, pos);
     let division = read_u16_be(data, pos);
 
+    if division == 0 {
+        return Err("Invalid MIDI time division (0)".into());
+    }
     if division & 0x8000 != 0 {
         return Err("SMPTE time division not supported".into());
     }
