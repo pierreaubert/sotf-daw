@@ -10,7 +10,7 @@ use arc_swap::ArcSwap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
 use std::thread::{JoinHandle, ThreadId};
 use std::time::{Duration, Instant};
@@ -124,6 +124,65 @@ const QUICK_EXIT_WINDOW: Duration = Duration::from_secs(5);
 /// Consecutive quick failures (rapid exits or launch errors) before the
 /// supervisor stops restarting and quarantines the worker instead.
 const MAX_QUICK_FAILURES: u32 = 5;
+/// Maximum stderr bytes retained per worker exit; excess output is still
+/// continuously drained so noisy workers cannot deadlock on a full OS pipe.
+const MAX_CAPTURED_STDERR_BYTES: usize = 16 * 1024;
+const STDERR_DRAIN_GRACE: Duration = Duration::from_millis(25);
+
+#[derive(Default)]
+struct StderrCaptureState {
+    bytes: Vec<u8>,
+    eof: bool,
+}
+
+type SharedStderrCapture = Arc<(Mutex<StderrCaptureState>, Condvar)>;
+
+fn spawn_stderr_drainer(mut stderr: std::process::ChildStderr) -> SharedStderrCapture {
+    let capture: SharedStderrCapture = Arc::new((Mutex::new(StderrCaptureState::default()), Condvar::new()));
+    let worker_capture = Arc::clone(&capture);
+    let _ = std::thread::Builder::new()
+        .name("sotf-plugin-stderr".to_string())
+        .spawn(move || {
+            let mut chunk = [0u8; 4096];
+            loop {
+                match stderr.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(read) => {
+                        let (lock, _) = &*worker_capture;
+                        if let Ok(mut guard) = lock.lock()
+                            && guard.bytes.len() < MAX_CAPTURED_STDERR_BYTES
+                        {
+                            let remaining = MAX_CAPTURED_STDERR_BYTES - guard.bytes.len();
+                            let to_copy = read.min(remaining);
+                            guard.bytes.extend_from_slice(&chunk[..to_copy]);
+                        }
+                    }
+                }
+            }
+            let (lock, cvar) = &*worker_capture;
+            if let Ok(mut guard) = lock.lock() {
+                guard.eof = true;
+                cvar.notify_all();
+            }
+        });
+    capture
+}
+
+fn take_captured_stderr(capture: Option<SharedStderrCapture>) -> Option<String> {
+    let capture = capture?;
+    let (lock, cvar) = &*capture;
+    let Ok(mut guard) = lock.lock() else {
+        return None;
+    };
+    if !guard.eof {
+        let (waited, _) = cvar
+            .wait_timeout_while(guard, STDERR_DRAIN_GRACE, |state| !state.eof)
+            .ok()?;
+        guard = waited;
+    }
+    let message = String::from_utf8_lossy(&guard.bytes).trim().to_string();
+    (!message.is_empty()).then_some(message)
+}
 
 #[derive(Clone)]
 struct ExternalPluginProcessSnapshot {
@@ -321,6 +380,7 @@ struct ExternalPluginProcessSupervisorCore {
     command: ExternalPluginWorkerCommand,
     shared_memory_path: PathBuf,
     child: Option<Child>,
+    stderr_capture: Option<SharedStderrCapture>,
     start_count: u64,
     exit_count: u64,
     launch_failure_count: u64,
@@ -340,6 +400,7 @@ impl ExternalPluginProcessSupervisorCore {
             command,
             shared_memory_path: shared_memory_path.into(),
             child: None,
+            stderr_capture: None,
             start_count: 0,
             exit_count: 0,
             launch_failure_count: 0,
@@ -355,24 +416,9 @@ impl ExternalPluginProcessSupervisorCore {
             return Err(self.quarantine_message("restarts refused while quarantined"));
         }
 
-        if let Some(event) = self.poll_process()?
-            && matches!(event, ExternalPluginProcessEvent::Exited { .. })
-        {
-            // A worker that lived a full window earned its exit; only instant
-            // crashes count toward the circuit breaker.
-            match self.last_start {
-                Some(started) if started.elapsed() >= QUICK_EXIT_WINDOW => {
-                    self.quick_failure_count = 0;
-                }
-                _ => {
-                    self.quick_failure_count = self.quick_failure_count.saturating_add(1);
-                }
-            }
-            if self.quick_failure_count >= MAX_QUICK_FAILURES {
-                self.quarantined = true;
-                return Err(self.quarantine_message("worker keeps exiting immediately"));
-            }
-            return self.start();
+        let _ = self.poll_process()?;
+        if self.quarantined {
+            return Err(self.quarantine_message("worker keeps exiting immediately"));
         }
 
         if self.child.is_some() {
@@ -407,14 +453,22 @@ impl ExternalPluginProcessSupervisorCore {
 
         match child.try_wait() {
             Ok(Some(status)) => {
-                self.last_stderr = child.stderr.take().and_then(|mut stderr| {
-                    let mut message = String::new();
-                    stderr.read_to_string(&mut message).ok()?;
-                    let message = message.trim().to_string();
-                    (!message.is_empty()).then_some(message)
-                });
+                self.last_stderr = take_captured_stderr(self.stderr_capture.take());
                 self.child = None;
                 self.exit_count = self.exit_count.saturating_add(1);
+                // Account for quick exits here so background supervisor polling
+                // cannot reap crashes without feeding the crash-loop breaker.
+                match self.last_start {
+                    Some(started) if started.elapsed() >= QUICK_EXIT_WINDOW => {
+                        self.quick_failure_count = 0;
+                    }
+                    _ => {
+                        self.quick_failure_count = self.quick_failure_count.saturating_add(1);
+                    }
+                }
+                if self.quick_failure_count >= MAX_QUICK_FAILURES {
+                    self.quarantined = true;
+                }
                 Ok(Some(ExternalPluginProcessEvent::Exited { status }))
             }
             Ok(None) => Ok(None),
@@ -427,6 +481,7 @@ impl ExternalPluginProcessSupervisorCore {
         // starts fresh instead of refusing.
         self.quarantined = false;
         self.quick_failure_count = 0;
+        self.stderr_capture = None;
         let Some(mut child) = self.child.take() else {
             return Ok(());
         };
@@ -461,8 +516,9 @@ impl ExternalPluginProcessSupervisorCore {
 
         let mut command = self.command.to_command(&self.shared_memory_path);
         match command.spawn() {
-            Ok(child) => {
+            Ok(mut child) => {
                 let pid = child.id();
+                self.stderr_capture = child.stderr.take().map(spawn_stderr_drainer);
                 self.child = Some(child);
                 self.start_count = self.start_count.saturating_add(1);
                 self.last_start = Some(Instant::now());
@@ -841,5 +897,67 @@ mod tests {
         assert!(process_command.get_envs().any(|(key, value)| {
             key == "SOTF_PLUGIN_WORKER" && value == Some(std::ffi::OsStr::new("1"))
         }));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_background_poll_still_trips_crash_loop_quarantine() {
+        let mut supervisor = ExternalPluginProcessSupervisor::new(
+            ExternalPluginWorkerCommand::new("/usr/bin/false"),
+            "/tmp/sotf-plugin-test-bg-quarantine.shm",
+        )
+        .unwrap();
+
+        let mut quarantined = false;
+        for _ in 0..8 {
+            match supervisor.ensure_running() {
+                Ok(_) => {
+                    // Give the background 10ms supervisor poller time to reap the exited child.
+                    std::thread::sleep(Duration::from_millis(35));
+                }
+                Err(err) if err.contains("quarantined") => {
+                    quarantined = true;
+                    break;
+                }
+                Err(other) => panic!("unexpected supervisor error: {other}"),
+            }
+        }
+        assert!(
+            quarantined,
+            "background poll_process reaping must still trip crash-loop quarantine (starts={}, exits={})",
+            supervisor.start_count(),
+            supervisor.exit_count(),
+        );
+        assert!(supervisor.start_count() <= 6);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_noisy_stderr_worker_does_not_deadlock() {
+        let mut core = ExternalPluginProcessSupervisorCore::new(
+            ExternalPluginWorkerCommand::new("/bin/sh")
+                .arg("-c")
+                .arg("head -c 131072 /dev/zero | tr '\\0' 'x' >&2"),
+            "/tmp/sotf-plugin-test-noisy-stderr.shm",
+        );
+
+        core.ensure_running().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut exited = false;
+        while Instant::now() < deadline {
+            if matches!(
+                core.poll_process().unwrap(),
+                Some(ExternalPluginProcessEvent::Exited { .. })
+            ) {
+                exited = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            exited,
+            "worker writing >64 KiB to stderr must not deadlock on unread pipe"
+        );
+        assert!(core.last_stderr.as_deref().is_some_and(|s| !s.is_empty()));
     }
 }
