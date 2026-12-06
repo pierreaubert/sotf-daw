@@ -97,10 +97,18 @@ pub(super) fn ms_to_samples(time_ms: f32, sample_rate: f64) -> usize {
     (f64::from(time_ms) * 0.001 * sample_rate).round().max(1.0) as usize
 }
 
-pub(super) fn signed_rms(_sum: f32, energy: f32, count: usize, _polarity_hint: f32) -> f32 {
+pub(super) fn signed_rms(sum: f32, energy: f32, count: usize, polarity_hint: f32) -> f32 {
     if count == 0 || energy <= 0.0 {
         return 0.0;
     }
 
-    (energy / count as f32).sqrt()
+    let rms = (energy / count as f32).sqrt();
+    let sign = if sum.abs() > 1e-12 {
+        sum.signum()
+    } else if polarity_hint.abs() > 1e-12 {
+        polarity_hint.signum()
+    } else {
+        0.0
+    };
+    sign * rms
 }

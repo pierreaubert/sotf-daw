@@ -191,17 +191,22 @@ fn test_auto_gain_preallocated_when_disabled() {
 }
 
 #[test]
-fn test_signed_rms_keeps_energy_unsigned() {
-    // Sum can cancel to zero for symmetric content; polarity hints should not
-    // flip LFE polarity.
+fn test_signed_rms_preserves_bipolar_polarity_without_dc_rectification() {
+    // When decorrelated sources cancel in sum, polarity_hint keeps the output
+    // bipolar instead of rectifying high-frequency energy into LFE DC.
     let sum = 0.0;
     let count = 4;
     let samples = [-1.0, 1.0, -1.0, 1.0];
     let energy: f32 = samples.iter().map(|s| s * s).sum();
-    let got = signed_rms(sum, energy, count, -0.5);
+    let got_neg = signed_rms(sum, energy, count, -0.5);
     assert!(
-        (got - 1.0).abs() < 1e-6,
-        "LFE extraction should be unsigned RMS-like for decorrelated decorrelation, got {got}"
+        (got_neg - (-1.0)).abs() < 1e-6,
+        "LFE extraction should follow negative polarity_hint when sum cancels, got {got_neg}"
+    );
+    let got_pos = signed_rms(0.5, energy, count, -0.5);
+    assert!(
+        (got_pos - 1.0).abs() < 1e-6,
+        "LFE extraction should follow non-zero sum polarity, got {got_pos}"
     );
 }
 
@@ -302,8 +307,8 @@ fn test_lfe_source_energy_does_not_cancel_with_signed_sum() {
     let source = signed_rms(0.0, 2.0, 2, -0.5);
 
     assert!(
-        (source - 1.0).abs() < 1e-6,
-        "source-domain LFE energy should use unsigned RMS for decorrelated source energy, got {source}"
+        (source.abs() - 1.0).abs() < 1e-6 && source < 0.0,
+        "source-domain LFE should preserve RMS magnitude with bipolar polarity_hint, got {source}"
     );
 }
 

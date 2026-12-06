@@ -71,15 +71,22 @@ impl DelayLine {
     /// to ensure continuity across calls (important for modulated delays).
     #[inline]
     pub fn read_allpass(&self, delay_samples: f32, state: &mut f32) -> f32 {
+        // Keep the fractional part in [0.618, 1.618) (Thiran optimal range) so the
+        // allpass pole a = (1 - frac) / (1 + frac) stays within [-0.236, +0.236]
+        // and never approaches +1 (z = -1) on integer delay crossings.
         let delay_samples = delay_samples.clamp(0.0, self.max_delay_samples() as f32);
-        let int_delay = delay_samples as usize;
-        let frac = delay_samples - int_delay as f32;
+        let (int_delay, frac) = if delay_samples >= 0.618 {
+            let i = (delay_samples - 0.618).floor() as usize;
+            (i, delay_samples - i as f32)
+        } else {
+            (0usize, delay_samples)
+        };
 
         let s0 = self.read(int_delay);
         let s1 = self.read(int_delay + 1);
 
-        // Allpass coefficient
-        let a = (1.0 - frac) / (1.0 + frac);
+        // First-order Thiran allpass coefficient, bounded away from +/-1.
+        let a = ((1.0 - frac) / (1.0 + frac)).clamp(-0.5, 0.5);
 
         let output = a * (s0 - *state) + s1;
         *state = output;
