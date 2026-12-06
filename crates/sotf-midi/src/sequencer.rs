@@ -80,15 +80,16 @@ impl MidiClip {
     }
 
     /// Iterate over events in the time range [start, start+length) relative to clip start.
+    /// Uses binary search ($O(\log N + K)$) assuming `sort()` has been called.
     pub fn iter_events_in_range(
         &self,
         start_samples: u64,
         length_samples: u64,
     ) -> impl Iterator<Item = &MidiEvent> {
         let end = start_samples.saturating_add(length_samples);
-        self.events
-            .iter()
-            .filter(move |e| e.time_samples >= start_samples && e.time_samples < end)
+        let lo = self.events.partition_point(|e| e.time_samples < start_samples);
+        let hi = lo + self.events[lo..].partition_point(|e| e.time_samples < end);
+        self.events[lo..hi].iter()
     }
 
     /// Get events in the time range [start, start+length) relative to clip start.

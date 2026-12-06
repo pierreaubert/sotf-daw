@@ -29,21 +29,41 @@ pub fn schedule_clock_ticks_for_block(
     let Some(interval) = clock_tick_interval_samples(bpm, sample_rate, ppq) else {
         return Vec::new();
     };
-    if block_frames == 0 {
+    if block_frames == 0 || !interval.is_finite() || interval <= 0.0 {
         return Vec::new();
     }
 
     let block_start = block_start_sample as f64;
     let block_end = block_start + block_frames as f64;
-    let mut tick = (block_start / interval).ceil() * interval;
-    let mut offsets = Vec::new();
+    let first_tick_index = (block_start / interval).ceil();
+    if !first_tick_index.is_finite() || first_tick_index < 0.0 || first_tick_index > u64::MAX as f64
+    {
+        return Vec::new();
+    }
 
-    while tick < block_end {
-        let offset = (tick - block_start).round();
-        if offset >= 0.0 && offset < block_frames as f64 {
-            offsets.push(offset as usize);
+    let mut tick_index = first_tick_index as u64;
+    // Cap output to at most one tick per sample (plus slack) so extreme BPMs
+    // or precision loss at huge transport positions can never infinite-loop/OOM.
+    let max_ticks = block_frames.saturating_add(1);
+    let mut offsets = Vec::new();
+    let mut prev_tick = -1.0_f64;
+
+    while offsets.len() < max_ticks {
+        let tick = (tick_index as f64) * interval;
+        if !tick.is_finite() || tick >= block_end || tick <= prev_tick {
+            break;
         }
-        tick += interval;
+        prev_tick = tick;
+        if tick >= block_start {
+            let offset = (tick - block_start).floor() as usize;
+            if offset < block_frames {
+                offsets.push(offset);
+            }
+        }
+        let Some(next_index) = tick_index.checked_add(1) else {
+            break;
+        };
+        tick_index = next_index;
     }
 
     offsets
@@ -70,5 +90,35 @@ mod tests {
 
         let offsets = schedule_clock_ticks_for_block(120.0, 48_000, MIDI_CLOCK_PPQ, 2_100, 1_000);
         assert_eq!(offsets, vec![900]);
+    }
+
+    #[test]
+    fn clock_scheduler_never_infinite_loops_on_extreme_bpm_or_position() {
+        let offsets = schedule_clock_ticks_for_block(1e18, 48_000, MIDI_CLOCK_PPQ, 1_000, 512);
+        assert!(offsets.len() <= 513);
+
+        let offsets =
+            schedule_clock_ticks_for_block(120.0, 48_000, MIDI_CLOCK_PPQ, u64::MAX - 100, 512);
+        assert!(offsets.len() <= 513);
+    }
+
+    #[test]
+    fn clock_scheduler_never_drops_ticks_on_non_integer_interval() {
+        // 127 BPM @ 48 kHz, 24 PPQ => interval ≈ 944.88189 samples
+        let mut total_ticks = 0usize;
+        let block = 256usize;
+        for b in 0..1000u64 {
+            let offsets = schedule_clock_ticks_for_block(
+                127.0,
+                48_000,
+                MIDI_CLOCK_PPQ,
+                b * block as u64,
+                block,
+            );
+            total_ticks += offsets.len();
+        }
+        let interval = clock_tick_interval_samples(127.0, 48_000, MIDI_CLOCK_PPQ).unwrap();
+        let expected = ((1000 * block) as f64 / interval).ceil() as usize;
+        assert_eq!(total_ticks, expected);
     }
 }
