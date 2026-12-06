@@ -930,11 +930,13 @@ impl MultibandExpanderPlugin {
                     }
                 };
 
-                // One-pole envelope smoothing at hop rate
+                // One-pole envelope smoothing at hop rate:
+                // target_atten > envelope_db => attenuation increasing (closing -> release)
+                // target_atten <= envelope_db => attenuation decreasing (opening -> attack)
                 let coeff = if target_atten > state.envelope_db {
-                    ss.band_attack_hop[b]
-                } else {
                     ss.band_release_hop[b]
+                } else {
+                    ss.band_attack_hop[b]
                 };
                 state.envelope_db = target_atten + coeff * (state.envelope_db - target_atten);
 
@@ -1888,10 +1890,12 @@ impl MultibandExpanderPlugin {
                         }
                     };
 
+                    // target > envelope => attenuation increasing (closing -> release)
+                    // target <= envelope => attenuation decreasing (opening -> attack)
                     let c = if target > bexp.envelope[ch] {
-                        bexp.attack_coeff
-                    } else {
                         bexp.release_coeff
+                    } else {
+                        bexp.attack_coeff
                     };
                     bexp.envelope[ch] = target + c * (bexp.envelope[ch] - target);
                 }
