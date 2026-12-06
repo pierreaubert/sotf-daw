@@ -1362,6 +1362,11 @@ impl LoudnessMonitor {
         }
     }
 
+    /// Allocation-free query for the current short-term (3 s) loudness in LUFS.
+    pub fn shortterm_lufs(&self) -> f64 {
+        self.query_shortterm().unwrap_or(f64::NEG_INFINITY)
+    }
+
     pub fn get_loudness(&mut self) -> LoudnessData {
         let mut d = LoudnessData::new(self.channels as usize);
         self.update_loudness_data(&mut d);

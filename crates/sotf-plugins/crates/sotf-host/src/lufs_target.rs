@@ -98,9 +98,8 @@ impl LufsTarget {
             return 1.0;
         }
 
-        // Get current loudness (short-term for responsiveness)
-        let loudness_data = self.monitor.get_loudness();
-        let measured = loudness_data.shortterm_lufs as f32;
+        // Get current short-term loudness without allocating LoudnessData vectors.
+        let measured = self.monitor.shortterm_lufs() as f32;
 
         // Only adjust if we have a valid measurement
         if measured <= -120.0 || measured.is_nan() || measured.is_infinite() {
@@ -127,7 +126,7 @@ impl LufsTarget {
 
     /// Get the most recently measured short-term loudness in LUFS.
     pub fn measured_lufs(&mut self) -> f32 {
-        self.monitor.get_loudness().shortterm_lufs as f32
+        self.monitor.shortterm_lufs() as f32
     }
 
     /// Reset the loudness monitor and gain state.

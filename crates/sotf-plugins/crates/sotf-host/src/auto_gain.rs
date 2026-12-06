@@ -251,12 +251,15 @@ impl AutoGain {
             return;
         }
 
-        if self.last_input_lufs.is_finite() && self.last_output_lufs.is_finite() {
-            let target = if let Some(target_lufs) = self.target_lufs {
-                target_lufs - self.last_output_lufs as f32
+        if let Some(target_lufs) = self.target_lufs {
+            if self.last_output_lufs.is_finite() {
+                let target = target_lufs - self.last_output_lufs as f32;
+                self.set_gain_target(target.clamp(-self.max_gain_db, self.max_gain_db));
             } else {
-                self.last_input_lufs as f32 - self.last_output_lufs as f32
-            };
+                self.set_gain_target(0.0);
+            }
+        } else if self.last_input_lufs.is_finite() && self.last_output_lufs.is_finite() {
+            let target = self.last_input_lufs as f32 - self.last_output_lufs as f32;
             self.set_gain_target(target.clamp(-self.max_gain_db, self.max_gain_db));
         } else {
             // Silence on either side leaves the gain-LUFS difference undefined.

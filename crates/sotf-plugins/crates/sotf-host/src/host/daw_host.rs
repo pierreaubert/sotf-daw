@@ -1287,15 +1287,13 @@ impl DawHost {
     }
 
     pub(super) fn reserve_node_id(&mut self) -> NodeId {
-        let externally_reserved = self.queue_state.graph_next_node_id.load(Ordering::Acquire);
-        if externally_reserved > self.next_node_id {
-            self.next_node_id = externally_reserved;
-        }
-        let id = self.next_node_id;
-        self.next_node_id += 1;
-        self.queue_state
+        let id = self
+            .queue_state
             .graph_next_node_id
-            .store(self.next_node_id, Ordering::Release);
+            .fetch_add(1, Ordering::AcqRel);
+        if id + 1 > self.next_node_id {
+            self.next_node_id = id + 1;
+        }
         id
     }
 
@@ -1359,10 +1357,10 @@ impl DawHost {
         ExactRate::new(input_sample_rate)?;
         if id >= self.next_node_id {
             self.next_node_id = id + 1;
-            self.queue_state
-                .graph_next_node_id
-                .store(self.next_node_id, Ordering::Release);
         }
+        self.queue_state
+            .graph_next_node_id
+            .fetch_max(id + 1, Ordering::AcqRel);
         plugin = self.auto_oversample_plugin(plugin)?;
         plugin.initialize_with_mode(input_sample_rate, self.processing_mode)?;
         let input_channels = plugin.input_channels();
