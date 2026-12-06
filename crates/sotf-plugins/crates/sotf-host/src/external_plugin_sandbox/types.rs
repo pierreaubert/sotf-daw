@@ -216,7 +216,7 @@ pub(super) mod platform {
         add_path_rule(
             ruleset_fd,
             shared_memory_path,
-            (FS_READ_FILE | FS_WRITE_FILE | FS_TRUNCATE) & handled_access_fs,
+            (FS_READ_FILE | FS_WRITE_FILE) & handled_access_fs,
         )?;
 
         for path in &policy.extra_read_paths {

@@ -195,7 +195,7 @@ impl SecurePluginSharedMemory {
         // SAFETY: The file has just been created and sized to `size`; the
         // mapping length is validated before any typed access.
         let mmap = unsafe { MmapOptions::new().len(size).map_mut(&file)? };
-        let region = Self::from_parts(path, session_dir, file, mmap, layout, true)?;
+        let region = Self::from_parts(path, session_dir, Some(file), mmap, layout, true)?;
         region.header().initialize(layout);
         Ok(region)
     }
@@ -219,13 +219,16 @@ impl SecurePluginSharedMemory {
             ));
         }
 
-        Self::from_parts(path, None, file, mmap, layout, false)
+        // Drop the backing file descriptor after mapping so an untrusted worker
+        // cannot `ftruncate` the shared-memory file and SIGBUS the host.
+        drop(file);
+        Self::from_parts(path, None, None, mmap, layout, false)
     }
 
     pub(super) fn from_parts(
         path: PathBuf,
         session_dir: Option<PathBuf>,
-        file: File,
+        file: Option<File>,
         mmap: MmapMut,
         layout: PluginIpcLayout,
         remove_on_drop: bool,
@@ -239,7 +242,7 @@ impl SecurePluginSharedMemory {
         Ok(Self {
             path,
             session_dir,
-            file: Some(file),
+            file,
             mmap: Some(mmap),
             layout,
             input_offset,

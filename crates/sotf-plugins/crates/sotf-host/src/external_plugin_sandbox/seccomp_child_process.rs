@@ -19,9 +19,18 @@
 mod ffi {
     // Offsets into `struct seccomp_data` (stable kernel ABI).
     pub const NR_OFFSET: u32 = 0;
+    pub const ARCH_OFFSET: u32 = 4;
     pub const ARGS_OFFSET: u32 = 16;
     // `CLONE_THREAD` from <sched.h>; identical on all Linux architectures.
     pub const CLONE_THREAD: u32 = 0x0001_0000;
+    // Audit architecture constants from <linux/audit.h> so 32-bit/compat ABIs
+    // (e.g. x86 int 0x80) cannot bypass syscall-number filtering.
+    #[cfg(target_arch = "x86_64")]
+    pub const EXPECTED_AUDIT_ARCH: u32 = 0xC000_003E; // AUDIT_ARCH_X86_64
+    #[cfg(target_arch = "aarch64")]
+    pub const EXPECTED_AUDIT_ARCH: u32 = 0xC000_00B7; // AUDIT_ARCH_AARCH64
+    #[cfg(target_arch = "x86_64")]
+    pub const X32_SYSCALL_BIT: u32 = 0x4000_0000;
 }
 
 /// Install the child-process denial filter on the calling thread (and, with
@@ -77,7 +86,7 @@ pub(super) fn deny_child_processes() -> Result<(), String> {
     any(target_arch = "x86_64", target_arch = "aarch64")
 ))]
 fn build_filter() -> Vec<libc::sock_filter> {
-    use ffi::{ARGS_OFFSET, CLONE_THREAD, NR_OFFSET};
+    use ffi::{ARCH_OFFSET, ARGS_OFFSET, CLONE_THREAD, EXPECTED_AUDIT_ARCH, NR_OFFSET};
 
     const ALLOW: u32 = libc::SECCOMP_RET_ALLOW;
     const DENY_PROCESS: u32 = libc::SECCOMP_RET_ERRNO | (libc::EPERM as u32);
@@ -88,12 +97,38 @@ fn build_filter() -> Vec<libc::sock_filter> {
     let allow = builder.label();
     let deny = builder.label();
     let deny_clone3 = builder.label();
+    let check_nr = builder.label();
     let check_clone = builder.label();
     let check_fork = builder.label();
     let check_vfork = builder.label();
     let check_clone3 = builder.label();
+    let check_execve = builder.label();
+    let check_execveat = builder.label();
 
+    // First verify syscall ABI architecture so 32-bit / compat syscalls cannot
+    // bypass the native syscall-number checks below.
+    builder.emit_stmt(libc::BPF_LD | libc::BPF_W | libc::BPF_ABS, ARCH_OFFSET);
+    builder.emit_jump(
+        libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K,
+        EXPECTED_AUDIT_ARCH,
+        check_nr,
+        deny,
+    );
+
+    builder.bind(check_nr);
     builder.emit_stmt(libc::BPF_LD | libc::BPF_W | libc::BPF_ABS, NR_OFFSET);
+    #[cfg(target_arch = "x86_64")]
+    {
+        // Reject x32 ABI syscalls (bit 30 set) which share AUDIT_ARCH_X86_64.
+        let check_x64_nr = builder.label();
+        builder.emit_jump(
+            libc::BPF_JMP | libc::BPF_JSET | libc::BPF_K,
+            ffi::X32_SYSCALL_BIT,
+            deny,
+            check_x64_nr,
+        );
+        builder.bind(check_x64_nr);
+    }
     // aarch64 has no `fork`/`vfork` syscalls; only `clone`/`clone3` exist.
     #[cfg(target_arch = "x86_64")]
     builder.emit_jump(
@@ -130,6 +165,20 @@ fn build_filter() -> Vec<libc::sock_filter> {
         libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K,
         libc::SYS_clone3 as u32,
         deny_clone3,
+        check_execve,
+    );
+    builder.bind(check_execve);
+    builder.emit_jump(
+        libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K,
+        libc::SYS_execve as u32,
+        deny,
+        check_execveat,
+    );
+    builder.bind(check_execveat);
+    builder.emit_jump(
+        libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K,
+        libc::SYS_execveat as u32,
+        deny,
         allow,
     );
     builder.bind(check_clone);
@@ -239,12 +288,12 @@ mod tests {
     fn filter_program_is_well_formed() {
         let program = build_filter();
         assert!(!(program.is_empty() || program.len() > 64));
-        // First instruction loads the syscall number.
+        // First instruction loads the audit architecture to reject compat ABIs.
         assert_eq!(
             program[0].code as u32,
             libc::BPF_LD | libc::BPF_W | libc::BPF_ABS
         );
-        assert_eq!(program[0].k, ffi::NR_OFFSET);
+        assert_eq!(program[0].k, ffi::ARCH_OFFSET);
         // Default verdict is allow; every jump must land inside the program.
         let last = program.last().unwrap();
         assert_eq!(last.code as u32, libc::BPF_RET | libc::BPF_K);
@@ -256,14 +305,17 @@ mod tests {
                 assert!(index + 1 + insn.jf as usize <= program.len());
             }
         }
-        // The filter must mention every process-spawn entry point.
+        // The filter must verify arch and watch every process-spawn/exec entry point.
         let watched: Vec<u32> = program
             .iter()
             .filter(|insn| (insn.code as u32) == (libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K))
             .map(|insn| insn.k)
             .collect();
+        assert!(watched.contains(&ffi::EXPECTED_AUDIT_ARCH));
         assert!(watched.contains(&(libc::SYS_clone as u32)));
         assert!(watched.contains(&(libc::SYS_clone3 as u32)));
+        assert!(watched.contains(&(libc::SYS_execve as u32)));
+        assert!(watched.contains(&(libc::SYS_execveat as u32)));
         #[cfg(target_arch = "x86_64")]
         {
             assert!(watched.contains(&(libc::SYS_fork as u32)));

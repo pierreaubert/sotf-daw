@@ -293,3 +293,15 @@ fn test_open_existing_rejects_symlink() {
     let _ = std::fs::remove_file(target);
     let _ = std::fs::remove_dir(root);
 }
+
+#[cfg(unix)]
+#[test]
+fn test_open_existing_closes_backing_file_descriptor() {
+    let layout = PluginIpcLayout::new(48_000, 64, 1, 1).unwrap();
+    let host = SecurePluginSharedMemory::create(layout).unwrap();
+    let worker = SecurePluginSharedMemory::open_existing(host.path()).unwrap();
+    assert!(
+        worker.file.is_none(),
+        "worker mapping must drop backing file handle after mmap to prevent ftruncate SIGBUS attacks"
+    );
+}
