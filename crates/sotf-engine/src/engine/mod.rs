@@ -13,6 +13,8 @@
 mod types;
 pub use types::*;
 
+pub mod fsm;
+
 mod audio_sink;
 pub use audio_sink::{AudioSink, SinkConfig, SinkOpenResult, SinkType};
 
