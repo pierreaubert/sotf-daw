@@ -624,7 +624,17 @@ impl ABComparePlugin {
         };
         let auto_gain = AutoGain::new(num_channels, sample_rate, auto_gain_params)?;
 
-        let mix_smoother = Smoother::new(params.mix, params.mix_transition_ms, sample_rate);
+        let initial_mix = match params.mix_mode {
+            MixMode::Potentiometer => params.mix,
+            MixMode::Binary => {
+                if params.selected_path == 0 {
+                    -1.0
+                } else {
+                    1.0
+                }
+            }
+        };
+        let mix_smoother = Smoother::new(initial_mix, params.mix_transition_ms, sample_rate);
         let bypass_value = if params.bypass { 1.0 } else { 0.0 };
         let bypass_smoother = Smoother::new(bypass_value, params.mix_transition_ms, sample_rate);
 
@@ -2329,7 +2339,17 @@ impl Plugin for ABComparePlugin {
         self.delay_b.reset();
 
         // Reset mix smoother
-        self.transition_smoothers.mix.reset(self.mix);
+        let reset_mix = match self.mix_mode {
+            MixMode::Potentiometer => self.mix,
+            MixMode::Binary => {
+                if self.selected_path == 0 {
+                    -1.0
+                } else {
+                    1.0
+                }
+            }
+        };
+        self.transition_smoothers.mix.reset(reset_mix);
         self.transition_smoothers
             .bypass
             .reset(if self.bypass { 1.0 } else { 0.0 });
