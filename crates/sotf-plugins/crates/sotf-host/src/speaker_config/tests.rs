@@ -531,9 +531,9 @@ fn explicit_channel_layout_rejects_duplicate_indices_roles_and_width_mismatch() 
 #[test]
 fn bs1770_role_weights_distinguish_front_surround_height_and_lfe() {
     assert_eq!(ChannelRole::FrontLeft.bs1770_weight(), 1.0);
-    assert_eq!(ChannelRole::WideRight.bs1770_weight(), 1.0);
+    assert_eq!(ChannelRole::WideRight.bs1770_weight(), 1.41);
     assert_eq!(ChannelRole::TopMiddleLeft.bs1770_weight(), 1.0);
     assert_eq!(ChannelRole::SideLeft.bs1770_weight(), 1.41);
-    assert_eq!(ChannelRole::BackRight.bs1770_weight(), 1.41);
+    assert_eq!(ChannelRole::BackRight.bs1770_weight(), 1.0);
     assert_eq!(ChannelRole::Lfe.bs1770_weight(), 0.0);
 }

@@ -9891,13 +9891,13 @@ impl DawHost {
         let mut consume = usize::MAX;
         for (position, edge) in edges.iter().enumerate() {
             let (skip, width, _) = Self::merge_edge_routing(n, edges, nbs, position);
-            if skip {
+            if skip || width == 0 {
                 continue;
             }
             let queue = merge_queues
                 .get(edge.id)
                 .ok_or_else(|| format!("graph merge retention indexes unknown edge {}", edge.id))?;
-            consume = consume.min(queue.len() / width.max(1));
+            consume = consume.min(queue.len() / width);
         }
         let consume = if consume == usize::MAX { 0 } else { consume };
         let out_samples = consume.checked_mul(n.input_channels()).ok_or_else(|| {

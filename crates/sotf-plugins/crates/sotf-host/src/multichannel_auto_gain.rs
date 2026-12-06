@@ -241,22 +241,97 @@ impl MultichannelAutoGain {
 
         buf.fill(0.0);
 
+        // Compute linear L/R sums (preserving exact frequency spectrum for the
+        // K-weighting filter) alongside uncorrelated power sums, then rescale
+        // each block so the folded stereo signal carries the exact BS.1770
+        // uncorrelated energy even when channels are correlated or anti-phase.
+        let mut raw_power_l = 0.0_f64;
+        let mut raw_power_r = 0.0_f64;
+        let mut uncorr_power_l = 0.0_f64;
+        let mut uncorr_power_r = 0.0_f64;
+        let mut dom_ch_l = None;
+        let mut dom_ch_r = None;
+        let mut dom_peak_l = 0.0_f32;
+        let mut dom_peak_r = 0.0_f32;
+
         for frame in 0..num_frames {
             let out_base = frame * out_ch;
             let meter_base = frame * 2;
+            let mut sum_l = 0.0_f32;
+            let mut sum_r = 0.0_f32;
             for sp in speaker_config.speakers {
                 if sp.is_lfe || sp.channel >= out_ch {
                     continue;
                 }
                 let sample = output[out_base + sp.channel];
+                let s2 = f64::from(sample) * f64::from(sample);
                 if sp.azimuth > 10.0 {
-                    buf[meter_base] += sample;
+                    sum_l += sample;
+                    uncorr_power_l += s2;
+                    if sample.abs() > dom_peak_l {
+                        dom_peak_l = sample.abs();
+                        dom_ch_l = Some(sp.channel);
+                    }
                 } else if sp.azimuth < -10.0 {
-                    buf[meter_base + 1] += sample;
+                    sum_r += sample;
+                    uncorr_power_r += s2;
+                    if sample.abs() > dom_peak_r {
+                        dom_peak_r = sample.abs();
+                        dom_ch_r = Some(sp.channel);
+                    }
                 } else {
                     let split = sample * std::f32::consts::FRAC_1_SQRT_2;
-                    buf[meter_base] += split;
-                    buf[meter_base + 1] += split;
+                    sum_l += split;
+                    sum_r += split;
+                    uncorr_power_l += 0.5 * s2;
+                    uncorr_power_r += 0.5 * s2;
+                }
+            }
+            buf[meter_base] = sum_l;
+            buf[meter_base + 1] = sum_r;
+            raw_power_l += f64::from(sum_l) * f64::from(sum_l);
+            raw_power_r += f64::from(sum_r) * f64::from(sum_r);
+        }
+
+        if uncorr_power_l > 1e-24 {
+            if raw_power_l > uncorr_power_l * 1e-6 {
+                let scale = (uncorr_power_l / raw_power_l).sqrt() as f32;
+                for frame in 0..num_frames {
+                    buf[frame * 2] *= scale;
+                }
+            } else if let Some(ch) = dom_ch_l {
+                // Exact anti-phase cancellation in linear sum: reconstruct from
+                // dominant channel scaled to the true uncorrelated block power.
+                let mut dom_power = 0.0_f64;
+                for frame in 0..num_frames {
+                    let s = output[frame * out_ch + ch];
+                    dom_power += f64::from(s) * f64::from(s);
+                }
+                if dom_power > 1e-24 {
+                    let scale = (uncorr_power_l / dom_power).sqrt() as f32;
+                    for frame in 0..num_frames {
+                        buf[frame * 2] = output[frame * out_ch + ch] * scale;
+                    }
+                }
+            }
+        }
+        if uncorr_power_r > 1e-24 {
+            if raw_power_r > uncorr_power_r * 1e-6 {
+                let scale = (uncorr_power_r / raw_power_r).sqrt() as f32;
+                for frame in 0..num_frames {
+                    buf[frame * 2 + 1] *= scale;
+                }
+            } else if let Some(ch) = dom_ch_r {
+                let mut dom_power = 0.0_f64;
+                for frame in 0..num_frames {
+                    let s = output[frame * out_ch + ch];
+                    dom_power += f64::from(s) * f64::from(s);
+                }
+                if dom_power > 1e-24 {
+                    let scale = (uncorr_power_r / dom_power).sqrt() as f32;
+                    for frame in 0..num_frames {
+                        buf[frame * 2 + 1] = output[frame * out_ch + ch] * scale;
+                    }
                 }
             }
         }

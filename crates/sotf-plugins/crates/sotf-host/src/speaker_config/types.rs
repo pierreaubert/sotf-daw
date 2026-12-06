@@ -30,21 +30,22 @@ pub enum ChannelRole {
 }
 
 impl ChannelRole {
-    /// Linear energy multiplier from ITU-R BS.1770.
+    /// Linear energy multiplier from ITU-R BS.1770-4/5 Table 4.
     ///
-    /// LFE is excluded. Front L/R/C and mono use unity. Other spatial roles
-    /// use the +1.5 dB surround coefficient represented by the reference
-    /// implementation as 1.41.
+    /// LFE is excluded (0.0). Horizontal channels with 60° <= |azimuth| <= 120°
+    /// (Wide L/R at ±60° and Side L/R at ±90°–±110°) use the +1.5 dB surround
+    /// coefficient (1.41). Front L/R/C, Back L/R (|azimuth| > 120°), and height
+    /// channels (elevation >= 30°) use unity (1.0).
     pub fn bs1770_weight(self) -> f32 {
         match self {
             Self::Lfe => 0.0,
-            Self::SideLeft | Self::SideRight | Self::BackLeft | Self::BackRight => 1.41,
+            Self::WideLeft | Self::WideRight | Self::SideLeft | Self::SideRight => 1.41,
             Self::Mono
             | Self::FrontLeft
             | Self::FrontRight
             | Self::FrontCenter
-            | Self::WideLeft
-            | Self::WideRight
+            | Self::BackLeft
+            | Self::BackRight
             | Self::TopFrontLeft
             | Self::TopFrontRight
             | Self::TopMiddleLeft
