@@ -477,11 +477,11 @@ impl IamfDecoder {
         }
 
         let remaining = &self.data[self.position..];
-        let kinds = self.descriptors.parameter_kinds();
+        let specs = self.descriptors.parameter_specs();
         let recon = self.descriptors.recon_layouts();
         let (temporal_unit, consumed) = parse_temporal_unit_with_substreams(
             remaining,
-            &kinds,
+            &specs,
             &recon,
             &self.declared_substreams,
         )?;

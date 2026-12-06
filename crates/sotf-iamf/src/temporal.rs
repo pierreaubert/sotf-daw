@@ -2,9 +2,9 @@
 
 use crate::error::{IamfError, IamfResult};
 use crate::obu::parser::{
-    ObuHeader, ObuType, TemporalUnit, parse_parameter_block_with_kind, read_leb128,
+    ObuHeader, ObuType, TemporalUnit, parse_parameter_block_with_specs, read_leb128,
 };
-use crate::types::{AudioFrameObu, ParameterDataKind, ReconGainLayout};
+use crate::types::{AudioFrameObu, ParameterBlockSpec, ParameterDataKind, ReconGainLayout};
 use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasher;
 
@@ -99,22 +99,46 @@ pub fn parse_temporal_unit_with_kinds<S: BuildHasher>(
     parameter_kinds: &HashMap<u32, ParameterDataKind, S>,
     recon_layouts: &HashMap<u32, ReconGainLayout, S>,
 ) -> IamfResult<(TemporalUnit, usize)> {
-    parse_temporal_unit(data, parameter_kinds, recon_layouts, None)
+    let specs: HashMap<u32, ParameterBlockSpec> = parameter_kinds
+        .iter()
+        .map(|(&id, &kind)| {
+            (
+                id,
+                ParameterBlockSpec {
+                    parameter_kind: kind,
+                    param_definition_mode: true,
+                    duration: 0,
+                    constant_subblock_duration: 0,
+                    subblock_durations: Vec::new(),
+                },
+            )
+        })
+        .collect();
+    parse_temporal_unit(data, &specs, recon_layouts, None)
 }
 
-pub(crate) fn parse_temporal_unit_with_substreams<S: BuildHasher>(
+#[cfg(test)]
+pub(crate) fn parse_temporal_unit_with_specs<S1: BuildHasher, S2: BuildHasher>(
     data: &[u8],
-    parameter_kinds: &HashMap<u32, ParameterDataKind, S>,
-    recon_layouts: &HashMap<u32, ReconGainLayout, S>,
+    parameter_specs: &HashMap<u32, ParameterBlockSpec, S1>,
+    recon_layouts: &HashMap<u32, ReconGainLayout, S2>,
+) -> IamfResult<(TemporalUnit, usize)> {
+    parse_temporal_unit(data, parameter_specs, recon_layouts, None)
+}
+
+pub(crate) fn parse_temporal_unit_with_substreams<S1: BuildHasher, S2: BuildHasher>(
+    data: &[u8],
+    parameter_specs: &HashMap<u32, ParameterBlockSpec, S1>,
+    recon_layouts: &HashMap<u32, ReconGainLayout, S2>,
     expected: &HashSet<u32>,
 ) -> IamfResult<(TemporalUnit, usize)> {
-    parse_temporal_unit(data, parameter_kinds, recon_layouts, Some(expected))
+    parse_temporal_unit(data, parameter_specs, recon_layouts, Some(expected))
 }
 
-fn parse_temporal_unit<S: BuildHasher>(
+fn parse_temporal_unit<S1: BuildHasher, S2: BuildHasher>(
     data: &[u8],
-    parameter_kinds: &HashMap<u32, ParameterDataKind, S>,
-    recon_layouts: &HashMap<u32, ReconGainLayout, S>,
+    parameter_specs: &HashMap<u32, ParameterBlockSpec, S1>,
+    recon_layouts: &HashMap<u32, ReconGainLayout, S2>,
     expected_ids: Option<&HashSet<u32>>,
 ) -> IamfResult<(TemporalUnit, usize)> {
     let mut position = 0;
@@ -145,9 +169,9 @@ fn parse_temporal_unit<S: BuildHasher>(
                 if !audio_frames.is_empty() {
                     break;
                 }
-                parameter_blocks.push(parse_parameter_block_with_kind(
+                parameter_blocks.push(parse_parameter_block_with_specs(
                     payload,
-                    parameter_kinds,
+                    parameter_specs,
                     recon_layouts,
                 )?);
             }
@@ -242,8 +266,17 @@ mod tests {
 
     #[test]
     fn groups_frames_and_parameter_blocks_without_delimiters() {
-        let mut kinds = HashMap::new();
-        kinds.insert(7, ParameterDataKind::DemixingInfo);
+        let mut specs = HashMap::new();
+        specs.insert(
+            7,
+            ParameterBlockSpec {
+                parameter_kind: ParameterDataKind::DemixingInfo,
+                param_definition_mode: true,
+                duration: 0,
+                constant_subblock_duration: 0,
+                subblock_durations: Vec::new(),
+            },
+        );
         let recon = HashMap::new();
         let expected = HashSet::from([0, 1]);
         let parameter = obu(3, 0, &[7, 10, 10, 0x40]);
@@ -259,7 +292,7 @@ mod tests {
         stream.extend(&b);
         stream.extend(&a);
         let (first, used) =
-            parse_temporal_unit_with_substreams(&stream, &kinds, &recon, &expected).unwrap();
+            parse_temporal_unit_with_substreams(&stream, &specs, &recon, &expected).unwrap();
         assert_eq!(used, next);
         assert_eq!(first.parameter_blocks.len(), 1);
         assert_eq!(
@@ -271,7 +304,7 @@ mod tests {
             [0, 1]
         );
         let (second, used_second) =
-            parse_temporal_unit_with_substreams(&stream[used..], &kinds, &recon, &expected)
+            parse_temporal_unit_with_substreams(&stream[used..], &specs, &recon, &expected)
                 .unwrap();
         assert_eq!(used + used_second, stream.len());
         assert_eq!(second.parameter_blocks.len(), 1);
@@ -345,5 +378,31 @@ mod tests {
         assert_eq!(second.audio_frames[1].substream_id, 0);
         assert_eq!(second.audio_frames[0].payload, [0xb1]);
         assert_eq!(second.audio_frames[1].payload, [0xa1]);
+    }
+
+    #[test]
+    fn mode_zero_parameter_block_inherits_descriptor_timing() {
+        let mut specs = HashMap::new();
+        specs.insert(
+            9u32,
+            ParameterBlockSpec {
+                parameter_kind: ParameterDataKind::MixGain,
+                param_definition_mode: false,
+                duration: 960,
+                constant_subblock_duration: 960,
+                subblock_durations: Vec::new(),
+            },
+        );
+        let recon = HashMap::new();
+        // Mode 0 MixGain OBU: parameter_id=9, Step, -6.0 dB (0xFA00) — no duration/csd bytes!
+        let mut stream = obu(3, 0, &[9, 0x00, 0xFA, 0x00]);
+        stream.extend(obu(6, 0, &[0x11]));
+        let (unit, used) = parse_temporal_unit_with_specs(&stream, &specs, &recon).unwrap();
+        assert_eq!(used, stream.len());
+        assert_eq!(unit.parameter_blocks.len(), 1);
+        assert_eq!(unit.parameter_blocks[0].duration, 960);
+        assert_eq!(unit.parameter_blocks[0].subblocks.len(), 1);
+        assert_eq!(unit.parameter_blocks[0].subblocks[0].subblock_duration, 960);
+        assert_eq!(unit.audio_frames.len(), 1);
     }
 }

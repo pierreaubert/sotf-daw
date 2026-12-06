@@ -10131,7 +10131,7 @@ dependencies = [
 [[package]]
 name = "symphonia-codec-wavpack"
 version = "0.1.1"
-source = "git+https://github.com/pierreaubert/symphonia-add-ons#71aab990634faf095b77d6cc1a592be5b61f8732"
+source = "git+https://github.com/pierreaubert/symphonia-add-ons#9866c2dcb2d949104aa10bee0c3c03ed7b46808f"
 dependencies = [
  "log",
  "symphonia-core",
@@ -10201,7 +10201,7 @@ dependencies = [
 [[package]]
 name = "symphonia-iamf-core"
 version = "0.1.0"
-source = "git+https://github.com/pierreaubert/symphonia-add-ons#71aab990634faf095b77d6cc1a592be5b61f8732"
+source = "git+https://github.com/pierreaubert/symphonia-add-ons#9866c2dcb2d949104aa10bee0c3c03ed7b46808f"
 dependencies = [
  "thiserror 2.0.21",
 ]
