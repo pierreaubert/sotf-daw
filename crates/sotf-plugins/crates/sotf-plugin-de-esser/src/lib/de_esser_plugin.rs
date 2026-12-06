@@ -68,6 +68,10 @@ pub struct DeEsserPlugin {
     /// 0=minimum-phase LR4, 1=linear-phase FIR
     pub(super) split_topology_index: usize,
     pub(super) fir_split: Option<FirCrossover<f32>>,
+    /// Ring buffer delaying detected sidechain gains by `fir_split.latency_samples()`
+    /// so gain reduction aligns with the linear-phase FIR-delayed high band.
+    pub(super) fir_gain_delay: Vec<f32>,
+    pub(super) fir_gain_delay_pos: usize,
 
     /// Mid/Side processing and external key input (R3).
     pub(super) param_ms_mode: ParameterId,
@@ -152,6 +156,8 @@ impl DeEsserPlugin {
             param_split_topology: ParameterId::from("split_topology"),
             split_topology_index: 0, // default: minimum-phase LR4
             fir_split: None,
+            fir_gain_delay: Vec::new(),
+            fir_gain_delay_pos: 0,
 
             param_ms_mode: ParameterId::from("ms_mode"),
             ms_mode: default_ms_mode(),
@@ -441,14 +447,20 @@ impl DeEsserPlugin {
     /// called from the realtime path.
     pub(super) fn rebuild_fir_split(&mut self) {
         if self.use_fir_split() {
-            self.fir_split = Some(FirCrossover::new(
+            let fir = FirCrossover::new(
                 self.frequency,
                 self.sample_rate as f32,
                 self.channels,
                 FIR_TAPS,
-            ));
+            );
+            let delay = fir.latency_samples();
+            self.fir_gain_delay = vec![1.0; delay * self.channels];
+            self.fir_gain_delay_pos = 0;
+            self.fir_split = Some(fir);
         } else {
             self.fir_split = None;
+            self.fir_gain_delay.clear();
+            self.fir_gain_delay_pos = 0;
         }
     }
 
@@ -878,13 +890,25 @@ impl DeEsserPlugin {
                     .fir_split
                     .as_mut()
                     .expect("checked linear-phase split bank");
+                let fir_delay = fir.latency_samples();
+                let pos = self.fir_gain_delay_pos;
                 for ch in 0..self.channels {
                     let (low, high) = fir.process_sample(self.work_frame[ch], ch);
-                    let gain = self.frame_gains[ch];
+                    let gain = if fir_delay > 0 && !self.fir_gain_delay.is_empty() {
+                        let slot = pos * self.channels + ch;
+                        let delayed = self.fir_gain_delay[slot];
+                        self.fir_gain_delay[slot] = self.frame_gains[ch];
+                        delayed
+                    } else {
+                        self.frame_gains[ch]
+                    };
                     // Low+high is the delayed dry reference. Mix controls only
                     // the reduction depth, so gain=1 yields the same delayed
                     // response for every Mix value.
                     self.work_frame[ch] = low + high * (1.0 + mix * (gain - 1.0));
+                }
+                if fir_delay > 0 {
+                    self.fir_gain_delay_pos = (pos + 1) % fir_delay;
                 }
                 if use_ms {
                     Self::decode_ms(&mut self.work_frame);
@@ -1194,6 +1218,8 @@ impl ParametricInPlacePlugin for DeEsserPlugin {
         for buf in &mut self.lookahead_buffers {
             buf.reset();
         }
+        self.fir_gain_delay.fill(1.0);
+        self.fir_gain_delay_pos = 0;
 
         self.has_input = false;
         self.drain_remaining = None;
