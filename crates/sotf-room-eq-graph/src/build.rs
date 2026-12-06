@@ -180,6 +180,31 @@ fn build_linear_room_eq_graph(
         }
     }
 
+    // If output_order specifies more channels than current_channels, insert an
+    // explicit expanding matrix node so downstream per-channel gain/EQ nodes
+    // receive matching channel width.
+    if channel_count > current_channels {
+        let mut expand = vec![0.0_f32; channel_count * current_channels];
+        for i in 0..current_channels {
+            expand[i * current_channels + i] = 1.0;
+        }
+        let expand_id = add_node(
+            "matrix".to_string(),
+            serde_json::json!({
+                "label": "room_eq_channel_expand",
+                "input_channels": current_channels,
+                "output_channels": channel_count,
+                "matrix": expand,
+            }),
+            current_channels,
+        );
+        if let Some(prev) = global_tail {
+            edges.push(PluginGraphEdgeConfig::new(prev, expand_id));
+        }
+        global_tail = Some(expand_id);
+        current_channels = channel_count;
+    }
+
     let gain_pre_id = add_node(
         "gain".to_string(),
         serde_json::json!({

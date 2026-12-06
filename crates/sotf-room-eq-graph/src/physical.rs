@@ -151,35 +151,50 @@ pub(super) fn build_physical_room_eq_graph(
         });
         id
     };
-    // The host receives unpadded logical-input PCM. Expand each frame once,
-    // before fan-out; intermediate matrices operate at the working width.
+    // Run global plugins on the logical input channels BEFORE expanding to the
+    // wider physical working width, so stereo/N-ch global processors do not
+    // process zero-padded dummy channels when output_count > input_count.
     let input_count = physical.inputs.len();
     let output_count = physical.outputs.len();
-    let mut ingress = vec![0.0_f32; width * input_count];
+    let mut global_tail: Option<usize> = None;
+    for plugin in global_plugins
+        .iter()
+        .filter(|p| !super::types::is_route_replaced_global_plugin(p))
+    {
+        if super::infer::infer_plugin_output_channels(plugin, input_count) != input_count {
+            anyhow::bail!("physical RoomEQ routing cannot follow a width-changing global plugin");
+        }
+        let id = nodes.len();
+        nodes.push(PluginGraphNodeConfig {
+            id,
+            plugin_type: plugin.plugin_type.clone(),
+            parameters: plugin.parameters.clone(),
+            input_channels: input_count,
+            bypassed: false,
+        });
+        if let Some(prev) = global_tail {
+            edges.push(PluginGraphEdgeConfig::new(prev, id));
+        }
+        global_tail = Some(id);
+    }
+
+    // The host receives unpadded logical-input PCM. Expand each frame once,
+    // before fan-out; intermediate matrices operate at the working width.
+    let mut ingress_matrix = vec![0.0_f32; width * input_count];
     for index in 0..input_count {
-        ingress[index * input_count + index] = 1.0;
+        ingress_matrix[index * input_count + index] = 1.0;
     }
     let ingress = add(
         "matrix".into(),
         serde_json::json!({
             "label": "room_eq_logical_inputs", "input_channels": input_count,
-            "output_channels": width, "matrix": ingress,
+            "output_channels": width, "matrix": ingress_matrix,
         }),
     );
-    let mut global_tail = Some(ingress);
-    for plugin in global_plugins
-        .iter()
-        .filter(|p| !super::types::is_route_replaced_global_plugin(p))
-    {
-        if super::infer::infer_plugin_output_channels(plugin, width) != width {
-            anyhow::bail!("physical RoomEQ routing cannot follow a width-changing global plugin");
-        }
-        let node = add(plugin.plugin_type.clone(), plugin.parameters.clone());
-        if let Some(prev) = global_tail {
-            edges.push(PluginGraphEdgeConfig::new(prev, node));
-        }
-        global_tail = Some(node);
+    if let Some(prev) = global_tail {
+        edges.push(PluginGraphEdgeConfig::new(prev, ingress));
     }
+    let global_tail = Some(ingress);
 
     let mut input_tails = vec![None; physical.inputs.len()];
     for (index, input) in physical.inputs.iter().enumerate() {
