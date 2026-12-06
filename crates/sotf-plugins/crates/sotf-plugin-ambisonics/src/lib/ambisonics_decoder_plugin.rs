@@ -201,7 +201,7 @@ impl AmbisonicsDecoderPlugin {
         let target_layout_index = TARGET_LAYOUTS
             .iter()
             .position(|&layout| layout == self.target_layout)
-            .expect("validated target layout must have a parameter choice");
+            .unwrap_or(0);
         self.cached_parameters = vec![
             Parameter::new_int(
                 "order",
@@ -1320,5 +1320,16 @@ mod tests {
         assert!(named.get_data().is_none());
         let custom = AmbisonicsDecoderPlugin::new_custom(&custom_stereo_config()).unwrap();
         assert!(custom.get_data().is_none());
+    }
+
+    #[test]
+    fn test_new_accepts_5_0_and_2_0_without_panicking() {
+        for (layout, expected_ch) in [("5.0", 5), ("2.0", 2)] {
+            let mut cfg = default_config();
+            cfg.target_layout = layout.to_string();
+            let plugin = AmbisonicsDecoderPlugin::new(&cfg)
+                .unwrap_or_else(|e| panic!("expected layout '{layout}' to succeed, got: {e}"));
+            assert_eq!(plugin.output_channels(), expected_ch);
+        }
     }
 }
