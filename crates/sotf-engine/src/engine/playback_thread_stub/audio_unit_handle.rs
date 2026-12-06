@@ -10,9 +10,11 @@ use std::sync::mpsc::{Receiver, SyncSender};
 
 pub(super) struct AudioUnitHandle {
     pub(super) instance: ca::AudioComponentInstance,
-    // RenderContext is heap-allocated and lives as long as the AudioUnit.
-    // The raw pointer is passed to the render callback.
-    pub(super) _render_ctx: Box<RenderContext>,
+    // RenderContext is heap-allocated via `Box::into_raw` so moving
+    // `AudioUnitHandle` after `AudioOutputUnitStart` never asserts unique
+    // `noalias` ownership while RemoteIO's RT thread holds the pointer.
+    // Reclaimed via `Box::from_raw` in `Drop` after stopping and disposing.
+    pub(super) render_ctx: *mut RenderContext,
 }
 
 impl AudioUnitHandle {
@@ -106,18 +108,19 @@ impl AudioUnitHandle {
             );
         }
 
-        // Create render context (heap-allocated, stable address)
-        let render_ctx = Box::new(RenderContext {
+        // Create render context via `Box::into_raw` so the RT callback receives
+        // a valid mutable pointer provenance that survives moving `Self`.
+        let render_ctx = Box::into_raw(Box::new(RenderContext {
             consumer,
             state,
             sample_rate,
             channels,
-        });
+        }));
 
         // Set render callback
         let callback_struct = ca::AURenderCallbackStruct {
             input_proc: Some(render_callback),
-            input_proc_ref_con: &*render_ctx as *const RenderContext as *mut _,
+            input_proc_ref_con: render_ctx as *mut _,
         };
 
         let status = unsafe {
@@ -131,14 +134,20 @@ impl AudioUnitHandle {
             )
         };
         if status != ca::noErr {
-            unsafe { ca::AudioComponentInstanceDispose(instance) };
+            unsafe {
+                ca::AudioComponentInstanceDispose(instance);
+                drop(Box::from_raw(render_ctx));
+            }
             return Err(format!("Set render callback failed: {}", status));
         }
 
         // Initialize
         let status = unsafe { ca::AudioUnitInitialize(instance) };
         if status != ca::noErr {
-            unsafe { ca::AudioComponentInstanceDispose(instance) };
+            unsafe {
+                ca::AudioComponentInstanceDispose(instance);
+                drop(Box::from_raw(render_ctx));
+            }
             return Err(format!("AudioUnitInitialize failed: {}", status));
         }
 
@@ -148,6 +157,7 @@ impl AudioUnitHandle {
             unsafe {
                 ca::AudioUnitUninitialize(instance);
                 ca::AudioComponentInstanceDispose(instance);
+                drop(Box::from_raw(render_ctx));
             }
             return Err(format!("AudioOutputUnitStart failed: {}", status));
         }
@@ -160,7 +170,7 @@ impl AudioUnitHandle {
 
         Ok(Self {
             instance,
-            _render_ctx: render_ctx,
+            render_ctx,
         })
     }
 }
@@ -171,6 +181,7 @@ impl Drop for AudioUnitHandle {
             ca::AudioOutputUnitStop(self.instance);
             ca::AudioUnitUninitialize(self.instance);
             ca::AudioComponentInstanceDispose(self.instance);
+            drop(Box::from_raw(self.render_ctx));
         }
         log::info!("[iOS AudioUnit] Stopped and disposed");
     }

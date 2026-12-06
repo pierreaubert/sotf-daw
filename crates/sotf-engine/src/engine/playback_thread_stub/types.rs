@@ -26,21 +26,33 @@ pub(super) unsafe extern "C" fn render_callback(
     _io_action_flags: *mut u32,
     _in_time_stamp: *const ca::AudioTimeStamp,
     _in_bus_number: u32,
-    _in_number_frames: u32,
+    in_number_frames: u32,
     io_data: *mut ca::AudioBufferList,
 ) -> ca::OSStatus {
-    // SAFETY: AudioUnitHandle retains the boxed context until RemoteIO stops;
+    const K_AUDIO_UNIT_ERR_INVALID_PARAMETER: ca::OSStatus = -50;
+    if in_ref_con.is_null() || io_data.is_null() {
+        return K_AUDIO_UNIT_ERR_INVALID_PARAMETER;
+    }
+    // SAFETY: AudioUnitHandle retains the raw-boxed context until RemoteIO stops;
     // RemoteIO serializes this callback and supplies a writable interleaved buffer.
     let ctx = unsafe { &mut *(in_ref_con as *mut RenderContext) };
     ctx.state.callback_active.store(true, Ordering::Release);
     let _active = CallbackActive(&ctx.state.callback_active);
-    // SAFETY: The installed callback contract provides a valid AudioBufferList.
+    // SAFETY: `io_data` was checked non-null and follows CoreAudio's ABI.
     let buf_list = unsafe { &mut *io_data };
+    if buf_list.number_buffers == 0 {
+        return K_AUDIO_UNIT_ERR_INVALID_PARAMETER;
+    }
     let buf = &mut buf_list.buffers[0];
+    if buf.data.is_null() {
+        return K_AUDIO_UNIT_ERR_INVALID_PARAMETER;
+    }
 
-    let output_samples = buf.data_byte_size as usize / std::mem::size_of::<f32>();
-    // SAFETY: The configured AudioUnit format is interleaved f32, and the
-    // byte count describes the writable storage supplied for this callback.
+    let buffer_capacity_samples = buf.data_byte_size as usize / std::mem::size_of::<f32>();
+    let requested_samples = (in_number_frames as usize).saturating_mul(ctx.channels);
+    let output_samples = buffer_capacity_samples.min(requested_samples);
+    // SAFETY: The configured AudioUnit format is interleaved f32, and
+    // `output_samples <= buffer_capacity_samples`.
     let out = unsafe { std::slice::from_raw_parts_mut(buf.data as *mut f32, output_samples) };
 
     // Handle flush: discard ring buffer contents, output silence. A
@@ -115,7 +127,11 @@ pub(super) fn accumulate_output_meter_and_clamp(samples: &mut [f32], state: &Pla
         let (sample_peak, sample_clipped) = observe_sample(*sample);
         peak = peak.max(sample_peak);
         clipped += sample_clipped;
-        *sample = sample.clamp(-1.0, 1.0);
+        *sample = if sample.is_finite() {
+            sample.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
     }
     state
         .output_peak_bits
@@ -139,5 +155,113 @@ fn observe_sample(sample: f32) -> (f32, u64) {
         (magnitude, u64::from(magnitude > 1.0))
     } else {
         (0.0, 1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rtrb::RingBuffer;
+    use std::ptr;
+
+    #[test]
+    fn render_callback_respects_in_number_frames() {
+        let (mut producer, consumer) = RingBuffer::<f32>::new(64);
+        let state = Arc::new(PlaybackState::new(64));
+        for i in 0..16 {
+            producer.push((i + 1) as f32 * 0.05).unwrap();
+        }
+        let ref_con = Box::into_raw(Box::new(RenderContext {
+            consumer,
+            state: Arc::clone(&state),
+            sample_rate: 48_000,
+            channels: 2,
+        }));
+
+        let mut out_buf = [99.0f32; 16];
+        let mut abl = ca::AudioBufferList {
+            number_buffers: 1,
+            buffers: [ca::AudioBuffer {
+                number_channels: 2,
+                data_byte_size: (out_buf.len() * std::mem::size_of::<f32>()) as u32,
+                data: out_buf.as_mut_ptr() as *mut _,
+            }],
+        };
+        let status = unsafe {
+            render_callback(
+                ref_con as *mut _,
+                ptr::null_mut(),
+                ptr::null(),
+                0,
+                4,
+                &mut abl as *mut _,
+            )
+        };
+        assert_eq!(status, ca::noErr);
+        assert_eq!(producer.slots(), 64 - 8);
+        assert_eq!(out_buf[8], 99.0);
+
+        unsafe {
+            drop(Box::from_raw(ref_con));
+        }
+    }
+
+    #[test]
+    fn render_callback_rejects_null_or_empty_buffers() {
+        let (_producer, consumer) = RingBuffer::<f32>::new(64);
+        let state = Arc::new(PlaybackState::new(64));
+        let ref_con = Box::into_raw(Box::new(RenderContext {
+            consumer,
+            state,
+            sample_rate: 48_000,
+            channels: 2,
+        }));
+
+        let status = unsafe {
+            render_callback(
+                ref_con as *mut _,
+                ptr::null_mut(),
+                ptr::null(),
+                0,
+                4,
+                ptr::null_mut(),
+            )
+        };
+        assert_ne!(status, ca::noErr);
+
+        let mut empty_abl = ca::AudioBufferList {
+            number_buffers: 0,
+            buffers: [ca::AudioBuffer {
+                number_channels: 2,
+                data_byte_size: 0,
+                data: ptr::null_mut(),
+            }],
+        };
+        let status = unsafe {
+            render_callback(
+                ref_con as *mut _,
+                ptr::null_mut(),
+                ptr::null(),
+                0,
+                4,
+                &mut empty_abl as *mut _,
+            )
+        };
+        assert_ne!(status, ca::noErr);
+
+        unsafe {
+            drop(Box::from_raw(ref_con));
+        }
+    }
+
+    #[test]
+    fn accumulate_output_meter_and_clamp_sanitizes_nan() {
+        let state = PlaybackState::new(16);
+        let mut samples = [0.5f32, f32::NAN, f32::INFINITY, -2.0];
+        accumulate_output_meter_and_clamp(&mut samples, &state);
+        assert!(samples.iter().all(|s| s.is_finite()));
+        assert_eq!(samples[1], 0.0);
+        assert_eq!(samples[2], 0.0);
+        assert_eq!(samples[3], -1.0);
     }
 }
