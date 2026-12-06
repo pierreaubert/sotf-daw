@@ -84,6 +84,7 @@ pub struct SpectrumAnalyzerPlugin {
     // Pre-allocated FFT resources (zero per-frame allocation)
     fft_r2c: Arc<dyn realfft::RealToComplex<f32>>,
     fft_output: Vec<Complex<f32>>,
+    fft_scratch: Vec<Complex<f32>>,
     fft_line_max_power: Vec<f32>,
     windowed: Vec<f32>,
     new_mags: Vec<f32>,
@@ -213,6 +214,7 @@ impl SpectrumAnalyzerPlugin {
         let mut planner = realfft::RealFftPlanner::<f32>::new();
         let fft_r2c = planner.plan_fft_forward(FFT_SIZE);
         let fft_output = fft_r2c.make_output_vec();
+        let fft_scratch = fft_r2c.make_scratch_vec();
         let num_bins = config.num_bins;
         let (bin_to_display, display_bin_has_fft_line) =
             Self::build_bin_to_display(&effective, sample_rate);
@@ -228,6 +230,7 @@ impl SpectrumAnalyzerPlugin {
             cache,
             fft_r2c,
             fft_output,
+            fft_scratch,
             fft_line_max_power: vec![0.0; FFT_SIZE / 2 + 1],
             windowed: vec![0.0; FFT_SIZE],
             new_mags: vec![-100.0; num_bins],
@@ -528,10 +531,11 @@ impl Plugin for SpectrumAnalyzerPlugin {
                     &channel_samples[..self.recent_write],
                     &self.window[first_len..],
                 );
-                if let Err(e) = self
-                    .fft_r2c
-                    .process(&mut self.windowed, &mut self.fft_output)
-                {
+                if let Err(e) = self.fft_r2c.process_with_scratch(
+                    &mut self.windowed,
+                    &mut self.fft_output,
+                    &mut self.fft_scratch,
+                ) {
                     crate::rate_limited_log!(error, 5, "spectrum FFT process failed: {e}");
                     return Ok(context.num_frames);
                 }

@@ -849,24 +849,7 @@ impl LoudnessMonitor {
         } else {
             channel_layout
                 .as_ref()
-                .map(|layout| {
-                    (0..channels as usize)
-                        .map(|index| {
-                            if loudness_channels != 7 {
-                                return index;
-                            }
-                            match layout.role_at(index) {
-                                Some(ChannelRole::FrontLeft) => 0,
-                                Some(ChannelRole::FrontRight) => 1,
-                                Some(ChannelRole::FrontCenter) => 2,
-                                Some(ChannelRole::Lfe) => 3,
-                                Some(ChannelRole::SideLeft | ChannelRole::BackLeft) => 4,
-                                Some(ChannelRole::SideRight | ChannelRole::BackRight) => 5,
-                                _ => index.min(loudness_channels.saturating_sub(1)),
-                            }
-                        })
-                        .collect()
-                })
+                .map(|_| (0..channels as usize).collect())
                 .unwrap_or_default()
         };
         Ok(Self {
