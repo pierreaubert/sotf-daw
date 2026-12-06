@@ -6717,9 +6717,7 @@ impl DawHost {
             let delayed = &mut bufs.scratch_output[..samples];
             delayed.copy_from_slice(wave);
             if let Some(delay) = bufs.compensation_delays.output_delays[out_pos].as_mut() {
-                for frame in delayed.chunks_exact_mut(output_channels) {
-                    delay.process_frame_in_place(frame);
-                }
+                delay.process_block_in_place(delayed, samples / output_channels);
             }
             let queue = &mut ctx.state.output_queues[out_pos];
             queue.extend(bufs.scratch_output[..samples].iter().copied());
@@ -7247,9 +7245,7 @@ impl DawHost {
             ensure_len(&mut bufs.scratch_output, samples);
             bufs.scratch_output[..samples].fill(0.0);
             if let Some(delay) = bufs.compensation_delays.output_delays[out_pos].as_mut() {
-                for frame in bufs.scratch_output[..samples].chunks_exact_mut(output_channels) {
-                    delay.process_frame_in_place(frame);
-                }
+                delay.process_block_in_place(&mut bufs.scratch_output[..samples], push);
             }
             let queue = &mut ctx.state.output_queues[out_pos];
             queue.extend(bufs.scratch_output[..samples].iter().copied());
@@ -10171,9 +10167,8 @@ impl DawHost {
                 let buffer = nbs[id].as_mut().unwrap();
                 let d = &mut buffer.data[..buffer.actual_len];
                 if let Some(delay) = delays.output_delays[output_index].as_mut() {
-                    for frame in d.chunks_exact_mut(buffer.num_channels) {
-                        delay.process_frame_in_place(frame);
-                    }
+                    let nf = d.len() / buffer.num_channels;
+                    delay.process_block_in_place(&mut d[..nf * buffer.num_channels], nf);
                 }
                 let l = d.len().min(out.len());
                 T::scale_add(&mut out[..l], &d[..l]);
