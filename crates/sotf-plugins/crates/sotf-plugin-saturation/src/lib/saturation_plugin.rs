@@ -461,6 +461,9 @@ impl SaturationPlugin {
 
                 let (low, high) = self.crossovers[ch].process(input, 0);
                 let saturated_high = soft_clip(high, drive);
+                // Phase-align dry reference to the LR4 allpass sum (low + high)
+                // so dry/wet blending never creates a -inf dB 180-deg phase null at exciter_freq.
+                self.dry_buf[idx] = low + high;
                 buffer[idx] = low + saturated_high;
             }
         }
