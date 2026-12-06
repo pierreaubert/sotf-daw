@@ -15,16 +15,20 @@ impl ManagerCommandHandler for StopCommand {
         // before this Stop's own barrier runs.
         ctx.playback.collect_ready_stop_acks(ctx.state);
 
-        let request_id = match ctx.send_counted_stream_command(DecoderCommand::Stop) {
-            Ok(request_id) => request_id,
-            Err(e) => return ManagerResponse::Error(e),
+        let decoder_err = match ctx.send_counted_stream_command(DecoderCommand::Stop) {
+            Ok(request_id) => super::super::wait::wait_for_decoder_ack(
+                ctx.decoder,
+                request_id,
+                std::time::Duration::from_millis(super::super::consts::DECODER_COMMAND_TIMEOUT_MS),
+            )
+            .err(),
+            Err(e) => Some(e),
         };
-        if let Err(e) = super::super::wait::wait_for_decoder_ack(
-            ctx.decoder,
-            request_id,
-            std::time::Duration::from_millis(super::super::consts::DECODER_COMMAND_TIMEOUT_MS),
-        ) {
-            return ManagerResponse::Error(e);
+        if let Some(ref e) = decoder_err {
+            log::warn!(
+                "[Manager Thread] Decoder Stop failed ({}); still quiescing playback",
+                e
+            );
         }
 
         let (request, reply_rx) = PlaybackStopRequest::new();
@@ -54,7 +58,10 @@ impl ManagerCommandHandler for StopCommand {
                 new_state.last_error = None;
             }
             ctx.state.store(Arc::new(new_state));
-            return ManagerResponse::Ok;
+            return match decoder_err {
+                Some(e) => ManagerResponse::Error(e),
+                None => ManagerResponse::Ok,
+            };
         }
 
         let mut new_state = (**ctx.state.load()).clone();
@@ -109,6 +116,9 @@ impl ManagerCommandHandler for StopCommand {
         new_state.output_clipping_detected = false;
         ctx.state.store(Arc::new(new_state));
 
-        ManagerResponse::Ok
+        match decoder_err {
+            Some(e) => ManagerResponse::Error(e),
+            None => ManagerResponse::Ok,
+        }
     }
 }

@@ -97,9 +97,17 @@ impl ManagerCommandHandler for SeekCommand {
                 ) {
                     Ok(()) => {
                         let mut new_state = (**ctx.state.load()).clone();
+                        let epoch = new_state.playback_epoch.wrapping_add(1);
+                        if let Err(resume_err) = ctx
+                            .playback
+                            .send_command(crate::engine::PlaybackCommand::Resume { epoch })
+                        {
+                            return ManagerResponse::Error(resume_err);
+                        }
                         new_state.current_file = source.as_path().map(|p| p.to_path_buf());
                         new_state.current_source = Some(source);
                         new_state.playback_state = PlaybackState::Playing;
+                        new_state.playback_epoch = epoch;
                         new_state.position = position;
                         new_state.seeking = true;
                         new_state.seeking_since = Some(std::time::Instant::now());

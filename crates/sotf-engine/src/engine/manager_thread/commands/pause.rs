@@ -9,6 +9,10 @@ impl ManagerCommandHandler for PauseCommand {
     fn execute(&self, ctx: &mut ManagerContext) -> ManagerResponse {
         log::debug!("[Manager Thread] Pause");
 
+        if ctx.state.load().playback_state != PlaybackState::Playing {
+            return ManagerResponse::Ok;
+        }
+
         // Flush callback-visible audio first so transport pause is immediate;
         // the decoder ACK can take substantially longer than one callback.
         if let Err(e) = ctx.playback.send_command(PlaybackCommand::Pause) {
