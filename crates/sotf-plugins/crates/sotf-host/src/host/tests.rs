@@ -1298,3 +1298,119 @@ fn test_compensation_delays_set_oob_returns_error() {
         "error should mention out of bounds: {err}"
     );
 }
+
+#[test]
+fn compiled_linear_unity_gain_region_does_not_overwrite_final_plugin_output() {
+    struct StaticUnityGain;
+    impl Plugin for StaticUnityGain {
+        fn info(&self) -> PluginInfo {
+            PluginInfo::new("UnityGain", "1.0", "test")
+        }
+        fn input_channels(&self) -> usize {
+            2
+        }
+        fn output_channels(&self) -> usize {
+            2
+        }
+        fn parameters(&self) -> Vec<crate::parameters::Parameter> {
+            vec![]
+        }
+        fn set_parameter(
+            &mut self,
+            _: crate::parameters::ParameterId,
+            _: crate::parameters::ParameterValue,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+        fn get_parameter(
+            &self,
+            _: &crate::parameters::ParameterId,
+        ) -> Option<crate::parameters::ParameterValue> {
+            None
+        }
+        fn compile_metadata(&self) -> PluginCompileMetadata {
+            PluginCompileMetadata {
+                static_gain: Some(1.0),
+                ..PluginCompileMetadata::linear_transform(
+                    PluginCostClass::Scalar,
+                    Some(PluginCompiledOp::ApplyGain),
+                    0,
+                    false,
+                    false,
+                    true,
+                )
+            }
+        }
+        fn process(
+            &mut self,
+            input: &[f32],
+            output: &mut [f32],
+            context: &ProcessContext,
+        ) -> Result<usize, String> {
+            output[..input.len()].copy_from_slice(input);
+            Ok(context.num_frames)
+        }
+    }
+
+    struct LinearDouble;
+    impl Plugin for LinearDouble {
+        fn info(&self) -> PluginInfo {
+            PluginInfo::new("LinearDouble", "1.0", "test")
+        }
+        fn input_channels(&self) -> usize {
+            2
+        }
+        fn output_channels(&self) -> usize {
+            2
+        }
+        fn parameters(&self) -> Vec<crate::parameters::Parameter> {
+            vec![]
+        }
+        fn set_parameter(
+            &mut self,
+            _: crate::parameters::ParameterId,
+            _: crate::parameters::ParameterValue,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+        fn get_parameter(
+            &self,
+            _: &crate::parameters::ParameterId,
+        ) -> Option<crate::parameters::ParameterValue> {
+            None
+        }
+        fn compile_metadata(&self) -> PluginCompileMetadata {
+            PluginCompileMetadata::linear_transform(
+                PluginCostClass::Scalar,
+                None,
+                0,
+                false,
+                false,
+                true,
+            )
+        }
+        fn process(
+            &mut self,
+            input: &[f32],
+            output: &mut [f32],
+            context: &ProcessContext,
+        ) -> Result<usize, String> {
+            for (o, i) in output.iter_mut().zip(input.iter()) {
+                *o = *i * 2.0;
+            }
+            Ok(context.num_frames)
+        }
+    }
+
+    let mut host = DawHost::new(2, 48_000);
+    host.add_plugin(Box::new(StaticUnityGain)).unwrap();
+    host.add_plugin(Box::new(LinearDouble)).unwrap();
+    let input = [0.25_f32, -0.5, 0.75, -0.25];
+    let mut output = [0.0_f32; 4];
+    host.process(&input, &mut output).unwrap();
+    assert_eq!(
+        output,
+        [0.5, -1.0, 1.5, -0.5],
+        "unity static gain region must not overwrite final plugin output with pre-plugin input"
+    );
+}

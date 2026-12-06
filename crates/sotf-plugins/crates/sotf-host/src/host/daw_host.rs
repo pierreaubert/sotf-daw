@@ -8385,15 +8385,17 @@ impl DawHost {
             if let Some((region_end, gain)) = active_gain_region
                 && idx == region_end
             {
-                current_source = Self::apply_compiled_region_gain(
-                    bufs,
-                    input,
-                    output,
-                    current_source,
-                    current_len,
-                    gain,
-                    region_end == plan.ops.len(),
-                )?;
+                if !is_last {
+                    current_source = Self::apply_compiled_region_gain(
+                        bufs,
+                        input,
+                        output,
+                        current_source,
+                        current_len,
+                        gain,
+                        region_end == plan.ops.len(),
+                    )?;
+                }
                 active_gain_region = None;
             }
         }
@@ -8422,6 +8424,7 @@ impl DawHost {
             || first.metadata_boundary
             || !first.linear
             || !first.time_invariant_for_block
+            || (first.stateful && first.kind != CompiledOpKind::ApplyGain)
             || !first.can_absorb_input_gain
             || !first.can_absorb_output_gain
             || first.input_channels != first.output_channels
@@ -8437,6 +8440,7 @@ impl DawHost {
                 || op.metadata_boundary
                 || !op.linear
                 || !op.time_invariant_for_block
+                || (op.stateful && op.kind != CompiledOpKind::ApplyGain)
                 || !op.can_absorb_input_gain
                 || !op.can_absorb_output_gain
                 || op.input_channels != op.output_channels
