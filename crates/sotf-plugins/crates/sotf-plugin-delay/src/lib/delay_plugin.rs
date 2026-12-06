@@ -532,9 +532,11 @@ impl DelayPlugin {
     fn loop_terms(&self, ch: usize, feedback: f32, allpass_mix: f32) -> (f32, f32) {
         let state = &self.allpass_states[ch];
         let blend = 1.0 - allpass_mix + allpass_mix * state.coeff;
+        // `state.x1` and `state.y1` already store `direct_feedback = delayed * feedback`,
+        // so the memory term must not be multiplied by `feedback` a second time.
         (
             feedback * blend,
-            feedback * allpass_mix * (state.x1 - state.coeff * state.y1),
+            allpass_mix * (state.x1 - state.coeff * state.y1),
         )
     }
 
