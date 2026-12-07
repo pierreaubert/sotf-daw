@@ -1021,16 +1021,23 @@ impl DecoderState {
 
     #[cfg(all(target_os = "macos", feature = "hal"))]
     pub(super) fn try_reconnect_hal_reader(&mut self, force: bool) {
-        if self.hal_reader.as_ref().is_some_and(|r| r.is_connected()) {
-            return;
-        }
-
         let now = Instant::now();
         if !force
             && self
                 .last_hal_reconnect_attempt
                 .is_some_and(|last| now.duration_since(last) < HAL_RECONNECT_INTERVAL)
         {
+            return;
+        }
+        // Check both in-memory driver_ready and on-disk backing identity so an
+        // orphaned/replaced audio.shm mapping reconnects instead of reading
+        // silence forever.
+        if self
+            .hal_reader
+            .as_ref()
+            .is_some_and(|r| r.is_connected() && r.backing_file_is_current())
+        {
+            self.last_hal_reconnect_attempt = Some(now);
             return;
         }
 

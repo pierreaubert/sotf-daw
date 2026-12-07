@@ -251,6 +251,29 @@ fn paused_output_defers_recovery_until_resume() {
 }
 
 #[test]
+fn stalled_callbacks_trigger_recovery_even_when_capture_is_idle() {
+    let mut errors = 0;
+    let mut callbacks = 0;
+    let mut last_check = Instant::now() - Duration::from_secs(10);
+    let recovery = playback_recovery_reason(
+        false,
+        0,
+        &mut errors,
+        0,
+        &mut callbacks,
+        &mut last_check,
+        Duration::from_secs(3),
+        0,
+        0,
+        None,
+    );
+    assert!(matches!(
+        recovery,
+        Some((crate::PlaybackIncidentKind::CallbacksStalled, _))
+    ));
+}
+
+#[test]
 fn explicit_output_device_lookup_does_not_silently_fallback() {
     let source = include_str!("misc.rs");
     let explicit_lookup = source

@@ -21,6 +21,7 @@ pub(super) fn playback_recovery_reason(
     frames_written: u64,
     coreaudio_identity_reason: Option<String>,
 ) -> Option<(PlaybackIncidentKind, String)> {
+    let _ = frames_received;
     if paused {
         return None;
     }
@@ -39,7 +40,7 @@ pub(super) fn playback_recovery_reason(
         None
     } else if let Some(reason) = coreaudio_identity_reason {
         Some((PlaybackIncidentKind::DeviceIdentityChanged, reason))
-    } else if last_callback_check.elapsed() > callback_stall_timeout && frames_received > 0 {
+    } else if last_callback_check.elapsed() > callback_stall_timeout {
         Some((
             PlaybackIncidentKind::CallbacksStalled,
             format!("callbacks stalled after {} frames played", frames_written),
