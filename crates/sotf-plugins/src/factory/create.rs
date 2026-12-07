@@ -1040,13 +1040,26 @@ fn create_external_plugin_with_sandbox_options(
     options: &SandboxedPluginCreationOptions,
 ) -> Result<Box<dyn Plugin>, String> {
     validate_external_plugin_security_config(parameters)?;
+    let instance_id = parse_external_plugin_instance_id(parameters)?;
     let descriptor = parse_external_plugin_descriptor(parameters)
         .map_err(|e| format!("Failed to parse external plugin descriptor: {e}"))?;
     let external_state = parse_external_plugin_state(parameters, &descriptor)?;
-    if descriptor.audio_inputs != 0 && descriptor.audio_inputs != channels {
+    let (required_input_channels, setup_is_explicit) = match external_state
+        .as_ref()
+        .and_then(|state| state.audio_setup.as_ref())
+    {
+        Some(setup) => (setup.channel_counts()?.0, true),
+        None => (descriptor.audio_inputs, false),
+    };
+    if required_input_channels != 0 && required_input_channels != channels {
+        let requirement = if setup_is_explicit {
+            "setup requires"
+        } else {
+            "requires"
+        };
         return Err(format!(
-            "External plugin '{}' requires {} input channels, got {channels}",
-            descriptor.name, descriptor.audio_inputs
+            "External plugin '{}' {requirement} {required_input_channels} input channels, got {channels}",
+            descriptor.name
         ));
     }
 
@@ -1063,11 +1076,14 @@ fn create_external_plugin_with_sandbox_options(
         return Ok(Box::new(plugin));
     }
 
-    let plugin = match external_state {
+    let mut plugin = match external_state {
         Some(state) => ExternalPlugin::from_placeholder_state(&state, sample_rate),
         None => ExternalPlugin::new(&descriptor, sample_rate),
     }
     .map_err(|e| format!("Failed to load external plugin: {e}"))?;
+    if let Some(instance_id) = instance_id {
+        plugin.bind_editor_instance(instance_id);
+    }
     Ok(Box::new(plugin))
 }
 

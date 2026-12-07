@@ -51,6 +51,9 @@ const MAX_PARAMETERS: i32 = 65_536;
 const PENDING_STATE_MAGIC: &[u8] = b"SOTF-VST3-PENDING\0\x01";
 // Bound control-thread parsing independently of native component-state size.
 const MAX_PENDING_STATE_BYTES: usize = 8 * 1024 * 1024;
+// Bound VST3 IBStream seek/write allocations so a buggy or untrusted plugin
+// cannot OOM the host or worker process by seeking to a huge offset.
+const MAX_VST3_STREAM_BYTES: usize = 16 * 1024 * 1024;
 type PendingVst3Edits = Vec<(ParameterId, ParameterValue)>;
 
 fn encode_pending_vst3_state(
@@ -237,6 +240,9 @@ impl IBStream for Vst3MemoryStream {
         let Some(end) = cursor.checked_add(count) else {
             return kInvalidArgument;
         };
+        if end > MAX_VST3_STREAM_BYTES {
+            return kInvalidArgument;
+        }
         let mut bytes = self.bytes.borrow_mut();
         if end > bytes.len() {
             bytes.resize(end, 0);
@@ -270,6 +276,9 @@ impl IBStream for Vst3MemoryStream {
         let Ok(target) = usize::try_from(target) else {
             return kInvalidArgument;
         };
+        if target > MAX_VST3_STREAM_BYTES {
+            return kInvalidArgument;
+        }
         self.cursor.set(target);
         if !result.is_null() {
             // SAFETY: This is the optional VST3 result out pointer.
