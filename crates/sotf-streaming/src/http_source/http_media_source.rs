@@ -64,13 +64,80 @@ pub struct HttpMediaSource {
 }
 
 impl HttpMediaSource {
+    /// Returns true if the URL's host is localhost or a loopback/private/link-local/non-global IP.
+    fn is_private_or_local_url(url: &reqwest::Url) -> bool {
+        match url.host() {
+            Some(url::Host::Domain(domain)) => {
+                let lower = domain.to_ascii_lowercase();
+                lower == "localhost" || lower.ends_with(".localhost")
+            }
+            Some(url::Host::Ipv4(ip)) => {
+                ip.is_loopback()
+                    || ip.is_private()
+                    || ip.is_link_local()
+                    || ip.is_unspecified()
+                    || ip.is_broadcast()
+                    || ip.is_multicast()
+            }
+            Some(url::Host::Ipv6(ip)) => {
+                if let Some(mapped) = ip.to_ipv4_mapped() {
+                    return mapped.is_loopback()
+                        || mapped.is_private()
+                        || mapped.is_link_local()
+                        || mapped.is_unspecified()
+                        || mapped.is_broadcast()
+                        || mapped.is_multicast();
+                }
+                ip.is_loopback()
+                    || ip.is_unspecified()
+                    || ip.is_multicast()
+                    || ip.is_unique_local()
+                    || ip.is_unicast_link_local()
+            }
+            None => true,
+        }
+    }
+
     /// Open an HTTP media source.
     ///
     /// Returns the source and a receiver for stream metadata updates (ICY title changes, etc.).
     pub fn open(url: &str) -> io::Result<(Self, mpsc::Receiver<StreamMetadata>)> {
+        let parsed_origin = reqwest::Url::parse(url).ok();
+        let origin_is_private = parsed_origin
+            .as_ref()
+            .is_none_or(Self::is_private_or_local_url);
+        let origin_is_https = parsed_origin
+            .as_ref()
+            .is_some_and(|u| u.scheme().eq_ignore_ascii_case("https"));
+
+        let redirect_policy = reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() >= 10 {
+                return attempt.error("too many redirects");
+            }
+            let target = attempt.url();
+            let scheme = target.scheme();
+            if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+                return attempt.error("redirect to unsupported URL scheme");
+            }
+            let prev_is_https = origin_is_https
+                || attempt
+                    .previous()
+                    .iter()
+                    .any(|u| u.scheme().eq_ignore_ascii_case("https"));
+            if prev_is_https && !scheme.eq_ignore_ascii_case("https") {
+                return attempt.error("refusing HTTPS to HTTP redirect downgrade");
+            }
+            if !origin_is_private && Self::is_private_or_local_url(target) {
+                return attempt.error("refusing redirect from public stream to private/local host");
+            }
+            attempt.follow()
+        });
+
         let client = Client::builder()
             .timeout(None)
             .connect_timeout(Duration::from_secs(10))
+            .tcp_keepalive(Some(Duration::from_secs(30)))
+            .redirect(redirect_policy)
             .build()
             .map_err(|e| io::Error::other(e.to_string()))?;
 

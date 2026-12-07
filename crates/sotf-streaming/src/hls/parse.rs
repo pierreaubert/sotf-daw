@@ -9,6 +9,65 @@ use std::io::{self};
 use std::time::Duration;
 use url::Url;
 
+fn is_private_or_local_url(url: &Url) -> bool {
+    match url.host() {
+        Some(url::Host::Domain(domain)) => {
+            let lower = domain.to_ascii_lowercase();
+            lower == "localhost" || lower.ends_with(".localhost")
+        }
+        Some(url::Host::Ipv4(ip)) => {
+            ip.is_loopback()
+                || ip.is_private()
+                || ip.is_link_local()
+                || ip.is_unspecified()
+                || ip.is_broadcast()
+                || ip.is_multicast()
+        }
+        Some(url::Host::Ipv6(ip)) => {
+            if let Some(mapped) = ip.to_ipv4_mapped() {
+                return mapped.is_loopback()
+                    || mapped.is_private()
+                    || mapped.is_link_local()
+                    || mapped.is_unspecified()
+                    || mapped.is_broadcast()
+                    || mapped.is_multicast();
+            }
+            ip.is_loopback()
+                || ip.is_unspecified()
+                || ip.is_multicast()
+                || ip.is_unique_local()
+                || ip.is_unicast_link_local()
+        }
+        None => true,
+    }
+}
+
+fn resolve_safe_hls_url(base_url: &Url, uri: &str) -> io::Result<Url> {
+    let resolved = base_url
+        .join(uri)
+        .map_err(|e| io::Error::other(e.to_string()))?;
+    let scheme = resolved.scheme();
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("HLS playlist references unsupported scheme: {scheme}"),
+        ));
+    }
+    if base_url.scheme().eq_ignore_ascii_case("https") && !scheme.eq_ignore_ascii_case("https") {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "HLS playlist attempts HTTPS to HTTP downgrade",
+        ));
+    }
+    if !is_private_or_local_url(base_url) && is_private_or_local_url(&resolved) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "HLS playlist from public origin references private or loopback host",
+        ));
+    }
+    Ok(resolved)
+}
+
 pub(super) fn parse_master_playlist(base_url: &Url, playlist: &str) -> io::Result<Option<Url>> {
     if let Ok(m3u8_rs::Playlist::MasterPlaylist(master)) =
         m3u8_rs::parse_playlist_res(playlist.as_bytes())
@@ -18,11 +77,7 @@ pub(super) fn parse_master_playlist(base_url: &Url, playlist: &str) -> io::Resul
             .iter()
             .filter(|variant| !variant.is_i_frame)
             .max_by_key(|variant| variant.bandwidth)
-            .map(|variant| {
-                base_url
-                    .join(&variant.uri)
-                    .map_err(|e| io::Error::other(e.to_string()))
-            })
+            .map(|variant| resolve_safe_hls_url(base_url, &variant.uri))
             .transpose();
     }
 
@@ -41,9 +96,7 @@ pub(super) fn parse_master_playlist(base_url: &Url, playlist: &str) -> io::Resul
             continue;
         }
         if let Some(bandwidth) = pending_bandwidth.take() {
-            let url = base_url
-                .join(line)
-                .map_err(|e| io::Error::other(e.to_string()))?;
+            let url = resolve_safe_hls_url(base_url, line)?;
             if best
                 .as_ref()
                 .is_none_or(|(best_bw, _)| bandwidth > *best_bw)
@@ -92,9 +145,7 @@ pub(super) fn parse_media_playlist(base_url: &Url, playlist: &str) -> io::Result
             let uri = parse_attribute(line, "URI").ok_or_else(|| {
                 io::Error::new(io::ErrorKind::InvalidData, "HLS EXT-X-MAP missing URI")
             })?;
-            let url = base_url
-                .join(uri)
-                .map_err(|e| io::Error::other(e.to_string()))?;
+            let url = resolve_safe_hls_url(base_url, uri)?;
             let byte_range = parse_attribute(line, "BYTERANGE")
                 .map(parse_byte_range)
                 .transpose()?
@@ -129,9 +180,7 @@ pub(super) fn parse_media_playlist(base_url: &Url, playlist: &str) -> io::Result
             }
         }
 
-        let url = base_url
-            .join(line)
-            .map_err(|e| io::Error::other(e.to_string()))?;
+        let url = resolve_safe_hls_url(base_url, line)?;
         let byte_range = match pending_byte_range.take() {
             Some(range) => Some(resolve_byte_range(range, &url, &mut last_byte_range)?),
             None => {
