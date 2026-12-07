@@ -175,6 +175,13 @@ pub(super) fn parse_external_plugin_descriptor(
     let path = seed
         .path
         .ok_or_else(|| "External plugin descriptor is missing required `path`".to_string())?;
+    let raw_path = path.to_string_lossy();
+    if raw_path.starts_with("\\\\") || raw_path.starts_with("//") {
+        return Err(format!(
+            "External plugin path must be a local filesystem path, not a network/UNC share: {}",
+            path.display()
+        ));
+    }
     if !path.exists() {
         return Err(format!(
             "External plugin path does not exist: {}",

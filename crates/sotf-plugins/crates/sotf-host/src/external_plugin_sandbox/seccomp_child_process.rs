@@ -45,11 +45,34 @@ mod ffi {
 ))]
 pub(super) fn deny_child_processes() -> Result<(), String> {
     let program = build_filter();
+    install_seccomp_filter(&program, "child-process")
+}
+
+/// Install a seccomp-bpf filter blocking network socket creation (`AF_INET`,
+/// `AF_INET6`, `AF_NETLINK`, `AF_PACKET`, `AF_VSOCK`) with `EACCES` while
+/// leaving `AF_UNIX` available for local IPC.
+///
+/// This provides network denial on Linux 5.13-6.6 kernels (Landlock ABI 1-3)
+/// as well as UDP/raw/netlink coverage on ABI 4+ kernels.
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+pub(super) fn deny_network_sockets() -> Result<(), String> {
+    let program = build_network_filter();
+    install_seccomp_filter(&program, "network-socket")
+}
+
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+fn install_seccomp_filter(program: &[libc::sock_filter], label: &str) -> Result<(), String> {
     let prog = libc::sock_fprog {
         len: program.len() as libc::c_ushort,
         filter: program.as_ptr() as *mut libc::sock_filter,
     };
-    // `program` must outlive the syscall; it is a local and is not moved.
+    // `program` must outlive the syscall; it is borrowed for the full call.
     let installed = unsafe {
         libc::syscall(
             libc::SYS_seccomp,
@@ -72,13 +95,104 @@ pub(super) fn deny_child_processes() -> Result<(), String> {
             return Ok(());
         }
         return Err(format!(
-            "failed to install child-process seccomp filter without TSYNC: {}",
+            "failed to install {label} seccomp filter without TSYNC: {}",
             std::io::Error::last_os_error()
         ));
     }
-    Err(format!(
-        "failed to install child-process seccomp filter: {err}"
-    ))
+    Err(format!("failed to install {label} seccomp filter: {err}"))
+}
+
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+fn build_network_filter() -> Vec<libc::sock_filter> {
+    use ffi::{ARCH_OFFSET, ARGS_OFFSET, EXPECTED_AUDIT_ARCH, NR_OFFSET};
+
+    const ALLOW: u32 = libc::SECCOMP_RET_ALLOW;
+    const DENY_NET: u32 = libc::SECCOMP_RET_ERRNO | (libc::EACCES as u32);
+
+    let mut builder = Builder::new();
+    let allow = builder.label();
+    let deny = builder.label();
+    let check_nr = builder.label();
+    let check_socket_domain = builder.label();
+    let check_inet6 = builder.label();
+    let check_netlink = builder.label();
+    let check_packet = builder.label();
+    let check_vsock = builder.label();
+
+    builder.emit_stmt(libc::BPF_LD | libc::BPF_W | libc::BPF_ABS, ARCH_OFFSET);
+    builder.emit_jump(
+        libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K,
+        EXPECTED_AUDIT_ARCH,
+        check_nr,
+        deny,
+    );
+
+    builder.bind(check_nr);
+    builder.emit_stmt(libc::BPF_LD | libc::BPF_W | libc::BPF_ABS, NR_OFFSET);
+    #[cfg(target_arch = "x86_64")]
+    {
+        let check_x64_nr = builder.label();
+        builder.emit_jump(
+            libc::BPF_JMP | libc::BPF_JSET | libc::BPF_K,
+            ffi::X32_SYSCALL_BIT,
+            deny,
+            check_x64_nr,
+        );
+        builder.bind(check_x64_nr);
+    }
+    builder.emit_jump(
+        libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K,
+        libc::SYS_socket as u32,
+        check_socket_domain,
+        allow,
+    );
+
+    builder.bind(check_socket_domain);
+    // arg0 = socket domain (low 32 bits on little-endian x86_64/aarch64)
+    builder.emit_stmt(libc::BPF_LD | libc::BPF_W | libc::BPF_ABS, ARGS_OFFSET);
+    builder.emit_jump(
+        libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K,
+        libc::AF_INET as u32,
+        deny,
+        check_inet6,
+    );
+    builder.bind(check_inet6);
+    builder.emit_jump(
+        libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K,
+        libc::AF_INET6 as u32,
+        deny,
+        check_netlink,
+    );
+    builder.bind(check_netlink);
+    builder.emit_jump(
+        libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K,
+        libc::AF_NETLINK as u32,
+        deny,
+        check_packet,
+    );
+    builder.bind(check_packet);
+    builder.emit_jump(
+        libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K,
+        libc::AF_PACKET as u32,
+        deny,
+        check_vsock,
+    );
+    builder.bind(check_vsock);
+    builder.emit_jump(
+        libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K,
+        libc::AF_VSOCK as u32,
+        deny,
+        allow,
+    );
+
+    builder.bind(deny);
+    builder.emit_stmt(libc::BPF_RET | libc::BPF_K, DENY_NET);
+    builder.bind(allow);
+    builder.emit_stmt(libc::BPF_RET | libc::BPF_K, ALLOW);
+    builder.build()
 }
 
 #[cfg(all(
@@ -274,6 +388,15 @@ impl Builder {
 )))]
 pub(super) fn deny_child_processes() -> Result<(), String> {
     Err("child-process seccomp filter is not implemented for this architecture".to_string())
+}
+
+#[cfg(not(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+)))]
+#[allow(dead_code)]
+pub(super) fn deny_network_sockets() -> Result<(), String> {
+    Err("network-socket seccomp filter is not implemented for this architecture".to_string())
 }
 
 #[cfg(all(

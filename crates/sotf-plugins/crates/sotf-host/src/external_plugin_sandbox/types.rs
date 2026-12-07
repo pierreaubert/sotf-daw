@@ -96,6 +96,9 @@ pub(super) mod platform {
     const NET_BIND_TCP: u64 = 1 << 0;
     const NET_CONNECT_TCP: u64 = 1 << 1;
 
+    const LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET: u64 = 1 << 0;
+    const LANDLOCK_SCOPE_SIGNAL: u64 = 1 << 1;
+
     #[repr(C)]
     struct LandlockRulesetAttr {
         handled_access_fs: u64,
@@ -129,17 +132,20 @@ pub(super) mod platform {
         } else {
             0
         };
+        let scoped = if abi >= 6 {
+            LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET | LANDLOCK_SCOPE_SIGNAL
+        } else {
+            0
+        };
         let mut unsupported_reasons = Vec::new();
-        if abi < 4 && !policy.allow_network {
-            unsupported_reasons.push("network denial requires Landlock ABI 4 or newer".to_string());
-        }
+        let deny_network_via_seccomp = !policy.allow_network;
         // Installed after `restrict_self` below: the seccomp filter needs
         // `no_new_privs`, which `restrict_self` sets first.
         let deny_child_processes = !policy.allow_child_processes;
         let ruleset_attr = LandlockRulesetAttr {
             handled_access_fs,
             handled_access_net,
-            scoped: 0,
+            scoped,
         };
 
         let ruleset_fd = unsafe {
@@ -169,6 +175,13 @@ pub(super) mod platform {
             libc::close(ruleset_fd);
         }
         result?;
+
+        if deny_network_via_seccomp
+            && let Err(err) = super::super::seccomp_child_process::deny_network_sockets()
+            && abi < 4
+        {
+            unsupported_reasons.push(format!("network denial unavailable: {err}"));
+        }
 
         if deny_child_processes
             && let Err(err) = super::super::seccomp_child_process::deny_child_processes()
@@ -353,7 +366,10 @@ pub(super) mod platform {
     }
 
     fn set_no_new_privs() -> Result<(), String> {
-        let result = unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) };
+        let result = unsafe {
+            let _ = libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0);
+            libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)
+        };
         if result != 0 {
             return Err(format!(
                 "failed to set no_new_privs before sandboxing external plugin: {}",
@@ -487,7 +503,11 @@ pub(super) mod platform {
             .map_err(|err| format!("shared memory failed sandbox integrity check: {err}"))?;
 
         #[cfg(target_os = "macos")]
-        if std::env::var_os(super::super::MACOS_APP_SANDBOX_HELPER_ENV).is_some() {
+        if std::env::var_os(super::super::MACOS_APP_SANDBOX_HELPER_ENV).is_some()
+            && std::env::var_os(MACOS_APP_SANDBOX_CONTAINER_ENV)
+                .and_then(|value| value.into_string().ok())
+                .is_some_and(|id| !id.is_empty())
+        {
             return Ok(ExternalPluginSandboxStatus::Enforced {
                 backend: MACOS_HELPER_BACKEND_NAME,
             });
