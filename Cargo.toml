@@ -178,13 +178,13 @@ insta = { version = "1.42", features = ["json"] }
 libc = "0.2"
 libloading = { version = "0.9.0" }
 log = "0.4.28"
-math-analog = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "df9d84095835ace6af4b8a2b79bd65c6a5250cf6" }
-math-dsp = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "df9d84095835ace6af4b8a2b79bd65c6a5250cf6" }
-math-iir-fir = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "df9d84095835ace6af4b8a2b79bd65c6a5250cf6" }
-math-rir = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "df9d84095835ace6af4b8a2b79bd65c6a5250cf6" }
+math-analog = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "7373753147899a886ab716bb7749e4ee11feef18" }
+math-dsp = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "7373753147899a886ab716bb7749e4ee11feef18" }
+math-iir-fir = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "7373753147899a886ab716bb7749e4ee11feef18" }
+math-rir = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "7373753147899a886ab716bb7749e4ee11feef18" }
 memmap2 = "0.9.11"
 midir = "0.11"
-nalgebra = { package = "sotf-nalgebra", git = "https://github.com/pierreaubert/sotf-3rdparties",  version = "0.35", default-features = false, features = ["std"] }
+nalgebra = { version = "0.35", default-features = false, features = ["std"] }
 ndarray = { version = "0.17", default-features = false, features = ["rayon", "serde"] }
 nnnoiseless = { version = "0.1", package = "sotf-nnnoiseless", git = "https://github.com/pierreaubert/sotf-3rdparties" }
 notify = { version = "8.2" }
@@ -319,3 +319,12 @@ block = { git = "https://github.com/pierreaubert/sotf-3rdparties", rev = "5a4634
 # sotf-3rdparties and the git dependency is bumped.
 [patch."https://github.com/pierreaubert/sotf-3rdparties"]
 sotf-nih_plug = { path = "../sotf-3rdparties/nih-plug" }
+
+# Redirect transitive math-audio deps (from sibling sotf-capture/autoeq) off the
+# older rev that still referenced the removed sotf-nalgebra in sotf-3rdparties.
+[patch."https://github.com/pierreaubert/math-audio"]
+math-analog = { path = "../math-audio/crates/math-analog" }
+math-dsp = { path = "../math-audio/crates/math-dsp" }
+math-iir-fir = { path = "../math-audio/crates/math-iir-fir" }
+math-optimisation = { path = "../math-audio/crates/math-optimisation" }
+math-rir = { path = "../math-audio/crates/math-rir" }
