@@ -373,7 +373,12 @@ impl DescriptorServer {
                                 }
                             }
                             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                                std::thread::park_timeout(Duration::from_millis(10));
+                                let mut fds = [PollFd::new(&listener, PollFlags::IN)];
+                                let timeout = Timespec {
+                                    tv_sec: 0,
+                                    tv_nsec: 200_000_000,
+                                };
+                                let _ = poll(&mut fds, Some(&timeout));
                             }
                             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                             Err(error) => {

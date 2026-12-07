@@ -232,6 +232,7 @@ pub(super) fn run_decoder_thread(
     }
 
     let mut state = DecoderState::new(recycle_rx, dsd_output);
+    let mut consecutive_empty_driver_polls: u32 = 0;
 
     log::info!(
         "[Decoder Thread] Started - target {}Hz, frame size {}",
@@ -299,10 +300,12 @@ pub(super) fn run_decoder_thread(
                 target_sample_rate,
             ) {
                 Ok((true, _)) => {
+                    consecutive_empty_driver_polls = 0;
                     // Frame processed successfully — rely on backpressure from message_tx.
                 }
                 Ok((false, pending_cmd)) => {
                     if let Some(cmd) = pending_cmd {
+                        consecutive_empty_driver_polls = 0;
                         if handle_decoder_command(
                             cmd,
                             &mut state,
@@ -316,7 +319,18 @@ pub(super) fn run_decoder_thread(
                             return Ok(());
                         }
                     } else {
-                        std::thread::sleep(Duration::from_millis(1));
+                        consecutive_empty_driver_polls =
+                            consecutive_empty_driver_polls.saturating_add(1);
+                        // Adaptive backoff when no capture frames are arriving:
+                        // stay responsive (~2 ms) between audio blocks, then
+                        // back off to 10 ms during extended silence to cut idle
+                        // CPU wakeups on the elevated decoder thread by 10x.
+                        let sleep_ms = if consecutive_empty_driver_polls > 20 {
+                            10
+                        } else {
+                            2
+                        };
+                        std::thread::sleep(Duration::from_millis(sleep_ms));
                     }
                 }
                 Err(e) => {
