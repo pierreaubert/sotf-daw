@@ -87,6 +87,12 @@ pub trait AudioDriver: Send + 'static {
         request_id == 0
     }
 
+    /// Whether a driver-initiated configuration request is currently awaiting
+    /// acknowledgement without consuming it.
+    fn has_pending_config_request(&self) -> bool {
+        false
+    }
+
     /// Acknowledge one request without clearing a newer request.
     ///
     /// Returns false for superseded requests or temporary publication failure.

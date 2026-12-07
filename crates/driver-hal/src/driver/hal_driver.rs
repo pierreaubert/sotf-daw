@@ -418,6 +418,15 @@ impl AudioDriver for HalDriver {
         })
     }
 
+    fn has_pending_config_request(&self) -> bool {
+        self.pending_config_ack.is_some()
+            || self.config_buffer.as_ref().is_some_and(|buffer| {
+                buffer
+                    .configuration_snapshot()
+                    .is_some_and(|snapshot| snapshot.pending)
+            })
+    }
+
     fn acknowledge_config_change(&mut self, actual: DriverConfig, result: ConfigResult) {
         self.acknowledge_config_request(self.last_polled_request_id, actual, result);
     }
