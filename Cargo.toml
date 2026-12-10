@@ -148,7 +148,7 @@ sotf-testkit = { path = "crates/sotf-testkit" }
 
 # External dependencies (definitions copied verbatim from sotf).
 anyhow = { version = "1.0" }
-roomeq-model = { version = "0.5.19", git = "https://github.com/pierreaubert/autoeq", rev = "037a46a6e2ba4138b036dbb9d40674089f9f9aab" }
+roomeq-model = { path = "../autoeq/crates/roomeq-model" }
 approx = "0.5"
 arc-swap = "1"
 audioadapter-buffers = "5"
