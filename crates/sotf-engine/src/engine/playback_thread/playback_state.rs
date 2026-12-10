@@ -42,6 +42,13 @@ pub(in crate::engine) struct PlaybackState {
     /// True while the hardware callback may still publish samples from its current buffer.
     pub(super) output_callback_active: Arc<AtomicBool>,
     pub(super) stream_error_count: Arc<AtomicU64>,
+    /// Latest recorded stream-error code slot (0 = none, else code + 1).
+    /// Written by the cpal error callback, drained by the runtime thread.
+    pub(super) stream_error_code: Arc<AtomicU32>,
+    /// Stream-error total the runtime thread last drained.
+    pub(super) stream_error_consumed: Arc<AtomicU64>,
+    /// Errors overwritten before the runtime thread drained them.
+    pub(super) stream_error_dropped: Arc<AtomicU64>,
     /// Maximum finite post-volume sample magnitude since the last meter report.
     pub(super) output_peak_bits: Arc<AtomicU32>,
     /// Number of post-volume samples above 0 dBFS or non-finite since the last report.
@@ -65,6 +72,9 @@ impl PlaybackState {
             callback_count: Arc::new(AtomicU64::new(0)),
             output_callback_active: Arc::new(AtomicBool::new(false)),
             stream_error_count: Arc::new(AtomicU64::new(0)),
+            stream_error_code: Arc::new(AtomicU32::new(0)),
+            stream_error_consumed: Arc::new(AtomicU64::new(0)),
+            stream_error_dropped: Arc::new(AtomicU64::new(0)),
             output_peak_bits: Arc::new(AtomicU32::new(0.0f32.to_bits())),
             clipped_sample_count: Arc::new(AtomicU64::new(0)),
         }

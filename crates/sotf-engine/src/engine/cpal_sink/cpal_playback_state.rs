@@ -16,6 +16,15 @@ pub(crate) struct CpalPlaybackState {
     pub last_buffer_level: Arc<AtomicU64>,
     pub total_callback_samples: Arc<AtomicU64>,
     pub callback_count: Arc<AtomicU64>,
+    /// Total stream errors recorded by the cpal error callback.
+    pub stream_error_count: Arc<AtomicU64>,
+    /// Latest recorded stream-error code slot (0 = none, else code + 1).
+    /// Written by the cpal error callback, drained by the sink owner thread.
+    pub stream_error_code: Arc<AtomicU32>,
+    /// Stream-error total the sink owner thread last drained.
+    pub stream_error_consumed: Arc<AtomicU64>,
+    /// Errors overwritten before the owner thread drained them.
+    pub stream_error_dropped: Arc<AtomicU64>,
 }
 
 impl CpalPlaybackState {
@@ -37,6 +46,10 @@ impl CpalPlaybackState {
             last_buffer_level: Arc::new(AtomicU64::new(100)),
             total_callback_samples: Arc::new(AtomicU64::new(0)),
             callback_count: Arc::new(AtomicU64::new(0)),
+            stream_error_count: Arc::new(AtomicU64::new(0)),
+            stream_error_code: Arc::new(AtomicU32::new(0)),
+            stream_error_consumed: Arc::new(AtomicU64::new(0)),
+            stream_error_dropped: Arc::new(AtomicU64::new(0)),
         }
     }
 }

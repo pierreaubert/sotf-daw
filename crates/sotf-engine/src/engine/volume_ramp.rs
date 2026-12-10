@@ -1,4 +1,31 @@
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+
+thread_local! {
+    /// Per-thread install guard for OS-owned callback threads (cpal output,
+    /// CoreAudio render). The flag lives in TLS, whose first access happens
+    /// on the first callback; steady-state callbacks only load the cell, so
+    /// there is no allocation, lock, or MXCSR churn after the first call.
+    static CALLBACK_FTZ_INSTALLED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Install FTZ/DAZ on the calling thread exactly once.
+///
+/// Mirrors the processing thread, which enables FTZ/DAZ at thread start
+/// (`processing_state.rs`, `run_processing_thread`). OS-owned audio
+/// callbacks cannot run code at thread start, so each callback calls this
+/// helper first; the thread-local flag makes it a no-op after the first
+/// callback on that thread. The register change persists for the thread's
+/// lifetime, exactly as on the processing thread.
+#[inline]
+pub(super) fn ensure_callback_ftz() {
+    CALLBACK_FTZ_INSTALLED.with(|installed| {
+        if !installed.get() {
+            sotf_plugins::enable_ftz_daz();
+            installed.set(true);
+        }
+    });
+}
 
 const VOLUME_RAMP_MILLIS: u64 = 10;
 
@@ -127,6 +154,45 @@ mod tests {
             assert_eq!(frame[1], frame[2]);
         }
         assert!(samples[0] < samples[3]);
+    }
+
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    #[test]
+    fn callback_ftz_flushes_denormal_gain_products() {
+        // Fresh thread starts from the default FPU state; the helper must
+        // install FTZ/DAZ so the gain multiply flushes denormals to zero
+        // instead of paying full denormal cost per sample.
+        std::thread::spawn(|| {
+            super::ensure_callback_ftz();
+            super::ensure_callback_ftz(); // Second call must stay a no-op.
+            let ramp = VolumeRampState::new(std::hint::black_box(1e-5));
+            let mut samples = vec![std::hint::black_box(1e-38f32); 8];
+            ramp.apply(&mut samples, 1, 48_000, std::hint::black_box(1e-5));
+            assert!(
+                samples.iter().all(|&s| s == 0.0),
+                "FTZ/DAZ must flush denormal gain products to zero, got {samples:?}"
+            );
+        })
+        .join()
+        .expect("denormal flush thread must not panic");
+    }
+
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    #[test]
+    fn gain_products_stay_denormal_without_callback_ftz() {
+        // Control for the flush test above: without FTZ/DAZ the same gain
+        // path produces denormals, so the flush assertion can fail.
+        std::thread::spawn(|| {
+            let ramp = VolumeRampState::new(std::hint::black_box(1e-5));
+            let mut samples = vec![std::hint::black_box(1e-38f32); 8];
+            ramp.apply(&mut samples, 1, 48_000, std::hint::black_box(1e-5));
+            assert!(
+                samples.iter().all(|&s| s.is_subnormal()),
+                "control run must keep denormal gain products, got {samples:?}"
+            );
+        })
+        .join()
+        .expect("denormal control thread must not panic");
     }
 
     #[test]

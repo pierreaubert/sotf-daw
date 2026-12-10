@@ -51,13 +51,74 @@ fn cpal_sink_rejects_zero_buffer_duration() {
 }
 
 #[test]
-fn stream_error_callbacks_gate_event_formatting() {
+fn stream_error_callbacks_only_record_error_code() {
     let source = include_str!("build.rs").replace("\r\n", "\n");
 
     assert!(
-        source.contains("if crate::rate_limit::allow(&EVENT_GATE, 5_000_000_000)"),
-        "CPAL sink stream-error callbacks must rate-limit event formatting/sending"
+        !source.contains("rate_limited_log!")
+            && !source.contains("format!(\"Stream error")
+            && !source.contains("send_thread_event"),
+        "CPAL sink stream-error callbacks run on the driver thread and must not \
+         format, log, or send events; they only record a Copy error code"
     );
+    assert!(
+        source.contains("StreamErrorCode::from_cpal_error(&err)")
+            && source.contains("record_stream_error(&error_state"),
+        "CPAL sink stream-error callbacks must map the cpal error to a code and record it"
+    );
+}
+
+#[test]
+fn stream_error_code_covers_every_cpal_error_kind() {
+    use super::build::StreamErrorCode;
+
+    let kinds = [
+        cpal::ErrorKind::DeviceBusy,
+        cpal::ErrorKind::DeviceChanged,
+        cpal::ErrorKind::DeviceNotAvailable,
+        cpal::ErrorKind::HostUnavailable,
+        cpal::ErrorKind::InvalidInput,
+        cpal::ErrorKind::PermissionDenied,
+        cpal::ErrorKind::RealtimeDenied,
+        cpal::ErrorKind::ResourceExhausted,
+        cpal::ErrorKind::StreamInvalidated,
+        cpal::ErrorKind::UnsupportedConfig,
+        cpal::ErrorKind::UnsupportedOperation,
+        cpal::ErrorKind::Xrun,
+        cpal::ErrorKind::BackendError,
+        cpal::ErrorKind::Other,
+    ];
+    let mut seen = std::collections::HashSet::new();
+    for kind in kinds {
+        let code = StreamErrorCode::from_cpal_error(&cpal::Error::new(kind));
+        assert!(seen.insert(code), "duplicate code mapping for {kind:?}");
+        assert!(!code.to_string().is_empty(), "empty display for {code:?}");
+        assert_eq!(StreamErrorCode::from_slot(code.slot()), Some(code));
+    }
+    assert_eq!(seen.len(), kinds.len());
+    assert_eq!(StreamErrorCode::from_slot(0), None);
+}
+
+#[test]
+fn stream_error_record_collapses_to_latest_and_counts_drops() {
+    use super::build::{StreamErrorCode, record_stream_error, take_stream_error};
+
+    let state = CpalPlaybackState::new(16);
+    record_stream_error(&state, StreamErrorCode::DeviceBusy);
+    record_stream_error(&state, StreamErrorCode::Xrun);
+    record_stream_error(&state, StreamErrorCode::DeviceNotAvailable);
+
+    let snapshot = take_stream_error(&state).expect("recorded error must drain");
+    assert_eq!(snapshot.code, StreamErrorCode::DeviceNotAvailable);
+    assert_eq!(snapshot.total, 3);
+    assert_eq!(snapshot.dropped, 2);
+    assert!(take_stream_error(&state).is_none());
+
+    record_stream_error(&state, StreamErrorCode::BackendError);
+    let snapshot = take_stream_error(&state).expect("new error must drain");
+    assert_eq!(snapshot.code, StreamErrorCode::BackendError);
+    assert_eq!(snapshot.total, 4);
+    assert_eq!(snapshot.dropped, 2);
 }
 
 #[test]

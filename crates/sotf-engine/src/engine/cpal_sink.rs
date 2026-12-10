@@ -4,7 +4,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Device, SampleFormat, Stream, StreamConfig};
 use rtrb::{Producer, RingBuffer};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 mod apply;
 mod build;
@@ -20,8 +20,10 @@ pub(crate) use cpal_playback_state::*;
 pub use types::*;
 
 use build::build_output_stream;
+use build::take_stream_error;
 use misc::is_virtual_output_device_name;
 use misc::playback_buffer_capacity;
+use misc::send_thread_event;
 use misc::should_fallback_from_virtual_default;
 use misc::write_chunk_bulk;
 use pick::{choose_output_format, choose_wider_hardware_retry};
@@ -96,6 +98,38 @@ impl CpalSink {
 
     fn reset_stall_check(&self) {
         self.stall_check.reset();
+    }
+
+    /// Format and surface stream errors recorded by the cpal error
+    /// callback. Runs on the sink owner thread, never on the driver thread.
+    fn drain_stream_errors(&self) {
+        let Some(state) = &self.state else {
+            return;
+        };
+        let Some(snapshot) = take_stream_error(state) else {
+            return;
+        };
+        crate::rate_limited_log!(
+            warn,
+            5,
+            "[CpalSink] Stream error: {} ({} total, {} dropped)",
+            snapshot.code,
+            snapshot.total,
+            snapshot.dropped
+        );
+        static EVENT_GATE: AtomicU64 = AtomicU64::new(0);
+        if crate::rate_limit::allow(&EVENT_GATE, 5_000_000_000)
+            && let Some(event_tx) = &self.event_tx
+        {
+            send_thread_event(
+                event_tx,
+                ThreadEvent::ProcessingError(format!(
+                    "Stream error: {} ({} total, {} dropped)",
+                    snapshot.code, snapshot.total, snapshot.dropped
+                )),
+                "stream error",
+            );
+        }
     }
 
     /// Select the output device based on the config.
@@ -362,6 +396,7 @@ impl AudioSink for CpalSink {
     }
 
     fn write(&mut self, data: &[f32]) -> Result<usize, String> {
+        self.drain_stream_errors();
         if let Some(event) = self.pending_output_event.take()
             && let Some(tx) = self.event_tx.as_ref()
         {
@@ -580,6 +615,7 @@ impl AudioSink for CpalSink {
     }
 
     fn is_stalled(&self) -> bool {
+        self.drain_stream_errors();
         let Some(state) = &self.state else {
             return false;
         };

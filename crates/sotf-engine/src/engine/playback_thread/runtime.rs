@@ -6,6 +6,7 @@ use super::super::{
 };
 use super::apply::apply_volume_clamp;
 use super::build::build_output_stream;
+use super::build::take_stream_error;
 #[cfg(target_os = "macos")]
 use super::core_audio_exclusive_mode_guard::CoreAudioExclusiveModeGuard;
 use super::coreaudio_mod::coreaudio_output_device_id;
@@ -1851,7 +1852,35 @@ impl PlaybackRuntime {
         }
     }
 
+    /// Format and surface stream errors recorded by the cpal error
+    /// callback. Runs on the runtime thread, never on the driver thread.
+    fn drain_stream_errors(&mut self) {
+        let Some(snapshot) = take_stream_error(&self.state) else {
+            return;
+        };
+        crate::rate_limited_log!(
+            warn,
+            5,
+            "[Playback Thread] Stream error: {} ({} total, {} dropped)",
+            snapshot.code,
+            snapshot.total,
+            snapshot.dropped
+        );
+        static EVENT_GATE: AtomicU64 = AtomicU64::new(0);
+        if crate::rate_limit::allow(&EVENT_GATE, 5_000_000_000) {
+            send_playback_event(
+                &self.event_tx,
+                ThreadEvent::ProcessingWarning(format!(
+                    "Stream error: {} ({} total, {} dropped)",
+                    snapshot.code, snapshot.total, snapshot.dropped
+                )),
+                "stream error",
+            );
+        }
+    }
+
     fn handle_stream_recovery(&mut self) -> RuntimeDecision {
+        self.drain_stream_errors();
         if self.lab_output.is_some() {
             return RuntimeDecision::Proceed;
         }
