@@ -1,5 +1,3 @@
-use super::PluginIpcHeader;
-use super::PluginIpcMidiEvent;
 #[cfg(unix)]
 use super::clamp::clamp_file_permissions;
 #[cfg(windows)]
@@ -24,13 +22,15 @@ use super::plugin_ipc_header::audio_base_offset;
 use super::plugin_ipc_header::control_base_offset;
 use super::plugin_ipc_header::header_from_mmap;
 use super::plugin_ipc_header::parameter_event_base_offset;
-use super::plugin_ipc_layout::PluginIpcLayout;
 use super::plugin_ipc_layout::total_size;
+use super::plugin_ipc_layout::PluginIpcLayout;
 use super::plugin_ipc_state::PluginIpcState;
 use super::plugin_sandbox_backend_code::PluginSandboxBackendCode;
 use super::plugin_sandbox_status_code::PluginSandboxStatusCode;
 use super::types::PluginIpcRequest;
 use super::types::PluginSandboxRuntimeStatus;
+use super::PluginIpcHeader;
+use super::PluginIpcMidiEvent;
 use super::{
     PluginIpcControlRequest, PluginIpcControlResponse, PluginIpcParameterEvent, PluginIpcTailLength,
 };
@@ -42,7 +42,7 @@ use crate::plugin::{
 use memmap2::{MmapMut, MmapOptions};
 use std::fs::File;
 use std::io;
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
@@ -66,6 +66,25 @@ pub(crate) enum WorkerRequestOutcome {
 }
 
 impl SecurePluginSharedMemory {
+    /// Reject a byte range that is not fully inside the mapping. Checked at
+    /// every peer-controlled length/offset use before any dereference; a few
+    /// integer compares, so it stays off the allocation/lock path.
+    fn require_range(&self, offset: usize, len: usize) -> io::Result<()> {
+        let end = offset
+            .checked_add(len)
+            .ok_or_else(|| invalid_data("external-plugin IPC range overflow"))?;
+        if end > self.mmap.as_ref().expect("mapping is present").len() {
+            return Err(invalid_data("external-plugin IPC range exceeds mapping"));
+        }
+        Ok(())
+    }
+
+    fn control_range(&self, len: usize) -> io::Result<std::ops::Range<usize>> {
+        let offset = control_base_offset();
+        self.require_range(offset, len)?;
+        Ok(offset..offset + len)
+    }
+
     pub fn publish_control_request(
         &mut self,
         sequence: u64,
@@ -78,9 +97,8 @@ impl SecurePluginSharedMemory {
                 "external-plugin control request is too large",
             ));
         }
-        let offset = control_base_offset();
-        self.mmap.as_mut().expect("mapping is present")[offset..offset + bytes.len()]
-            .copy_from_slice(&bytes);
+        let range = self.control_range(bytes.len())?;
+        self.mmap.as_mut().expect("mapping is present")[range].copy_from_slice(&bytes);
         let header = self.header();
         header
             .control
@@ -108,11 +126,10 @@ impl SecurePluginSharedMemory {
                 "invalid external-plugin control request length",
             ));
         }
-        let offset = control_base_offset();
-        let request = serde_json::from_slice(
-            &self.mmap.as_ref().expect("mapping is present")[offset..offset + len],
-        )
-        .map_err(|error| invalid_data(format!("invalid control request JSON: {error}")))?;
+        let range = self.control_range(len)?;
+        let request =
+            serde_json::from_slice(&self.mmap.as_ref().expect("mapping is present")[range])
+                .map_err(|error| invalid_data(format!("invalid control request JSON: {error}")))?;
         Ok(Some((sequence, request)))
     }
 
@@ -128,9 +145,8 @@ impl SecurePluginSharedMemory {
                 "external-plugin control response is too large",
             ));
         }
-        let offset = control_base_offset();
-        self.mmap.as_mut().expect("mapping is present")[offset..offset + bytes.len()]
-            .copy_from_slice(&bytes);
+        let range = self.control_range(bytes.len())?;
+        self.mmap.as_mut().expect("mapping is present")[range].copy_from_slice(&bytes);
         let header = self.header();
         header
             .control
@@ -160,11 +176,10 @@ impl SecurePluginSharedMemory {
                 "invalid external-plugin control response length",
             ));
         }
-        let offset = control_base_offset();
-        let response = serde_json::from_slice(
-            &self.mmap.as_ref().expect("mapping is present")[offset..offset + len],
-        )
-        .map_err(|error| invalid_data(format!("invalid control response JSON: {error}")))?;
+        let range = self.control_range(len)?;
+        let response =
+            serde_json::from_slice(&self.mmap.as_ref().expect("mapping is present")[range])
+                .map_err(|error| invalid_data(format!("invalid control response JSON: {error}")))?;
         header.control.state.store(0, Ordering::Release);
         Ok(Some(response))
     }
@@ -203,7 +218,8 @@ impl SecurePluginSharedMemory {
     pub fn open_existing<P: AsRef<Path>>(path: P) -> io::Result<Self> {
         let path = path.as_ref().to_path_buf();
         let file = open_existing_shared_memory_file(&path)?;
-        let size = file.metadata()?.len() as usize;
+        let size = usize::try_from(file.metadata()?.len())
+            .map_err(|_| invalid_data("external-plugin IPC mapping is too large"))?;
         if size < audio_base_offset() {
             return Err(invalid_data("external-plugin IPC mapping is too small"));
         }
@@ -233,11 +249,15 @@ impl SecurePluginSharedMemory {
         layout: PluginIpcLayout,
         remove_on_drop: bool,
     ) -> io::Result<Self> {
-        let input_offset = audio_base_offset();
-        let output_offset = input_offset + layout.input_samples() * std::mem::size_of::<f32>();
         if mmap.len() < total_size(layout)? {
             return Err(invalid_data("external-plugin IPC mapping is undersized"));
         }
+        let input_offset = audio_base_offset();
+        let output_offset = layout
+            .input_samples()
+            .checked_mul(std::mem::size_of::<f32>())
+            .and_then(|bytes| input_offset.checked_add(bytes))
+            .ok_or_else(|| invalid_data("external-plugin IPC mapping size overflow"))?;
 
         Ok(Self {
             path,
@@ -364,6 +384,19 @@ impl SecurePluginSharedMemory {
             .checked_mul(self.layout.output_channels as usize)
             .ok_or_else(|| invalid_input("output frame count overflow"))?;
 
+        self.require_range(
+            std::mem::size_of::<PluginIpcHeader>(),
+            MAX_PLUGIN_IPC_MIDI_EVENTS
+                .checked_mul(std::mem::size_of::<PluginIpcMidiEvent>())
+                .ok_or_else(|| invalid_input("external-plugin MIDI ring size overflow"))?,
+        )?;
+        self.require_range(
+            parameter_event_base_offset(),
+            MAX_PLUGIN_IPC_PARAMETER_EVENTS
+                .checked_mul(std::mem::size_of::<PluginIpcParameterEvent>())
+                .ok_or_else(|| invalid_input("external-plugin parameter ring size overflow"))?,
+        )?;
+
         let (shared_input, shared_output) = self.audio_slices_mut();
         shared_input[..expected_input].copy_from_slice(&input[..expected_input]);
         shared_output[..output_samples].fill(0.0);
@@ -465,6 +498,12 @@ impl SecurePluginSharedMemory {
             return Err(invalid_data("invalid external-plugin MIDI event count"));
         }
         midi_scratch.clear();
+        self.require_range(
+            std::mem::size_of::<PluginIpcHeader>(),
+            count
+                .checked_mul(std::mem::size_of::<PluginIpcMidiEvent>())
+                .ok_or_else(|| invalid_data("external-plugin MIDI ring size overflow"))?,
+        )?;
         let midi_ptr = unsafe {
             self.mmap
                 .as_ref()
@@ -520,6 +559,12 @@ impl SecurePluginSharedMemory {
             ));
         }
         scratch.clear();
+        self.require_range(
+            parameter_event_base_offset(),
+            count
+                .checked_mul(std::mem::size_of::<PluginIpcParameterEvent>())
+                .ok_or_else(|| invalid_data("external-plugin parameter ring size overflow"))?,
+        )?;
         let ptr = unsafe {
             self.mmap
                 .as_ref()
@@ -629,8 +674,14 @@ impl SecurePluginSharedMemory {
             return Err(invalid_data("stale external-plugin IPC request sequence"));
         }
 
-        let input_samples = request.frames * self.layout.input_channels as usize;
-        let output_samples = request.frames * self.layout.output_channels as usize;
+        let input_samples = request
+            .frames
+            .checked_mul(self.layout.input_channels as usize)
+            .ok_or_else(|| invalid_input("external-plugin worker input size overflow"))?;
+        let output_samples = request
+            .frames
+            .checked_mul(self.layout.output_channels as usize)
+            .ok_or_else(|| invalid_input("external-plugin worker output size overflow"))?;
         if input_scratch.len() < input_samples || output_scratch.len() < output_samples {
             return Err(invalid_input(
                 "external-plugin worker scratch is smaller than the negotiated layout",
@@ -677,7 +728,9 @@ impl SecurePluginSharedMemory {
         plugin.refresh_control_thread_metadata();
         self.publish_worker_tail_length(plugin.tail_length());
 
-        let output_samples = frames * self.layout.output_channels as usize;
+        let output_samples = frames
+            .checked_mul(self.layout.output_channels as usize)
+            .ok_or_else(|| invalid_input("external-plugin worker output size overflow"))?;
         self.output_slice_mut()[..output_samples]
             .copy_from_slice(&output_scratch[..output_samples]);
         self.publish_worker_ready(request.sequence, frames)?;

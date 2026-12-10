@@ -1,11 +1,13 @@
-use super::PluginIpcParameterEvent;
-use super::PluginIpcTailLength;
 use super::consts::{MAX_PLUGIN_IPC_MIDI_EVENTS, MAX_PLUGIN_IPC_PARAMETER_EVENTS};
 use super::plugin_ipc_layout::PluginIpcLayout;
 use super::plugin_ipc_state::PluginIpcState;
 use super::secure_plugin_shared_memory::SecurePluginSharedMemory;
+use super::PluginIpcParameterEvent;
+use super::PluginIpcTailLength;
 use crate::plugin::{MidiEvent, MidiMessage, ParameterEvent};
 use crate::plugin::{Plugin, ProcessContext, TailLength};
+
+use std::path::{Path, PathBuf};
 
 use crate::parameters::{Parameter, ParameterId, ParameterValue};
 use crate::plugin::{PluginInfo, PluginResult};
@@ -214,17 +216,16 @@ fn event_rings_preserve_offsets_values_and_reject_overflow() {
     let too_many_midi =
         vec![MidiEvent::new(0, MidiMessage::note_on(0, 60, 1)); MAX_PLUGIN_IPC_MIDI_EVENTS + 1];
     let overflow_context = ProcessContext::new(48_000, 64).with_midi_events(&too_many_midi);
-    assert!(
-        host.publish_host_block_with_events(10, 64, &[0.0; 64], &overflow_context, &[])
-            .unwrap_err()
-            .to_string()
-            .contains("MIDI events")
-    );
+    assert!(host
+        .publish_host_block_with_events(10, 64, &[0.0; 64], &overflow_context, &[])
+        .unwrap_err()
+        .to_string()
+        .contains("MIDI events"));
 
     let too_many_parameters =
         vec![PluginIpcParameterEvent::default(); MAX_PLUGIN_IPC_PARAMETER_EVENTS + 1];
-    assert!(
-        host.publish_host_block_with_events(
+    assert!(host
+        .publish_host_block_with_events(
             11,
             64,
             &[0.0; 64],
@@ -233,8 +234,7 @@ fn event_rings_preserve_offsets_values_and_reject_overflow() {
         )
         .unwrap_err()
         .to_string()
-        .contains("parameter events")
-    );
+        .contains("parameter events"));
 }
 
 #[test]
@@ -304,4 +304,265 @@ fn test_open_existing_closes_backing_file_descriptor() {
         worker.file.is_none(),
         "worker mapping must drop backing file handle after mmap to prevent ftruncate SIGBUS attacks"
     );
+}
+
+fn temp_ipc_dir(tag: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let root = std::env::temp_dir().join(format!(
+        "sotf-plugin-ipc-{tag}-test-{}-{}",
+        std::process::id(),
+        rand::random::<u64>()
+    ));
+    std::fs::create_dir(&root).unwrap();
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
+    root
+}
+
+#[test]
+fn malformed_runtime_header_fields_are_rejected() {
+    use std::sync::atomic::Ordering;
+
+    let layout = PluginIpcLayout::new(48_000, 64, 1, 1).unwrap();
+    let host = SecurePluginSharedMemory::create(layout).unwrap();
+    let worker = SecurePluginSharedMemory::open_existing(host.path()).unwrap();
+    let mut output = vec![0.0; 64];
+    let mut midi_scratch = Vec::with_capacity(MAX_PLUGIN_IPC_MIDI_EVENTS);
+    let mut parameter_scratch = Vec::with_capacity(MAX_PLUGIN_IPC_PARAMETER_EVENTS);
+    let parameters = [Parameter::new_float("gain", "Gain", 0.0, -1.0, 1.0)];
+
+    // Peer-controlled frame counts must be rejected before indexing audio.
+    worker
+        .header()
+        .processed_frames
+        .store(u32::MAX, Ordering::Release);
+    worker
+        .header()
+        .worker_state
+        .store(PluginIpcState::WorkerReady as u32, Ordering::Release);
+    assert!(host.copy_worker_output(&mut output).is_err());
+    worker.header().processed_frames.store(0, Ordering::Release);
+
+    host.header()
+        .block_frames
+        .store(u32::MAX, Ordering::Release);
+    host.header().host_sequence.store(42, Ordering::Release);
+    host.header()
+        .host_state
+        .store(PluginIpcState::HostReady as u32, Ordering::Release);
+    assert!(worker.take_worker_request().is_err());
+    host.header().block_frames.store(0, Ordering::Release);
+
+    // Peer-controlled ring counts must be rejected before ring dereference.
+    host.header()
+        .midi_event_count
+        .store(u32::MAX, Ordering::Release);
+    assert!(worker.read_host_context(64, &mut midi_scratch).is_err());
+    host.header().midi_event_count.store(0, Ordering::Release);
+
+    host.header()
+        .parameter_event_count
+        .store(u32::MAX, Ordering::Release);
+    assert!(worker
+        .read_parameter_events(64, &parameters, &mut parameter_scratch)
+        .is_err());
+    host.header()
+        .parameter_event_count
+        .store(0, Ordering::Release);
+
+    // Peer-controlled control lengths must be rejected before slicing.
+    worker.header().control.state.store(2, Ordering::Release);
+    worker
+        .header()
+        .control
+        .worker_sequence
+        .store(9, Ordering::Release);
+    worker
+        .header()
+        .control
+        .response_len
+        .store(u32::MAX, Ordering::Release);
+    assert!(host.take_control_response(9).is_err());
+
+    host.header().control.state.store(1, Ordering::Release);
+    host.header().control.sequence.store(9, Ordering::Release);
+    host.header()
+        .control
+        .worker_sequence
+        .store(0, Ordering::Release);
+    host.header()
+        .control
+        .request_len
+        .store(u32::MAX, Ordering::Release);
+    assert!(worker.take_control_request().is_err());
+}
+
+#[test]
+fn open_existing_rejects_truncated_mapping_and_oversized_layout() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::Ordering;
+
+    let root = temp_ipc_dir("truncated");
+    let path = root.join("audio-plugin-ipc.shm");
+    let layout = PluginIpcLayout::new(48_000, 64, 1, 2).unwrap();
+    let host = SecurePluginSharedMemory::create_at(&path, layout).unwrap();
+
+    // File truncated below the header size.
+    let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+    file.set_len(8).unwrap();
+    assert!(SecurePluginSharedMemory::open_existing(&path).is_err());
+    drop(file);
+
+    // File truncated below the layout-implied total size.
+    let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+    file.set_len(super::plugin_ipc_header::audio_base_offset() as u64)
+        .unwrap();
+    drop(file);
+    assert!(SecurePluginSharedMemory::open_existing(&path).is_err());
+    drop(host);
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_dir(&root);
+
+    // Header layout fields that overflow the total-size computation.
+    let layout = PluginIpcLayout::new(48_000, 64, 1, 1).unwrap();
+    let host = SecurePluginSharedMemory::create(layout).unwrap();
+    let peer = SecurePluginSharedMemory::open_existing(host.path()).unwrap();
+    peer.header().max_frames.store(u32::MAX, Ordering::Release);
+    assert!(SecurePluginSharedMemory::open_existing(host.path()).is_err());
+    peer.header().max_frames.store(64, Ordering::Release);
+    peer.header()
+        .input_channels
+        .store(u32::MAX, Ordering::Release);
+    assert!(SecurePluginSharedMemory::open_existing(host.path()).is_err());
+    let _ = std::fs::metadata(host.path()).unwrap().permissions().mode();
+}
+
+/// Build a mapping smaller than the control/parameter rings while keeping a
+/// valid header. Construction bypasses `from_parts` on purpose: the runtime
+/// readers must still fail with `Err`, never panic or dereference OOB.
+fn undersized_shared(dir: &Path) -> SecurePluginSharedMemory {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join("undersized.shm");
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&path)
+        .unwrap();
+    file.set_len(4096).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    // SAFETY: file sized to the exact mapping length above.
+    let mmap = unsafe {
+        memmap2::MmapOptions::new()
+            .len(4096)
+            .map_mut(&file)
+            .unwrap()
+    };
+    let layout = PluginIpcLayout::new(48_000, 64, 1, 1).unwrap();
+    let input_offset = super::plugin_ipc_header::audio_base_offset();
+    SecurePluginSharedMemory {
+        path,
+        session_dir: None,
+        file: Some(file),
+        mmap: Some(mmap),
+        layout,
+        input_offset,
+        output_offset: input_offset + 256,
+        remove_on_drop: false,
+    }
+}
+
+#[test]
+fn undersized_mapping_control_read_errors_not_panic() {
+    use std::sync::atomic::Ordering;
+    let root = temp_ipc_dir("undersized-control");
+    let shared = undersized_shared(&root);
+    shared.header().control.state.store(2, Ordering::Release);
+    shared
+        .header()
+        .control
+        .worker_sequence
+        .store(9, Ordering::Release);
+    shared
+        .header()
+        .control
+        .response_len
+        .store(16, Ordering::Release);
+    assert!(shared.take_control_response(9).is_err());
+    shared.header().control.state.store(1, Ordering::Release);
+    shared.header().control.sequence.store(9, Ordering::Release);
+    shared
+        .header()
+        .control
+        .worker_sequence
+        .store(0, Ordering::Release);
+    shared
+        .header()
+        .control
+        .request_len
+        .store(16, Ordering::Release);
+    assert!(shared.take_control_request().is_err());
+    let _ = std::fs::remove_file(shared.path());
+    let _ = std::fs::remove_dir(&root);
+}
+
+#[test]
+fn undersized_mapping_parameter_ring_read_errors_not_ub() {
+    use std::sync::atomic::Ordering;
+    let root = temp_ipc_dir("undersized-ring");
+    let shared = undersized_shared(&root);
+    shared
+        .header()
+        .parameter_event_count
+        .store(1, Ordering::Release);
+    let parameters = [Parameter::new_float("gain", "Gain", 0.0, -1.0, 1.0)];
+    let mut scratch = Vec::with_capacity(MAX_PLUGIN_IPC_PARAMETER_EVENTS);
+    assert!(shared
+        .read_parameter_events(64, &parameters, &mut scratch)
+        .is_err());
+    let _ = std::fs::remove_file(shared.path());
+    let _ = std::fs::remove_dir(&root);
+}
+
+#[test]
+fn header_from_raw_rejects_truncated_and_misaligned() {
+    use super::plugin_ipc_header::header_from_raw;
+    let align = std::mem::align_of::<super::PluginIpcHeader>();
+    let mut backing = vec![0u8; std::mem::size_of::<super::PluginIpcHeader>() + 2 * align];
+    let base = backing.as_mut_ptr();
+    // Truncated: fewer than header-size bytes.
+    assert!(header_from_raw(base, std::mem::size_of::<super::PluginIpcHeader>() - 1,).is_err());
+    // Misaligned: same length, pointer shifted off the header alignment.
+    let shift = (align - (base as usize % align)) % align + 8;
+    assert!(header_from_raw(unsafe { base.add(shift) }, backing.len()).is_err());
+    // Aligned pointer at a header-aligned offset is accepted.
+    let aligned_shift = (align - (base as usize % align)) % align;
+    assert!(header_from_raw(
+        unsafe { base.add(aligned_shift) },
+        backing.len() - aligned_shift,
+    )
+    .is_ok());
+}
+
+#[test]
+fn from_parts_rejects_wrapping_layout_without_panic() {
+    let root = temp_ipc_dir("wrapping-layout");
+    let mut shared = undersized_shared(&root);
+    let mmap = shared.mmap.take().unwrap();
+    let huge = PluginIpcLayout {
+        sample_rate: 48_000.0,
+        max_frames: u32::MAX,
+        input_channels: u32::MAX,
+        output_channels: u32::MAX,
+    };
+    assert!(SecurePluginSharedMemory::from_parts(
+        root.join("wrapping.shm"),
+        None,
+        None,
+        mmap,
+        huge,
+        false,
+    )
+    .is_err());
+    let _ = std::fs::remove_dir(&root);
 }

@@ -1,4 +1,3 @@
-use super::PluginIpcHeader;
 use super::consts::MAX_PLUGIN_IPC_MIDI_EVENTS;
 use super::consts::MAX_PLUGIN_IPC_PARAMETER_EVENTS;
 use super::consts::PLUGIN_IPC_CONTROL_BYTES;
@@ -10,6 +9,7 @@ use super::plugin_ipc_layout::PluginIpcLayout;
 use super::plugin_ipc_state::PluginIpcState;
 use super::plugin_sandbox_backend_code::PluginSandboxBackendCode;
 use super::plugin_sandbox_status_code::PluginSandboxStatusCode;
+use super::PluginIpcHeader;
 use memmap2::MmapMut;
 use std::io;
 use std::sync::atomic::Ordering;
@@ -76,12 +76,21 @@ impl PluginIpcHeader {
 }
 
 pub(super) fn header_from_mmap(mmap: &MmapMut) -> io::Result<&PluginIpcHeader> {
-    if mmap.len() < std::mem::size_of::<PluginIpcHeader>() {
+    header_from_raw(mmap.as_ptr(), mmap.len())
+}
+
+pub(super) fn header_from_raw<'a>(ptr: *const u8, len: usize) -> io::Result<&'a PluginIpcHeader> {
+    if len < std::mem::size_of::<PluginIpcHeader>() {
         return Err(invalid_data("external-plugin IPC header is truncated"));
     }
-    // SAFETY: mmap pages are at least pointer-aligned; PluginIpcHeader is at
-    // offset zero and uses only atomic integer fields with C layout.
-    Ok(unsafe { &*(mmap.as_ptr() as *const PluginIpcHeader) })
+    if !(ptr as usize).is_multiple_of(std::mem::align_of::<PluginIpcHeader>()) {
+        return Err(invalid_data("external-plugin IPC header is misaligned"));
+    }
+    // SAFETY: caller guarantees `ptr` is valid for `len` bytes of shared
+    // mapping; PluginIpcHeader is at offset zero and uses only atomic
+    // integer fields with C layout. Length and alignment are checked above
+    // before this cast can form a reference.
+    Ok(unsafe { &*ptr.cast::<PluginIpcHeader>() })
 }
 
 pub(super) fn audio_base_offset() -> usize {

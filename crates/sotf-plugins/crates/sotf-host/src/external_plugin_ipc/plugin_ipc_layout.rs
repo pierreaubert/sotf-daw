@@ -57,14 +57,22 @@ impl PluginIpcLayout {
 }
 
 pub(super) fn total_size(layout: PluginIpcLayout) -> io::Result<usize> {
-    let input_bytes = layout
-        .input_samples()
-        .checked_mul(std::mem::size_of::<f32>())
+    // Widen before multiplying so a peer-supplied layout cannot wrap the
+    // sample-count multiplication on narrower `usize` targets.
+    let to_bytes = |samples: u64| -> io::Result<usize> {
+        let bytes = samples
+            .checked_mul(std::mem::size_of::<f32>() as u64)
+            .ok_or_else(|| invalid_input("shared-memory buffer size overflow"))?;
+        usize::try_from(bytes).map_err(|_| invalid_input("shared-memory buffer size overflow"))
+    };
+    let input_samples = u64::from(layout.max_frames)
+        .checked_mul(u64::from(layout.input_channels))
         .ok_or_else(|| invalid_input("input buffer size overflow"))?;
-    let output_bytes = layout
-        .output_samples()
-        .checked_mul(std::mem::size_of::<f32>())
+    let output_samples = u64::from(layout.max_frames)
+        .checked_mul(u64::from(layout.output_channels))
         .ok_or_else(|| invalid_input("output buffer size overflow"))?;
+    let input_bytes = to_bytes(input_samples)?;
+    let output_bytes = to_bytes(output_samples)?;
     audio_base_offset()
         .checked_add(input_bytes)
         .and_then(|size| size.checked_add(output_bytes))
