@@ -163,13 +163,18 @@ criterion = "0.8.2"
 crossbeam = "0.8"
 directories = "6"
 env_logger = "0.11"
-gpui = { package = "sotf-gpui-toolkit-gpui", version = "0.2.3", git = "https://github.com/pierreaubert/sotf-3rdparties", rev = "e2bd32ed1594103ad31a77b79ae078ff0cf8f395" }
-gpui-au = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "36bb357e8d17667c6dc0bce7c2443223c9b9070e" }
-gpui-audio-kit = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "36bb357e8d17667c6dc0bce7c2443223c9b9070e" }
-gpui-builder = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "36bb357e8d17667c6dc0bce7c2443223c9b9070e" }
-gpui-design = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "36bb357e8d17667c6dc0bce7c2443223c9b9070e" }
-gpui-px = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "36bb357e8d17667c6dc0bce7c2443223c9b9070e" }
-gpui-ui-kit = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "36bb357e8d17667c6dc0bce7c2443223c9b9070e" }
+# No rev here (B7-fix): gpui-toolkit crates depend on sotf-3rdparties with
+# no rev, and Cargo duplicates the gpui crate when first-party deps pin
+# ?rev=. A same-repo [patch] cannot unify the two references (Cargo
+# rejects it as pointing at the same source). The lock pins the bare
+# source's precise commit (e2bd32ed at fix time).
+gpui = { package = "sotf-gpui-toolkit-gpui", version = "0.2.3", git = "https://github.com/pierreaubert/sotf-3rdparties" }
+gpui-au = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "f1a07bf5617e72a662944093e9525c63cf0d64b6" }
+gpui-audio-kit = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "f1a07bf5617e72a662944093e9525c63cf0d64b6" }
+gpui-builder = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "f1a07bf5617e72a662944093e9525c63cf0d64b6" }
+gpui-design = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "f1a07bf5617e72a662944093e9525c63cf0d64b6" }
+gpui-px = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "f1a07bf5617e72a662944093e9525c63cf0d64b6" }
+gpui-ui-kit = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "f1a07bf5617e72a662944093e9525c63cf0d64b6" }
 hex = "0.4"
 hound = "3.5"
 m3u8-rs = { version = "6" }
@@ -313,5 +318,3 @@ strip = "symbols"
 
 [patch.crates-io]
 block = { git = "https://github.com/pierreaubert/sotf-3rdparties", rev = "5a4634af0916b5f53effa5ef6340efd90af32285" }
-
-
