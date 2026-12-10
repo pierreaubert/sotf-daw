@@ -4,12 +4,12 @@ Platform-agnostic audio driver trait for system-wide audio capture.
 
 ## What It Does
 
-Defines the `AudioDriver` trait that all platform-specific audio capture drivers must implement. The SOTF daemon holds a `Box<dyn AudioDriver>` and uses it uniformly regardless of platform. A `NullDriver` fallback is included for platforms without a driver implementation.
+Defines the `AudioDriver` trait that all platform-specific audio capture drivers must implement. The SOTF daemon holds a `Box<dyn AudioDriver>` and uses it uniformly regardless of platform. A `NullDriver` placeholder is included for platforms without a driver implementation: it reports the platform as unsupported and fails `initialize()` and `request_config()` with `DriverError::NotAvailable` instead of silently succeeding, so the daemon can surface capture as unavailable.
 
 ## Features
 
 - `AudioDriver` trait for single-owner platform-independent audio capture
-- `NullDriver` fallback that compiles on all platforms
+- `NullDriver` placeholder that compiles on all platforms and errors on `initialize()`/`request_config()`
 - Configuration negotiation (sample rate, buffer size, channel count)
 - Driver-initiated config change detection
 - Structured `DriverError` values for driver/config failures
@@ -20,9 +20,12 @@ Defines the `AudioDriver` trait that all platform-specific audio capture drivers
 ```rust
 use driver_common::{AudioDriver, NullDriver, DriverConfig};
 
-// Use NullDriver as fallback
+// NullDriver stands in for platforms with no driver: initialize() fails
+// with NotAvailable rather than reporting a working capture backend.
 let mut driver: Box<dyn AudioDriver> = Box::new(NullDriver::new());
-driver.initialize().unwrap();
+if let Err(error) = driver.initialize() {
+    eprintln!("capture unavailable: {error}");
+}
 
 let status = driver.status();
 if !status.platform_supported {
@@ -37,12 +40,12 @@ let frames_read = driver.read_frames(&mut buffer);
 
 ## Architecture
 
-Single-file crate with one trait, one fallback implementation, and three supporting types:
+Single-file crate with one trait, one placeholder implementation, and three supporting types:
 
 | Type | Purpose |
 |------|---------|
 | `AudioDriver` | Core trait for platform drivers |
-| `NullDriver` | No-op fallback (zero frames, always compiles) |
+| `NullDriver` | Placeholder for unsupported platforms (zero frames; `initialize()`/`request_config()` error `NotAvailable`) |
 | `DriverStatus` | Runtime status snapshot |
 | `DriverConfig` | Sample rate, buffer size, and channel count request |
 | `ConfigResult` | Three-way config negotiation result |

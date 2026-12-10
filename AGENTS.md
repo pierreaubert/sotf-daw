@@ -20,7 +20,9 @@ IAMF support, and driver transport. `sotf` (apps, player, services) and
 - **`sotf-iamf`** (`sotf_iamf`) -- IAMF decoder (uses `sotf-host` +
   `sotf-plugin-ambisonics`).
 - **`driver-common`** (`driver_common`) -- platform-agnostic `AudioDriver`
-  trait and `NullDriver` fallback. No platform-specific code.
+  trait and a `NullDriver` placeholder for unsupported platforms (its
+  `initialize`/`request_config` error `NotAvailable`). No platform-specific
+  code.
 - **`driver-hal`** (`driver_hal`) -- macOS-only shared-memory bridge to the
   Swift CoreAudio HAL driver (ChaCha20-Poly1305, `/tmp/sotf-{uid}/audio.shm`).
 
@@ -45,7 +47,7 @@ This workspace must stay independent of `sotf` and `sotf-systemwide`:
 just check    # workspace check (excludes plugins-ffi, see Justfile)
 just lint     # workspace clippy, warnings denied
 just test     # workspace tests (excludes plugins-ffi)
-just qa       # qa-plugins + qa-engine gates
+just qa       # qa-plugins + qa-engine + qa-ffi gates
 cargo test -p driver-common --lib
 cargo test -p driver-hal --lib
 just --list   # full recipe list, incl. plugins-check, qa-engine, ...

@@ -9,7 +9,7 @@ Single-file crate (`lib.rs`) defining the `AudioDriver` trait and supporting typ
 ```
 lib.rs
   AudioDriver   -- Core trait: initialize/shutdown, read_audio, config negotiation, engine readiness
-  NullDriver    -- No-op fallback (compiles everywhere, returns zero frames)
+  NullDriver    -- Placeholder for unsupported platforms (compiles everywhere, returns zero frames, initialize/request_config error NotAvailable)
   DriverStatus  -- Runtime status: platform_supported, driver_installed, capture_active, sample_rate, channels, buffer_frames
   DriverConfig  -- Configuration request: sample_rate, buffer_frames, channel_count
   ConfigResult  -- Accepted, Negotiated { actual_rate, actual_frames, actual_channels }, Error(DriverError)
@@ -19,7 +19,7 @@ lib.rs
 ## Key Public API
 
 - `AudioDriver` trait -- `initialize()`, `shutdown()`, `status()`, `read_audio()`, `available_frames()`, `sample_rate()`, `channel_count()`, `request_config()`, `poll_config_change()`, `acknowledge_config_change()`, `set_engine_ready()`
-- `NullDriver` -- Fallback implementation: `platform_supported: false`, reads zero frames, always compiles
+- `NullDriver` -- Placeholder implementation: `platform_supported: false`, reads zero frames, always compiles, but `initialize()` and `request_config()` fail with `NotAvailable`
 - `DriverStatus` -- Serializable status snapshot
 - `DriverConfig` -- Sample rate + buffer size + channel count request
 - `ConfigResult` -- Three-way result for config negotiation
@@ -39,4 +39,4 @@ cargo test -p driver-common
 - `DriverConfig::default()` / `keep_current()` preserve current settings; `0` remains the wire-level sentinel for compatibility
 - Driver-initiated config changes use the `poll_config_change()` / `acknowledge_config_change()` handshake
 - Platform implementations: macOS HAL (`driver-hal`), Linux PipeWire (planned), Windows APO (planned)
-- `NullDriver` allows the daemon to compile and run gracefully on unsupported platforms
+- `NullDriver` lets the daemon compile on unsupported platforms and surface capture as unavailable: `initialize()`/`request_config()` error `NotAvailable` instead of faking success, while `status()` stays queryable
