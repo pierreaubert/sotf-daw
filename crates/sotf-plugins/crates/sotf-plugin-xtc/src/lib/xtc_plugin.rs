@@ -234,6 +234,28 @@ pub(super) struct XtcOutputBuffers {
     pub(super) synthesis_prefix_remaining: usize,
 }
 
+impl XtcOutputBuffers {
+    /// Zero the ring segment a successful STFT frame would have written.
+    /// Used only on FFT failure: the hop degrades to silence instead of
+    /// accumulating a partial frame. Fixed loop over existing storage;
+    /// allocates nothing and takes no lock.
+    fn silence_hop(&mut self, frames: usize) {
+        let ring_frames = self.output_accumulator_mask + 1;
+        if ring_frames == 0 {
+            return;
+        }
+        let channels = self.output_accumulator.len() / ring_frames;
+        if channels == 0 {
+            return;
+        }
+        for i in 0..frames {
+            let frame = (self.next_add_position + i) & self.output_accumulator_mask;
+            let start = frame * channels;
+            self.output_accumulator[start..start + channels].fill(0.0);
+        }
+    }
+}
+
 /// Fixed-latency dry path and sample-counted, complementary wet transition.
 pub(super) struct XtcBypassState {
     pub(super) dry: Vec<f32>,
@@ -398,6 +420,10 @@ pub struct XtcPlugin {
 
     /// Diagnostic and parameter caching state
     pub(super) diagnostics: XtcDiagnostics,
+
+    /// Lock-free count of realtime FFT/IFFT failures degraded to silence.
+    /// Incremented with a relaxed atomic; never logged on the audio thread.
+    pub(super) fft_error_count: AtomicU64,
 
     /// Set by `initialize()`. `process()` rejects blocks until it is set so
     /// a pre-init call fails fast instead of running on staging buffers that
@@ -697,6 +723,7 @@ impl XtcPlugin {
                 auto_gain_frames: 0,
                 cached_parameters: Vec::new(),
             },
+            fft_error_count: AtomicU64::new(0),
             initialized: false,
             #[cfg(feature = "qa")]
             qa_proposal: None,
@@ -1133,10 +1160,9 @@ impl XtcPlugin {
         if state.prev_filters.is_some() && snapshot_slot.is_none() {
             return;
         }
-        let update = exchange
-            .pending
-            .take()
-            .expect("pending publication checked");
+        let Some(update) = exchange.pending.take() else {
+            return;
+        };
         let previous = std::mem::replace(
             &mut state.cached_current_filters,
             Arc::clone(&update.filters),
@@ -1145,14 +1171,25 @@ impl XtcPlugin {
         state.hrtf_transfer_functions = update.hrtf_transfer_functions.clone();
         state.room_reflection_cache = update.room_reflection_cache.clone();
         state.room_params_hash = update.room_params_hash;
-        if let Some(previous_crossfade) = state.prev_filters.replace(previous) {
-            exchange.retired_snapshots[snapshot_slot.expect("retirement capacity checked")] =
-                Some(previous_crossfade);
+        // Capacity was reserved above (an existing fade with no slot returns
+        // early), so the None arms only install into an empty owner: nothing
+        // is displaced, and no owned snapshot is dropped on this thread.
+        match snapshot_slot {
+            Some(slot) => {
+                if let Some(old_fade) = state.prev_filters.replace(previous) {
+                    exchange.retired_snapshots[slot] = Some(old_fade);
+                }
+            }
+            None => state.prev_filters = Some(previous),
         }
         state.crossfade_progress = 0.0;
-        if let Some(previous_update) = state.active_filter_update.replace(update) {
-            exchange.retired_updates[update_slot.expect("retirement capacity checked")] =
-                Some(previous_update);
+        match update_slot {
+            Some(slot) => {
+                if let Some(old_update) = state.active_filter_update.replace(update) {
+                    exchange.retired_updates[slot] = Some(old_update);
+                }
+            }
+            None => state.active_filter_update = Some(update),
         }
     }
 
@@ -1183,14 +1220,20 @@ impl XtcPlugin {
             &self.input.input_buffer_l,
             &self.fft.analysis_window,
         );
-        self.fft
+        if self
+            .fft
             .fft_forward
             .process_with_scratch(
                 &mut self.work.fft_buffer,
                 &mut self.work.fft_output_l,
                 &mut self.work.fft_scratch,
             )
-            .expect("FFT processing failed");
+            .is_err()
+        {
+            self.fft_error_count.fetch_add(1, Ordering::Relaxed);
+            self.output.silence_hop(self.fft.fft_size);
+            return;
+        }
 
         // Window and FFT right channel (SIMD optimized)
         window_mul_simd(
@@ -1198,14 +1241,20 @@ impl XtcPlugin {
             &self.input.input_buffer_r,
             &self.fft.analysis_window,
         );
-        self.fft
+        if self
+            .fft
             .fft_forward
             .process_with_scratch(
                 &mut self.work.fft_buffer,
                 &mut self.work.fft_output_r,
                 &mut self.work.fft_scratch,
             )
-            .expect("FFT processing failed");
+            .is_err()
+        {
+            self.fft_error_count.fetch_add(1, Ordering::Relaxed);
+            self.output.silence_hop(self.fft.fft_size);
+            return;
+        }
 
         let scale = self.fft.output_scale;
         let mask = self.output.output_accumulator_mask;
@@ -1222,14 +1271,20 @@ impl XtcPlugin {
             let n = self.work.ifft_input.len();
             self.work.ifft_input[0].im = 0.0;
             self.work.ifft_input[n - 1].im = 0.0;
-            self.fft
+            if self
+                .fft
                 .fft_inverse
                 .process_with_scratch(
                     &mut self.work.ifft_input,
                     &mut self.work.ifft_output,
                     &mut self.work.ifft_scratch,
                 )
-                .expect("IFFT processing failed");
+                .is_err()
+            {
+                self.fft_error_count.fetch_add(1, Ordering::Relaxed);
+                self.output.silence_hop(self.fft.fft_size);
+                return;
+            }
 
             // Accumulate Left
             accumulate_ifft_channel(
@@ -1248,14 +1303,20 @@ impl XtcPlugin {
                 .copy_from_slice(&self.work.fft_output_r);
             self.work.ifft_input[0].im = 0.0;
             self.work.ifft_input[n - 1].im = 0.0;
-            self.fft
+            if self
+                .fft
                 .fft_inverse
                 .process_with_scratch(
                     &mut self.work.ifft_input,
                     &mut self.work.ifft_output,
                     &mut self.work.ifft_scratch,
                 )
-                .expect("IFFT processing failed");
+                .is_err()
+            {
+                self.fft_error_count.fetch_add(1, Ordering::Relaxed);
+                self.output.silence_hop(self.fft.fft_size);
+                return;
+            }
 
             // Accumulate Right
             if output_channels > 1 {
@@ -1288,8 +1349,18 @@ impl XtcPlugin {
 
             for (speaker_idx, filters_for_speaker) in speaker_filters.iter().enumerate() {
                 if can_crossfade {
-                    let prev_filters = self.filter_state.prev_filters.as_ref().unwrap();
-                    let prev_speaker_filters = prev_filters.speaker_filters.as_ref().unwrap();
+                    // can_crossfade already proved both options present; degrade
+                    // to silence rather than panic if that invariant ever breaks.
+                    let Some(prev_filters) = self.filter_state.prev_filters.as_ref() else {
+                        self.fft_error_count.fetch_add(1, Ordering::Relaxed);
+                        self.output.silence_hop(self.fft.fft_size);
+                        return;
+                    };
+                    let Some(prev_speaker_filters) = prev_filters.speaker_filters.as_ref() else {
+                        self.fft_error_count.fetch_add(1, Ordering::Relaxed);
+                        self.output.silence_hop(self.fft.fft_size);
+                        return;
+                    };
                     // Blend prev and current filters in frequency domain → 1 IFFT instead of 2.
                     apply_filter_pair_blended(
                         &mut self.work.ifft_input,
@@ -1301,14 +1372,20 @@ impl XtcPlugin {
                         &filters_for_speaker[1],
                         alpha,
                     );
-                    self.fft
+                    if self
+                        .fft
                         .fft_inverse
                         .process_with_scratch(
                             &mut self.work.ifft_input,
                             &mut self.work.ifft_output,
                             &mut self.work.ifft_scratch,
                         )
-                        .expect("IFFT processing failed");
+                        .is_err()
+                    {
+                        self.fft_error_count.fetch_add(1, Ordering::Relaxed);
+                        self.output.silence_hop(self.fft.fft_size);
+                        return;
+                    }
 
                     accumulate_ifft_channel(
                         &mut self.output.output_accumulator,
@@ -1327,14 +1404,20 @@ impl XtcPlugin {
                         &filters_for_speaker[0],
                         &filters_for_speaker[1],
                     );
-                    self.fft
+                    if self
+                        .fft
                         .fft_inverse
                         .process_with_scratch(
                             &mut self.work.ifft_input,
                             &mut self.work.ifft_output,
                             &mut self.work.ifft_scratch,
                         )
-                        .expect("IFFT processing failed");
+                        .is_err()
+                    {
+                        self.fft_error_count.fetch_add(1, Ordering::Relaxed);
+                        self.output.silence_hop(self.fft.fft_size);
+                        return;
+                    }
 
                     accumulate_ifft_channel(
                         &mut self.output.output_accumulator,
@@ -1365,14 +1448,20 @@ impl XtcPlugin {
                 current_filters,
                 alpha,
             );
-            self.fft
+            if self
+                .fft
                 .fft_inverse
                 .process_with_scratch(
                     &mut self.work.ifft_input,
                     &mut self.work.ifft_output,
                     &mut self.work.ifft_scratch,
                 )
-                .expect("IFFT processing failed");
+                .is_err()
+            {
+                self.fft_error_count.fetch_add(1, Ordering::Relaxed);
+                self.output.silence_hop(self.fft.fft_size);
+                return;
+            }
 
             accumulate_ifft_channel(
                 &mut self.output.output_accumulator,
@@ -1393,14 +1482,20 @@ impl XtcPlugin {
                 current_filters,
                 alpha,
             );
-            self.fft
+            if self
+                .fft
                 .fft_inverse
                 .process_with_scratch(
                     &mut self.work.ifft_input,
                     &mut self.work.ifft_output,
                     &mut self.work.ifft_scratch,
                 )
-                .expect("IFFT processing failed");
+                .is_err()
+            {
+                self.fft_error_count.fetch_add(1, Ordering::Relaxed);
+                self.output.silence_hop(self.fft.fft_size);
+                return;
+            }
 
             accumulate_ifft_channel(
                 &mut self.output.output_accumulator,
@@ -1422,14 +1517,20 @@ impl XtcPlugin {
                 &self.work.fft_output_r,
                 filters,
             );
-            self.fft
+            if self
+                .fft
                 .fft_inverse
                 .process_with_scratch(
                     &mut self.work.ifft_input,
                     &mut self.work.ifft_output,
                     &mut self.work.ifft_scratch,
                 )
-                .expect("IFFT processing failed");
+                .is_err()
+            {
+                self.fft_error_count.fetch_add(1, Ordering::Relaxed);
+                self.output.silence_hop(self.fft.fft_size);
+                return;
+            }
 
             accumulate_ifft_channel(
                 &mut self.output.output_accumulator,
@@ -1448,14 +1549,20 @@ impl XtcPlugin {
                 &self.work.fft_output_r,
                 filters,
             );
-            self.fft
+            if self
+                .fft
                 .fft_inverse
                 .process_with_scratch(
                     &mut self.work.ifft_input,
                     &mut self.work.ifft_output,
                     &mut self.work.ifft_scratch,
                 )
-                .expect("IFFT processing failed");
+                .is_err()
+            {
+                self.fft_error_count.fetch_add(1, Ordering::Relaxed);
+                self.output.silence_hop(self.fft.fft_size);
+                return;
+            }
 
             accumulate_ifft_channel(
                 &mut self.output.output_accumulator,

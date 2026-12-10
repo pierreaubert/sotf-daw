@@ -279,3 +279,32 @@ fn completion_and_stale_publications_remain_allocation_free() {
     );
     reclaim(&plugin);
 }
+
+#[test]
+fn fft_length_mismatch_degrades_to_silence_instead_of_panicking() {
+    let mut plugin = crate::XtcPlugin::new(crate::XtcPluginParams::default(), 48_000).unwrap();
+    plugin.initialize(48_000.0).unwrap();
+    // Corrupt the forward-FFT output length so process_with_scratch fails.
+    // The realtime path must degrade to silence, not panic via expect().
+    let bins = plugin.work.fft_output_l.len();
+    plugin
+        .work
+        .fft_output_l
+        .resize(bins / 2, Default::default());
+    let input = vec![0.1; 4096 * 2];
+    let mut output = vec![0.0; 4096 * 2];
+    plugin
+        .process(&input, &mut output, &ProcessContext::new(48_000, 4096))
+        .unwrap();
+    assert!(
+        output.iter().all(|sample| *sample == 0.0),
+        "FFT failure must degrade to silence"
+    );
+    assert!(
+        plugin
+            .fft_error_count
+            .load(std::sync::atomic::Ordering::Relaxed)
+            > 0,
+        "FFT failure must be counted without realtime logging"
+    );
+}

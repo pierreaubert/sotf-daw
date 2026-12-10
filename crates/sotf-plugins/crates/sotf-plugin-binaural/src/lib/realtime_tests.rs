@@ -355,6 +355,38 @@ fn audit_transition_timing() {
     }
 }
 
+#[test]
+fn fft_length_mismatch_degrades_to_silence_instead_of_panicking() {
+    use sotf_host::plugin::Plugin as _;
+    let mut plugin = small_plugin(0);
+    // Corrupt the forward-FFT output length so process_with_scratch fails.
+    // The realtime path must degrade to silence, not log-and-continue into
+    // out-of-bounds filter slices or panic.
+    plugin
+        .analysis
+        .temp_freq_buffer
+        .resize(1, Default::default());
+    let frames = plugin.config.hop_size;
+    for _ in 0..4 {
+        let input = vec![0.1; frames * 2];
+        let mut output = vec![0.0; frames * 2];
+        plugin
+            .process(&input, &mut output, &ProcessContext::new(48_000, frames))
+            .unwrap();
+        assert!(
+            output.iter().all(|sample| *sample == 0.0),
+            "FFT failure must degrade to silence"
+        );
+    }
+    assert!(
+        plugin
+            .fft_error_count
+            .load(std::sync::atomic::Ordering::Relaxed)
+            > 0,
+        "FFT failure must be counted without realtime logging"
+    );
+}
+
 /// Measures requested heap bytes on this thread, excluding returned-value destruction.
 pub(super) fn preparation_heap<R>(f: impl FnOnce() -> R) -> (R, usize, usize, usize) {
     struct Stop;

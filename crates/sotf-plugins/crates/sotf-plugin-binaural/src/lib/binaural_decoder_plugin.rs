@@ -24,6 +24,7 @@ use sotf_host::sofa::load_sofa;
 use sotf_host::speaker_config::{SpeakerConfig, get_speaker_config_by_channels};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
 use std::thread::JoinHandle;
 
@@ -235,6 +236,9 @@ pub struct BinauralDecoderPlugin {
     pub(super) head_requests: Arc<HeadRequests>,
     /// Background HRTF update thread handle.
     pub(super) hrtf_update_thread: Option<JoinHandle<()>>,
+    /// Lock-free count of realtime FFT failures degraded to silence.
+    /// Incremented with a relaxed atomic; never logged on the audio thread.
+    pub(super) fft_error_count: AtomicU64,
 }
 
 impl BinauralDecoderPlugin {
@@ -480,6 +484,7 @@ impl BinauralDecoderPlugin {
             hrtf_update_tx: None,
             head_requests: HeadRequests::new(),
             hrtf_update_thread: None,
+            fft_error_count: AtomicU64::new(0),
         };
         p.rebuild_cached_parameters();
         p
@@ -708,11 +713,9 @@ impl BinauralDecoderPlugin {
         if interrupted {
             let alpha = 1.0
                 - self.crossfade.crossfade_remaining as f32 / self.crossfade.crossfade_total as f32;
-            let old = self
-                .crossfade
-                .crossfade_prev_state
-                .as_ref()
-                .expect("checked above");
+            let Some(old) = self.crossfade.crossfade_prev_state.as_ref() else {
+                return;
+            };
             let current = &self.crossfade.current_state_snapshot;
             for ch in 0..self.config.input_channels {
                 for ear in 0..2 {
@@ -734,11 +737,9 @@ impl BinauralDecoderPlugin {
         if interrupted {
             let alpha = 1.0
                 - self.crossfade.crossfade_remaining as f32 / self.crossfade.crossfade_total as f32;
-            let old = self
-                .crossfade
-                .crossfade_prev_state
-                .as_ref()
-                .expect("checked above");
+            let Some(old) = self.crossfade.crossfade_prev_state.as_ref() else {
+                return;
+            };
             let current = &self.crossfade.current_state_snapshot;
             for i in 0..self.room.reflection_base_gains.len() {
                 let previous = if self.crossfade.effective_previous_active {
@@ -807,6 +808,20 @@ impl BinauralDecoderPlugin {
         }
     }
 
+    /// Count an FFT failure and silence this hop's accumulator segment.
+    /// The block degrades to silence instead of logging or panicking on the
+    /// audio thread. Fixed loop over existing storage; allocates nothing.
+    fn fail_audio_block(&mut self) {
+        self.fft_error_count.fetch_add(1, Ordering::Relaxed);
+        let n = self.fft.fft_r2c.len();
+        let mask = self.output.output_accumulator_mask;
+        for i in 0..n {
+            let idx = ((self.output.next_add_position + i) & mask) * 2;
+            self.output.output_accumulator[idx] = 0.0;
+            self.output.output_accumulator[idx + 1] = 0.0;
+        }
+    }
+
     pub(super) fn process_audio_block(&mut self) {
         self.retire_completed_crossfade_state();
         // EOS renders the active filter/crossfade snapshot. A pending tracking
@@ -832,12 +847,12 @@ impl BinauralDecoderPlugin {
             self.crossfade.crossfade_remaining > 0 && self.crossfade.crossfade_prev_state.is_some();
 
         if crossfading {
-            let prev = self
-                .crossfade
-                .crossfade_prev_state
-                .as_ref()
-                .unwrap()
-                .clone();
+            // crossfading already proved the previous snapshot exists;
+            // degrade to silence rather than panic if that ever breaks.
+            let Some(prev) = self.crossfade.crossfade_prev_state.as_ref().map(Arc::clone) else {
+                self.fail_audio_block();
+                return;
+            };
             let prev_filters = &prev.hrtf_filters_freq;
 
             self.analysis.sum_left.fill(Complex::new(0.0, 0.0));
@@ -865,14 +880,19 @@ impl BinauralDecoderPlugin {
                     &mut self.analysis.ifft_output_buf,
                 );
 
-                self.fft
+                if self
+                    .fft
                     .fft_r2c
                     .process_with_scratch(
                         &mut self.analysis.ifft_output_buf,
                         &mut self.analysis.temp_freq_buffer,
                         &mut self.analysis.temp_fft_scratch,
                     )
-                    .unwrap_or_else(|e| log::error!("[BinauralDecoder] FFT error: {e}"));
+                    .is_err()
+                {
+                    self.fail_audio_block();
+                    return;
+                }
 
                 // New filters
                 let hrtf_new = &filters[ch];
@@ -950,12 +970,18 @@ impl BinauralDecoderPlugin {
 
                 // RTPGHI phase reconstruction from interpolated magnitudes
                 // Safety: use_spectral already checked is_some() above.
-                let rtpghi_l = self.crossfade.rtpghi_left.as_mut().expect("checked above");
+                let Some(rtpghi_l) = self.crossfade.rtpghi_left.as_mut() else {
+                    self.fail_audio_block();
+                    return;
+                };
                 rtpghi_l.process_frame_into(
                     &self.crossfade.crossfade_mag_left[..freq_size],
                     &mut self.crossfade.crossfade_phase_left[..freq_size],
                 );
-                let rtpghi_r = self.crossfade.rtpghi_right.as_mut().expect("checked above");
+                let Some(rtpghi_r) = self.crossfade.rtpghi_right.as_mut() else {
+                    self.fail_audio_block();
+                    return;
+                };
                 rtpghi_r.process_frame_into(
                     &self.crossfade.crossfade_mag_right[..freq_size],
                     &mut self.crossfade.crossfade_phase_right[..freq_size],
@@ -1013,14 +1039,19 @@ impl BinauralDecoderPlugin {
                     &mut self.analysis.ifft_output_buf,
                 );
 
-                self.fft
+                if self
+                    .fft
                     .fft_r2c
                     .process_with_scratch(
                         &mut self.analysis.ifft_output_buf,
                         &mut self.analysis.temp_freq_buffer,
                         &mut self.analysis.temp_fft_scratch,
                     )
-                    .unwrap_or_else(|e| log::error!("[BinauralDecoder] FFT error: {e}"));
+                    .is_err()
+                {
+                    self.fail_audio_block();
+                    return;
+                }
                 let hrtf = &filters[ch];
                 complex_mul_add_simd(
                     &mut self.analysis.sum_left,
@@ -1050,14 +1081,19 @@ impl BinauralDecoderPlugin {
                 &mut self.analysis.ifft_output_buf,
             );
 
-            self.fft
+            if self
+                .fft
                 .fft_r2c
                 .process_with_scratch(
                     &mut self.analysis.ifft_output_buf,
                     &mut self.analysis.temp_freq_buffer,
                     &mut self.analysis.temp_fft_scratch,
                 )
-                .unwrap_or_else(|e| log::error!("[BinauralDecoder] FFT error: {e}"));
+                .is_err()
+            {
+                self.fail_audio_block();
+                return;
+            }
             complex_mul_add_simd(
                 &mut self.analysis.lfe_freq,
                 &self.analysis.temp_freq_buffer,
@@ -1068,14 +1104,19 @@ impl BinauralDecoderPlugin {
         // Left IFFT
         self.analysis.sum_left[0].im = 0.0;
         self.analysis.sum_left[freq_size - 1].im = 0.0;
-        self.fft
+        if self
+            .fft
             .fft_c2r
             .process_with_scratch(
                 &mut self.analysis.sum_left,
                 &mut self.analysis.ifft_output_buf,
                 &mut self.analysis.temp_fft_scratch,
             )
-            .unwrap_or_else(|e| log::error!("[BinauralDecoder] FFT error: {e}"));
+            .is_err()
+        {
+            self.fail_audio_block();
+            return;
+        }
         for i in 0..n {
             let idx = (self.output.next_add_position + i) & mask;
             self.output.output_accumulator[idx * 2] += self.analysis.ifft_output_buf[i] * scale;
@@ -1084,14 +1125,19 @@ impl BinauralDecoderPlugin {
         // Right IFFT
         self.analysis.sum_right[0].im = 0.0;
         self.analysis.sum_right[freq_size - 1].im = 0.0;
-        self.fft
+        if self
+            .fft
             .fft_c2r
             .process_with_scratch(
                 &mut self.analysis.sum_right,
                 &mut self.analysis.ifft_output_buf,
                 &mut self.analysis.temp_fft_scratch,
             )
-            .unwrap_or_else(|e| log::error!("[BinauralDecoder] FFT error: {e}"));
+            .is_err()
+        {
+            self.fail_audio_block();
+            return;
+        }
         for i in 0..n {
             let idx = (self.output.next_add_position + i) & mask;
             self.output.output_accumulator[idx * 2 + 1] += self.analysis.ifft_output_buf[i] * scale;
@@ -1101,14 +1147,19 @@ impl BinauralDecoderPlugin {
         if !self.coefficients.lfe_channels.is_empty() {
             self.analysis.lfe_freq[0].im = 0.0;
             self.analysis.lfe_freq[freq_size - 1].im = 0.0;
-            self.fft
+            if self
+                .fft
                 .fft_c2r
                 .process_with_scratch(
                     &mut self.analysis.lfe_freq,
                     &mut self.analysis.ifft_output_buf,
                     &mut self.analysis.temp_fft_scratch,
                 )
-                .unwrap_or_else(|e| log::error!("[BinauralDecoder] FFT error: {e}"));
+                .is_err()
+            {
+                self.fail_audio_block();
+                return;
+            }
             let lfe_g = scale * self.coefficients.lfe_gain;
             for i in 0..n {
                 let idx = (self.output.next_add_position + i) & mask;
