@@ -31,6 +31,7 @@ fn test_graph_mutation_sender_appends_plugin_before_process() {
 
     let input = vec![1.0, 2.0, 3.0, 4.0];
     let mut output = vec![0.0; 4];
+    g.settle_graph_mutations().unwrap();
     let frames = g.process(&input, &mut output).unwrap();
 
     assert_eq!(frames, 2);
@@ -60,6 +61,7 @@ fn test_graph_mutation_sender_reserves_node_ids_for_edges() {
 
     let input = vec![1.0, 2.0, 3.0, 4.0];
     let mut output = vec![0.0; 4];
+    g.settle_graph_mutations().unwrap();
     let frames = g.process(&input, &mut output).unwrap();
 
     assert_eq!(frames, 2);
@@ -88,6 +90,7 @@ fn test_graph_mutation_sender_reserves_add_plugin_ids_in_queue_order() {
 
     let input = vec![1.0, 2.0, 3.0, 4.0];
     let mut output = vec![0.0; 4];
+    g.settle_graph_mutations().unwrap();
     g.process(&input, &mut output).unwrap();
 
     assert_eq!(g.chain_nodes, vec![plugin_node]);
@@ -151,6 +154,7 @@ fn test_direct_dag_mutation_after_build_rebuilds_before_processing() {
 
     let input = vec![1.0, 2.0, 3.0, 4.0];
     let mut output = vec![0.0; 4];
+    g.settle_graph_mutations().unwrap();
     g.process(&input, &mut output).unwrap();
     assert_eq!(output, vec![2.0, 4.0, 6.0, 8.0]);
 
@@ -158,6 +162,7 @@ fn test_direct_dag_mutation_after_build_rebuilds_before_processing() {
         .add_node("second".into(), Box::new(ScalerPlugin::new(2, 3.0)))
         .unwrap();
     g.add_edge(GraphEdge::new(first, second)).unwrap();
+g.settle_graph_mutations().unwrap();
 
     g.process(&input, &mut output).unwrap();
     assert_eq!(output, vec![6.0, 12.0, 18.0, 24.0]);
@@ -288,6 +293,7 @@ fn test_bypass_plugin_passes_input_through() {
 
     let input = vec![1.0, 2.0, 3.0, 4.0]; // 2 frames, 2 channels
     let mut output = vec![0.0; 4];
+g.settle_graph_mutations().unwrap();
 
     // Without bypass: output should be doubled
     g.process(&input, &mut output).unwrap();
@@ -295,11 +301,13 @@ fn test_bypass_plugin_passes_input_through() {
 
     // Bypass the plugin
     g.bypass_plugin(0).unwrap();
+    g.settle_graph_mutations().unwrap();
     g.process(&input, &mut output).unwrap();
     assert_eq!(output, vec![1.0, 2.0, 3.0, 4.0]);
 
     // Unbypass: should double again
     g.unbypass_plugin(0).unwrap();
+    g.settle_graph_mutations().unwrap();
     g.process(&input, &mut output).unwrap();
     assert_eq!(output, vec![2.0, 4.0, 6.0, 8.0]);
 }
@@ -315,6 +323,7 @@ fn test_bypass_middle_of_chain() {
 
     let input = vec![1.0, 1.0]; // 1 frame, 2 channels
     let mut output = vec![0.0; 2];
+g.settle_graph_mutations().unwrap();
 
     // All active: 1 * 2 * 3 * 5 = 30
     g.process(&input, &mut output).unwrap();
@@ -322,6 +331,7 @@ fn test_bypass_middle_of_chain() {
 
     // Bypass middle (x3): 1 * 2 * 5 = 10
     g.bypass_plugin(1).unwrap();
+    g.settle_graph_mutations().unwrap();
     g.process(&input, &mut output).unwrap();
     assert_eq!(output, vec![10.0, 10.0]);
 }

@@ -1669,6 +1669,7 @@ fn merge_retention_overflow_fails_loudly_and_sticks_until_reset() {
     let mut rounds = 0;
     let trip = loop {
         rounds += 1;
+        host.settle_graph_mutations().unwrap();
         if let Err(message) = host.process(&input, &mut out) {
             break message;
         }
@@ -1678,12 +1679,14 @@ fn merge_retention_overflow_fails_loudly_and_sticks_until_reset() {
         );
     };
     println!("retention tripped loudly after {rounds} rounds: {trip}");
+    host.settle_graph_mutations().unwrap();
     // Sticky poison: process, drain, and build all refuse with the exact
     // documented messages until reset recovers.
     assert_eq!(
         host.process(&input, &mut out).unwrap_err(),
         "host merge retention overflowed; reset the host before further processing"
     );
+    host.settle_graph_mutations().unwrap();
     assert_eq!(
         host.drain(&mut out).unwrap_err(),
         "host merge retention overflowed; reset the host before further processing or drain"
@@ -1693,6 +1696,7 @@ fn merge_retention_overflow_fails_loudly_and_sticks_until_reset() {
         "host merge retention overflowed; reset the host before rebuilding"
     );
     host.reset();
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut out).unwrap();
     println!("retention poison cleared by reset; processing resumes");
 }

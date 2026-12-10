@@ -704,6 +704,9 @@ pub struct DawHost {
     /// chain-API order untouched.
     pub(super) chain_built: bool,
     pub(super) built: bool,
+    /// Test-only counter proving `build()` never runs from a processing entry.
+    #[cfg(test)]
+    pub(super) test_build_count: usize,
     pub(super) process_buffers: Option<ProcessBuffers<f32>>,
     pub(super) process_buffers_f64: Option<ProcessBuffers<f64>>,
     pub(super) predecessors: Vec<Vec<GraphEdge>>,
@@ -932,6 +935,8 @@ impl DawHost {
             chain_nodes: Vec::new(),
             chain_built: false,
             built: false,
+            #[cfg(test)]
+            test_build_count: 0,
             process_buffers: None,
             process_buffers_f64: None,
             predecessors: Vec::new(),
@@ -1484,6 +1489,10 @@ impl DawHost {
         self.ensure_sink_commands_allowed()?;
         // A failed rebuild must never leave the previous plan marked usable.
         self.built = false;
+        #[cfg(test)]
+        {
+            self.test_build_count = self.test_build_count.saturating_add(1);
+        }
         // Reject an unsupported host clock before any plugin is prepared at it.
         ExactRate::new(self.config.sample_rate)?;
         if self.merge_overflow_poisoned {
@@ -1724,8 +1733,14 @@ impl DawHost {
             // first-touch growth, never a new failure mode.
             let addressable = (isize::MAX as usize) / node.output_channels().max(1);
             let prepared = max_block_need.max(path_prepared).min(addressable);
-            node_buffers[id] = Some(NodeBuffer::<f32>::new(prepared, node.output_channels()));
-            node_buffers_f64[id] = Some(NodeBuffer::<f64>::new(prepared, node.output_channels()));
+            node_buffers[id] = Some(NodeBuffer::<f32>::try_new(
+                prepared,
+                node.output_channels(),
+            )?);
+            node_buffers_f64[id] = Some(NodeBuffer::<f64>::try_new(
+                prepared,
+                node.output_channels(),
+            )?);
         }
         // Cache per-node bypass flags before computing compensation delays
         // (compensation needs to know which nodes are bypassed for latency calculation)
@@ -3697,8 +3712,10 @@ impl DawHost {
     /// Move the graph-mutation producer out of the host.
     ///
     /// After this is called, use the returned `GraphMutationSender` from the
-    /// control/UI side. `DawHost` keeps the consumer, applies queued graph
-    /// changes before processing, and publishes the rebuilt topology snapshot.
+    /// control/UI side. `DawHost` keeps the consumer; queued graph changes
+    /// apply only inside `settle_graph_mutations()` on the control thread,
+    /// which also publishes the rebuilt topology snapshot. Processing
+    /// entries refuse while mutations are pending.
     pub fn take_graph_mutation_sender(&mut self) -> Option<GraphMutationSender> {
         if self.terminal_sink_lifecycle.is_some() {
             return None;
@@ -4287,7 +4304,7 @@ impl DawHost {
         })
     }
 
-    /// Queue a linear-chain plugin append for audio-thread application.
+    /// Queue a linear-chain plugin append; applied by `settle_graph_mutations()` on the control thread.
     pub fn queue_add_plugin(&mut self, plugin: Box<dyn Plugin>) -> Result<NodeId, String> {
         self.ensure_sink_commands_allowed()?;
         let id = self.reserve_node_id();
@@ -4295,7 +4312,7 @@ impl DawHost {
             .map(|()| id)
     }
 
-    /// Reserve a node id and queue a named node insertion for audio-thread application.
+    /// Reserve a node id and queue a named node insertion; applied by `settle_graph_mutations()` on the control thread.
     pub fn queue_add_node(
         &mut self,
         name: String,
@@ -4307,13 +4324,13 @@ impl DawHost {
             .map(|()| id)
     }
 
-    /// Queue an edge insertion for audio-thread application.
+    /// Queue an edge insertion; applied by `settle_graph_mutations()` on the control thread.
     pub fn queue_add_edge(&mut self, edge: GraphEdge) -> Result<(), String> {
         self.ensure_sink_commands_allowed()?;
         self.queue_graph_mutation(GraphMutation::AddEdge(edge))
     }
 
-    /// Queue a linear-chain plugin removal for audio-thread application.
+    /// Queue a linear-chain plugin removal; applied by `settle_graph_mutations()` on the control thread.
     pub fn queue_remove_plugin(&mut self, index: usize) -> Result<(), String> {
         self.ensure_sink_commands_allowed()?;
         self.queue_graph_mutation(GraphMutation::RemovePlugin { index })
@@ -4322,6 +4339,39 @@ impl DawHost {
     /// Number of graph mutations dropped because the RT queue was full.
     pub fn dropped_graph_mutations(&self) -> u64 {
         self.queue_state.dropped_graph_mutations
+    }
+
+    /// Test-only readback of the `build()` invocation counter.
+    #[cfg(test)]
+    pub(super) fn test_build_count(&self) -> usize {
+        self.test_build_count
+    }
+
+    /// Apply queued graph mutations and rebuild on the calling thread.
+    ///
+    /// Control thread only, between processing blocks: this may allocate
+    /// and topo-sort without bound, so it must never run inside `process`,
+    /// `process_unpadded`, `process_f64`, or `drain`. Those entries refuse
+    /// (silencing their output) while mutations are pending or the graph
+    /// is unbuilt, exactly like the terminal-sink entries; call this first.
+    pub fn settle_graph_mutations(&mut self) -> Result<(), String> {
+        self.drain_graph_mutations()?;
+        if !self.built {
+            self.build()?;
+        }
+        Ok(())
+    }
+
+    /// Processing-thread preflight: settled graphs only, never builds.
+    fn ensure_settled_for_processing(&self) -> Result<(), String> {
+        if !self.built || !self.queues.graph_mutation_rx.is_empty() {
+            return Err(
+                "host graph must be settled on the control thread before processing; \
+                 call settle_graph_mutations() between blocks"
+                    .into(),
+            );
+        }
+        Ok(())
     }
 
     pub(super) fn drain_graph_mutations(&mut self) -> Result<(), String> {
@@ -4467,9 +4517,9 @@ impl DawHost {
         if self.terminal_sink_lifecycle.is_some() || self.has_advertised_terminal_sink() {
             return Err("terminal sink graphs require explicit process_to_sink processing".into());
         }
-        self.drain_graph_mutations()?;
-        if !self.built {
-            self.build()?;
+        if let Err(err) = self.ensure_settled_for_processing() {
+            output.fill(0.0);
+            return Err(err);
         }
         self.validate_negotiated_input_frames(input.len() / self.input_channels())?;
         self.preflight_process_horizon(input.len() / self.input_channels())?;
@@ -4518,9 +4568,9 @@ impl DawHost {
         if self.terminal_sink_lifecycle.is_some() || self.has_advertised_terminal_sink() {
             return Err("terminal sink graphs require explicit process_to_sink processing".into());
         }
-        self.drain_graph_mutations()?;
-        if !self.built {
-            self.build()?;
+        if let Err(err) = self.ensure_settled_for_processing() {
+            output.fill(0.0);
+            return Err(err);
         }
         self.validate_negotiated_input_frames(input.len() / self.input_channels())?;
         self.preflight_process_horizon(input.len() / self.input_channels())?;
@@ -5453,9 +5503,9 @@ impl DawHost {
         if self.terminal_sink_lifecycle.is_some() || self.has_advertised_terminal_sink() {
             return Err("terminal sink graphs require explicit drain_to_sink handling".into());
         }
-        self.drain_graph_mutations()?;
-        if !self.built {
-            self.build()?;
+        if let Err(err) = self.ensure_settled_for_processing() {
+            output.fill(0.0);
+            return Err(err);
         }
         let drain_horizon = self
             .chain_envelope_prep_frames()
@@ -7855,7 +7905,7 @@ impl DawHost {
         let mut guard = BufferGuard::take(&mut self.process_buffers);
         let bufs = guard.get_mut();
         for nb in bufs.node_buffers.iter_mut().flatten() {
-            nb.ensure_capacity(nf.max(max_of));
+            nb.ensure_capacity(nf.max(max_of))?;
             nb.clear();
         }
         ensure_len(&mut bufs.scratch_input, input.len());
@@ -8746,9 +8796,9 @@ impl DawHost {
                 "terminal sink graphs do not support process_f64; use process_to_sink".into(),
             );
         }
-        self.drain_graph_mutations()?;
-        if !self.built {
-            self.build()?;
+        if let Err(err) = self.ensure_settled_for_processing() {
+            output.fill(0.0);
+            return Err(err);
         }
         self.validate_negotiated_input_frames(input.len() / self.input_channels())?;
         self.preflight_process_horizon(input.len() / self.input_channels())?;
@@ -9001,7 +9051,7 @@ impl DawHost {
         let mut guard = BufferGuard::take(&mut self.process_buffers_f64);
         let bufs = guard.get_mut();
         for nb in bufs.node_buffers.iter_mut().flatten() {
-            nb.ensure_capacity(nf.max(max_of));
+            nb.ensure_capacity(nf.max(max_of))?;
             nb.clear();
         }
         ensure_len(&mut bufs.scratch_input, input.len());
@@ -9371,6 +9421,26 @@ impl DawHost {
             return None;
         }
 
+        // Soundness of the raw-pointer dispatch below rests on each stage
+        // node appearing at most once, so no two rayon workers can alias
+        // the same plugin, node-buffer, or scratch slot. Topo-sort
+        // guarantees it; verify allocation-free instead of trusting it.
+        let duplicate = stage
+            .nodes
+            .iter()
+            .enumerate()
+            .any(|(index, nid)| stage.nodes[..index].contains(nid));
+        debug_assert!(
+            !duplicate,
+            "parallel stage contains a duplicate node id: {:?}",
+            stage.nodes
+        );
+        if duplicate {
+            return Some(Err(
+                "parallel stage contains a duplicate node id; refusing aliased dispatch".into(),
+            ));
+        }
+
         let plugins_addr = plugins.as_mut_ptr() as usize;
         let node_buffers_addr = bufs.node_buffers.as_mut_ptr() as usize;
         let scratch_addr = bufs.parallel_scratch.as_mut_ptr() as usize;
@@ -9407,7 +9477,9 @@ impl DawHost {
                                 format!("Missing predecessor buffer for node {}", edge.from_node)
                             })?;
                         let source_data = source.read();
-                        let input_len = cf * node.input_channels();
+                        let input_len = cf.checked_mul(node.input_channels()).ok_or_else(|| {
+                            format!("parallel stage input extent overflow for node {nid}")
+                        })?;
                         ensure_len(merge_buffer, input_len);
                         merge_buffer[..input_len].fill(0.0);
                         let route_channels = source.num_channels.min(node.input_channels());
@@ -9429,11 +9501,15 @@ impl DawHost {
                     let out_frames = if bypassed.get(nid).copied().unwrap_or(false) {
                         node_buffer_slot
                             .as_mut()
-                            .unwrap()
+                            .ok_or_else(|| {
+                                format!("Missing node buffer for node {nid} during parallel stage")
+                            })?
                             .write(&scratch_input[..in_len]);
                         cf
                     } else {
-                        let plugin = plugin_slot.as_mut().unwrap();
+                        let plugin = plugin_slot.as_mut().ok_or_else(|| {
+                            format!("Missing plugin for node {nid} during parallel stage")
+                        })?;
                         let context = ProcessContext::new(sample_rate, cf)
                             .with_sample_position(sample_position);
                         let max_output_frames = Self::plugin_output_frames_for_input_isolated(
@@ -9442,7 +9518,11 @@ impl DawHost {
                             &node.name,
                             cf,
                         );
-                        let output_len = max_output_frames * node.output_channels();
+                        let output_len = max_output_frames
+                            .checked_mul(node.output_channels())
+                            .ok_or_else(|| {
+                                format!("parallel stage output extent overflow for node {nid}")
+                            })?;
                         ensure_len(scratch_output, output_len);
                         let outcome = Self::process_plugin_f32_isolated(
                             plugin.as_mut(),
@@ -9459,10 +9539,17 @@ impl DawHost {
                             ));
                         }
                         let frames = outcome.frames;
+                        let written = frames
+                            .checked_mul(node.output_channels())
+                            .ok_or_else(|| {
+                                format!("parallel stage written extent overflow for node {nid}")
+                            })?;
                         node_buffer_slot
                             .as_mut()
-                            .unwrap()
-                            .write(&scratch_output[..frames * node.output_channels()]);
+                            .ok_or_else(|| {
+                                format!("Missing node buffer for node {nid} during parallel stage")
+                            })?
+                            .write(&scratch_output[..written]);
                         frames
                     };
                     Ok::<usize, String>(out_frames)
@@ -10031,7 +10118,7 @@ impl DawHost {
                     dest_offset,
                     delay_scratch,
                     compensation_delays,
-                );
+                )?;
             } else {
                 let route_channels = sb.num_channels.min(available_dest_channels);
                 let ms = nf * route_channels;
@@ -10046,7 +10133,7 @@ impl DawHost {
                         dest_offset,
                         delay_scratch,
                         compensation_delays,
-                    );
+                    )?;
                 } else {
                     ensure_len(cmb, ms);
                     for f in 0..nf {
@@ -10071,7 +10158,7 @@ impl DawHost {
                         dest_offset,
                         delay_scratch,
                         compensation_delays,
-                    );
+                    )?;
                 }
             }
         }
@@ -10126,13 +10213,17 @@ impl DawHost {
         dest_offset: usize,
         delay_scratch: &mut Vec<T>,
         compensation_delays: &mut CompensationDelays<T>,
-    ) {
+    ) -> Result<(), String> {
         if let Some(delay_buf) = compensation_delays.get_mut_edge(edge.id) {
             // Process frame-by-frame through the compensation delay.
             // delay_scratch is split: first `total` samples for output,
             // next `channels` samples as a reusable silence frame.
-            let total = num_frames * channels;
-            let needed = total + channels;
+            let total = num_frames
+                .checked_mul(channels)
+                .ok_or_else(|| "compensation delay sample extent overflow".to_string())?;
+            let needed = total
+                .checked_add(channels)
+                .ok_or_else(|| "compensation delay scratch extent overflow".to_string())?;
             if delay_scratch.len() < needed {
                 delay_scratch.resize(needed, T::default());
             }
@@ -10170,6 +10261,7 @@ impl DawHost {
                 num_frames,
             );
         }
+        Ok(())
     }
 
     pub(super) fn sum_interleaved_at<T: AudioSample>(

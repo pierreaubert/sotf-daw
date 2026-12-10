@@ -8,12 +8,15 @@ pub(super) struct NodeBuffer<T: AudioSample> {
 }
 
 impl<T: AudioSample> NodeBuffer<T> {
-    pub(super) fn new(num_frames: usize, num_channels: usize) -> Self {
-        Self {
-            data: vec![T::default(); num_frames * num_channels],
+    pub(super) fn try_new(num_frames: usize, num_channels: usize) -> Result<Self, String> {
+        let samples = num_frames
+            .checked_mul(num_channels)
+            .ok_or_else(|| "node buffer sample extent overflow".to_string())?;
+        Ok(Self {
+            data: vec![T::default(); samples],
             actual_len: 0,
             num_channels,
-        }
+        })
     }
     pub(super) fn write(&mut self, data: &[T]) {
         ensure_len(&mut self.data, data.len());
@@ -30,8 +33,11 @@ impl<T: AudioSample> NodeBuffer<T> {
     pub(super) fn clear(&mut self) {
         self.actual_len = 0;
     }
-    pub(super) fn ensure_capacity(&mut self, num_frames: usize) {
-        let required = num_frames * self.num_channels;
+    pub(super) fn ensure_capacity(&mut self, num_frames: usize) -> Result<(), String> {
+        let required = num_frames
+            .checked_mul(self.num_channels)
+            .ok_or_else(|| "node buffer capacity extent overflow".to_string())?;
         ensure_len(&mut self.data, required);
+        Ok(())
     }
 }

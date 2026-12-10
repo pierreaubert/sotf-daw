@@ -107,6 +107,7 @@ fn bypassed_middle_plugin_is_elided_without_a_call() {
 
     let input = vec![1.0_f32; 8];
     let mut output = vec![0.0_f32; 8];
+    host.settle_graph_mutations().unwrap();
     let frames = host.process(&input, &mut output).unwrap();
 
     assert_eq!(frames, 4);

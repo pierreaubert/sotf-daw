@@ -40,6 +40,7 @@ mod playback_context_recorder_plugin;
 mod prefers_oversampling_plugin;
 mod process_over_report;
 mod process_unpadded_counts;
+mod rt_build_placement;
 mod scaler_plugin;
 mod sidechain_in_place_plugin;
 mod state_dependent_drain_bounds;
@@ -58,6 +59,7 @@ fn test_pluginhost_api_empty_graph() {
     let mut g = DawHost::new(2, 48000);
     let i = vec![1.0; 96];
     let mut o = vec![0.0; 96];
+    g.settle_graph_mutations().unwrap();
     assert!(g.process(&i, &mut o).is_ok());
     assert_eq!(o, i);
 }
@@ -67,12 +69,14 @@ fn host_rejects_non_finite_input_without_poisoning_later_blocks() {
     let mut host = DawHost::new(2, 48_000);
     let input = [0.25, f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
     let mut output = [1.0; 4];
+host.settle_graph_mutations().unwrap();
 
     let error = host.process(&input, &mut output).unwrap_err();
     assert!(error.contains("non-finite sample at index 1"), "{error}");
     assert_eq!(output, [0.0; 4]);
 
     let recovered_input = [0.25, -0.5, 0.75, -1.0];
+    host.settle_graph_mutations().unwrap();
     let frames = host.process(&recovered_input, &mut output).unwrap();
     assert_eq!(frames, 2);
     assert_eq!(output, recovered_input);
@@ -83,6 +87,7 @@ fn f64_host_rejects_non_finite_input_with_silent_output() {
     let mut host = DawHost::new(2, 48_000);
     let input = [0.25, f64::NAN, 0.75, -1.0];
     let mut output = [1.0; 4];
+host.settle_graph_mutations().unwrap();
 
     let error = host.process_f64(&input, &mut output).unwrap_err();
     assert!(error.contains("non-finite sample at index 1"), "{error}");
@@ -94,6 +99,7 @@ fn test_process_f64_empty_graph() {
     let mut g = DawHost::new(2, 48000);
     let input = vec![0.25_f64, -0.5, 1.0, -1.0];
     let mut output = vec![0.0_f64; input.len()];
+    g.settle_graph_mutations().unwrap();
     let frames = g.process_f64(&input, &mut output).unwrap();
     assert_eq!(frames, 2);
     assert_eq!(output, input);
@@ -1213,7 +1219,7 @@ fn test_bypass_oob_returns_error() {
 
 #[test]
 fn node_buffer_read_returns_empty_after_clear() {
-    let mut buf = NodeBuffer::new(128, 2);
+    let mut buf = NodeBuffer::try_new(128, 2).unwrap();
     // Write some data
     buf.write(&[1.0, 2.0, 3.0, 4.0]);
     assert_eq!(buf.read().len(), 4);
@@ -1407,6 +1413,7 @@ fn compiled_linear_unity_gain_region_does_not_overwrite_final_plugin_output() {
     host.add_plugin(Box::new(LinearDouble)).unwrap();
     let input = [0.25_f32, -0.5, 0.75, -0.25];
     let mut output = [0.0_f32; 4];
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
     assert_eq!(
         output,

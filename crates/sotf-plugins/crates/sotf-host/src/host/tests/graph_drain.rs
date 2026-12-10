@@ -1365,6 +1365,7 @@ fn unsupported_geometry_fails_loudly() {
     let (mut host, _, _, _) = keyed_graph(4, 4, 4);
     host.set_bypass_state(4, true);
     let mut output = vec![0.0; 64];
+    host.settle_graph_mutations().unwrap();
     let error = host.drain(&mut output).unwrap_err();
     assert!(
         error.contains("cannot bypass width-changing"),
@@ -1387,8 +1388,10 @@ fn unsupported_geometry_fails_loudly() {
     host.build().unwrap();
     let input = vec![0.25; 16];
     let mut output = vec![0.0; 16 * host.output_channels()];
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
     let mut tail = vec![0.0; 64];
+    host.settle_graph_mutations().unwrap();
     let error = host.drain(&mut tail).unwrap_err();
     assert!(error.contains("output width"), "unexpected error: {error}");
 }

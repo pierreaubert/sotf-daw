@@ -125,6 +125,7 @@ fn drain_suppresses_bypassed_upstream_tail() {
     assert_eq!(host.drain_output_frames_max(), 1);
 
     let mut output = [f32::NAN; 1];
+    host.settle_graph_mutations().unwrap();
     let result = host.drain(&mut output).unwrap();
     assert_eq!(result.frames, 1);
     assert!(result.complete);
@@ -151,10 +152,12 @@ fn drain_passes_tail_through_bypassed_downstream_unchanged() {
     assert_eq!(host.drain_output_frames_max(), 2);
 
     let mut output = [f32::NAN; 4];
+    host.settle_graph_mutations().unwrap();
     let first = host.drain(&mut output).unwrap();
     assert_eq!(first.frames, 2);
     assert!(!first.complete);
     assert_eq!(output, [0.25, -0.5, 0.75, -1.0]);
+    host.settle_graph_mutations().unwrap();
     let last = host.drain(&mut output).unwrap();
     assert_eq!(last.frames, 1);
     assert!(last.complete);
@@ -179,10 +182,12 @@ fn drain_preserves_active_downstream_processing_after_bypassed_middle() {
     assert_eq!(host.drain_output_frames_max(), 2);
 
     let mut output = [f32::NAN; 2];
+    host.settle_graph_mutations().unwrap();
     let upstream_tail = host.drain(&mut output).unwrap();
     assert_eq!(upstream_tail.frames, 2);
     assert!(!upstream_tail.complete);
     assert_eq!(output, [0.5, -1.0]);
+    host.settle_graph_mutations().unwrap();
     let final_tail = host.drain(&mut output).unwrap();
     assert_eq!(final_tail.frames, 1);
     assert!(final_tail.complete);
@@ -201,6 +206,7 @@ fn drain_all_bypassed_is_immediately_complete() {
     host.add_plugin(Box::new(plugin)).unwrap();
     host.bypass_plugin(0).unwrap();
     assert_eq!(host.drain_output_frames_max(), 0);
+    host.settle_graph_mutations().unwrap();
     let result = host.drain(&mut []).unwrap();
     assert_eq!(result.frames, 0);
     assert!(result.complete);
@@ -279,12 +285,14 @@ fn drain_preflight_uses_capacity_after_queued_graph_adoption() {
     downstream.frame_ratio = 2;
     let downstream_calls = Arc::clone(&downstream.calls);
     host.queue_add_plugin(Box::new(downstream)).unwrap();
+host.settle_graph_mutations().unwrap();
 
     assert!(host.drain(&mut [12345.0; 2]).is_err());
     assert_eq!(source_calls.drain.load(Ordering::Relaxed), 0);
     assert_eq!(downstream_calls.process.load(Ordering::Relaxed), 0);
     assert_eq!(host.drain_output_frames_max(), 4);
     let mut output = [12345.0; 4];
+    host.settle_graph_mutations().unwrap();
     assert_eq!(host.drain(&mut output).unwrap().frames, 4);
     assert_eq!(output, [0.5, 0.5, 1.0, 1.0]);
 }
@@ -306,11 +314,13 @@ fn drain_requires_advertised_capacity_even_for_short_final_tail() {
 #[test]
 fn drain_empty_graph_and_zero_capacity_complete_without_storage() {
     let mut empty = DawHost::new(2, 48_000);
+    empty.settle_graph_mutations().unwrap();
     assert!(empty.drain(&mut []).unwrap().complete);
     let mut complete = DawHost::new(2, 48_000);
     complete
         .add_plugin(Box::new(TailPlugin::new(2, 1.0, Vec::new())))
         .unwrap();
+    complete.settle_graph_mutations().unwrap();
     assert_eq!(complete.drain_output_frames_max(), 0);
     assert!(complete.drain(&mut []).unwrap().complete);
     assert!(complete.drain(&mut []).unwrap().complete);

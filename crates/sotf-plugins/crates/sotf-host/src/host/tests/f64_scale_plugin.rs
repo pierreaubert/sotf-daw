@@ -85,6 +85,7 @@ fn test_process_f64_uses_native_chain_when_supported() {
 
     let input = vec![0.25_f64, -0.5, 1.0, -1.0];
     let mut output = vec![0.0_f64; input.len()];
+    g.settle_graph_mutations().unwrap();
     let frames = g.process_f64(&input, &mut output).unwrap();
 
     assert_eq!(frames, 2);

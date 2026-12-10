@@ -141,8 +141,10 @@ fn declared_quota_rejects_next_call_without_rearming_or_invoking_dsp() {
         let calls = Arc::clone(&plugin.calls);
         host.add_plugin(Box::new(plugin)).unwrap();
         for _ in 0..3 {
+            host.settle_graph_mutations().unwrap();
             assert!(!host.drain(&mut [0.0]).unwrap().complete);
         }
+        host.settle_graph_mutations().unwrap();
         assert!(
             host.drain(&mut [0.0])
                 .unwrap_err()
@@ -163,10 +165,15 @@ fn completed_prefix_and_terminal_complete_are_not_reentered() {
     let last_calls = Arc::clone(&last.calls);
     host.add_plugin(Box::new(first)).unwrap();
     host.add_plugin(Box::new(last)).unwrap();
+    host.settle_graph_mutations().unwrap();
     assert!(!host.drain(&mut [0.0]).unwrap().complete);
+    host.settle_graph_mutations().unwrap();
     assert!(!host.drain(&mut [0.0]).unwrap().complete);
+    host.settle_graph_mutations().unwrap();
     assert!(!host.drain(&mut [0.0]).unwrap().complete);
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut [0.0]).unwrap().complete);
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut []).unwrap().complete);
     assert_eq!(first_calls.drain.load(Ordering::Relaxed), 1);
     assert_eq!(last_calls.drain.load(Ordering::Relaxed), 3);
@@ -178,9 +185,11 @@ fn preparation_follows_capacity_validation_and_precedes_bound_snapshot() {
     let plugin = WorkPlugin::new(1, Some(1), true);
     let calls = Arc::clone(&plugin.calls);
     host.add_plugin(Box::new(plugin)).unwrap();
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut []).is_err());
     assert_eq!(calls.begin.load(Ordering::Relaxed), 0);
     assert_eq!(calls.bounds.load(Ordering::Relaxed), 0);
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut [0.0]).unwrap().complete);
     assert_eq!(calls.begin.load(Ordering::Relaxed), 1);
     assert_eq!(calls.bounds.load(Ordering::Relaxed), 1);
@@ -200,6 +209,7 @@ fn finite_long_tail_and_aggregate_chain_can_exceed_legacy_global_limit() {
         }
         let mut complete = false;
         for _ in 0..steps * count {
+            host.settle_graph_mutations().unwrap();
             if host.drain(&mut [0.0]).unwrap().complete {
                 complete = true;
                 break;
@@ -221,9 +231,11 @@ fn unknown_positive_and_zero_output_plugins_stop_after_4096_successes() {
         let calls = Arc::clone(&plugin.calls);
         host.add_plugin(Box::new(plugin)).unwrap();
         for _ in 0..4096 {
+            host.settle_graph_mutations().unwrap();
             assert!(!host.drain(&mut [0.0]).unwrap().complete);
         }
         for _ in 0..2 {
+            host.settle_graph_mutations().unwrap();
             assert!(
                 host.drain(&mut [0.0])
                     .unwrap_err()
@@ -244,6 +256,7 @@ fn accepted_active_controls_rearm_but_unrelated_rejected_and_reads_do_not() {
     let calls = Arc::clone(&active.calls);
     host.add_plugin(Box::new(first)).unwrap();
     host.add_plugin(Box::new(active)).unwrap();
+    host.settle_graph_mutations().unwrap();
     assert!(!host.drain(&mut [0.0]).unwrap().complete);
     host.set_plugin_parameter_immediate(0, "restart", ParameterValue::Bool(true))
         .unwrap();
@@ -255,15 +268,20 @@ fn accepted_active_controls_rearm_but_unrelated_rejected_and_reads_do_not() {
         host.validate_plugin_parameter(1, "restart", &ParameterValue::Bool(true))
             .is_ok()
     );
+    host.settle_graph_mutations().unwrap();
     assert!(!host.drain(&mut [0.0]).unwrap().complete);
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut [0.0]).is_err());
     assert_eq!(calls.bounds.load(Ordering::Relaxed), 1);
     assert_eq!(first_calls.drain.load(Ordering::Relaxed), 1);
     // Queued action is accepted at the next EOS boundary; getter remains false.
     host.set_plugin_parameter(1, "restart", ParameterValue::Bool(true))
         .unwrap();
+    host.settle_graph_mutations().unwrap();
     assert!(!host.drain(&mut [0.0]).unwrap().complete);
+    host.settle_graph_mutations().unwrap();
     assert!(!host.drain(&mut [0.0]).unwrap().complete);
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut [0.0]).is_err());
     assert_eq!(calls.bounds.load(Ordering::Relaxed), 2);
     assert_eq!(calls.begin.load(Ordering::Relaxed), 1);
@@ -276,8 +294,11 @@ fn native_error_and_invalid_capacity_do_not_burn_success_quota() {
     plugin.error_once = true;
     let calls = Arc::clone(&plugin.calls);
     host.add_plugin(Box::new(plugin)).unwrap();
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut [0.0]).unwrap_err().contains("retryable"));
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut []).is_err());
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut [0.0]).unwrap().complete);
     assert_eq!(calls.drain.load(Ordering::Relaxed), 1);
     assert_eq!(calls.bounds.load(Ordering::Relaxed), 1);
@@ -295,13 +316,16 @@ fn absorbed_upstream_output_completes_prefix_and_retains_rate_clock() {
     host.add_plugin(Box::new(first)).unwrap();
     host.add_plugin(Box::new(last)).unwrap();
     for _ in 0..3 {
+        host.settle_graph_mutations().unwrap();
         let result = host.drain(&mut [0.0]).unwrap();
         assert_eq!(result.frames, 0);
         assert!(!result.complete);
     }
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut [0.0]).unwrap().complete);
     assert_eq!(first_calls.drain.load(Ordering::Relaxed), 2);
     host.reset();
+    host.settle_graph_mutations().unwrap();
     assert!(!host.drain(&mut [0.0]).unwrap().complete);
     assert_eq!(first_calls.begin.load(Ordering::Relaxed), 2);
 }
@@ -312,20 +336,26 @@ fn rejected_host_rate_and_rebuild_do_not_refresh_quota_but_graph_replacement_doe
     let plugin = WorkPlugin::new(10, Some(2), false);
     let calls = Arc::clone(&plugin.calls);
     host.add_plugin(Box::new(plugin)).unwrap();
+    host.settle_graph_mutations().unwrap();
     assert!(!host.drain(&mut [0.0]).unwrap().complete);
     host.config.sample_rate = 0.0;
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut [0.0]).is_err());
     host.config.sample_rate = 48_000.0;
     host.build().unwrap();
+    host.settle_graph_mutations().unwrap();
     assert!(!host.drain(&mut [0.0]).unwrap().complete);
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut [0.0]).is_err());
     assert_eq!(calls.bounds.load(Ordering::Relaxed), 1);
     host.remove_plugin(0).unwrap();
     host.add_plugin(Box::new(WorkPlugin::new(3, Some(3), true)))
         .unwrap();
     for _ in 0..2 {
+        host.settle_graph_mutations().unwrap();
         assert!(!host.drain(&mut [0.0]).unwrap().complete);
     }
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut [0.0]).unwrap().complete);
 }
 
@@ -338,8 +368,11 @@ fn downstream_error_still_charges_the_successful_native_drain_call() {
     downstream.process_error_once = true;
     host.add_plugin(Box::new(first)).unwrap();
     host.add_plugin(Box::new(downstream)).unwrap();
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut [0.0]).unwrap_err().contains("downstream"));
+    host.settle_graph_mutations().unwrap();
     assert!(!host.drain(&mut [0.0]).unwrap().complete);
+    host.settle_graph_mutations().unwrap();
     assert!(
         host.drain(&mut [0.0])
             .unwrap_err()
@@ -358,15 +391,20 @@ fn accepted_f32_and_f64_input_rearm_a_completed_stream() {
     for epoch in 0..3 {
         match epoch {
             1 => {
+                host.settle_graph_mutations().unwrap();
                 host.process(&[0.25], &mut [0.0]).unwrap();
             }
             2 => {
+                host.settle_graph_mutations().unwrap();
                 host.process_f64(&[0.25], &mut [0.0]).unwrap();
             }
             _ => {}
         }
+        host.settle_graph_mutations().unwrap();
         assert!(!host.drain(&mut [0.0]).unwrap().complete);
+        host.settle_graph_mutations().unwrap();
         assert!(host.drain(&mut [0.0]).unwrap().complete);
+        host.settle_graph_mutations().unwrap();
         assert!(host.drain(&mut []).unwrap().complete);
     }
     assert_eq!(calls.begin.load(Ordering::Relaxed), 3);
@@ -380,17 +418,23 @@ fn only_actual_bypass_changes_reset_the_epoch() {
     let plugin = WorkPlugin::new(10, Some(2), true);
     let calls = Arc::clone(&plugin.calls);
     host.add_plugin(Box::new(plugin)).unwrap();
+    host.settle_graph_mutations().unwrap();
     assert!(!host.drain(&mut [0.0]).unwrap().complete);
     host.unbypass_plugin(0).unwrap();
+    host.settle_graph_mutations().unwrap();
     assert!(!host.drain(&mut [0.0]).unwrap().complete);
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut [0.0]).is_err());
     assert_eq!(calls.bounds.load(Ordering::Relaxed), 1);
     host.bypass_plugin(0).unwrap();
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut [0.0]).unwrap().complete);
     host.unbypass_plugin(0).unwrap();
     for _ in 0..2 {
+        host.settle_graph_mutations().unwrap();
         assert!(!host.drain(&mut [0.0]).unwrap().complete);
     }
+    host.settle_graph_mutations().unwrap();
     assert!(host.drain(&mut [0.0]).is_err());
     assert_eq!(calls.bounds.load(Ordering::Relaxed), 2);
 }
