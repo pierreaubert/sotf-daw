@@ -9,11 +9,21 @@ use super::error::DriverError;
 
 /// Fallback driver when no platform driver is available.
 ///
-/// Returns `platform_supported: false` and reads zero frames.
-/// This allows the daemon to compile and run on any platform,
-/// gracefully degrading when no capture driver exists.
+/// Reports `platform_supported: false`, reads zero frames, and refuses to
+/// fake success: `initialize`, `request_config`, and publishing engine
+/// readiness all fail with `DriverError::NotAvailable`, mirroring the
+/// honest `Err(Unsupported)` stubs in sotf-media-controls. The daemon can
+/// still hold it for status-only queries, but it must never present the
+/// null backend as a working capture driver.
 #[derive(Debug)]
 pub struct NullDriver;
+
+const NOT_AVAILABLE_MESSAGE: &str =
+    "no platform audio driver available on this platform; audio capture is unavailable";
+
+fn not_available() -> DriverError {
+    DriverError::not_available(NOT_AVAILABLE_MESSAGE)
+}
 
 impl NullDriver {
     pub fn new() -> Self {
@@ -29,8 +39,8 @@ impl Default for NullDriver {
 
 impl AudioDriver for NullDriver {
     fn initialize(&mut self) -> Result<(), DriverError> {
-        log::debug!("[NullDriver] No platform audio driver available");
-        Ok(())
+        log::warn!("[NullDriver] {NOT_AVAILABLE_MESSAGE}");
+        Err(not_available())
     }
 
     fn shutdown(&mut self) {}
@@ -56,10 +66,9 @@ impl AudioDriver for NullDriver {
     }
 
     fn request_config(&mut self, _config: DriverConfig) -> ConfigResult {
-        // Unsupported platforms intentionally degrade to a silent no-op. The
-        // null driver has no transport to negotiate, but rejecting a benign
-        // configuration request would make the fallback unusable.
-        ConfigResult::Accepted
+        // No transport exists to negotiate or apply the requested values,
+        // so accepting the request would fake a working configuration.
+        ConfigResult::Error(not_available())
     }
 
     fn poll_config_change(&mut self) -> Option<DriverConfig> {
@@ -69,5 +78,19 @@ impl AudioDriver for NullDriver {
     fn acknowledge_config_change(&mut self, _actual: DriverConfig, _result: ConfigResult) {}
 
     fn set_engine_ready(&mut self, _ready: bool) {}
+
+    fn set_engine_ready_checked(&mut self, ready: bool) -> Result<(), DriverError> {
+        // There is no transport to publish readiness to. Marking the engine
+        // not-ready is already the true state, so only ready=true can fail.
+        if ready {
+            Err(not_available())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn engine_ready_matches(&self, ready: bool) -> bool {
+        !ready
+    }
 }
 
