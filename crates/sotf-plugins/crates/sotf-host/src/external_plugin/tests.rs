@@ -8,7 +8,7 @@ use super::plugin::plugin_format_capabilities;
 use super::plugin_descriptor::PluginDescriptor;
 use super::plugin_format::PluginFormat;
 use super::plugin_scan_summary::PluginScanSummary;
-use super::plugin_scanner::PluginScanner;
+use super::plugin_scanner::{MAX_SCAN_DEPTH, PluginScanner};
 use super::types::ExternalHostingBackend;
 use super::types::ExternalPluginSandboxMode;
 use super::types::PluginScanStatus;
@@ -785,6 +785,72 @@ fn test_plugin_scanner_scan_path_rejects_format_mismatch() {
 
     assert!(err.contains("not Vst3"));
     assert!(scanner.plugins.is_empty());
+}
+
+#[test]
+fn test_plugin_scanner_scan_stops_beyond_max_depth() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("shallow.clap"), b"stub plugin").unwrap();
+    // A chain far deeper than any legitimate vendor grouping of plugin
+    // bundles below a scan root. The unbounded walk used to find this.
+    let mut deep = dir.path().to_path_buf();
+    for _ in 0..64 {
+        deep.push("level");
+    }
+    fs::create_dir_all(&deep).unwrap();
+    fs::write(deep.join("deep.clap"), b"stub plugin").unwrap();
+
+    let mut scanner = PluginScanner::new();
+    scanner.scan_directory(dir.path(), PluginFormat::Clap);
+
+    assert_eq!(scanner.plugins.len(), 1);
+    assert_eq!(scanner.plugins[0].name, "shallow");
+}
+
+#[test]
+fn test_plugin_scanner_scan_depth_boundary() {
+    let dir = tempfile::tempdir().unwrap();
+    // A plugin file inside exactly MAX_SCAN_DEPTH container directories
+    // below the scan root is still found.
+    let mut at_bound = dir.path().to_path_buf();
+    for _ in 0..MAX_SCAN_DEPTH {
+        at_bound.push("level");
+    }
+    fs::create_dir_all(&at_bound).unwrap();
+    fs::write(at_bound.join("at-bound.clap"), b"stub plugin").unwrap();
+    // One container level deeper is past the bound and is not found.
+    let beyond_bound = at_bound.join("level");
+    fs::create_dir_all(&beyond_bound).unwrap();
+    fs::write(beyond_bound.join("beyond-bound.clap"), b"stub plugin").unwrap();
+
+    let mut scanner = PluginScanner::new();
+    scanner.scan_directory(dir.path(), PluginFormat::Clap);
+
+    assert_eq!(scanner.plugins.len(), 1);
+    assert_eq!(scanner.plugins[0].name, "at-bound");
+}
+
+#[cfg(unix)]
+#[test]
+fn test_plugin_scanner_scan_symlink_cycle_terminates() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("real.clap"), b"stub plugin").unwrap();
+    let inner = dir.path().join("inner");
+    fs::create_dir_all(&inner).unwrap();
+    fs::write(inner.join("inner.clap"), b"stub plugin").unwrap();
+    // A symlink back to the scan root forms a cycle if followed; a symlink
+    // to a sibling directory must not duplicate its plugins either. The
+    // walk has never followed symlinked directories, and must keep not
+    // doing so explicitly.
+    std::os::unix::fs::symlink(dir.path(), dir.path().join("loop")).unwrap();
+    std::os::unix::fs::symlink(&inner, dir.path().join("alias")).unwrap();
+
+    let mut scanner = PluginScanner::new();
+    scanner.scan_directory(dir.path(), PluginFormat::Clap);
+
+    let mut names: Vec<&str> = scanner.plugins.iter().map(|p| p.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["inner", "real"]);
 }
 
 #[test]

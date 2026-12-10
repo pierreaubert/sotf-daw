@@ -9,6 +9,24 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Maximum number of subdirectory levels below a scan root that the scan
+/// walk descends into.
+///
+/// Only plain container directories count toward this depth: a directory
+/// whose name carries the scanned format's extension (`.vst3`, `.clap`,
+/// `.component`) is a plugin bundle, is recorded as a plugin, and is never
+/// descended into, so a bundle's internal nesting (`Contents/MacOS/...`)
+/// is irrelevant here. Real layouts below the standard roots are flat
+/// (`/Library/Audio/Plug-Ins/VST3/<Plugin>.vst3`, `/usr/lib/vst3`) or group
+/// bundles one or two levels deep by vendor or collection
+/// (`<root>/<Vendor>/<Plugin>.vst3`, `<root>/<Vendor>/<Series>/<Plugin>.vst3`).
+/// Eight levels leaves several levels of headroom over those layouts while
+/// bounding recursion, so a pathological tree or a directory cycle cannot
+/// make the scan recurse without limit. Lowering this value is safe for
+/// the standard roots; raising it only widens the space of trees a scan
+/// will walk.
+pub(super) const MAX_SCAN_DEPTH: usize = 8;
+
 /// Discovers installed plugins on the system.
 pub struct PluginScanner {
     /// Discovered plugins
@@ -199,10 +217,39 @@ impl PluginScanner {
 
     /// Scan a directory for plugin files of the given format.
     pub(super) fn scan_directory(&mut self, dir: &Path, format: PluginFormat) {
-        self.scan_directory_recursive(dir, format);
+        let mut visited_dirs: HashSet<PathBuf> = HashSet::new();
+        self.scan_directory_recursive(dir, format, 0, &mut visited_dirs);
     }
 
-    pub(super) fn scan_directory_recursive(&mut self, dir: &Path, format: PluginFormat) {
+    fn scan_directory_recursive(
+        &mut self,
+        dir: &Path,
+        format: PluginFormat,
+        depth: usize,
+        visited_dirs: &mut HashSet<PathBuf>,
+    ) {
+        // Refuse to enter a directory already scanned in this walk. The
+        // symlink skip below keeps cycles out of the ordinary case; this
+        // visited set also breaks cycles reachable without symlinks (for
+        // example through a bind mount) and avoids rescanning a directory
+        // that appears under two names.
+        let canonical_dir = match dir.canonicalize() {
+            Ok(path) => path,
+            Err(e) => {
+                log::warn!(
+                    "external_plugin: cannot resolve plugin dir {}: {e}",
+                    dir.display()
+                );
+                return;
+            }
+        };
+        if !visited_dirs.insert(canonical_dir) {
+            log::debug!(
+                "external_plugin: skipping already-scanned plugin dir {}",
+                dir.display()
+            );
+            return;
+        }
         let entries = match fs::read_dir(dir) {
             Ok(e) => e,
             Err(e) => {
@@ -238,11 +285,25 @@ impl PluginScanner {
                 }
             };
 
+            // Never follow symlinks, whether they point to files or to
+            // directories. `DirEntry::file_type` does not traverse links,
+            // so a symlinked directory was already skipped implicitly;
+            // spelling it out keeps a future switch to `Path::is_dir`
+            // from turning a symlink cycle into unbounded recursion.
+            if file_type.is_symlink() {
+                continue;
+            }
+
             if file_type.is_dir() {
                 if Self::matches_extension(&path, format) {
                     self.add_plugin(path);
+                } else if depth >= MAX_SCAN_DEPTH {
+                    log::debug!(
+                        "external_plugin: not descending into {} beyond max scan depth {MAX_SCAN_DEPTH}",
+                        path.display()
+                    );
                 } else {
-                    self.scan_directory_recursive(&path, format);
+                    self.scan_directory_recursive(&path, format, depth + 1, visited_dirs);
                 }
                 continue;
             }
