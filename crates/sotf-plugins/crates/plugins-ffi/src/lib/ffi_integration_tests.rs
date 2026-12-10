@@ -976,9 +976,15 @@ fn dynamic_eq_failed_restore_retains_audio_and_config() {
 
 #[test]
 fn linear_phase_eq_accuracy_legacy_presets_and_partial_overlays_preserve_contracts() {
+    // 500 Hz/Q=2 (250 Hz bandwidth): still narrower than the Kaiser-beta-5
+    // transition at the manual 1024 taps/48 kHz, so automatic selection must
+    // upsize past the manual choice (this test's latency premise), but
+    // resolvable within 8192 taps. The previous 125 Hz/Q=2 band is not:
+    // beta-5 smoothing leaves 0.161 dB sampled error at maximum support, so
+    // the 0.05 dB criterion correctly refuses fresh construction.
     let config = serde_json::json!({
         "num_filters": 1, "fir_length_index": 0, "accuracy_mode": true,
-        "filters": [{"filter_type":"Peak", "frequency":125.0, "q":2.0, "gain_db":9.0}]
+        "filters": [{"filter_type":"Peak", "frequency":500.0, "q":2.0, "gain_db":9.0}]
     })
     .to_string();
     let mut handle = AbiHandle::create("LinearPhaseEQ", &config, 2, 2);
@@ -1059,9 +1065,13 @@ fn linear_phase_eq_accuracy_legacy_presets_and_partial_overlays_preserve_contrac
 
 #[test]
 fn linear_phase_eq_accuracy_failed_restore_preserves_populated_history() {
+    // Same retargeted band as the legacy-preset test above: the intent here
+    // is failed-restore transactional semantics on a populated history, not
+    // this specific band, and 125 Hz/Q=2 no longer resolves within 8192 taps
+    // under Kaiser beta 5 (0.161 dB sampled error at maximum support).
     let config = serde_json::json!({
         "num_filters": 1, "fir_length_index": 0, "accuracy_mode": true,
-        "filters": [{"filter_type":"Peak", "frequency":125.0, "q":2.0, "gain_db":9.0}]
+        "filters": [{"filter_type":"Peak", "frequency":500.0, "q":2.0, "gain_db":9.0}]
     })
     .to_string();
     let mut handle = AbiHandle::create("LinearPhaseEQ", &config, 2, 2);
