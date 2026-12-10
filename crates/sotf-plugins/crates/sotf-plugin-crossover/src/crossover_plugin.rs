@@ -18,21 +18,22 @@ use sotf_host::smoothing::LogSmoother;
 
 // Bound one drain callback independently of FIR length or destination capacity.
 const FIR_DRAIN_FRAMES: usize = 256;
-const NEW_IIR_MIN_CUTOFF_HZ: f32 = 20.0;
-const NEW_IIR_MAX_CUTOFF_HZ: f32 = 20_000.0;
+/// Declared cutoff range in Hz, matching `params::PARAMS` and the runtime
+/// `Parameter` metadata built in `rebuild_cached_parameters`. Every family
+/// must enforce it at this shared layer so constructor/config/state loads
+/// reject the same values `set_parameter` rejects.
+const MIN_CUTOFF_HZ: f32 = 20.0;
+const MAX_CUTOFF_HZ: f32 = 20_000.0;
 const COEFFICIENT_UPDATE_SAMPLES: usize = 16;
 
-fn validate_new_iir_cutoff(frequency: f32, _sample_rate: f64) -> Result<(), String> {
+fn validate_cutoff_frequency(frequency: f32, _sample_rate: f64) -> Result<(), String> {
     // The sample rate does not bound the stored cutoff: a host may activate
     // at any positive rate, and the value must survive a return to a higher
     // rate. The section design clamps its effective frequency to 0.495 of
     // the rate (see iir_family::prewarp).
-    if !frequency.is_finite()
-        || frequency < NEW_IIR_MIN_CUTOFF_HZ
-        || frequency > NEW_IIR_MAX_CUTOFF_HZ
-    {
+    if !frequency.is_finite() || frequency < MIN_CUTOFF_HZ || frequency > MAX_CUTOFF_HZ {
         return Err(format!(
-            "new IIR crossover frequency must be finite and in [{NEW_IIR_MIN_CUTOFF_HZ}, {NEW_IIR_MAX_CUTOFF_HZ}] Hz"
+            "crossover frequency must be finite and in [{MIN_CUTOFF_HZ}, {MAX_CUTOFF_HZ}] Hz"
         ));
     }
     Ok(())
@@ -40,7 +41,7 @@ fn validate_new_iir_cutoff(frequency: f32, _sample_rate: f64) -> Result<(), Stri
 
 fn validate_new_iir_frequencies(frequencies: &[f32], sample_rate: f64) -> Result<(), String> {
     for &frequency in frequencies {
-        validate_new_iir_cutoff(frequency, sample_rate)?;
+        validate_cutoff_frequency(frequency, sample_rate)?;
     }
     if frequencies.windows(2).any(|pair| pair[0] >= pair[1]) {
         return Err("new IIR crossover frequencies must be strictly increasing".into());
@@ -240,10 +241,11 @@ impl CrossoverPlugin {
         if kind.is_new_iir() {
             validate_new_iir_frequencies(&all_freqs, sr)?;
         } else {
-            // No Nyquist bound at construction: initialize() clamps the
-            // effective realization to the activation rate.
-            if all_freqs.iter().any(|f| !f.is_finite() || *f <= 0.0) {
-                return Err("crossover frequencies must be finite and positive".into());
+            // The declared cutoff range binds every family at construction;
+            // initialize() additionally clamps the effective realization
+            // to the activation rate.
+            for &frequency in &all_freqs {
+                validate_cutoff_frequency(frequency, sr)?;
             }
             all_freqs.sort_by(|a, b| a.total_cmp(b));
             if all_freqs.windows(2).any(|pair| pair[0] == pair[1]) {
@@ -369,15 +371,8 @@ impl CrossoverPlugin {
                 "per-channel crossover does not support LinearPhase, got {crossover_type}"
             ));
         }
-        if kind.is_new_iir() {
-            for &frequency in &channel_frequencies_hz {
-                validate_new_iir_cutoff(frequency, 48_000.0)?;
-            }
-        } else if channel_frequencies_hz
-            .iter()
-            .any(|f| !f.is_finite() || *f <= 0.0)
-        {
-            return Err("channel crossover frequencies must be finite and positive".into());
+        for &frequency in &channel_frequencies_hz {
+            validate_cutoff_frequency(frequency, 48_000.0)?;
         }
         let num_channels = channel_frequencies_hz.len();
         let sr = 48_000.0;
@@ -1176,9 +1171,7 @@ impl Plugin for CrossoverPlugin {
             let val = value.as_float().unwrap_or(1000.0);
             if val.is_finite() {
                 let frequency = val;
-                if self.kind.is_new_iir() {
-                    validate_new_iir_cutoff(frequency, self.sample_rate)?;
-                }
+                validate_cutoff_frequency(frequency, self.sample_rate)?;
                 self.freq_smoother.set_target(frequency);
                 if !self.all_frequencies.is_empty() {
                     self.all_frequencies[0] = frequency;
@@ -1204,9 +1197,7 @@ impl Plugin for CrossoverPlugin {
                 let freq_idx = smoother_idx + 1; // offset: extra smoothers start at freq index 1
                 if freq_idx < self.all_frequencies.len() {
                     let frequency = val;
-                    if self.kind.is_new_iir() {
-                        validate_new_iir_cutoff(frequency, self.sample_rate)?;
-                    }
+                    validate_cutoff_frequency(frequency, self.sample_rate)?;
                     self.extra_freq_smoothers[smoother_idx].set_target(frequency);
                     self.all_frequencies[freq_idx] = frequency;
                     self.resort_band_frequencies();
@@ -1229,11 +1220,7 @@ impl Plugin for CrossoverPlugin {
             let val = value
                 .as_float()
                 .ok_or_else(|| "channel frequency must be a float".to_string())?;
-            if self.kind.is_new_iir() {
-                validate_new_iir_cutoff(val, self.sample_rate)?;
-            } else if !val.is_finite() || val <= 0.0 {
-                return Err("channel frequency must be finite and positive".into());
-            }
+            validate_cutoff_frequency(val, self.sample_rate)?;
             self.channel_frequencies_hz[ch] = val;
             if self.kind.is_new_iir() {
                 self.per_channel_iir[ch].set_frequency(val);
@@ -1307,7 +1294,7 @@ impl Plugin for CrossoverPlugin {
         if self.kind.is_new_iir() {
             validate_new_iir_frequencies(&self.all_frequencies, sample_rate)?;
             for &frequency in &self.channel_frequencies_hz {
-                validate_new_iir_cutoff(frequency, sample_rate)?;
+                validate_cutoff_frequency(frequency, sample_rate)?;
             }
         } else if self
             .all_frequencies

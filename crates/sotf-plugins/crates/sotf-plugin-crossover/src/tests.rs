@@ -397,11 +397,44 @@ fn rejects_more_than_four_bands_and_invalid_frequencies() {
     for frequency in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         assert!(CrossoverPlugin::new(1, "LR24", frequency, "both").is_err());
     }
-    // A cutoff above the construction Nyquist is stored, not rejected; the
-    // effective realization clamps at the activation rate.
-    assert!(CrossoverPlugin::new(1, "LR24", 24_000.0, "both").is_ok());
+    // The declared cutoff range (params::PARAMS and runtime Parameter
+    // metadata) caps every family at 20_000 Hz; the effective realization
+    // additionally clamps at the activation rate in initialize().
+    assert!(CrossoverPlugin::new(1, "LR24", 24_000.0, "both").is_err());
     assert!(CrossoverPlugin::new_multiway(1, "LR24", 500.0, "both", &[500.0]).is_err());
     assert!(CrossoverPlugin::new(0, "LR24", 500.0, "both").is_err());
+}
+
+/// The FFI state test rejects `{"frequency":26000.0}`; the shared
+/// constructor validation must reject the same value on the native path
+/// (construction, multiway splits, per-channel cutoffs, live writes).
+#[test]
+fn rejects_cutoff_above_declared_maximum_on_native_paths() {
+    assert!(CrossoverPlugin::new(2, "LR24", 26_000.0, "lowpass").is_err());
+    assert!(CrossoverPlugin::new_multiway(2, "LR24", 500.0, "both", &[26_000.0]).is_err());
+    assert!(
+        CrossoverPlugin::new_per_channel(
+            "LR24",
+            vec![26_000.0, 1_000.0],
+            vec![PerChannelOpMode::Lowpass, PerChannelOpMode::Highpass],
+        )
+        .is_err()
+    );
+    assert!(CrossoverPlugin::new(2, "LR24", 20_000.0, "lowpass").is_ok());
+
+    let mut plugin = CrossoverPlugin::new(2, "LR24", 1_000.0, "lowpass").unwrap();
+    assert!(
+        plugin
+            .set_parameter(
+                ParameterId::from("frequency"),
+                ParameterValue::Float(26_000.0),
+            )
+            .is_err()
+    );
+    assert_eq!(
+        plugin.get_parameter(&ParameterId::from("frequency")),
+        Some(ParameterValue::Float(1_000.0))
+    );
 }
 
 #[test]
@@ -1007,8 +1040,8 @@ fn explicit_band_count_activates_prefix_and_rejects_incomplete_state() {
 
     params.band_count = Some(3);
     assert!(
-        CrossoverPlugin::from_params(2, &params).is_ok(),
-        "a dormant cutoff above Nyquist activates with its effective value clamped"
+        CrossoverPlugin::from_params(2, &params).is_err(),
+        "activating a dormant cutoff above the declared 20_000 Hz maximum is rejected"
     );
 
     params.extra_frequencies = vec![1_600.0];
