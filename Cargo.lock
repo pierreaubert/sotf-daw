@@ -726,7 +726,25 @@ version = "0.5.15"
 dependencies = [
  "libm",
  "log",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
+ "ndarray",
+ "num-complex",
+ "rustfft",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "autoeq-core"
+version = "0.5.15"
+source = "git+https://github.com/pierreaubert/autoeq?rev=037a46a6e2ba4138b036dbb9d40674089f9f9aab#037a46a6e2ba4138b036dbb9d40674089f9f9aab"
+dependencies = [
+ "libm",
+ "log",
+ "math-iir-fir 0.5.29",
  "ndarray",
  "num-complex",
  "rustfft",
@@ -742,7 +760,7 @@ name = "autoeq-measurements"
 version = "0.5.7"
 dependencies = [
  "async-trait",
- "autoeq-core",
+ "autoeq-core 0.5.15",
  "base64",
  "directories",
  "log",
@@ -762,12 +780,12 @@ dependencies = [
 name = "autoeq-optim"
 version = "0.5.68"
 dependencies = [
- "autoeq-core",
+ "autoeq-core 0.5.15",
  "autoeq-measurements",
  "log",
  "math-autodiff",
  "math-dsp",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "math-optimisation",
  "ndarray",
  "num-complex",
@@ -4513,7 +4531,7 @@ version = "0.5.7"
 source = "git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18#7373753147899a886ab716bb7749e4ee11feef18"
 dependencies = [
  "math-dsp",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "rustfft",
  "thiserror 2.0.21",
 ]
@@ -4524,7 +4542,7 @@ version = "0.6.0"
 source = "git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18#7373753147899a886ab716bb7749e4ee11feef18"
 dependencies = [
  "math-dsp",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "nalgebra",
  "ndarray",
  "num-complex",
@@ -4552,7 +4570,7 @@ dependencies = [
  "clap",
  "hound",
  "log",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "nalgebra",
  "ndarray",
  "num-complex",
@@ -4564,6 +4582,23 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "math-iir-fir"
+version = "0.5.29"
+source = "git+https://github.com/pierreaubert/math-audio?rev=df9d84095835ace6af4b8a2b79bd65c6a5250cf6#df9d84095835ace6af4b8a2b79bd65c6a5250cf6"
+dependencies = [
+ "base64",
+ "byteorder",
+ "hound",
+ "ndarray",
+ "num-complex",
+ "num-traits",
+ "rustfft",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4607,7 +4642,7 @@ name = "math-rir"
 version = "0.5.15"
 source = "git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18#7373753147899a886ab716bb7749e4ee11feef18"
 dependencies = [
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "rayon",
 ]
 
@@ -6212,7 +6247,7 @@ dependencies = [
  "gpui-audio-kit",
  "gpui-ui-kit",
  "log",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "plugins-bridge",
  "plugins-gpui",
  "serde",
@@ -6231,7 +6266,7 @@ dependencies = [
  "gpui-audio-kit",
  "gpui-design",
  "gpui-ui-kit",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "sotf-gpui-toolkit-gpui",
  "sotf-host",
  "sotf-midi",
@@ -7121,13 +7156,13 @@ checksum = "4e27ee8bb91ca0adcf0ecb116293afa12d393f9c2b9b9cd54d33e8078fe19839"
 name = "roomeq-engine"
 version = "0.5.87"
 dependencies = [
- "autoeq-core",
+ "autoeq-core 0.5.15",
  "autoeq-measurements",
  "autoeq-optim",
  "hound",
  "log",
  "math-dsp",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "math-optimisation",
  "math-rir",
  "nalgebra",
@@ -7137,7 +7172,7 @@ dependencies = [
  "oxiblas-ndarray",
  "rand 0.10.4",
  "rand_chacha 0.10.0",
- "roomeq-model",
+ "roomeq-model 0.5.19",
  "rustfft",
  "schemars",
  "serde",
@@ -7150,9 +7185,26 @@ dependencies = [
 name = "roomeq-model"
 version = "0.5.19"
 dependencies = [
- "autoeq-core",
+ "autoeq-core 0.5.15",
  "log",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
+ "ndarray",
+ "num-complex",
+ "rustfft",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "roomeq-model"
+version = "0.5.19"
+source = "git+https://github.com/pierreaubert/autoeq?rev=037a46a6e2ba4138b036dbb9d40674089f9f9aab#037a46a6e2ba4138b036dbb9d40674089f9f9aab"
+dependencies = [
+ "autoeq-core 0.5.15 (git+https://github.com/pierreaubert/autoeq?rev=037a46a6e2ba4138b036dbb9d40674089f9f9aab)",
+ "log",
+ "math-iir-fir 0.5.29",
  "ndarray",
  "num-complex",
  "rustfft",
@@ -7167,19 +7219,19 @@ name = "roomeq-workflow"
 version = "0.5.39"
 dependencies = [
  "anyhow",
- "autoeq-core",
+ "autoeq-core 0.5.15",
  "autoeq-measurements",
  "chrono",
  "hound",
  "log",
  "math-dsp",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "math-rir",
  "ndarray",
  "num-complex",
  "rayon",
  "roomeq-engine",
- "roomeq-model",
+ "roomeq-model 0.5.19",
  "rusqlite",
  "rustfft",
  "same-file",
@@ -7963,7 +8015,7 @@ version = "0.6.1"
 dependencies = [
  "alsa-sys",
  "audioadapter-buffers",
- "autoeq-core",
+ "autoeq-core 0.5.15",
  "autoeq-measurements",
  "chrono",
  "clap",
@@ -7978,7 +8030,7 @@ dependencies = [
  "math-dsp",
  "math-rir",
  "pipewire",
- "roomeq-model",
+ "roomeq-model 0.5.19",
  "roomeq-workflow",
  "rtrb",
  "rustfft",
@@ -8109,7 +8161,7 @@ dependencies = [
  "libc",
  "log",
  "math-dsp",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "ndarray",
  "notify",
  "num-complex",
@@ -8572,7 +8624,7 @@ dependencies = [
  "libloading 0.9.1",
  "log",
  "math-dsp",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "memmap2",
  "objc2-audio-toolbox",
  "objc2-core-audio-types",
@@ -8783,7 +8835,7 @@ dependencies = [
 name = "sotf-plugin-ab-compare"
 version = "0.6.0"
 dependencies = [
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "rand 0.10.4",
  "serde",
  "serde_json",
@@ -8850,7 +8902,7 @@ dependencies = [
 name = "sotf-plugin-analog-eq"
 version = "0.5.0"
 dependencies = [
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "serde",
  "serde_json",
  "sotf-host",
@@ -8963,7 +9015,7 @@ name = "sotf-plugin-crossfeed"
 version = "0.5.14"
 dependencies = [
  "math-dsp",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "serde",
  "serde_json",
  "sotf-host",
@@ -8984,7 +9036,7 @@ name = "sotf-plugin-de-esser"
 version = "0.5.11"
 dependencies = [
  "math-dsp",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "serde",
  "serde_json",
  "sotf-host",
@@ -9042,7 +9094,7 @@ name = "sotf-plugin-downmix"
 version = "0.5.28"
 dependencies = [
  "math-dsp",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "realfft",
  "rustfft",
  "serde",
@@ -9056,7 +9108,7 @@ name = "sotf-plugin-dynamic-eq"
 version = "0.6.0"
 dependencies = [
  "math-dsp",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "serde",
  "serde_json",
  "sotf-host",
@@ -9069,7 +9121,7 @@ dependencies = [
  "gpui-audio-kit",
  "gpui-px",
  "gpui-ui-kit",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "plugins-gpui",
  "proptest",
  "serde",
@@ -9094,7 +9146,7 @@ name = "sotf-plugin-gate"
 version = "0.5.12"
 dependencies = [
  "math-dsp",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "plugins-denoiser",
  "plugins-inference",
  "proptest",
@@ -9156,7 +9208,7 @@ dependencies = [
 name = "sotf-plugin-linear-phase-eq"
 version = "0.5.6"
 dependencies = [
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "num-complex",
  "plugins-spatial",
  "proptest",
@@ -9171,7 +9223,7 @@ name = "sotf-plugin-loudness-compensation"
 version = "0.5.5"
 dependencies = [
  "criterion",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "serde",
  "serde_json",
  "sotf-host",
@@ -9205,7 +9257,7 @@ version = "0.5.16"
 dependencies = [
  "log",
  "math-dsp",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "serde",
  "serde_json",
  "sotf-host",
@@ -9216,7 +9268,7 @@ name = "sotf-plugin-multiband-expander"
 version = "0.5.26"
 dependencies = [
  "math-dsp",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "rustfft",
  "serde",
  "serde_json",
@@ -9317,7 +9369,7 @@ dependencies = [
  "libc",
  "log",
  "math-dsp",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "ndarray",
  "plugins-inference",
  "realfft",
@@ -9374,7 +9426,7 @@ dependencies = [
  "libc",
  "log",
  "math-dsp",
- "math-iir-fir",
+ "math-iir-fir 0.5.30",
  "ndarray",
  "notify",
  "proptest",
@@ -9482,7 +9534,7 @@ name = "sotf-room-eq-graph"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "roomeq-model",
+ "roomeq-model 0.5.19 (git+https://github.com/pierreaubert/autoeq?rev=037a46a6e2ba4138b036dbb9d40674089f9f9aab)",
  "serde_json",
  "sotf-engine",
  "sotf-plugins",
