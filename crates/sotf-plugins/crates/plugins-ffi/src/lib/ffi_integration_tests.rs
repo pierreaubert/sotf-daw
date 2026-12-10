@@ -477,7 +477,7 @@ fn eq_legacy_105_full_metadata_matches_frozen_capture_with_oversampling_correcti
         ),
         // Oversampling: 3 UI choices (Off/2x/4x) as indices 0..=2; steps is
         // the label count (3), matching the frozen capture.
-        ("oversampling", "Oversampling", "", 0.0, 2.0, 0.0, 3, false),
+        ("oversampling", "Biquad Oversampling", "", 0.0, 2.0, 0.0, 3, false),
     ];
     for (index, expected) in expected_globals.iter().enumerate() {
         let actual = handle.param_info(index);

@@ -19,8 +19,9 @@ import 'crates/sotf-engine/Justfile'
 
 # plugins-ffi's build script shells out to a nested `{{cargo}} metadata`, which
 # needs registry write access unavailable in some sandboxes (see AGENTS.md).
-# Workspace-wide passes skip it there; its own gates (qa-ffi, lint-ffi)
-# still cover it — run those on a normal host when touching FFI.
+# Workspace-wide passes skip it there; its own gates (qa-ffi = lint-ffi +
+# test-ffi, defined in crates/plugins-ffi/Justfile) cover it on a normal
+# host, and `qa` below includes qa-ffi so the aggregate gate cannot miss it.
 ffi_exclude := "--exclude plugins-ffi"
 
 # ----------------------------------------------------------------------
@@ -83,7 +84,7 @@ lint:
 # ----------------------------------------------------------------------
 
 [group('qa')]
-qa: qa-plugins qa-engine
+qa: qa-plugins qa-engine qa-ffi
 
 # ----------------------------------------------------------------------
 # COVERAGE (same target names as sotf)
