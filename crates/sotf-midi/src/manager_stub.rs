@@ -2,12 +2,16 @@
 
 use crate::config::MidiConfig;
 use crate::device::{MidiDeviceChange, MidiDeviceInfo, MidiDeviceSnapshot};
-use crate::error::Result;
+use crate::error::{MidiError, Result};
 use crate::input_event::TimedMidiMessage;
 use crate::message::MidiMessage;
 use std::sync::Arc;
 
 pub type MidiCallback = Arc<dyn Fn(MidiMessage) + Send + Sync>;
+
+fn unsupported_platform_error() -> MidiError {
+    MidiError::ConnectionError("MIDI input is not supported on this platform".to_string())
+}
 
 pub struct MidiManager {
     config: MidiConfig,
@@ -48,28 +52,28 @@ impl MidiManager {
     where
         F: Fn(MidiMessage) + Send + Sync + 'static,
     {
-        Ok(())
+        Err(unsupported_platform_error())
     }
 
     pub fn connect_input_timed<F>(&mut self, _port_index: usize, _callback: F) -> Result<()>
     where
         F: Fn(TimedMidiMessage) + Send + Sync + 'static,
     {
-        Ok(())
+        Err(unsupported_platform_error())
     }
 
     pub fn connect_input_by_name<F>(&mut self, _name: &str, _callback: F) -> Result<()>
     where
         F: Fn(MidiMessage) + Send + Sync + 'static,
     {
-        Ok(())
+        Err(unsupported_platform_error())
     }
 
     pub fn connect_input_by_name_timed<F>(&mut self, _name: &str, _callback: F) -> Result<()>
     where
         F: Fn(TimedMidiMessage) + Send + Sync + 'static,
     {
-        Ok(())
+        Err(unsupported_platform_error())
     }
 
     pub fn disconnect_input(&mut self) {}
@@ -139,4 +143,57 @@ pub fn enumerate_input_devices() -> Result<Vec<MidiDeviceInfo>> {
 
 pub fn enumerate_output_devices() -> Result<Vec<MidiDeviceInfo>> {
     Ok(Vec::new())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::MidiError;
+
+    fn assert_unsupported(err: MidiError) {
+        assert!(
+            matches!(err, MidiError::ConnectionError(_)),
+            "expected ConnectionError, got {err:?}"
+        );
+        assert!(
+            err.to_string().contains("not supported"),
+            "error should name the unsupported platform: {err}"
+        );
+    }
+
+    #[test]
+    fn connect_input_returns_unsupported_error() {
+        let mut manager = MidiManager::new().unwrap();
+        let err = manager
+            .connect_input(0, |_msg| {})
+            .expect_err("stub must not silently drop the callback");
+        assert_unsupported(err);
+    }
+
+    #[test]
+    fn connect_input_timed_returns_unsupported_error() {
+        let mut manager = MidiManager::new().unwrap();
+        let err = manager
+            .connect_input_timed(0, |_event| {})
+            .expect_err("stub must not silently drop the callback");
+        assert_unsupported(err);
+    }
+
+    #[test]
+    fn connect_input_by_name_returns_unsupported_error() {
+        let mut manager = MidiManager::new().unwrap();
+        let err = manager
+            .connect_input_by_name("Missing", |_msg| {})
+            .expect_err("stub must not silently drop the callback");
+        assert_unsupported(err);
+    }
+
+    #[test]
+    fn connect_input_by_name_timed_returns_unsupported_error() {
+        let mut manager = MidiManager::new().unwrap();
+        let err = manager
+            .connect_input_by_name_timed("Missing", |_event| {})
+            .expect_err("stub must not silently drop the callback");
+        assert_unsupported(err);
+    }
 }
