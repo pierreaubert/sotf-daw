@@ -38,8 +38,12 @@ struct DecoderResponseInbox {
 }
 
 impl DecoderThread {
-    /// Create and start the decoder thread
-    pub(in crate::engine) fn new(
+    /// Create and start the decoder thread.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the decoder worker thread cannot be spawned.
+    pub fn new(
         message_tx: crossbeam::channel::Sender<DecoderMessage>,
         event_tx: impl Into<super::EventSender>,
         target_sample_rate: u32,

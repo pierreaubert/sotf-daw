@@ -2,7 +2,7 @@ use sotf_audio::engine::DecoderMessage;
 use std::time::Duration;
 
 pub(super) fn collect_decoder_until_eos(
-    message_rx: &std::sync::mpsc::Receiver<DecoderMessage>,
+    message_rx: &crossbeam::channel::Receiver<DecoderMessage>,
     timeout: Duration,
 ) -> (usize, Vec<usize>, bool) {
     let start = std::time::Instant::now();
