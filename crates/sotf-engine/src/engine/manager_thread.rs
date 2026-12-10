@@ -40,6 +40,26 @@ mod wait;
 
 use config_update_queue::run_manager_thread;
 
+/// Capacity of the manager command queue.
+///
+/// `AudioEngine` serializes callers through its command lock and
+/// waits for each response before issuing the next command, so
+/// legitimate outstanding commands stay near one. Two hundred
+/// fifty-six slots (the event-channel bound used for worker events)
+/// leave ample headroom for direct `ManagerThread` callers while
+/// capping the memory a flooding producer can pin: heavyweight
+/// commands such as plugin-chain replacements are counted, not
+/// absorbed silently. Overflow is rejected with an error.
+pub(super) const MANAGER_COMMAND_CAPACITY: usize = 256;
+
+/// How long a `Shutdown` send may wait for a free slot before failing.
+///
+/// The manager drains one command per loop pass, so a healthy manager
+/// frees a slot quickly even under load; one second bounds the wait
+/// when it is wedged in a long command handler, after which the error
+/// surfaces and the join timeout bounds the rest of shutdown.
+const MANAGER_SHUTDOWN_SEND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// Manager thread handle
 pub struct ManagerThread {
     command_tx: crossbeam::channel::Sender<ManagerRequest>,
@@ -57,11 +77,33 @@ struct ManagerResponseInbox {
 }
 
 impl ManagerThread {
+    #[cfg(test)]
+    pub(in crate::engine) fn command_probe() -> (Self, crossbeam::channel::Receiver<ManagerRequest>)
+    {
+        let (command_tx, command_rx) = crossbeam::channel::bounded(MANAGER_COMMAND_CAPACITY);
+        let (_response_tx, response_rx) = channel();
+        (
+            Self {
+                command_tx,
+                response_inbox: Mutex::new(ManagerResponseInbox {
+                    rx: response_rx,
+                    buffered: HashMap::new(),
+                    abandoned: HashSet::new(),
+                }),
+                next_request_id: AtomicU64::new(1),
+                state: Arc::new(ArcSwap::from_pointee(AudioEngineState::default())),
+                plugin_data_cache: Arc::new(ArcSwap::from_pointee(Vec::new())),
+                thread_handle: None,
+            },
+            command_rx,
+        )
+    }
+
     /// Create and start the manager thread
     pub fn new(config: EngineConfig) -> Result<Self, String> {
         config.validate()?;
 
-        let (command_tx, command_rx) = crossbeam::channel::unbounded();
+        let (command_tx, command_rx) = crossbeam::channel::bounded(MANAGER_COMMAND_CAPACITY);
         let (response_tx, response_rx) = channel();
         let (startup_tx, startup_rx) = std::sync::mpsc::sync_channel::<Result<(), String>>(1);
 
@@ -140,9 +182,31 @@ impl ManagerThread {
     /// Send a command to the manager
     pub fn send_command(&self, command: ManagerCommand) -> Result<u64, String> {
         let id = self.next_request_id.fetch_add(1, Ordering::Relaxed);
-        self.command_tx
-            .send(ManagerRequest { id, command })
-            .map_err(|e| format!("Failed to send command: {}", e))?;
+        let is_shutdown = matches!(command, ManagerCommand::Shutdown);
+        let request = ManagerRequest { id, command };
+        if is_shutdown {
+            // Shutdown is a one-shot command: wait briefly for a free
+            // slot instead of silently dropping it on a full queue.
+            self.command_tx
+                .send_timeout(request, MANAGER_SHUTDOWN_SEND_TIMEOUT)
+                .map_err(|e| match e {
+                    crossbeam::channel::SendTimeoutError::Timeout(_) => format!(
+                        "Failed to send command: timed out delivering manager shutdown command after {MANAGER_SHUTDOWN_SEND_TIMEOUT:?}"
+                    ),
+                    crossbeam::channel::SendTimeoutError::Disconnected(_) => {
+                        "Failed to send command: sending on a disconnected channel".to_string()
+                    }
+                })?;
+        } else {
+            self.command_tx.try_send(request).map_err(|e| match e {
+                crossbeam::channel::TrySendError::Full(_) => format!(
+                    "Failed to send command: manager command queue full (capacity {MANAGER_COMMAND_CAPACITY})"
+                ),
+                crossbeam::channel::TrySendError::Disconnected(_) => {
+                    "Failed to send command: sending on a disconnected channel".to_string()
+                }
+            })?;
+        }
         Ok(id)
     }
 

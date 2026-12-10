@@ -1,6 +1,6 @@
 //! Output contract and stream boundaries on the real processing worker.
 
-use super::super::processing_state::run_processing_thread;
+use super::super::processing_state::{run_processing_thread, settled_empty_host};
 use super::super::{ProcessingReply, ProcessingRequest};
 use super::request;
 use crate::engine::{
@@ -133,6 +133,7 @@ impl Worker {
                 event_tx,
                 48_000,
                 1,
+                settled_empty_host(1, 48_000).unwrap(),
                 Arc::new(ArcSwap::from_pointee(Vec::new())),
                 gc_tx,
                 recycle_rx,

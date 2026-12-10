@@ -1,6 +1,6 @@
 //! The real worker publishes finalized analyzer data before forwarding EOS.
 // Rust guideline compliant 2026-02-21
-use super::super::processing_state::run_processing_thread;
+use super::super::processing_state::{run_processing_thread, settled_empty_host};
 use super::request;
 use crate::engine::{
     AudioFrame, DecoderMessage, PluginDataCache, PreparedHostUpdate, ProcessingCommand,
@@ -43,6 +43,7 @@ fn eos_publishes_final_true_peak_to_shared_ui_cache() {
             event_tx,
             48_000,
             1,
+            settled_empty_host(1, 48_000).unwrap(),
             worker_cache,
             gc_tx,
             recycle_rx,

@@ -150,12 +150,21 @@ pub struct PlaybackReconfigureRequest {
 
 impl PreparedHostUpdate {
     /// Validate and prepare a host replacement on a control/worker thread.
+    ///
+    /// Settles the host here, before publication, so the processing thread
+    /// only ever receives a built graph with no pending mutations. Hosts
+    /// that are already settled pass through unchanged.
+    ///
+    /// # Errors
+    /// Returns an error when settling the host fails, the host exposes no
+    /// output channel, or the input sample rate is zero.
     pub fn prepare(
-        host: PluginHost,
+        mut host: PluginHost,
         input_sample_rate: u32,
         expected_output_channels: usize,
         expected_latency_samples: usize,
     ) -> Result<Self, String> {
+        host.settle_graph_mutations()?;
         let output_channels = host.output_channels();
         if output_channels == 0 {
             return Err("prepared plugin host must expose at least one output channel".into());

@@ -31,6 +31,25 @@ pub(super) struct ProcessingReply {
     pub(super) response: ProcessingResponse,
 }
 
+/// Capacity of the processing command queue.
+///
+/// The manager is the only production sender and it waits for a
+/// response to every load-bearing command (host commits, parameter
+/// changes, volume sync) before issuing the next one, so outstanding
+/// commands stay near one. Sixty-four slots (the GC-thread bound)
+/// absorb fire-and-forget bursts such as the periodic isolated-worker
+/// poll while capping queued heavyweight host updates. Overflow is
+/// rejected with an error, never queued silently.
+pub(super) const PROCESSING_COMMAND_CAPACITY: usize = 64;
+
+/// How long a `Shutdown` send may wait for a free slot before failing.
+///
+/// The processing worker drains queued commands before reading each
+/// audio frame, so a healthy worker frees a slot within one block;
+/// one second bounds the wait when the worker is wedged, after which
+/// the error surfaces and the join timeout bounds the rest.
+const PROCESSING_SHUTDOWN_SEND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
+
 const PROCESSING_REQUEST_PENDING: u8 = 0;
 const PROCESSING_REQUEST_CLAIMED: u8 = 1;
 const PROCESSING_REQUEST_CANCELLED: u8 = 2;
@@ -99,7 +118,7 @@ impl ProcessingThread {
         crossbeam::channel::Receiver<ProcessingRequest>,
         Sender<ProcessingReply>,
     ) {
-        let (command_tx, command_rx) = crossbeam::channel::unbounded();
+        let (command_tx, command_rx) = crossbeam::channel::bounded(PROCESSING_COMMAND_CAPACITY);
         let (response_tx, response_rx) = std::sync::mpsc::channel();
         (
             Self {
@@ -136,10 +155,14 @@ impl ProcessingThread {
         #[cfg(feature = "streaming")] network_stream_tap: Option<sotf_streaming::PcmStreamHandle>,
     ) -> Result<Self, String> {
         let event_tx = event_tx.into();
-        let (command_tx, command_rx) = crossbeam::channel::unbounded();
+        let (command_tx, command_rx) = crossbeam::channel::bounded(PROCESSING_COMMAND_CAPACITY);
         let (response_tx, response_rx) = std::sync::mpsc::channel();
         let host_generation = Arc::new(AtomicU64::new(0));
         let processing_host_generation = Arc::clone(&host_generation);
+        // Settle the initial empty host here, on the caller's control
+        // thread, so the worker starts from a built graph even when no
+        // initial chain is ever committed.
+        let initial_host = processing_state::settled_empty_host(channels, sample_rate)?;
         let exit_status = WorkerExitStatus::new();
         let worker_exit_status = exit_status.clone();
 
@@ -156,6 +179,7 @@ impl ProcessingThread {
                         event_tx,
                         sample_rate,
                         channels,
+                        initial_host,
                         plugin_data_cache,
                         gc_tx,
                         recycle_rx,
@@ -220,15 +244,40 @@ impl ProcessingThread {
                 .map_err(|e| format!("Failed to lock processing request tickets: {e}"))?
                 .insert(id, ticket.clone());
         }
-        if let Err(error) = self.command_tx.send(ProcessingRequest {
+        let is_shutdown = matches!(command, ProcessingCommand::Shutdown);
+        let request = ProcessingRequest {
             id,
             command,
             ticket,
-        }) {
+        };
+        let send_result = if is_shutdown {
+            // Shutdown is a one-shot command: wait briefly for a free
+            // slot instead of silently dropping it on a full queue.
+            self.command_tx
+                .send_timeout(request, PROCESSING_SHUTDOWN_SEND_TIMEOUT)
+                .map_err(|e| match e {
+                    crossbeam::channel::SendTimeoutError::Timeout(_) => format!(
+                        "Failed to send command: timed out delivering processing shutdown command after {PROCESSING_SHUTDOWN_SEND_TIMEOUT:?}"
+                    ),
+                    crossbeam::channel::SendTimeoutError::Disconnected(_) => {
+                        "Failed to send command: sending on a disconnected channel".to_string()
+                    }
+                })
+        } else {
+            self.command_tx.try_send(request).map_err(|e| match e {
+                crossbeam::channel::TrySendError::Full(_) => format!(
+                    "Failed to send command: processing command queue full (capacity {PROCESSING_COMMAND_CAPACITY})"
+                ),
+                crossbeam::channel::TrySendError::Disconnected(_) => {
+                    "Failed to send command: sending on a disconnected channel".to_string()
+                }
+            })
+        };
+        if let Err(error) = send_result {
             if expects_response && let Ok(mut tickets) = self.request_tickets.lock() {
                 tickets.remove(&id);
             }
-            return Err(format!("Failed to send command: {error}"));
+            return Err(error);
         }
         Ok(id)
     }

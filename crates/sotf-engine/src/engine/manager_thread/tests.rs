@@ -1756,3 +1756,67 @@ fn seeking_display_expires_only_past_timeout() {
     expire_seeking_display(&dateless);
     assert!(!dateless.load().seeking);
 }
+
+#[test]
+fn manager_command_queue_is_bounded_and_recovers_after_drain() {
+    let (manager, rx) = super::ManagerThread::command_probe();
+    let mut accepted = 0usize;
+    let mut full_error = None;
+    for _ in 0..(super::MANAGER_COMMAND_CAPACITY + 8) {
+        match manager.send_command(super::super::ManagerCommand::GetPosition) {
+            Ok(_) => accepted += 1,
+            Err(e) => {
+                full_error = Some(e);
+                break;
+            }
+        }
+    }
+    assert_eq!(
+        accepted,
+        super::MANAGER_COMMAND_CAPACITY,
+        "manager command queue must cap outstanding commands"
+    );
+    let err = full_error.expect("overflow must surface an error to the caller");
+    assert!(
+        err.contains("full"),
+        "overflow error must name the full queue: {err}"
+    );
+    let first = rx
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .expect("queued command must remain deliverable after overflow");
+    assert!(
+        matches!(first.command, super::super::ManagerCommand::GetPosition),
+        "first queued command must be the first GetPosition"
+    );
+    manager
+        .send_command(super::super::ManagerCommand::GetPosition)
+        .expect("queue must accept again after draining one slot");
+}
+
+#[test]
+fn manager_shutdown_is_delivered_when_command_queue_is_full() {
+    let (mut manager, rx) = super::ManagerThread::command_probe();
+    for _ in 0..super::MANAGER_COMMAND_CAPACITY {
+        manager
+            .send_command(super::super::ManagerCommand::GetPosition)
+            .unwrap();
+    }
+    let drainer = std::thread::spawn(move || {
+        let mut seen = Vec::new();
+        while let Ok(req) = rx.recv_timeout(std::time::Duration::from_secs(5)) {
+            let is_shutdown = matches!(req.command, super::super::ManagerCommand::Shutdown);
+            seen.push(req.command);
+            if is_shutdown {
+                break;
+            }
+        }
+        seen
+    });
+    manager.shutdown();
+    let seen = drainer.join().expect("drainer thread must finish");
+    assert_eq!(seen.len(), super::MANAGER_COMMAND_CAPACITY + 1);
+    assert!(
+        matches!(seen.last(), Some(super::super::ManagerCommand::Shutdown)),
+        "shutdown must be delivered after the queued commands"
+    );
+}

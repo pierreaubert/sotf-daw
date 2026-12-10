@@ -736,3 +736,67 @@ fn paused_callback_preserves_numbered_audio_until_resume() {
     assert!(!read_ring_buffer(&mut consumer, &mut scratch, 4, &state, 8));
     assert_eq!(scratch, [0.1, 0.2, 0.3, 0.4]);
 }
+
+#[test]
+fn playback_command_queue_is_bounded_and_recovers_after_drain() {
+    let (playback, rx) = super::PlaybackThread::command_probe();
+    let mut accepted = 0usize;
+    let mut full_error = None;
+    for _ in 0..(super::PLAYBACK_COMMAND_CAPACITY + 8) {
+        match playback.send_command(super::super::PlaybackCommand::SetVolume(0.5)) {
+            Ok(()) => accepted += 1,
+            Err(e) => {
+                full_error = Some(e);
+                break;
+            }
+        }
+    }
+    assert_eq!(
+        accepted,
+        super::PLAYBACK_COMMAND_CAPACITY,
+        "playback command queue must cap outstanding commands"
+    );
+    let err = full_error.expect("overflow must surface an error to the caller");
+    assert!(
+        err.contains("full"),
+        "overflow error must name the full queue: {err}"
+    );
+    assert!(
+        matches!(
+            rx.recv_timeout(std::time::Duration::from_secs(2)),
+            Ok(super::super::PlaybackCommand::SetVolume(v)) if (v - 0.5).abs() < f32::EPSILON
+        ),
+        "queued command must remain deliverable after overflow"
+    );
+    playback
+        .send_command(super::super::PlaybackCommand::SetVolume(0.5))
+        .expect("queue must accept again after draining one slot");
+}
+
+#[test]
+fn playback_shutdown_is_delivered_when_command_queue_is_full() {
+    let (mut playback, rx) = super::PlaybackThread::command_probe();
+    for _ in 0..super::PLAYBACK_COMMAND_CAPACITY {
+        playback
+            .send_command(super::super::PlaybackCommand::SetVolume(0.5))
+            .unwrap();
+    }
+    let drainer = std::thread::spawn(move || {
+        let mut seen = Vec::new();
+        while let Ok(cmd) = rx.recv_timeout(std::time::Duration::from_secs(5)) {
+            let is_shutdown = matches!(cmd, super::super::PlaybackCommand::Shutdown);
+            seen.push(cmd);
+            if is_shutdown {
+                break;
+            }
+        }
+        seen
+    });
+    playback.shutdown();
+    let seen = drainer.join().expect("drainer thread must finish");
+    assert_eq!(seen.len(), super::PLAYBACK_COMMAND_CAPACITY + 1);
+    assert!(
+        matches!(seen.last(), Some(super::super::PlaybackCommand::Shutdown)),
+        "shutdown must be delivered after the queued commands, got {seen:?}"
+    );
+}

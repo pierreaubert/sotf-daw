@@ -9,7 +9,7 @@
 //! EOS tests, so the other lanes' files stay untouched.
 
 use super::super::build::build_plugin_graph_host;
-use super::super::processing_state::run_processing_thread;
+use super::super::processing_state::{run_processing_thread, settled_empty_host};
 use super::super::{ProcessingReply, ProcessingRequest};
 use super::request;
 use crate::engine::{
@@ -178,6 +178,7 @@ impl Worker {
                 event_tx,
                 SAMPLE_RATE,
                 4,
+                settled_empty_host(4, SAMPLE_RATE).unwrap(),
                 Arc::new(ArcSwap::from_pointee(Vec::new())),
                 gc_tx,
                 recycle_rx,

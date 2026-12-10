@@ -1130,3 +1130,65 @@ fn idle_service_pcm_responds_to_pause_stop_and_shutdown() {
     assert!(async_error_rx.try_recv().is_err());
     assert!(!event_rx.try_iter().any(|event| matches!(event, ThreadEvent::DecoderTagged { event, .. } if matches!(*event, ThreadEvent::DecoderError(_) | ThreadEvent::DecoderEndOfStream))));
 }
+
+#[test]
+fn decoder_command_queue_is_bounded_and_recovers_after_drain() {
+    let (decoder, rx) = super::DecoderThread::command_probe();
+    let mut accepted = 0usize;
+    let mut full_error = None;
+    for _ in 0..(super::DECODER_COMMAND_CAPACITY + 8) {
+        match decoder.send_command(DecoderCommand::Pause) {
+            Ok(_) => accepted += 1,
+            Err(e) => {
+                full_error = Some(e);
+                break;
+            }
+        }
+    }
+    assert_eq!(
+        accepted,
+        super::DECODER_COMMAND_CAPACITY,
+        "decoder command queue must cap outstanding commands"
+    );
+    let err = full_error.expect("overflow must surface an error to the caller");
+    assert!(
+        err.contains("full"),
+        "overflow error must name the full queue: {err}"
+    );
+    assert!(
+        matches!(
+            rx.recv_timeout(Duration::from_secs(2)),
+            Ok(DecoderCommand::Pause)
+        ),
+        "queued command must remain deliverable after overflow"
+    );
+    decoder
+        .send_command(DecoderCommand::Pause)
+        .expect("queue must accept again after draining one slot");
+}
+
+#[test]
+fn decoder_shutdown_is_delivered_when_command_queue_is_full() {
+    let (mut decoder, rx) = super::DecoderThread::command_probe();
+    for _ in 0..super::DECODER_COMMAND_CAPACITY {
+        decoder.send_command(DecoderCommand::Pause).unwrap();
+    }
+    let drainer = std::thread::spawn(move || {
+        let mut seen = Vec::new();
+        while let Ok(cmd) = rx.recv_timeout(Duration::from_secs(5)) {
+            let is_shutdown = matches!(cmd, DecoderCommand::Shutdown);
+            seen.push(cmd);
+            if is_shutdown {
+                break;
+            }
+        }
+        seen
+    });
+    decoder.shutdown();
+    let seen = drainer.join().expect("drainer thread must finish");
+    assert_eq!(seen.len(), super::DECODER_COMMAND_CAPACITY + 1);
+    assert!(
+        matches!(seen.last(), Some(DecoderCommand::Shutdown)),
+        "shutdown must be delivered after the queued commands, got {seen:?}"
+    );
+}

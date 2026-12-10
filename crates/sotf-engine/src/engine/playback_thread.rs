@@ -39,6 +39,24 @@ use runtime::run_playback_thread;
 
 const PLAYBACK_RECONFIGURE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// Capacity of the playback command queue.
+///
+/// The manager is the only production sender and it serializes
+/// transport commands through request-response waits, so outstanding
+/// commands stay near one. Sixty-four slots (the GC-thread bound)
+/// absorb bursts of conflatable state commands such as volume and
+/// mute changes while capping the memory a flooding sender can pin.
+/// Overflow is rejected with an error, never queued silently.
+pub(super) const PLAYBACK_COMMAND_CAPACITY: usize = 64;
+
+/// How long a `Shutdown` send may wait for a free slot before failing.
+///
+/// The playback worker polls its command queue between frames and
+/// ring-buffer waits, so a healthy worker frees a slot quickly; one
+/// second bounds the wait when the worker is wedged, after which the
+/// error surfaces and the join timeout bounds the rest.
+const PLAYBACK_SHUTDOWN_SEND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// Playback thread handle
 pub struct PlaybackThread {
     command_tx: crossbeam::channel::Sender<PlaybackCommand>,
@@ -58,7 +76,7 @@ pub struct PlaybackThread {
 impl PlaybackThread {
     #[cfg(test)]
     pub(in crate::engine) fn command_probe() -> (Self, crossbeam::channel::Receiver<PlaybackCommand>) {
-        let (command_tx, command_rx) = crossbeam::channel::unbounded();
+        let (command_tx, command_rx) = crossbeam::channel::bounded(PLAYBACK_COMMAND_CAPACITY);
         (
             Self {
                 command_tx,
@@ -121,7 +139,7 @@ impl PlaybackThread {
         sink_type: SinkType,
     ) -> Result<Self, String> {
         let event_tx = event_tx.into();
-        let (command_tx, command_rx) = crossbeam::channel::unbounded();
+        let (command_tx, command_rx) = crossbeam::channel::bounded(PLAYBACK_COMMAND_CAPACITY);
         let (startup_tx, startup_rx) = std::sync::mpsc::sync_channel(1);
         let exit_status = WorkerExitStatus::new();
         let worker_exit_status = exit_status.clone();
@@ -231,9 +249,29 @@ impl PlaybackThread {
         {
             probe.record_mute_request();
         }
-        self.command_tx
-            .send(command)
-            .map_err(|e| format!("Failed to send command: {}", e))
+        if matches!(command, PlaybackCommand::Shutdown) {
+            // Shutdown is a one-shot command: wait briefly for a free
+            // slot instead of silently dropping it on a full queue.
+            return self
+                .command_tx
+                .send_timeout(command, PLAYBACK_SHUTDOWN_SEND_TIMEOUT)
+                .map_err(|e| match e {
+                    crossbeam::channel::SendTimeoutError::Timeout(_) => format!(
+                        "Failed to send command: timed out delivering playback shutdown command after {PLAYBACK_SHUTDOWN_SEND_TIMEOUT:?}"
+                    ),
+                    crossbeam::channel::SendTimeoutError::Disconnected(_) => {
+                        "Failed to send command: sending on a disconnected channel".to_string()
+                    }
+                });
+        }
+        self.command_tx.try_send(command).map_err(|e| match e {
+            crossbeam::channel::TrySendError::Full(_) => format!(
+                "Failed to send command: playback command queue full (capacity {PLAYBACK_COMMAND_CAPACITY})"
+            ),
+            crossbeam::channel::TrySendError::Disconnected(_) => {
+                "Failed to send command: sending on a disconnected channel".to_string()
+            }
+        })
     }
 
     /// Stash a Stop acknowledgment receiver for late collection.

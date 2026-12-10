@@ -90,6 +90,18 @@ pub(super) struct ProcessingState {
     pub(super) network_stream_tap: Option<sotf_streaming::PcmStreamHandle>,
 }
 
+/// Build the settled empty host a processing thread starts from.
+///
+/// Call on a control thread before the processing thread spawns: the
+/// empty graph passes audio through until the first committed host
+/// update replaces it. Settling here keeps `process_frame` from ever
+/// seeing an unbuilt host when no initial chain was configured.
+pub(super) fn settled_empty_host(channels: usize, sample_rate: u32) -> Result<PluginHost, String> {
+    let mut host = PluginHost::new(channels, sample_rate);
+    host.settle_graph_mutations()?;
+    Ok(host)
+}
+
 impl ProcessingState {
     pub(super) fn new(
         channels: usize,
@@ -896,6 +908,7 @@ pub(super) fn run_processing_thread(
     event_tx: impl Into<super::super::EventSender>,
     sample_rate: u32,
     channels: usize,
+    initial_host: PluginHost,
     plugin_data_cache: super::super::PluginDataCache,
     gc_tx: super::super::GcSender,
     recycle_rx: Receiver<Vec<f32>>,
@@ -935,6 +948,7 @@ pub(super) fn run_processing_thread(
         #[cfg(feature = "streaming")]
         network_stream_tap,
     );
+    state.host = Box::new(initial_host);
     state.host_generation = host_generation;
     state.gc_tx = Some(gc_tx);
 

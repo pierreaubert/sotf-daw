@@ -16,6 +16,17 @@ use std::sync::atomic::AtomicU32;
 use std::sync::mpsc::SyncSender;
 use std::sync::mpsc::{Receiver, Sender};
 
+/// Capacity of the playback command queue. Mirrors the desktop
+/// playback thread: the manager is the only production sender and it
+/// serializes transport commands, so overflow is rejected with an
+/// error instead of growing without bound.
+const PLAYBACK_COMMAND_CAPACITY: usize = 64;
+
+/// How long a `Shutdown` send may wait for a free slot before failing.
+/// Bounds the wait when the feeder is wedged; the join timeout then
+/// bounds the rest of shutdown.
+const PLAYBACK_SHUTDOWN_SEND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
+
 pub struct PlaybackThread {
     pub(super) command_tx: crossbeam::channel::Sender<PlaybackCommand>,
     pub(super) thread_handle: Option<std::thread::JoinHandle<()>>,
@@ -49,7 +60,8 @@ impl PlaybackThread {
         _allow_virtual_output: bool,
         _output_access: crate::OutputAccessMode,
     ) -> Result<Self, String> {
-        let (command_tx, command_rx) = crossbeam::channel::unbounded();
+        let event_tx = event_tx.into();
+        let (command_tx, command_rx) = crossbeam::channel::bounded(PLAYBACK_COMMAND_CAPACITY);
         let exit_status = WorkerExitStatus::new();
         let worker_exit_status = exit_status.clone();
         // Wrapper-created peak atomic, shared with the feeder state so
@@ -110,7 +122,7 @@ impl PlaybackThread {
     /// device/access parameters).
     #[cfg(target_os = "ios")]
     #[allow(clippy::too_many_arguments)]
-    pub fn new_with_sink(
+    pub(in crate::engine) fn new_with_sink(
         message_rx: crossbeam::channel::Receiver<ProcessingMessage>,
         event_tx: impl Into<super::super::EventSender>,
         sample_rate: u32,
@@ -138,9 +150,29 @@ impl PlaybackThread {
     }
 
     pub fn send_command(&self, command: PlaybackCommand) -> Result<(), String> {
-        self.command_tx
-            .send(command)
-            .map_err(|e| format!("Failed to send command: {}", e))
+        if matches!(command, PlaybackCommand::Shutdown) {
+            // Shutdown is a one-shot command: wait briefly for a free
+            // slot instead of silently dropping it on a full queue.
+            return self
+                .command_tx
+                .send_timeout(command, PLAYBACK_SHUTDOWN_SEND_TIMEOUT)
+                .map_err(|e| match e {
+                    crossbeam::channel::SendTimeoutError::Timeout(_) => format!(
+                        "Failed to send command: timed out delivering playback shutdown command after {PLAYBACK_SHUTDOWN_SEND_TIMEOUT:?}"
+                    ),
+                    crossbeam::channel::SendTimeoutError::Disconnected(_) => {
+                        "Failed to send command: sending on a disconnected channel".to_string()
+                    }
+                });
+        }
+        self.command_tx.try_send(command).map_err(|e| match e {
+            crossbeam::channel::TrySendError::Full(_) => format!(
+                "Failed to send command: playback command queue full (capacity {PLAYBACK_COMMAND_CAPACITY})"
+            ),
+            crossbeam::channel::TrySendError::Disconnected(_) => {
+                "Failed to send command: sending on a disconnected channel".to_string()
+            }
+        })
     }
 
     /// Stash a Stop acknowledgment receiver for late collection.

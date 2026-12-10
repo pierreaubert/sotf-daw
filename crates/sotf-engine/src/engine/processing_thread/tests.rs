@@ -79,8 +79,12 @@ fn processing_scratch_prepares_order_seven_input_extent() {
     // Run the widest frame through the current and previous host paths. The
     // previous-host buffer is sized from its host topology and input frame
     // count, so this exercises the largest crossfade scratch request too.
-    *state.host = PluginHost::new(max_channels, 48_000);
-    state.prev_host = Some(Box::new(PluginHost::new(max_channels, 48_000)));
+    let mut current_host = PluginHost::new(max_channels, 48_000);
+    current_host.settle_graph_mutations().unwrap();
+    *state.host = current_host;
+    let mut previous_host = PluginHost::new(max_channels, 48_000);
+    previous_host.settle_graph_mutations().unwrap();
+    state.prev_host = Some(Box::new(previous_host));
     state.channels = max_channels;
     state.crossfade_progress = 0.0;
     let input = vec![0.0; max_frames * max_channels];
@@ -1618,5 +1622,67 @@ fn engine_set_parameter_hiss_carrier_rebuild_matches_audio_and_eof() {
     assert_eq!(
         original, rebuilt,
         "typed-carrier rebuild must match live audio and EOF bit-exactly"
+    );
+}
+
+#[test]
+fn processing_command_queue_is_bounded_and_recovers_after_drain() {
+    let (processing, rx, _replies) = super::ProcessingThread::response_probe();
+    let mut accepted = 0usize;
+    let mut full_error = None;
+    for _ in 0..(super::PROCESSING_COMMAND_CAPACITY + 8) {
+        match processing.send_command(ProcessingCommand::Stop) {
+            Ok(_) => accepted += 1,
+            Err(e) => {
+                full_error = Some(e);
+                break;
+            }
+        }
+    }
+    assert_eq!(
+        accepted,
+        super::PROCESSING_COMMAND_CAPACITY,
+        "processing command queue must cap outstanding commands"
+    );
+    let err = full_error.expect("overflow must surface an error to the caller");
+    assert!(
+        err.contains("full"),
+        "overflow error must name the full queue: {err}"
+    );
+    let first = rx
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .expect("queued command must remain deliverable after overflow");
+    assert!(
+        matches!(first.command, ProcessingCommand::Stop),
+        "first queued command must be the first Stop"
+    );
+    processing
+        .send_command(ProcessingCommand::Stop)
+        .expect("queue must accept again after draining one slot");
+}
+
+#[test]
+fn processing_shutdown_is_delivered_when_command_queue_is_full() {
+    let (mut processing, rx, _replies) = super::ProcessingThread::response_probe();
+    for _ in 0..super::PROCESSING_COMMAND_CAPACITY {
+        processing.send_command(ProcessingCommand::Stop).unwrap();
+    }
+    let drainer = std::thread::spawn(move || {
+        let mut seen = Vec::new();
+        while let Ok(req) = rx.recv_timeout(std::time::Duration::from_secs(5)) {
+            let is_shutdown = matches!(req.command, ProcessingCommand::Shutdown);
+            seen.push(req.command);
+            if is_shutdown {
+                break;
+            }
+        }
+        seen
+    });
+    processing.shutdown();
+    let seen = drainer.join().expect("drainer thread must finish");
+    assert_eq!(seen.len(), super::PROCESSING_COMMAND_CAPACITY + 1);
+    assert!(
+        matches!(seen.last(), Some(ProcessingCommand::Shutdown)),
+        "shutdown must be delivered after the queued commands"
     );
 }

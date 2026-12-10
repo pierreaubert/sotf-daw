@@ -19,6 +19,24 @@ use types::run_decoder_thread;
 
 const DECODER_SHUTDOWN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// Capacity of the decoder command queue.
+///
+/// The manager is the only production sender and it issues commands
+/// sequentially, waiting for each response before the next load-bearing
+/// command, so outstanding commands stay near one. Sixty-four slots
+/// (the GC-thread bound) absorb bursts of fire-and-forget commands such
+/// as seek spam while capping the memory a wedged or flooding sender
+/// can pin. Overflow is rejected with an error, never queued silently.
+pub(super) const DECODER_COMMAND_CAPACITY: usize = 64;
+
+/// How long a `Shutdown` send may wait for a free slot before failing.
+///
+/// The decoder drains one command between frames, so a healthy worker
+/// frees a slot almost immediately; one second is ample headroom and
+/// bounds the wait when the worker is wedged. A timed-out shutdown
+/// still surfaces as an error and the join timeout bounds the rest.
+const DECODER_SHUTDOWN_SEND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// Decoder thread handle
 pub struct DecoderThread {
     command_tx: crossbeam::channel::Sender<DecoderCommand>,
@@ -38,6 +56,31 @@ struct DecoderResponseInbox {
 }
 
 impl DecoderThread {
+    #[cfg(test)]
+    pub(in crate::engine) fn command_probe()
+    -> (Self, crossbeam::channel::Receiver<DecoderCommand>) {
+        let (command_tx, command_rx) = crossbeam::channel::bounded(DECODER_COMMAND_CAPACITY);
+        let (_response_tx, response_rx) = std::sync::mpsc::channel();
+        let (_async_error_tx, async_error_rx) = std::sync::mpsc::channel();
+        (
+            Self {
+                command_tx,
+                response_inbox: Mutex::new(DecoderResponseInbox {
+                    rx: response_rx,
+                    pending: VecDeque::new(),
+                    buffered: HashMap::new(),
+                    abandoned: HashSet::new(),
+                }),
+                next_request_id: AtomicU64::new(1),
+                cancelled_attempt_through: Arc::new(AtomicU64::new(0)),
+                thread_handle: None,
+                async_error_rx,
+                exit_status: WorkerExitStatus::new(),
+            },
+            command_rx,
+        )
+    }
+
     /// Create and start the decoder thread.
     ///
     /// # Errors
@@ -52,7 +95,7 @@ impl DecoderThread {
         dsd_output: DsdOutputMode,
     ) -> Result<Self, String> {
         let event_tx = event_tx.into();
-        let (command_tx, command_rx) = crossbeam::channel::unbounded();
+        let (command_tx, command_rx) = crossbeam::channel::bounded(DECODER_COMMAND_CAPACITY);
         let (response_tx, response_rx) = std::sync::mpsc::channel();
         // Reliable async-error channel (unbounded: send never blocks;
         // production is bounded — one error stops its phase, and
@@ -135,13 +178,41 @@ impl DecoderThread {
                 | DecoderCommand::Shutdown
         );
         let request_id = self.next_request_id.fetch_add(1, Ordering::Relaxed);
+        let is_shutdown = matches!(command, DecoderCommand::Shutdown);
         let mut inbox = self
             .response_inbox
             .lock()
             .map_err(|e| format!("Failed to lock decoder response inbox: {e}"))?;
-        self.command_tx
-            .send(command)
-            .map_err(|e| format!("Failed to send command: {e}"))?;
+        match self.command_tx.try_send(command) {
+            Ok(()) => {}
+            Err(crossbeam::channel::TrySendError::Full(command)) if is_shutdown => {
+                // Shutdown expects no response, so no pending entry is
+                // owed. Release the inbox lock before waiting for a
+                // slot, then deliver with a bounded wait instead of
+                // silently dropping the one-shot command.
+                drop(inbox);
+                return self
+                    .command_tx
+                    .send_timeout(command, DECODER_SHUTDOWN_SEND_TIMEOUT)
+                    .map(|()| request_id)
+                    .map_err(|e| match e {
+                        crossbeam::channel::SendTimeoutError::Timeout(_) => format!(
+                            "Failed to send command: timed out delivering decoder shutdown command after {DECODER_SHUTDOWN_SEND_TIMEOUT:?}"
+                        ),
+                        crossbeam::channel::SendTimeoutError::Disconnected(_) => {
+                            "Failed to send command: sending on a disconnected channel".to_string()
+                        }
+                    });
+            }
+            Err(crossbeam::channel::TrySendError::Full(_)) => {
+                return Err(format!(
+                    "Failed to send command: decoder command queue full (capacity {DECODER_COMMAND_CAPACITY})"
+                ));
+            }
+            Err(crossbeam::channel::TrySendError::Disconnected(_)) => {
+                return Err("Failed to send command: sending on a disconnected channel".to_string());
+            }
+        }
         if expects_response {
             inbox.pending.push_back(request_id);
         }
