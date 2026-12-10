@@ -1542,6 +1542,20 @@ impl SharedAudioBuffer {
         (read_pos, available as usize)
     }
 
+    /// Whether `write_pos_after` has lapped the copied range that starts
+    /// at `read_pos`.
+    ///
+    /// Positions are monotonic sample slots and the slot for position
+    /// `p` is `p % capacity`, so the first copied slot is overwritten
+    /// only once the writer passes `read_pos + capacity`. Equality is
+    /// safe: the writer has then written up to `read_pos + capacity - 1`,
+    /// which does not touch the copied range yet. A writer position
+    /// behind `read_pos` (reset or inverted cursors) also means the
+    /// copied bytes cannot be trusted.
+    pub(super) fn copied_range_lapped(write_pos_after: u64, read_pos: u64, capacity: u64) -> bool {
+        write_pos_after < read_pos || write_pos_after.saturating_sub(read_pos) > capacity
+    }
+
     /// Commit a repaired read position back to the shared header.
     ///
     /// There is exactly one daemon reader and one HAL writer per ring, so
@@ -1644,6 +1658,19 @@ impl SharedAudioBuffer {
                     second_part,
                 );
             }
+        }
+
+        // Revalidate against the writer before publishing the cursor: a
+        // lap during the copy means the slots just read were overwritten
+        // mid-copy, so the block may mix two generations. Discard it with
+        // the existing zero/underrun behavior instead of returning torn
+        // samples. `read_position` stays unpublished; the next read's
+        // repair skips the lapped data. No underrun counter exists in the
+        // Swift-frozen header layout, so nothing is recorded here.
+        let write_pos_after = header.write_position.load(Ordering::Acquire);
+        if Self::copied_range_lapped(write_pos_after, read_pos, audio_capacity as u64) {
+            buffer.fill(0.0);
+            return 0;
         }
 
         // Leave any incomplete interleaved-frame tail untouched. The
@@ -1816,6 +1843,13 @@ impl SharedAudioBuffer {
         available / channel_count
     }
 
+    /// Pure availability query for the encrypted ring: never mutates
+    /// `read_position`. Discarding lapped or stale records is owned by
+    /// the read path (`read_next_encrypted_record_under_commit`), which
+    /// flushes to `write_pos` when it encounters them. The header walk
+    /// is bounded by the number of complete records that can fit in the
+    /// available slots and stops at the first incomplete or invalid
+    /// record, reporting the readable frames before it.
     fn available_encrypted_read_frames_under_commit(
         &self,
         write_pos: u64,
@@ -1824,36 +1858,32 @@ impl SharedAudioBuffer {
     ) -> usize {
         let (repaired_read_pos, mut available_slots) = self.compute_repair(write_pos, read_pos);
         if repaired_read_pos != read_pos {
-            // Writer lapped us. Flush: jump the reader to the writer's
-            // position. A partial recovery would leave us mid-record with
-            // no way to find the next valid header so we'd just flush on
-            // the next read anyway.
-            self.header()
-                .read_position
-                .store(write_pos, Ordering::Release);
+            // Writer lapped us: the next read discards to `write_pos`, so
+            // nothing currently queued is readable. Report zero without
+            // performing that discard from a status poll.
             return 0;
         }
         let mut read_pos = repaired_read_pos;
 
+        // A complete record occupies at least one header's worth of
+        // slots, so this bounds the walk by the records that can fit.
+        let mut records_left = available_slots / ENCRYPTED_RECORD_HEADER_SLOTS;
         let mut available_frames = 0;
         let mut header_slots = [0.0f32; ENCRYPTED_RECORD_HEADER_SLOTS];
         let mut header_bytes = [0u8; ENCRYPTED_RECORD_HEADER_BYTES];
 
-        while available_slots >= ENCRYPTED_RECORD_HEADER_SLOTS {
+        while available_slots >= ENCRYPTED_RECORD_HEADER_SLOTS && records_left > 0 {
+            records_left -= 1;
             self.copy_audio_slots_to(read_pos, ENCRYPTED_RECORD_HEADER_SLOTS, &mut header_slots);
             crate::encryption::samples_to_encrypted_into(&header_slots, &mut header_bytes);
 
             let Some(record) =
                 parse_encrypted_record_header(&header_bytes, self.current_audio_capacity())
             else {
-                log::warn!("Invalid encrypted audio record header; flushing encrypted ring");
-                self.header()
-                    .read_position
-                    .store(write_pos, Ordering::Release);
-                return 0;
+                break;
             };
 
-            if record.slot_count > available_slots {
+            if record.slot_count == 0 || record.slot_count > available_slots {
                 break;
             }
 

@@ -1825,3 +1825,174 @@ fn encryption_publication_rejects_busy_io_and_exhausted_identity() {
         u64::MAX
     );
 }
+
+#[test]
+fn copied_range_lap_boundaries() {
+    // read_pos=100, capacity=8192: writer at read_pos+capacity has not
+    // overwritten the first copied slot yet; one more sample has.
+    assert!(!SharedAudioBuffer::copied_range_lapped(100, 100, 8192));
+    assert!(!SharedAudioBuffer::copied_range_lapped(8292, 100, 8192));
+    assert!(SharedAudioBuffer::copied_range_lapped(8293, 100, 8192));
+    assert!(SharedAudioBuffer::copied_range_lapped(1_000_000, 100, 8192));
+    // Writer behind the reader (reset/inverted cursors) is not trusted.
+    assert!(SharedAudioBuffer::copied_range_lapped(99, 100, 8192));
+    assert!(SharedAudioBuffer::copied_range_lapped(0, 100, 8192));
+}
+
+#[test]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "position remainders below 1000 are exactly representable in f32"
+)]
+fn plain_read_discards_block_torn_by_writer_lap_during_copy() {
+    let temp_file = create_mock_shared_memory(48_000, 4096, 2);
+    let mut writer = SharedAudioBuffer::open(temp_file.path()).expect("open writer");
+    let reader = SharedAudioBuffer::open(temp_file.path()).expect("open reader");
+    let capacity = reader.current_audio_capacity();
+    let channel_count = reader.channel_count() as usize;
+    assert!(capacity >= 8192, "capacity {capacity}");
+
+    // Samples encode their monotonic position (mod 1000). Legitimately
+    // copied blocks therefore step by exactly 1 (wrapping at 1000),
+    // while a block torn by a lap during the copy jumps by the lap
+    // distance modulo 1000 at the overwrite frontier.
+    let initial: Vec<f32> = (0..capacity as u64)
+        .map(|pos| (pos % 1000) as f32)
+        .collect();
+    assert_eq!(writer.write_audio(&initial), capacity / channel_count);
+
+    let path = temp_file.path().to_path_buf();
+    let lap_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let lapper_done = lap_done.clone();
+    let lapper = thread::spawn(move || {
+        let mut lapper = SharedAudioBuffer::open(&path).expect("open lapper");
+        let mut pos = capacity as u64;
+        for _ in 0..40 {
+            let mut chunk_start = pos;
+            while chunk_start < pos + capacity as u64 {
+                let chunk: Vec<f32> = (chunk_start..chunk_start + 4096)
+                    .map(|p| (p % 1000) as f32)
+                    .collect();
+                lapper.copy_audio_slots_from(chunk_start, &chunk);
+                lapper
+                    .header()
+                    .write_position
+                    .store(chunk_start + chunk.len() as u64, Ordering::Release);
+                chunk_start += chunk.len() as u64;
+            }
+            pos += capacity as u64;
+            if lapper_done.load(Ordering::Acquire) {
+                break;
+            }
+        }
+        lapper_done.store(true, Ordering::Release);
+    });
+
+    let mut output = vec![9.0f32; capacity];
+    let mut successful_reads = 0usize;
+    let mut torn_blocks = 0usize;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !lap_done.load(Ordering::Acquire) && Instant::now() < deadline {
+        let frames = reader.read_audio(&mut output);
+        if frames > 0 {
+            successful_reads += 1;
+            let copied = &output[..frames * channel_count];
+            let torn = copied.windows(2).any(|pair| {
+                let expected = if pair[0] >= 999.0 { 0.0 } else { pair[0] + 1.0 };
+                pair[1].to_bits() != expected.to_bits()
+            });
+            if torn {
+                torn_blocks += 1;
+            }
+        }
+    }
+    lapper.join().expect("lapper thread");
+
+    assert!(successful_reads > 0, "reader never completed a read");
+    assert_eq!(torn_blocks, 0, "torn blocks were returned to the caller");
+}
+
+#[test]
+fn encrypted_available_read_frames_is_non_mutating_and_idempotent() {
+    let temp_file = create_mock_shared_memory(48_000, 512, 2);
+    let mut buffer = SharedAudioBuffer::open(temp_file.path()).expect("Failed to open buffer");
+    let cipher = test_audio_cipher();
+    buffer.set_key_fingerprint(*cipher.fingerprint());
+    buffer.set_encrypted(true);
+
+    let (mut ciphertext_buf, mut encrypted_buf) = encrypted_staging_buffers();
+    let samples = sequential_audio(192, 2, 0);
+    assert_eq!(
+        buffer.write_audio_encrypted_into(
+            &samples,
+            &cipher,
+            &mut ciphertext_buf,
+            &mut encrypted_buf,
+        ),
+        192
+    );
+
+    let read_before = buffer.header().read_position.load(Ordering::Acquire);
+    assert_eq!(buffer.available_read_frames(), 192);
+    assert_eq!(buffer.available_read_frames(), 192);
+    assert_eq!(
+        buffer.header().read_position.load(Ordering::Acquire),
+        read_before,
+        "available() must not advance read_position"
+    );
+
+    let mut output = vec![0.0f32; 384];
+    assert_eq!(
+        buffer.read_audio_encrypted_into(
+            &mut output,
+            &cipher,
+            &mut encrypted_buf,
+            &mut ciphertext_buf,
+        ),
+        192,
+        "audio queried via available() must still be readable"
+    );
+
+    // Lapped reader: availability is zero, but flushing belongs to reads.
+    let capacity = buffer.current_audio_capacity() as u64;
+    let read_pos = buffer.header().read_position.load(Ordering::Acquire);
+    buffer
+        .header()
+        .write_position
+        .store(read_pos + capacity + 128, Ordering::Release);
+    assert_eq!(buffer.available_read_frames(), 0);
+    assert_eq!(buffer.available_read_frames(), 0);
+    assert_eq!(
+        buffer.header().read_position.load(Ordering::Acquire),
+        read_pos,
+        "available() must not flush a lapped ring"
+    );
+
+    // Invalid header at the reader: zero the ring slots so the record
+    // header no longer parses. The query still must not mutate state;
+    // the next actual read performs the flush.
+    buffer.copy_audio_slots_from(0, &[0.0f32; 64]);
+    buffer.header().write_position.store(128, Ordering::Release);
+    buffer.header().read_position.store(0, Ordering::Release);
+    assert_eq!(buffer.available_read_frames(), 0);
+    assert_eq!(buffer.available_read_frames(), 0);
+    assert_eq!(
+        buffer.header().read_position.load(Ordering::Acquire),
+        0,
+        "available() must not flush on an invalid header"
+    );
+    assert_eq!(
+        buffer.read_audio_encrypted_into(
+            &mut output,
+            &cipher,
+            &mut encrypted_buf,
+            &mut ciphertext_buf,
+        ),
+        0
+    );
+    assert_eq!(
+        buffer.header().read_position.load(Ordering::Acquire),
+        128,
+        "the read path owns discarding stale encrypted records"
+    );
+}
