@@ -64,7 +64,7 @@ analog-limiter = []
 plugins-bridge = { path = "../plugins-bridge" }
 sotf-host = { workspace = true }
 sotf-plugins = { workspace = true }
-nih_plug = { version = "0.0.0",  package = "sotf-nih_plug",  git = "https://github.com/pierreaubert/sotf-3rdparties", features = ["assert_process_allocs"] }
+nih_plug = { version = "0.0.0",  package = "sotf-nih_plug",  git = "https://github.com/pierreaubert/sotf-3rdparties", features = ["assert_process_allocs"], rev = "e2bd32ed1594103ad31a77b79ae078ff0cf8f395" }
 clap-sys = "0.5"
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -73,7 +73,7 @@ log = { workspace = true }
 [dev-dependencies]
 crossbeam = { workspace = true }
 parking_lot = { workspace = true }
-assert_no_alloc = { version = "1.1.2",  package = "sotf-assert_no_alloc",  git = "https://github.com/pierreaubert/sotf-3rdparties", features = ["backtrace", "log"] }
+assert_no_alloc = { version = "1.1.2",  package = "sotf-assert_no_alloc",  git = "https://github.com/pierreaubert/sotf-3rdparties", features = ["backtrace", "log"], rev = "e2bd32ed1594103ad31a77b79ae078ff0cf8f395" }
 
 [[example]]
 name = "upmixer_vst3_host"
