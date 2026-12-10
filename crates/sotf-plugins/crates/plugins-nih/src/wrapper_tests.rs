@@ -2036,6 +2036,102 @@ fn ambisonics_standalone_init_resolves_8_target_identity_for_high_slots() {
     }
 }
 
+/// Delegates every control call to the real plugin but panics in `process`,
+/// standing in for a plugin whose DSP faults mid-block.
+struct PanicOnProcessPlugin {
+    inner: Box<dyn sotf_host::plugin::Plugin>,
+    calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl sotf_host::plugin::Plugin for PanicOnProcessPlugin {
+    fn info(&self) -> sotf_host::plugin::PluginInfo {
+        self.inner.info()
+    }
+    fn input_channels(&self) -> usize {
+        self.inner.input_channels()
+    }
+    fn output_channels(&self) -> usize {
+        self.inner.output_channels()
+    }
+    fn parameters(&self) -> Vec<sotf_host::parameters::Parameter> {
+        self.inner.parameters()
+    }
+    fn set_parameter(
+        &mut self,
+        id: sotf_host::parameters::ParameterId,
+        value: sotf_host::parameters::ParameterValue,
+    ) -> sotf_host::plugin::PluginResult<()> {
+        self.inner.set_parameter(id, value)
+    }
+    fn get_parameter(
+        &self,
+        id: &sotf_host::parameters::ParameterId,
+    ) -> Option<sotf_host::parameters::ParameterValue> {
+        self.inner.get_parameter(id)
+    }
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+    fn tail_length(&self) -> sotf_host::plugin::TailLength {
+        self.inner.tail_length()
+    }
+    fn process(
+        &mut self,
+        _input: &[f32],
+        _output: &mut [f32],
+        _context: &sotf_host::plugin::ProcessContext,
+    ) -> Result<usize, String> {
+        self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        panic!("panicking dummy plugin process")
+    }
+}
+
+#[test]
+fn panicking_plugin_process_yields_silence_and_stays_failed() {
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut plugin = StereoWrapper::default();
+    initialize(&mut plugin);
+    let real = plugin.inner.take().expect("initialized inner plugin");
+    plugin.inner = Some(Box::new(PanicOnProcessPlugin {
+        inner: real,
+        calls: std::sync::Arc::clone(&calls),
+    }));
+
+    for block in 0..2 {
+        let mut channels = vec![vec![1.0_f32; 16]; 2];
+        let mut buffer = Buffer::default();
+        // SAFETY: each channel vector owns 16 samples for the callback and
+        // the buffer is dropped before the vectors.
+        unsafe {
+            buffer.set_slices(16, |slices| {
+                slices.extend(channels.iter_mut().map(Vec::as_mut_slice))
+            });
+        }
+        let mut aux = AuxiliaryBuffers {
+            inputs: &mut [],
+            outputs: &mut [],
+        };
+        let status = plugin.process_with_transport(&mut buffer, &mut aux, Default::default());
+        assert!(
+            matches!(status, ProcessStatus::Error(_)),
+            "block {block}: {status:?}"
+        );
+        assert!(
+            buffer
+                .as_slice_immutable()
+                .iter()
+                .flat_map(|samples| samples.iter())
+                .all(|sample| *sample == 0.0),
+            "block {block} must be silent"
+        );
+    }
+    assert_eq!(
+        calls.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "a plugin that panicked must not be called again"
+    );
+}
+
 mod upmixer_latency_tests {
     use super::*;
 

@@ -4,7 +4,21 @@
     semicolon_in_expressions_from_non_local_macros,
     reason = "Pinned vst3_com vtable macro expansion"
 )]
-#![cfg(not(all(
+//! VST3/CLAP plugin wrappers for SOTF audio plugins via nih-plug.
+//!
+//! One cdylib per plugin, selected by feature flag. The Justfile builds each
+//! sequentially, producing a separate `.dylib` that exports both VST3 and CLAP.
+//!
+//! ```bash
+//! cargo build --release -p plugins-nih --features eq --no-default-features
+//! ```
+//!
+//! The `compile_error!` guard below lists every feature in Cargo.toml:
+//! `--all-features` must fail loudly instead of silently building an
+//! empty cdylib with no plugin exports.
+
+// One plugin per cdylib: enabling every feature is always a mistake.
+#[cfg(all(
     feature = "eq",
     feature = "compressor",
     feature = "limiter",
@@ -47,16 +61,13 @@
     feature = "loudness-monitor",
     feature = "spectrum-analyzer",
     feature = "ambisonics",
-    feature = "dither"
-)))]
-//! VST3/CLAP plugin wrappers for SOTF audio plugins via nih-plug.
-//!
-//! One cdylib per plugin, selected by feature flag. The Justfile builds each
-//! sequentially, producing a separate `.dylib` that exports both VST3 and CLAP.
-//!
-//! ```bash
-//! cargo build --release -p plugins-nih --features eq --no-default-features
-//! ```
+    feature = "dither",
+    feature = "analog-limiter"
+))]
+compile_error!(
+    "plugins-nih builds exactly one plugin per cdylib, so --all-features is invalid: \
+     build a single feature instead, e.g. `cargo build -p plugins-nih --no-default-features --features eq`"
+);
 
 pub(crate) mod native_crossover;
 pub mod params;

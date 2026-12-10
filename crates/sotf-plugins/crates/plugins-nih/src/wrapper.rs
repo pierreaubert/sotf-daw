@@ -1372,6 +1372,12 @@ macro_rules! sotf_nih_plugin {
             non_restartable_structural_fingerprint: u64,
             hiss_momentary: $crate::params::hiss_profile::HissMomentaryLatch,
             transport: $crate::wrapper::transport::TransportTracker,
+            // Lock-free RT error flags: the audio thread only sets them;
+            // initialize()/deactivate() on the control thread drain and log.
+            failed: std::sync::atomic::AtomicBool,
+            sync_error: std::sync::atomic::AtomicBool,
+            process_error: std::sync::atomic::AtomicBool,
+            panic_error: std::sync::atomic::AtomicBool,
             #[cfg(feature = "convolution")]
             convolution_editor_service:
                 std::sync::Arc<$crate::wrapper::convolution_editor_service::ConvolutionEditorService>,
@@ -1473,6 +1479,10 @@ macro_rules! sotf_nih_plugin {
                     non_restartable_structural_fingerprint: 0,
                     hiss_momentary: $crate::params::hiss_profile::HissMomentaryLatch::default(),
                     transport: $crate::wrapper::transport::TransportTracker::default(),
+                    failed: std::sync::atomic::AtomicBool::new(false),
+                    sync_error: std::sync::atomic::AtomicBool::new(false),
+                    process_error: std::sync::atomic::AtomicBool::new(false),
+                    panic_error: std::sync::atomic::AtomicBool::new(false),
                     #[cfg(feature = "convolution")]
                     convolution_editor_service: std::sync::Arc::default(),
                     #[cfg(feature = "convolution")]
@@ -1596,6 +1606,12 @@ macro_rules! sotf_nih_plugin {
                 buffer_config: &nih_plug::prelude::BufferConfig,
                 context: &mut impl nih_plug::prelude::InitContext<Self>,
             ) -> bool {
+                // Control thread: report RT-flagged errors from the previous
+                // activation. Reactivation rebuilds the inner plugin, so a
+                // failed plugin gets a fresh start here.
+                self.report_pending_errors();
+                self.failed
+                    .store(false, std::sync::atomic::Ordering::Relaxed);
                 let mut eq_pair_apply_attempt = matches!($plugin_type, "EQ")
                     .then(|| $crate::params::EqPairApplyAttempt::new(self.params.clone()));
                 let candidate_sample_rate = f64::from(buffer_config.sample_rate);
@@ -2366,6 +2382,7 @@ macro_rules! sotf_nih_plugin {
             }
 
             fn deactivate(&mut self) {
+                self.report_pending_errors();
                 if matches!($plugin_type, "Crossover") {
                     self.inner = None;
                 }
@@ -2380,6 +2397,24 @@ macro_rules! sotf_nih_plugin {
         }
 
         impl $struct_name {
+            // Control-thread drain for errors flagged on the RT thread,
+            // which must not log. Each flag is reported once.
+            fn report_pending_errors(&self) {
+                use std::sync::atomic::Ordering::Relaxed;
+                if self.sync_error.swap(false, Relaxed) {
+                    log::error!("Failed to sync {} parameters", $plugin_type);
+                }
+                if self.process_error.swap(false, Relaxed) {
+                    log::error!("{} processing failed", $plugin_type);
+                }
+                if self.panic_error.swap(false, Relaxed) {
+                    log::error!(
+                        "{} processing panicked; plugin failed until reactivation",
+                        $plugin_type
+                    );
+                }
+            }
+
             // Only the shared unit tests need the transport-only entry point.
             #[cfg(test)]
             #[allow(dead_code)]
@@ -2404,6 +2439,12 @@ macro_rules! sotf_nih_plugin {
                 plugin_api: nih_plug::context::PluginApi,
                 transport: $crate::wrapper::transport::NativeTransport,
             ) -> nih_plug::prelude::ProcessStatus {
+                if self.failed.load(std::sync::atomic::Ordering::Relaxed) {
+                    $crate::wrapper::silence_host_outputs(buffer, aux);
+                    return nih_plug::prelude::ProcessStatus::Error(
+                        "Plugin failed after a processing panic; reactivate plugin",
+                    );
+                }
                 let plugin = match self.inner.as_mut() {
                     Some(p) => p,
                     None => return nih_plug::prelude::ProcessStatus::Error("Not initialized"),
@@ -2558,8 +2599,10 @@ macro_rules! sotf_nih_plugin {
                 } else {
                     self.bridge.sync_params_to_plugin(&self.params, plugin.as_mut())
                 };
-                if let Err(error) = sync_result {
-                    log::error!("Failed to sync {} parameters: {error}", $plugin_type);
+                if sync_result.is_err() {
+                    // RT thread: flag only; initialize()/deactivate() log it.
+                    self.sync_error
+                        .store(true, std::sync::atomic::Ordering::Relaxed);
                     $crate::wrapper::silence_host_outputs(buffer, aux);
                     return nih_plug::prelude::ProcessStatus::Error("Parameter update failed");
                 }
@@ -2615,15 +2658,34 @@ macro_rules! sotf_nih_plugin {
                     }
                 }
 
-                // Process
+                // Process. Last-resort containment, mirroring sotf-host's
+                // daw_host catch_unwind: a panicking plugin silences this
+                // block and, via `failed`, every later block until the host
+                // reactivates it (initialize() rebuilds the inner plugin).
+                // The payload is never formatted on the RT thread.
                 let ctx = self.transport.context(transport, self.sample_rate, num_frames);
-                let produced = plugin.process(
-                    &self.interleaved_in[..num_frames * input_channels],
-                    &mut self.interleaved_out[..output_sample_count.unwrap()],
-                    &ctx,
-                );
+                let input = &self.interleaved_in[..num_frames * input_channels];
+                let output = &mut self.interleaved_out[..output_sample_count.unwrap()];
+                let produced =
+                    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        plugin.process(input, output, &ctx)
+                    })) {
+                        Ok(produced) => produced,
+                        Err(_panic) => {
+                            self.failed
+                                .store(true, std::sync::atomic::Ordering::Relaxed);
+                            self.panic_error
+                                .store(true, std::sync::atomic::Ordering::Relaxed);
+                            $crate::wrapper::silence_host_outputs(buffer, aux);
+                            return nih_plug::prelude::ProcessStatus::Error(
+                                "Plugin processing panicked",
+                            );
+                        }
+                    };
                 if !matches!(produced, Ok(frames) if frames == num_frames) {
-                    log::error!("{} processing failed: {produced:?}", $plugin_type);
+                    // RT thread: flag only; initialize()/deactivate() log it.
+                    self.process_error
+                        .store(true, std::sync::atomic::Ordering::Relaxed);
                     $crate::wrapper::silence_host_outputs(buffer, aux);
                     return nih_plug::prelude::ProcessStatus::Error("Processing failed or returned an incomplete block");
                 }
