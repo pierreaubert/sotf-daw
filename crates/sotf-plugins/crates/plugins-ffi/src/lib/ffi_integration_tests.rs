@@ -1219,9 +1219,10 @@ fn linear_phase_eq_aliases_preserve_pairs_and_restore_placement() {
 
 #[test]
 fn linear_phase_eq_c_abi_impulse_matches_latency_and_callback_partitions() {
-    // A zero-dB linear-phase FIR is a delayed identity. Check the actual
-    // impulse against the advertised C ABI latency, then vary callbacks
-    // and reset epochs without changing the negotiated callback bound.
+    // A zero-dB linear-phase FIR is a delayed identity, scaled by the
+    // Kaiser window's center tap (see tolerance derivation below). Check
+    // the actual impulse against the advertised C ABI latency, then vary
+    // callbacks and reset epochs without changing the negotiated bound.
     let config = r#"{"num_filters":1,"fir_length_index":0,"filters":[{"filter_type":"Peak","frequency":1000.0,"q":1.0,"gain_db":0.0}],"auto_gain":false}"#;
     let mut handle = AbiHandle::create("LinearPhaseEQ", config, 2, 2);
     let info_pointer = plugin_get_info_json(handle.pointer);
@@ -1232,6 +1233,34 @@ fn linear_phase_eq_c_abi_impulse_matches_latency_and_callback_partitions() {
     plugin_free_string(info_pointer);
     let latency = info["latency_samples"].as_u64().unwrap() as usize;
     assert_eq!(latency, handle.inner().plugin.latency_samples());
+    // Tolerance derivation. The flat 0 dB design is a delta, windowed by
+    // Kaiser beta=5 over N=1024 taps (fir_length_index 0 above;
+    // math-iir-fir finalize_impulse_response). For even N the window peak
+    // falls between center taps 511/512, at ratio 1/(N-1) from center, so
+    // the center tap is w = I0(5*sqrt(1-(1/1023)^2))/I0(5) = 0.9999978658,
+    // a deficit of 2.134e-6 from 1.0 (channel 1, at -0.5, by half). The
+    // bound is that deficit plus 8 f32 EPSILONs (8*2^-23 = 9.54e-7) for
+    // f32 tap conversion and partitioned-convolution rounding. Off-peak
+    // taps are zero before windowing, leaving only FFT residue far below
+    // this bound. This is the designed response, not a partition error:
+    // the peak lands exactly at the advertised latency in every partition.
+    let bessel_i0 = |x: f64| {
+        let mut sum = 1.0_f64;
+        let mut term = 1.0_f64;
+        let mut k = 1.0_f64;
+        let half_x_sq = (x / 2.0) * (x / 2.0);
+        loop {
+            term *= half_x_sq / (k * k);
+            sum += term;
+            if term < 1e-12 * sum {
+                break;
+            }
+            k += 1.0;
+        }
+        sum
+    };
+    let kaiser_center = bessel_i0(5.0 * (1.0 - (1.0 / 1023.0_f64).powi(2)).sqrt()) / bessel_i0(5.0);
+    let tolerance = (1.0 - kaiser_center) + 8.0 * f64::from(f32::EPSILON);
     let frames = latency + handle.inner().max_callback_frames + 37;
     let mut impulse = vec![0.0; frames * 2];
     impulse[0] = 1.0;
@@ -1257,7 +1286,7 @@ fn linear_phase_eq_c_abi_impulse_matches_latency_and_callback_partitions() {
             };
             for channel in 0..2 {
                 assert!(
-                    (pair[channel] - expected[channel]).abs() < 1e-6,
+                    f64::from(pair[channel] - expected[channel]).abs() < tolerance,
                     "callback {callback}, frame {frame}, channel {channel}: {} vs {}",
                     pair[channel],
                     expected[channel]

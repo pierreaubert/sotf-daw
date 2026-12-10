@@ -266,9 +266,15 @@ fn max_support_failure_and_fixed_length_dynamic_refusal_are_explicit() {
 #[test]
 fn accepted_update_keeps_resolved_long_support_when_new_target_could_be_shorter() {
     for phase in [0, 1] {
+        // 500 Hz/Q=2 (250 Hz bandwidth): still narrower than the
+        // Kaiser-beta-5 transition at 1024 taps/96 kHz, so selection must
+        // upsize past the manual choice (this test's long-support premise),
+        // but resolvable within 8192 taps. The previous 125 Hz/Q=2 band is
+        // not: beta-5 smoothing leaves 0.547 dB sampled error at maximum
+        // support, so the 0.05 dB criterion correctly refuses it.
         let original = params(
             serde_json::json!([
-                {"filter_type":"Peak","frequency":125.0,"q":2.0,"gain_db":9.0}
+                {"filter_type":"Peak","frequency":500.0,"q":2.0,"gain_db":9.0}
             ]),
             phase,
         );
