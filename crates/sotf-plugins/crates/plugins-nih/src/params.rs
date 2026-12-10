@@ -4036,7 +4036,15 @@ mod tests {
                 "accuracy_mode" => 1.0,
                 "num_filters" => 1.0,
                 "fir_length" => 0.0,
-                "band_0_freq" => 125.0,
+                // 500 Hz/Q=2 (250 Hz bandwidth): still narrower than the
+                // Kaiser-beta-5 transition at 1024 taps/96 kHz (selection
+                // must upsize past the manual choice), but resolvable
+                // within 8192 taps. The previous 125 Hz/Q=2 band is not:
+                // beta-5 smoothing leaves 0.55 dB sampled error at its
+                // center at maximum support, so the 0.05 dB criterion
+                // correctly refuses it (see sotf-plugin-linear-phase-eq
+                // accuracy tests, which pass for this shape).
+                "band_0_freq" => 500.0,
                 "band_0_q" => 2.0,
                 "band_0_gain" => 9.0,
                 _ => info.default_value,
