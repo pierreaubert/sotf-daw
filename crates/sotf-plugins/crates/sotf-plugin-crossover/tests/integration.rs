@@ -300,24 +300,24 @@ fn initialized_per_channel_controls_require_graph_rebuild() {
 }
 
 #[test]
-fn multiway_frequency_crossing_is_rejected_without_rebinding_ids() {
+fn multiway_frequency_crossing_resorts_without_rebinding_ids() {
+    // IDs name ranks: crossing re-ranks the set (commit 4570b3f5 contract)
+    // instead of rejecting, and "frequency" still denotes the lowest split.
     let mut plugin = CrossoverPlugin::new_multiway(1, "LR24", 500.0, "both", &[2_000.0]).unwrap();
     plugin.initialize(f64::from(SR)).unwrap();
-    assert!(
-        plugin
-            .set_parameter(
-                ParameterId::from("frequency"),
-                ParameterValue::Float(3_000.0),
-            )
-            .is_err()
-    );
+    plugin
+        .set_parameter(
+            ParameterId::from("frequency"),
+            ParameterValue::Float(3_000.0),
+        )
+        .unwrap();
     assert_eq!(
         plugin.get_parameter(&ParameterId::from("frequency")),
-        Some(ParameterValue::Float(500.0))
+        Some(ParameterValue::Float(2_000.0))
     );
     assert_eq!(
         plugin.get_parameter(&ParameterId::from("frequency_2")),
-        Some(ParameterValue::Float(2_000.0))
+        Some(ParameterValue::Float(3_000.0))
     );
 }
 

@@ -576,9 +576,12 @@ fn rejected_frequency_update_preserves_the_following_audio_state() {
         )
         .unwrap();
 
+    // A crossing write no longer rejects (it re-ranks, per the 4570b3f5
+    // resort contract); an out-of-declared-range write still rejects and
+    // must leave every smoother and band state untouched.
     let rejected = tested.set_parameter(
         sotf_host::parameters::ParameterId::from("frequency_2"),
-        sotf_host::parameters::ParameterValue::Float(500.0),
+        sotf_host::parameters::ParameterValue::Float(26_000.0),
     );
     assert!(rejected.is_err());
     tested

@@ -504,22 +504,24 @@ fn test_3way_frequency_update_no_panic() {
     );
 }
 
-/// Stable parameter IDs must never be silently rebound by sorting.
+/// Band parameter IDs name ranks, not fixed physical splits: a live write
+/// that crosses a neighbor re-ranks the set (sorted ascending, retargeted
+/// onto the per-rank smoothers) instead of rejecting. This is the contract
+/// `resort_band_frequencies` implements since commit 4570b3f5 replaced the
+/// earlier reject-on-crossing behavior.
 #[test]
 fn test_all_frequencies_remain_sorted_after_primary_update() {
     // 3-way: [500, 5000]
     let mut p = CrossoverPlugin::new_multiway(1, "LR24", 500.0, "both", &[5000.0]).unwrap();
     p.initialize(48000.0).unwrap();
 
-    // Move primary frequency above the second point — without the fix this
-    // would leave all_frequencies = [10000, 5000] (unsorted).
-    assert!(
-        p.set_parameter(
-            ParameterId::from("frequency"),
-            ParameterValue::Float(10000.0),
-        )
-        .is_err()
-    );
+    // Move the primary above the second point: the set re-ranks to
+    // [5000, 10000] rather than staying unsorted as [10000, 5000].
+    p.set_parameter(
+        ParameterId::from("frequency"),
+        ParameterValue::Float(10000.0),
+    )
+    .unwrap();
 
     // Verify the vector is still in ascending order.
     let freqs = p.all_frequencies.clone();
@@ -530,13 +532,14 @@ fn test_all_frequencies_remain_sorted_after_primary_update() {
         "all_frequencies must remain sorted after primary frequency change; got {:?}",
         freqs
     );
+    // IDs follow rank: "frequency" is now the (former) 5000 Hz split.
     assert_eq!(
         p.get_parameter(&ParameterId::from("frequency")),
-        Some(ParameterValue::Float(500.0))
+        Some(ParameterValue::Float(5_000.0))
     );
     assert_eq!(
         p.get_parameter(&ParameterId::from("frequency_2")),
-        Some(ParameterValue::Float(5_000.0))
+        Some(ParameterValue::Float(10_000.0))
     );
 
     // Plugin must still produce finite output.
@@ -549,23 +552,20 @@ fn test_all_frequencies_remain_sorted_after_primary_update() {
     assert!(output.iter().all(|s| s.is_finite()));
 }
 
-/// §2.1: Setting 'frequency_2' to a value smaller than 'frequency' must
-/// also maintain sorted order.
+/// Setting 'frequency_2' below 'frequency' re-ranks the set to [200, 500]
+/// (same resort contract as the primary-update test above) instead of
+/// leaving all_frequencies unsorted as [500, 200].
 #[test]
 fn test_all_frequencies_remain_sorted_after_extra_freq_update() {
     // 3-way: [500, 5000]
     let mut p = CrossoverPlugin::new_multiway(1, "LR24", 500.0, "both", &[5000.0]).unwrap();
     p.initialize(48000.0).unwrap();
 
-    // Move frequency_2 below the primary — without the fix this would leave
-    // all_frequencies = [500, 200] (unsorted).
-    assert!(
-        p.set_parameter(
-            ParameterId::from("frequency_2"),
-            ParameterValue::Float(200.0),
-        )
-        .is_err()
-    );
+    p.set_parameter(
+        ParameterId::from("frequency_2"),
+        ParameterValue::Float(200.0),
+    )
+    .unwrap();
 
     let freqs = p.all_frequencies.clone();
     let mut sorted = freqs.clone();
@@ -575,13 +575,14 @@ fn test_all_frequencies_remain_sorted_after_extra_freq_update() {
         "all_frequencies must remain sorted after frequency_2 change; got {:?}",
         freqs
     );
+    // IDs follow rank: "frequency" is now the 200 Hz split.
     assert_eq!(
         p.get_parameter(&ParameterId::from("frequency")),
-        Some(ParameterValue::Float(500.0))
+        Some(ParameterValue::Float(200.0))
     );
     assert_eq!(
         p.get_parameter(&ParameterId::from("frequency_2")),
-        Some(ParameterValue::Float(5_000.0))
+        Some(ParameterValue::Float(500.0))
     );
 }
 

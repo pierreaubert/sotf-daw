@@ -130,6 +130,19 @@ fn bessel_lowpass(normalized_frequency: Complex64) -> Complex64 {
     )
 }
 
+/// High-band polarity per `section_designs` in iir_family.rs. LR12 and the
+/// even-order Butterworth prototypes (BW12, BW36) invert the high band so
+/// the complementary low+high sum at fc has magnitude sqrt(2) instead of
+/// the textbook cancellation null (commit 71c40b61); the analog oracle below must
+/// apply the same sign or every BW12/BW36 high-band expectation flips.
+fn high_polarity(kind: &str) -> f64 {
+    if matches!(kind, "LR12" | "BW12" | "BW36") {
+        -1.0
+    } else {
+        1.0
+    }
+}
+
 fn family_response_at_u(kind: &str, normalized_frequency: Complex64, branch: Branch) -> Complex64 {
     if kind == "Bessel12" {
         return match branch {
@@ -147,8 +160,8 @@ fn family_response_at_u(kind: &str, normalized_frequency: Complex64, branch: Bra
     for _ in 1..repeats {
         response = response.multiply(butterworth_lowpass(order, argument));
     }
-    if kind == "LR12" && matches!(branch, Branch::High) {
-        response.scale(-1.0)
+    if matches!(branch, Branch::High) {
+        response.scale(high_polarity(kind))
     } else {
         response
     }
@@ -168,7 +181,7 @@ fn family_response(
         };
     }
     if frequency == f64::from(sample_rate) * 0.5 {
-        let high_gain = if kind == "LR12" { -1.0 } else { 1.0 };
+        let high_gain = high_polarity(kind);
         return match branch {
             Branch::Low => Complex64::ZERO,
             Branch::High => Complex64::new(high_gain, 0.0),
@@ -611,7 +624,7 @@ fn all_new_family_endpoints_and_high_band_polarities_are_explicit() {
         }
         low_gain /= 1_024.0 * INPUT_AMPLITUDE;
         high_gain /= 1_024.0 * INPUT_AMPLITUDE;
-        let high_expected = if kind == "LR12" { -1.0 } else { 1.0 };
+        let high_expected = high_polarity(kind);
         assert!(low_gain.abs() < 2e-4, "{kind} low Nyquist gain {low_gain}");
         assert!(
             (high_gain - high_expected).abs() < 2e-4,
@@ -875,7 +888,11 @@ fn cutoff_validation_is_atomic_and_valid_reinitialization_matches_a_fresh_instan
         warm.len()
     );
 
-    assert!(test.initialize(8_000.0).is_err());
+    // Since commit 4570b3f5 the sample rate no longer bounds the stored
+    // cutoff (a 4800 Hz cutoff survives an 8 kHz activation; `prewarp`
+    // clamps only the realized design). Rejection is now reserved for
+    // invalid rates such as zero, which must still be atomic.
+    assert!(test.initialize(0.0).is_err());
     let continuation = vec![0.17_f32; 1_024];
     let mut test_output = vec![0.0; continuation.len() * 2];
     let mut twin_output = vec![0.0; continuation.len() * 2];
@@ -1231,7 +1248,7 @@ fn assert_reset_matches_fresh(
 }
 
 #[test]
-fn admitted_upper_cutoffs_match_independent_oracles_and_reject_just_outside() {
+fn admitted_upper_cutoffs_match_independent_oracles_and_clamp_just_outside() {
     const BOUNDARY_FAMILIES: &[&str] = &["LR48", "BW42", "BW48", "Bessel12"];
     // The declared sample-rate bound is strict. Use the nearest f32 value
     // below 0.495*8 kHz because native controls are represented as f32.
@@ -1263,24 +1280,41 @@ fn admitted_upper_cutoffs_match_independent_oracles_and_reject_just_outside() {
         }
     }
 
+    // Since commit 4570b3f5 a cutoff at or above 0.495*Fs is no longer
+    // rejected at activation: the stored value survives and `prewarp`
+    // clamps only the realized design to 0.495*Fs. The oracle is therefore
+    // evaluated at the clamped effective cutoff (3960 Hz at 8 kHz).
     let exact_limit = 3_960.0_f32;
     let above_limit = f32::from_bits(exact_limit.to_bits() + 1);
-    for rejected_cutoff in [f64::from(exact_limit), f64::from(above_limit)] {
-        let mut rejected = make_plugin("LR48", 48_000, rejected_cutoff, "both");
-        let mut twin = make_plugin("LR48", 48_000, rejected_cutoff, "both");
-        process_signal(&mut rejected, 48_000, 0, 4_096, 1_231.0, 2, false);
-        process_signal(&mut twin, 48_000, 0, 4_096, 1_231.0, 2, false);
-        assert!(
-            rejected.initialize(8_000.0).is_err(),
-            "cutoff {rejected_cutoff} must be inadmissible at the strict 0.495*Fs boundary"
-        );
-        let rejected_continuation =
-            process_signal(&mut rejected, 48_000, 4_096, 2_049, 1_231.0, 2, true);
-        let twin_continuation = process_signal(&mut twin, 48_000, 4_096, 2_049, 1_231.0, 2, true);
+    for stored_cutoff in [f64::from(exact_limit), f64::from(above_limit)] {
+        let mut plugin = make_plugin("LR48", 48_000, stored_cutoff, "both");
+        process_signal(&mut plugin, 48_000, 0, 4_096, 1_231.0, 2, false);
+        plugin.initialize(8_000.0).unwrap();
         assert_eq!(
-            rejected_continuation, twin_continuation,
-            "refused 8 kHz reinit at {rejected_cutoff} Hz must preserve populated audio history"
+            plugin.get_parameter(&ParameterId::from("frequency")),
+            Some(ParameterValue::Float(stored_cutoff as f32)),
+            "stored cutoff {stored_cutoff} must survive 8 kHz activation unclamped"
         );
+        for probe_frequency in [1_980.0, 3_960.0] {
+            let measured = measure_converged_two_way(
+                &mut plugin,
+                "LR48",
+                3_960.0,
+                probe_frequency,
+                8_000,
+            );
+            for (branch, actual) in [Branch::Low, Branch::High].into_iter().zip(measured) {
+                let expected =
+                    family_response("LR48", 3_960.0, 8_000, probe_frequency, branch);
+                assert_complex_close(
+                    &format!(
+                        "LR48 clamped fs=8000 stored={stored_cutoff} f={probe_frequency}"
+                    ),
+                    actual,
+                    expected,
+                );
+            }
+        }
     }
 }
 
@@ -1469,9 +1503,12 @@ fn per_channel_public_lifecycle_refuses_live_edits_and_reinitializes_transaction
             old_mode_1
         );
 
+        // Since commit 4570b3f5 a 20,000 Hz stored cutoff survives 8 kHz
+        // activation (the realized design clamps in `prewarp`); only an
+        // invalid rate rejects, and it must do so atomically.
         assert!(
-            populated.initialize(8_000.0).is_err(),
-            "20,000 Hz per-channel cutoff must be rejected at 8 kHz"
+            populated.initialize(0.0).is_err(),
+            "zero sample rate must be rejected"
         );
         let continuation = make_stereo_input(1_027, SAMPLE_RATE);
         let continued = render_partitioned(
@@ -1493,6 +1530,19 @@ fn per_channel_public_lifecycle_refuses_live_edits_and_reinitializes_transaction
         assert_eq!(
             continued, twin_continued,
             "rejected per-channel sample-rate change must preserve populated audio"
+        );
+
+        // The 20,000 Hz stored cutoff survives an 8 kHz activation
+        // unclamped (checked on `regular`, whose rendered output above is
+        // already consumed).
+        regular.initialize(8_000.0).unwrap();
+        assert_eq!(
+            regular.get_parameter(&ParameterId::from("channel_frequency_0")),
+            Some(ParameterValue::Float(frequencies[0]))
+        );
+        assert_eq!(
+            regular.get_parameter(&ParameterId::from("channel_frequency_1")),
+            Some(ParameterValue::Float(frequencies[1]))
         );
 
         populated.initialize(44_100.0).unwrap();

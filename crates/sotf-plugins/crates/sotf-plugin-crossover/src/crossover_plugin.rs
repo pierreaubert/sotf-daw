@@ -64,62 +64,6 @@ pub struct FirMemoryReport {
     pub total_bytes: usize,
 }
 
-/// Delays the early branches of a cascaded FIR crossover so every emitted
-/// band has the same cumulative group delay as the final branch.
-struct FirBandAlignment {
-    delay_lines: Vec<Vec<f32>>,
-    write_positions: Vec<usize>,
-    delay_frames: Vec<usize>,
-    channels: usize,
-}
-
-impl FirBandAlignment {
-    fn new(num_bands: usize, channels: usize, split_latency: usize) -> Self {
-        let num_splits = num_bands.saturating_sub(1);
-        let delay_frames: Vec<usize> = (0..num_bands)
-            .map(|band| {
-                let intrinsic_splits = (band + 1).min(num_splits);
-                (num_splits - intrinsic_splits) * split_latency
-            })
-            .collect();
-        let delay_lines = delay_frames
-            .iter()
-            .map(|&frames| vec![0.0; frames * channels])
-            .collect();
-        Self {
-            delay_lines,
-            write_positions: vec![0; num_bands],
-            delay_frames,
-            channels,
-        }
-    }
-
-    fn process_frame(&mut self, bands: &mut [f32]) {
-        for band in 0..self.delay_frames.len() {
-            let frames = self.delay_frames[band];
-            if frames == 0 {
-                continue;
-            }
-            let band_offset = band * self.channels;
-            let delay_offset = self.write_positions[band] * self.channels;
-            for channel in 0..self.channels {
-                std::mem::swap(
-                    &mut self.delay_lines[band][delay_offset + channel],
-                    &mut bands[band_offset + channel],
-                );
-            }
-            self.write_positions[band] = (self.write_positions[band] + 1) % frames;
-        }
-    }
-
-    fn reset(&mut self) {
-        for delay in &mut self.delay_lines {
-            delay.fill(0.0);
-        }
-        self.write_positions.fill(0);
-    }
-}
-
 pub struct CrossoverPlugin {
     pub(super) num_channels: usize,
     pub(super) sample_rate: f64,
@@ -144,7 +88,6 @@ pub struct CrossoverPlugin {
     /// either LP or HP, so recombination is the product of LR all-pass sums.
     pub(super) multiband: Option<Vec<Vec<Lr4Crossover>>>,
     pub(super) fir_multiband: Option<MultibandFirCrossover<f32>>,
-    fir_band_alignment: Option<FirBandAlignment>,
     pub(super) extra_freq_smoothers: Vec<LogSmoother>,
     /// Position in the persistent 16-sample coefficient update cadence.
     /// This must not restart at callback boundaries.
@@ -281,8 +224,6 @@ impl CrossoverPlugin {
             .then(|| FirCrossover::new(frequency as f32, sr as f32, num_channels, fir_taps));
         let fir_multiband = (kind == CrossoverKind::LinearPhase && all_freqs.len() > 1)
             .then(|| MultibandFirCrossover::new(&all_freqs, sr as f32, num_channels, fir_taps));
-        let fir_band_alignment = (kind == CrossoverKind::LinearPhase && all_freqs.len() > 1)
-            .then(|| FirBandAlignment::new(num_bands, num_channels, (fir_taps - 1) / 2));
         let family_two_way = (kind.is_new_iir() && all_freqs.len() == 1)
             .then(|| IirSplit::new(kind, all_freqs[0], sr, num_channels))
             .transpose()?;
@@ -321,7 +262,6 @@ impl CrossoverPlugin {
             freq_smoother: LogSmoother::new(frequency as f32, 20.0, sr),
             multiband,
             fir_multiband,
-            fir_band_alignment,
             extra_freq_smoothers: extra_smoothers,
             smoother_subblock_phase: 0,
             all_frequencies: all_freqs,
@@ -409,7 +349,6 @@ impl CrossoverPlugin {
             freq_smoother: LogSmoother::new(primary_freq, 20.0, sr),
             multiband: None,
             fir_multiband: None,
-            fir_band_alignment: None,
             extra_freq_smoothers: Vec::new(),
             smoother_subblock_phase: 0,
             all_frequencies: vec![primary_freq],
@@ -529,6 +468,17 @@ impl CrossoverPlugin {
         if self.all_frequencies.len() < 2 {
             return;
         }
+        // Ordinary live automation keeps the tuple strictly increasing: the
+        // caller already retargeted the written rank's smoother and cached
+        // parameter, so there is nothing to redo — and no allocation to make
+        // on the audio-rate control path.
+        if self
+            .all_frequencies
+            .windows(2)
+            .all(|pair| pair[0] < pair[1])
+        {
+            return;
+        }
         let mut frequencies = self.all_frequencies.clone();
         frequencies.sort_by(f32::total_cmp);
         for index in 1..frequencies.len() {
@@ -569,13 +519,6 @@ impl CrossoverPlugin {
             .then(|| FirCrossover::new(primary, sr, self.num_channels, self.fir_taps));
         self.fir_multiband = (self.all_frequencies.len() > 1).then(|| {
             MultibandFirCrossover::new(&self.all_frequencies, sr, self.num_channels, self.fir_taps)
-        });
-        self.fir_band_alignment = (self.all_frequencies.len() > 1).then(|| {
-            FirBandAlignment::new(
-                self.all_frequencies.len() + 1,
-                self.num_channels,
-                (self.fir_taps - 1) / 2,
-            )
         });
     }
 
@@ -735,6 +678,9 @@ impl CrossoverPlugin {
                 .saturating_add(index_bytes),
         );
         let split_latency = (self.fir_taps - 1) / 2;
+        // Per-band compensation delays inside MultibandFirCrossover: band b
+        // waits (splits - intrinsic_splits) split latencies so every band
+        // emerges at the total cascade latency.
         let alignment_frames = (0..bands)
             .map(|band| {
                 let intrinsic_splits = (band + 1).min(splits);
@@ -810,10 +756,6 @@ impl CrossoverPlugin {
                     }
                     mb.process_frame(frame_slice, &mut band_slices[..num_bands]);
                 }
-                if let Some(alignment) = &mut self.fir_band_alignment {
-                    alignment.process_frame(&mut self.band_flat[..num_bands * in_ch]);
-                }
-
                 match self.mode {
                     CrossoverMode::Lowpass => {
                         output[out_off..out_off + in_ch].copy_from_slice(&self.band_flat[..in_ch]);
@@ -1173,11 +1115,10 @@ impl Plugin for CrossoverPlugin {
                 let frequency = val;
                 validate_cutoff_frequency(frequency, self.sample_rate)?;
                 self.freq_smoother.set_target(frequency);
+                self.update_cached_float_parameter("frequency", frequency);
                 if !self.all_frequencies.is_empty() {
                     self.all_frequencies[0] = frequency;
                     self.resort_band_frequencies();
-                } else {
-                    self.update_cached_float_parameter("frequency", frequency);
                 }
             }
             Ok(())
@@ -1199,6 +1140,7 @@ impl Plugin for CrossoverPlugin {
                     let frequency = val;
                     validate_cutoff_frequency(frequency, self.sample_rate)?;
                     self.extra_freq_smoothers[smoother_idx].set_target(frequency);
+                    self.update_cached_float_parameter(&id.0, frequency);
                     self.all_frequencies[freq_idx] = frequency;
                     self.resort_band_frequencies();
                 }
@@ -1456,9 +1398,6 @@ impl Plugin for CrossoverPlugin {
         }
         if let Some(ref mut mb) = self.fir_multiband {
             mb.reset();
-        }
-        if let Some(alignment) = &mut self.fir_band_alignment {
-            alignment.reset();
         }
     }
 
