@@ -22,13 +22,19 @@ pub(super) fn spawn_engine_heartbeat(
 
 pub(super) fn run_engine_heartbeat(path: &Path, interval: Duration, stop: Arc<AtomicBool>) {
     let mut buffer = SharedAudioBuffer::open(path).ok();
+    // Progress baseline lives only here, never in shared memory: while HAL
+    // IO is active a beat stamps only when audio actually advanced since
+    // the previous beat, so a wedged pipeline goes stale for the reader
+    // instead of looking alive. Reset whenever the mapping is reopened.
+    let mut last_progress: Option<(u64, u64)> = None;
     while !stop.load(Ordering::Acquire) {
         if buffer.is_none() {
             buffer = SharedAudioBuffer::open(path).ok();
+            last_progress = None;
         }
 
         if let Some(ref buf) = buffer {
-            buf.refresh_daemon_heartbeat();
+            buf.refresh_daemon_heartbeat_if_progressed(&mut last_progress);
         }
 
         std::thread::park_timeout(interval);

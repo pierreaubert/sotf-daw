@@ -1301,6 +1301,100 @@ fn test_engine_ready_flag_clears_heartbeat_after_ready() {
 }
 
 #[test]
+fn test_heartbeat_if_progressed_stale_when_active_and_frozen() {
+    let temp_file = create_mock_shared_memory(48_000, 1024, 2);
+    let buffer = SharedAudioBuffer::open(temp_file.path()).expect("Failed to open buffer");
+    buffer.set_engine_ready(true);
+    buffer.header().active.store(1, Ordering::Release);
+
+    let mut last_progress = None;
+    buffer.refresh_daemon_heartbeat_if_progressed(&mut last_progress);
+    assert!(last_progress.is_some(), "first beat must take a baseline");
+
+    // Frozen frame_counter and write_position while IO is active: the
+    // heartbeat must not refresh, so the HAL reader sees it go stale.
+    buffer
+        .header()
+        .daemon_heartbeat_ms
+        .store(111_111, Ordering::Release);
+    buffer.refresh_daemon_heartbeat_if_progressed(&mut last_progress);
+    assert_eq!(
+        buffer.header().daemon_heartbeat_ms.load(Ordering::Acquire),
+        111_111,
+        "frozen progress while active must not refresh heartbeat"
+    );
+
+    // Advancing the frame counter (encrypted-write progress) refreshes.
+    buffer.increment_frame_counter();
+    buffer.refresh_daemon_heartbeat_if_progressed(&mut last_progress);
+    assert_ne!(
+        buffer.header().daemon_heartbeat_ms.load(Ordering::Acquire),
+        111_111,
+        "advancing frame_counter must refresh heartbeat"
+    );
+
+    // Advancing write_position (plaintext-write progress) also refreshes,
+    // even when frame_counter stays put.
+    buffer
+        .header()
+        .daemon_heartbeat_ms
+        .store(222_222, Ordering::Release);
+    let write_pos = buffer.header().write_position.load(Ordering::Acquire);
+    buffer
+        .header()
+        .write_position
+        .store(write_pos + 512, Ordering::Release);
+    buffer.refresh_daemon_heartbeat_if_progressed(&mut last_progress);
+    assert_ne!(
+        buffer.header().daemon_heartbeat_ms.load(Ordering::Acquire),
+        222_222,
+        "advancing write_position must refresh heartbeat"
+    );
+}
+
+#[test]
+fn test_heartbeat_if_progressed_refreshes_while_idle() {
+    let temp_file = create_mock_shared_memory(48_000, 1024, 2);
+    let buffer = SharedAudioBuffer::open(temp_file.path()).expect("Failed to open buffer");
+    buffer.set_engine_ready(true);
+    // active == 0: no IO running, nothing to progress. Liveness alone
+    // must keep the heartbeat fresh so a later first playback is admitted.
+    // (The mock helper defaults active=1, so clear it explicitly.)
+    buffer.header().active.store(0, Ordering::Release);
+    let mut last_progress = None;
+    buffer.refresh_daemon_heartbeat_if_progressed(&mut last_progress);
+    buffer
+        .header()
+        .daemon_heartbeat_ms
+        .store(111_111, Ordering::Release);
+    buffer.refresh_daemon_heartbeat_if_progressed(&mut last_progress);
+    assert_ne!(
+        buffer.header().daemon_heartbeat_ms.load(Ordering::Acquire),
+        111_111,
+        "idle (inactive) heartbeat must refresh without progress"
+    );
+}
+
+#[test]
+fn test_heartbeat_if_progressed_no_revive_when_not_ready() {
+    let temp_file = create_mock_shared_memory(48_000, 1024, 2);
+    let buffer = SharedAudioBuffer::open(temp_file.path()).expect("Failed to open buffer");
+    buffer.set_engine_ready(true);
+    buffer.header().active.store(1, Ordering::Release);
+    let mut last_progress = None;
+    buffer.refresh_daemon_heartbeat_if_progressed(&mut last_progress);
+
+    buffer.set_engine_ready(false);
+    buffer.increment_frame_counter();
+    buffer.refresh_daemon_heartbeat_if_progressed(&mut last_progress);
+    assert_eq!(
+        buffer.header().daemon_heartbeat_ms.load(Ordering::Acquire),
+        0,
+        "heartbeat must not revive after engine_ready cleared"
+    );
+}
+
+#[test]
 fn test_encryption_flag() {
     let temp_file = create_mock_shared_memory(48000, 1024, 2);
     let buffer = SharedAudioBuffer::open(temp_file.path()).expect("Failed to open buffer");

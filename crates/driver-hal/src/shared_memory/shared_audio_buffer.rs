@@ -899,6 +899,56 @@ impl SharedAudioBuffer {
         }
     }
 
+    /// Audio-progress sample: `(frame_counter, write_position)`.
+    ///
+    /// `frame_counter` advances once per encrypted record write;
+    /// `write_position` advances on every successful write, encrypted or
+    /// plaintext. Either changing means the daemon wrote audio since the
+    /// previous sample. No shared-memory layout change is needed: both
+    /// words already exist in the frozen header.
+    pub(crate) fn audio_progress_sample(&self) -> (u64, u64) {
+        let header = self.header();
+        (
+            header.frame_counter.load(Ordering::Acquire),
+            header.write_position.load(Ordering::Acquire),
+        )
+    }
+
+    /// Refresh the heartbeat only when liveness is not enough on its own.
+    ///
+    /// A heartbeat that proves only "a thread lives" hides a wedged audio
+    /// pipeline: the thread keeps stamping while no frames move, and the
+    /// HAL reader keeps admitting audio into a dead ring. So while HAL IO
+    /// is active (`active != 0`) the heartbeat refreshes only when the
+    /// audio-progress sample changed since the previous beat; a frozen
+    /// sample lets the timestamp age out under the reader's existing
+    /// timeout. The first call takes a baseline and stamps (one beat of
+    /// grace at thread start). While IO is inactive there is nothing that
+    /// must progress, so the heartbeat refreshes unconditionally — liveness
+    /// must not depend on audio already flowing, or a long idle would lock
+    /// out the first playback. Never revives a cleared `engine_ready`.
+    pub(crate) fn refresh_daemon_heartbeat_if_progressed(
+        &self,
+        last_progress: &mut Option<(u64, u64)>,
+    ) {
+        let header = self.header();
+        if header.engine_ready.load(Ordering::Acquire) == 0 {
+            return;
+        }
+        let progress = self.audio_progress_sample();
+        let stamp = !self.is_active()
+            || match last_progress {
+                None => true,
+                Some(previous) => *previous != progress,
+            };
+        *last_progress = Some(progress);
+        if stamp {
+            header
+                .daemon_heartbeat_ms
+                .store(current_unix_millis(), Ordering::Release);
+        }
+    }
+
     /// Get sample rate
     pub fn sample_rate(&self) -> u32 {
         self.header().sample_rate.load(Ordering::Acquire)

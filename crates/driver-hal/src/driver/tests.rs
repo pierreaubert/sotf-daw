@@ -201,6 +201,64 @@ fn test_engine_ready_heartbeat_continues_while_idle() {
 }
 
 #[test]
+fn test_heartbeat_goes_stale_when_active_and_wedged_then_recovers() {
+    let temp_file = NamedTempFile::new().expect("Failed to create temp file");
+    let buffer = SharedAudioBuffer::create_or_open(temp_file.path(), 48_000, 512, 2)
+        .expect("Failed to create shared memory");
+
+    let mut driver = HalDriver::new();
+    driver.config_buffer = Some(buffer);
+    driver.set_engine_ready(true);
+    // HAL IO running: the daemon is expected to keep writing frames.
+    driver
+        .config_buffer
+        .as_ref()
+        .expect("Expected config buffer")
+        .header()
+        .active
+        .store(1, Ordering::Release);
+
+    let heartbeat_of = |driver: &HalDriver| {
+        driver
+            .config_buffer
+            .as_ref()
+            .expect("Expected config buffer")
+            .header()
+            .daemon_heartbeat_ms
+            .load(Ordering::Acquire)
+    };
+
+    // Wedged pipeline: no writes, so frame_counter/write_position freeze
+    // and the heartbeat timestamp must stop advancing (it then goes stale
+    // for the reader within its existing timeout).
+    thread::sleep(DAEMON_HEARTBEAT_INTERVAL * 2 + Duration::from_millis(200));
+    let wedged_first = heartbeat_of(&driver);
+    thread::sleep(DAEMON_HEARTBEAT_INTERVAL + Duration::from_millis(200));
+    let wedged_second = heartbeat_of(&driver);
+    assert_eq!(
+        wedged_first, wedged_second,
+        "wedged active pipeline must not refresh heartbeat"
+    );
+
+    // Recovery: frames flowing again must refresh the heartbeat promptly.
+    for _ in 0..4 {
+        let written = driver
+            .config_buffer
+            .as_mut()
+            .expect("Expected config buffer")
+            .write_audio(&vec![0.0f32; 128 * 2]);
+        assert!(written > 0, "test write must advance the ring");
+        thread::sleep(DAEMON_HEARTBEAT_INTERVAL + Duration::from_millis(100));
+    }
+    assert!(
+        heartbeat_of(&driver) > wedged_second,
+        "advancing progress must refresh heartbeat again"
+    );
+
+    driver.set_engine_ready(false);
+}
+
+#[test]
 fn test_request_config_writes_daemon_request_fields() {
     let temp_file = NamedTempFile::new().expect("Failed to create temp file");
     let buffer = SharedAudioBuffer::create_or_open(temp_file.path(), 48_000, 512, 2)
