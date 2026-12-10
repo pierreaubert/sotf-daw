@@ -521,7 +521,8 @@ fn bass_restore_respects_the_negotiated_output_layout() {
     value["speaker_config"] = "5.1.6".into();
     let mut height_output = Handle::new(&value.to_string(), 5, 12);
     assert_eq!(height_output.load(r#"{"bass_mode":1}"#), 0);
-    assert_eq!(height_output.value("speaker_config"), 1.0);
+    // 5.1.6 is index 10 of 12 speaker_config choices; normalized = 10 / 11.
+    assert_eq!(height_output.value("speaker_config"), 10.0 / 11.0);
     let output = height_output.render_constant(&[0.1; 5], 12);
     for frame in output.chunks_exact(12).skip(2048) {
         assert!((frame[3] - 0.5).abs() < 1e-4);

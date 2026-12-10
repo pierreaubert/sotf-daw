@@ -274,6 +274,66 @@ fn speaker_config_labels_match() {
 }
 
 #[test]
+fn every_speaker_config_variant_round_trips_through_normalized_mapping() {
+    // Frozen choice order: append new layouts at the end only, so existing
+    // indices (and normalized values derived from them) never move.
+    const EXPECTED: &[&str] = &[
+        "2.0", "5.0", "5.1", "7.1", "5.1.2", "5.1.4", "7.1.2", "7.1.4", "9.1.4", "9.1.6", "5.1.6",
+        "7.0",
+    ];
+    assert_eq!(SPEAKER_CONFIGS, EXPECTED);
+
+    let spec = pk(PARAMS, "speaker_config");
+    let labels = spec.choice_labels();
+    assert_eq!(labels, EXPECTED);
+    // The bridge maps raw index i to i / (count - 1) and back by rounding
+    // n * (count - 1); max_f64() is count - 1 for a Choice spec.
+    let max_index = spec.max_f64();
+    assert_eq!(
+        max_index,
+        f64::from(u32::try_from(EXPECTED.len() - 1).expect("choice count fits u32"))
+    );
+
+    let mut params = Params::default();
+    for (index, label) in EXPECTED.iter().enumerate() {
+        let raw = f64::from(u32::try_from(index).expect("speaker_config index fits u32"));
+        assert!(
+            sotf_host::speaker_config::get_speaker_config(label).is_some(),
+            "speaker_config variant {label} at index {index} has no host layout"
+        );
+        assert_eq!(
+            spec.clamp_f64(raw),
+            raw,
+            "speaker_config index {index} ({label}) must survive clamp_f64"
+        );
+
+        let normalized = raw / max_index;
+        let denormalized = (normalized * max_index).round();
+        assert_eq!(
+            denormalized, raw,
+            "normalized round-trip changed speaker_config index {index} ({label})"
+        );
+
+        params.set_param_value(0, denormalized);
+        assert_eq!(
+            params.speaker_config, index,
+            "set_param_value changed speaker_config for variant {label}"
+        );
+        assert_eq!(
+            params.param_value(0),
+            Some(raw),
+            "param_value changed speaker_config for variant {label}"
+        );
+    }
+
+    // Last variant is exactly 1.0; 5.1.6 is index 10 of 12, so 10 / 11.
+    assert_eq!(spec.clamp_f64(11.0) / max_index, 1.0);
+    assert_eq!(10.0 / max_index, 10.0 / 11.0);
+    assert_eq!(EXPECTED[10], "5.1.6");
+    assert_eq!(EXPECTED[11], "7.0");
+}
+
+#[test]
 fn decorrelation_mode_labels_match() {
     let labels = pk(PARAMS, "decorrelation_mode").choice_labels();
     assert_eq!(labels, DECORRELATION_MODES);
