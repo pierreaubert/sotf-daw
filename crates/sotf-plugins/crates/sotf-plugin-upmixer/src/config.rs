@@ -2,13 +2,14 @@
 // Configuration
 // ============================================================================
 
-use crate::params::consts::{DECORRELATION_MODES, FREQUENCY_RESOLUTIONS};
-use serde::{Deserialize, Serialize};
+use crate::params::consts::{DECORRELATION_MODES, FREQUENCY_RESOLUTIONS, SURROUND_BASS_MODES};
+use serde::{Deserialize, Deserializer, Serialize};
 use sotf_host::speaker_config::{ChannelLayout, ChannelRole, LEGACY_SPEAKER_CONFIG_IDS};
 use sotf_host::{define_choice_index_deserializer, define_choice_string_deserializer};
 
 define_choice_string_deserializer!(deserialize_frequency_resolution, FREQUENCY_RESOLUTIONS);
 define_choice_index_deserializer!(deserialize_decorrelation_mode, DECORRELATION_MODES);
+define_choice_string_deserializer!(deserialize_surround_bass_mode_label, SURROUND_BASS_MODES);
 
 // Accept both a string (`"5.1"`) and a legacy integer index (`2` → `"5.1"`)
 // resolved through the shared frozen v1 table. Out-of-range indices are
@@ -585,7 +586,7 @@ impl Default for UpmixerPluginOutputParams {
 }
 
 /// Selects how a surround bed supplies low-frequency output.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SurroundBassMode {
     /// Preserve the full-range bed and do not create a bass feed.
@@ -595,6 +596,42 @@ pub enum SurroundBassMode {
     Derived,
     /// High-pass selected speakers and redirect their low frequencies.
     Managed,
+}
+
+impl SurroundBassMode {
+    /// Returns the stable parameter-choice index.
+    #[must_use]
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Off => 0,
+            Self::Derived => 1,
+            Self::Managed => 2,
+        }
+    }
+
+    /// Returns a mode for valid choice indices, or `None` otherwise.
+    #[must_use]
+    pub const fn from_index(index: usize) -> Option<Self> {
+        match index {
+            0 => Some(Self::Off),
+            1 => Some(Self::Derived),
+            2 => Some(Self::Managed),
+            _ => None,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for SurroundBassMode {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let label = deserialize_surround_bass_mode_label(deserializer)?;
+        SURROUND_BASS_MODES
+            .iter()
+            .position(|candidate| candidate.eq_ignore_ascii_case(&label))
+            .and_then(Self::from_index)
+            .ok_or_else(|| {
+                serde::de::Error::custom(format!("unknown surround bass mode: {label}"))
+            })
+    }
 }
 
 /// Stable bit ordering for the optional bass source mask.
@@ -790,7 +827,7 @@ pub struct UpmixerPluginParams {
 
 #[cfg(test)]
 mod speaker_config_tests {
-    use super::UpmixerPluginCoreParams;
+    use super::{SurroundBassMode, UpmixerMultichannelParams, UpmixerPluginCoreParams};
 
     #[test]
     fn five_one_six_accepts_string_and_appended_numeric_choice() {
@@ -820,6 +857,35 @@ mod speaker_config_tests {
                 )
                 .is_err(),
                 "{invalid} must not silently select a layout"
+            );
+        }
+    }
+
+    #[test]
+    fn bass_mode_accepts_index_display_and_persisted_labels() {
+        for (value, expected) in [
+            (serde_json::json!(0), SurroundBassMode::Off),
+            (serde_json::json!("Off"), SurroundBassMode::Off),
+            (serde_json::json!("off"), SurroundBassMode::Off),
+            (serde_json::json!(1), SurroundBassMode::Derived),
+            (serde_json::json!("Derived"), SurroundBassMode::Derived),
+            (serde_json::json!("derived"), SurroundBassMode::Derived),
+            (serde_json::json!(2), SurroundBassMode::Managed),
+            (serde_json::json!("Managed"), SurroundBassMode::Managed),
+            (serde_json::json!("managed"), SurroundBassMode::Managed),
+        ] {
+            let params: UpmixerMultichannelParams =
+                serde_json::from_value(serde_json::json!({ "bass_mode": value.clone() }))
+                    .unwrap_or_else(|error| panic!("bass_mode {value} must parse: {error}"));
+            assert_eq!(params.bass_mode, expected, "bass_mode {value}");
+        }
+        for invalid in [serde_json::json!(3), serde_json::json!("loud")] {
+            assert!(
+                serde_json::from_value::<UpmixerMultichannelParams>(
+                    serde_json::json!({ "bass_mode": invalid.clone() })
+                )
+                .is_err(),
+                "bass_mode {invalid} must be rejected"
             );
         }
     }
