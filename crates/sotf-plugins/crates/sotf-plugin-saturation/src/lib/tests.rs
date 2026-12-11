@@ -4,6 +4,7 @@ use super::saturation_plugin_params::SaturationPluginParams;
 use sotf_host::parameters::{ParameterId, ParameterValue};
 use sotf_host::parametric_in_place_plugin::ParametricInPlacePlugin;
 use sotf_host::parametric_plugin::ParameterSet;
+use sotf_host::plugin::ProcessContext;
 use sotf_host::{CountingAlloc, assert_no_allocs};
 
 #[global_allocator]
@@ -59,20 +60,66 @@ fn tube_curve_is_strictly_monotonic_without_peak_foldback() {
 }
 
 #[test]
-fn low_sample_rate_rejects_exciter_at_or_above_conservative_nyquist() {
-    let mut plugin = SaturationPlugin::from_validated_params(
-        1,
-        SaturationPluginParams {
-            exciter_freq: 3_000.0,
-            ..Default::default()
-        },
+fn low_sample_rate_clamps_exciter_at_or_above_conservative_nyquist() {
+    // Commit 4570b3f5 intentionally removed the 0.475 * sample_rate exciter
+    // rejection in initialize(), in the same change that replaced the
+    // crossover Nyquist rejections with clamped realizations (its tests were
+    // renamed from rejects_* to clamps_*). Current semantics: the stored
+    // exciter frequency survives any activation rate, and the LR4/biquad
+    // design clamps the effective frequency below Nyquist (see the comment
+    // in initialize() and Biquad::new in math-iir-fir, which maps a
+    // frequency at or above Nyquist to Nyquist - Nyquist * sqrt(epsilon)).
+    let nyquist = 3_000.0_f32;
+    let clamped_exciter_freq = nyquist - nyquist * f32::EPSILON.sqrt();
+    let make_plugin = |exciter_freq: f32| {
+        SaturationPlugin::from_validated_params(
+            1,
+            SaturationPluginParams {
+                mode: "Exciter".into(),
+                drive: 8.0,
+                exciter_freq,
+                oversampling: "Off".into(),
+                mix: 1.0,
+                dc_blocker_enabled: false,
+                ..Default::default()
+            },
+        )
+    };
+
+    let mut plugin = make_plugin(3_000.0);
+    plugin
+        .initialize(6_000.0)
+        .expect("exciter at Nyquist activates with a clamped realization");
+    assert_eq!(
+        plugin.exciter_freq, 3_000.0,
+        "stored exciter frequency must survive the low-rate activation"
     );
+
+    // The clamped realization must match a plugin designed directly at the
+    // biquad-clamped effective frequency.
+    let mut reference = make_plugin(clamped_exciter_freq);
+    reference.initialize(6_000.0).unwrap();
+    let num_frames = 600;
+    let input = make_sine(1_000.0, 6_000, num_frames, 0.5);
+    let mut output = input.clone();
+    let mut reference_output = input;
+    let context = ProcessContext::new(6_000, num_frames);
+    plugin.process_in_place(&mut output, &context).unwrap();
+    reference
+        .process_in_place(&mut reference_output, &context)
+        .unwrap();
     assert!(
-        plugin
-            .initialize(6_000.0)
-            .unwrap_err()
-            .contains("exciter frequency")
+        output.iter().all(|sample| sample.is_finite()),
+        "clamped exciter output must stay finite"
     );
+    assert_eq!(
+        output, reference_output,
+        "exciter at Nyquist must realize the clamped frequency, not the stored one"
+    );
+
+    // The stored value survives a return to a higher rate.
+    plugin.initialize(48_000.0).unwrap();
+    assert_eq!(plugin.exciter_freq, 3_000.0);
 }
 
 #[test]
