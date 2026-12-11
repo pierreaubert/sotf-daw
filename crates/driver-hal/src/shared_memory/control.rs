@@ -263,13 +263,13 @@ mod tests {
         std::thread::scope(|scope| {
             scope.spawn(|| {
                 for _ in 0..10_000 {
-                    buffer.patch_output_volume(Some(0.25), None);
+                    assert!(buffer.patch_output_volume(Some(0.25), None).2 > 0);
                     assert!(buffer.output_volume().1);
                 }
             });
             scope.spawn(|| {
                 for _ in 0..10_000 {
-                    buffer.patch_output_volume(None, Some(true));
+                    assert!(buffer.patch_output_volume(None, Some(true)).2 > 0);
                     assert!(buffer.output_volume().1);
                 }
             });
@@ -317,7 +317,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("audio.shm");
         let mut old = SharedAudioBuffer::create_or_open(&path, 48_000, 64, 2).unwrap();
-        old.set_output_volume(0.375, true);
+        assert!(old.set_output_volume(0.375, true) > 0);
         old.header().control_lock.store(1, Ordering::Release);
         old.header().configuring.store(2, Ordering::Release);
         old.header().driver_ready.store(1, Ordering::Release);

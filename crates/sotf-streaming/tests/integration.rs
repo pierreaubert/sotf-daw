@@ -5,6 +5,7 @@
 //! with local `std::net::TcpListener` servers so the tests remain
 //! deterministic and offline-safe.
 
+use std::fmt::Write as _;
 use std::io::{self, BufRead, Read, Seek, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
@@ -91,7 +92,6 @@ fn read_http_request_bytes(stream: &mut TcpStream) -> Vec<u8> {
             }
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(5));
-                continue;
             }
             Err(e) => panic!("read request failed: {e}"),
         }
@@ -197,7 +197,7 @@ fn write_http_response_with_headers(
         body.len()
     );
     for (k, v) in extra_headers {
-        response.push_str(&format!("{k}: {v}\r\n"));
+        let _ = write!(response, "{k}: {v}\r\n");
     }
     response.push_str("\r\n");
     stream
@@ -216,7 +216,7 @@ fn write_chunked_response_start(
         "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n",
     );
     for (k, v) in extra_headers {
-        response.push_str(&format!("{k}: {v}\r\n"));
+        let _ = write!(response, "{k}: {v}\r\n");
     }
     response.push_str("\r\n");
     stream
@@ -471,9 +471,7 @@ fn read_response(stream: &mut TcpStream, timeout: Duration) -> Vec<u8> {
                     e.kind(),
                     io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
                 ) =>
-            {
-                continue;
-            }
+            {}
             Err(e) if e.kind() == io::ErrorKind::ConnectionReset => {
                 break;
             }
@@ -509,9 +507,7 @@ where
                     e.kind(),
                     io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
                 ) =>
-            {
-                continue;
-            }
+            {}
             Err(e) if e.kind() == io::ErrorKind::ConnectionReset => {
                 break;
             }

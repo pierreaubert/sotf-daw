@@ -33,11 +33,18 @@
     reason = "r2factor facade: child modules import these names via super::*"
 )]
 use crate::error::{MidiError, Result};
+#[cfg_attr(
+    not(test),
+    expect(
+        unused_imports,
+        reason = "r2factor facade: child modules import these names via super::*"
+    )
+)]
+use crate::message::MidiMessage;
 #[expect(
     unused_imports,
     reason = "r2factor facade: child modules import these names via super::*"
 )]
-use crate::message::MidiMessage;
 use serde::{Deserialize, Serialize};
 
 mod check;

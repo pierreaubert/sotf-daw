@@ -69,10 +69,7 @@ impl MidiMappingEngine {
         params: &[ParamSpec],
         plugin_index: usize,
     ) {
-        let layout = match &self.layout {
-            Some(l) => l,
-            None => return,
-        };
+        let Some(layout) = &self.layout else { return };
 
         // Try template first
         let mut mapping = if let Some(template) = self.templates.find(&layout.name, plugin_type) {
@@ -123,9 +120,8 @@ impl MidiMappingEngine {
 
     /// Process an incoming MIDI message and return the appropriate action
     pub fn handle_midi(&mut self, msg: &MidiMessage, params: &[ParamSpec]) -> MappingAction {
-        let layout = match &self.layout {
-            Some(l) => l,
-            None => return MappingAction::Unmapped,
+        let Some(layout) = &self.layout else {
+            return MappingAction::Unmapped;
         };
 
         // Extract MIDI control ID from message
@@ -141,9 +137,8 @@ impl MidiMappingEngine {
         };
 
         // Find the physical control
-        let control = match layout.find_by_midi_id(&midi_id) {
-            Some(c) => c,
-            None => return MappingAction::Unmapped,
+        let Some(control) = layout.find_by_midi_id(&midi_id) else {
+            return MappingAction::Unmapped;
         };
 
         // Check for page navigation
@@ -199,19 +194,16 @@ impl MidiMappingEngine {
         }
 
         // Normal operation: find binding and convert value
-        let mapping = match &self.mapping {
-            Some(m) => m,
-            None => return MappingAction::Unmapped,
+        let Some(mapping) = &self.mapping else {
+            return MappingAction::Unmapped;
         };
 
-        let binding = match mapping.binding_for_control(&control.id) {
-            Some(b) => b,
-            None => return MappingAction::Unmapped,
+        let Some(binding) = mapping.binding_for_control(&control.id) else {
+            return MappingAction::Unmapped;
         };
 
-        let spec = match params.get(binding.param_index) {
-            Some(s) => s,
-            None => return MappingAction::Unmapped,
+        let Some(spec) = params.get(binding.param_index) else {
+            return MappingAction::Unmapped;
         };
 
         let midi_value = extract_midi_value(msg);
@@ -300,9 +292,8 @@ impl MidiMappingEngine {
         current_value: f64,
         spec: &ParamSpec,
     ) -> Option<(MidiControlId, u8)> {
-        let (mapping, layout) = match (&self.mapping, &self.layout) {
-            (Some(m), Some(l)) => (m, l),
-            _ => return None,
+        let (Some(mapping), Some(layout)) = (&self.mapping, &self.layout) else {
+            return None;
         };
 
         let binding = mapping.binding_for_param(plugin_index, param_index)?;

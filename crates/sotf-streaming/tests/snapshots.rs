@@ -62,9 +62,7 @@ fn read_raw_response(addr: std::net::SocketAddr, request: &[u8]) -> Vec<u8> {
                                 e.kind(),
                                 std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
                             ) =>
-                        {
-                            continue;
-                        }
+                        {}
                         Err(e) => panic!("read failed: {e}"),
                     }
                 }

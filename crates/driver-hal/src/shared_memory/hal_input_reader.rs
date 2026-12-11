@@ -36,7 +36,7 @@ impl HalInputReader {
     #[must_use]
     pub fn new() -> Option<Self> {
         let path = get_shared_memory_path();
-        log::info!("[HAL INPUT] Attempting to open SharedMemory at: {path:?}");
+        log::info!("[HAL INPUT] Attempting to open SharedMemory at: {}", path.display());
 
         match SharedAudioBuffer::open_default() {
             Ok(buffer) => Some(Self::from_buffer(buffer)),
@@ -99,7 +99,7 @@ impl HalInputReader {
             let key = crate::encryption::load_session_key()?;
             let cipher = crate::encryption::AudioCipher::new(&key);
             let expected = buf.key_fingerprint();
-            if fingerprints_equal(cipher.fingerprint(), &expected) {
+            if fingerprints_equal(*cipher.fingerprint(), expected) {
                 self.cipher = Some(cipher);
                 Ok(())
             } else {
@@ -134,7 +134,7 @@ impl HalInputReader {
         !self
             .cipher
             .as_ref()
-            .is_some_and(|cipher| fingerprints_equal(cipher.fingerprint(), &header_fingerprint))
+            .is_some_and(|cipher| fingerprints_equal(*cipher.fingerprint(), header_fingerprint))
     }
 
     /// Check if connected to the HAL driver.
@@ -180,7 +180,7 @@ impl HalInputReader {
 
         let frames = if identity.encrypted {
             let matching_cipher = self.cipher.as_ref().filter(|cipher| {
-                fingerprints_equal(cipher.fingerprint(), &identity.key_fingerprint)
+                fingerprints_equal(*cipher.fingerprint(), identity.key_fingerprint)
             });
             let Some(cipher) = matching_cipher else {
                 self.pending.invalidate();
@@ -257,7 +257,7 @@ impl HalInputReader {
         if !identity.valid()
             || (identity.encrypted
                 && !self.cipher.as_ref().is_some_and(|cipher| {
-                    fingerprints_equal(cipher.fingerprint(), &identity.key_fingerprint)
+                    fingerprints_equal(*cipher.fingerprint(), identity.key_fingerprint)
                 }))
         {
             return 0;

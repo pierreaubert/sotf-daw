@@ -336,9 +336,8 @@ fn test_open_rejects_group_readable_shared_memory_file() {
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640))
         .expect("Failed to relax fixture permissions");
 
-    let error = match SharedAudioBuffer::open(&path) {
-        Ok(_) => panic!("0640 shm must be rejected"),
-        Err(error) => error,
+    let Err(error) = SharedAudioBuffer::open(&path) else {
+        panic!("0640 shm must be rejected")
     };
     assert!(
         error.to_string().contains("insecure permissions"),

@@ -5,6 +5,13 @@ use std::io;
 
 pub(crate) struct ContentRange {
     pub(crate) start: u64,
+    #[cfg_attr(
+        not(feature = "hls"),
+        expect(
+            dead_code,
+            reason = "read by hls::fetch::fetch_bytes range validation when the hls feature is enabled"
+        )
+    )]
     pub(crate) end: u64,
     pub(crate) total: Option<u64>,
 }

@@ -155,7 +155,7 @@ fn pcm_51_reference_decodes() {
             );
             assert_eq!(cfg.layers[0].substream_count, 4);
         }
-        other => panic!("expected channel element, got {other:?}"),
+        other @ sotf_iamf::types::ElementConfig::Scene(_) => panic!("expected channel element, got {other:?}"),
     }
 
     // Default (stereo) render: 256 frames of non-silent signal.
@@ -168,7 +168,7 @@ fn pcm_51_reference_decodes() {
     let (surround, total51, ch51) = decode_all(&bytes, Some("5.1"), 512);
     assert_eq!((ch51, total51), (6, 256));
     let c = 0.707;
-    for (stereo_frame, surround_frame) in stereo.as_chunks::<2>().0.iter().zip(surround.chunks_exact(6)) {
+    for (stereo_frame, surround_frame) in stereo.as_chunks::<2>().0.iter().zip(surround.as_chunks::<6>().0.iter()) {
         let left = surround_frame[0] + c * (surround_frame[2] + surround_frame[4]);
         let right = surround_frame[1] + c * (surround_frame[2] + surround_frame[5]);
         assert!(
@@ -251,10 +251,10 @@ fn ambisonics_mono_reference_element_parses() {
             assert_eq!(cfg.coupled_substream_count, 0);
             assert_eq!(cfg.channel_mapping.len(), cfg.output_channel_count as usize);
         }
-        other => panic!("expected scene element, got {other:?}"),
+        other @ sotf_iamf::types::ElementConfig::Channel(_) => panic!("expected scene element, got {other:?}"),
     }
     match &d.audio_elements[1].element_config {
         sotf_iamf::types::ElementConfig::Channel(_) => {}
-        other => panic!("expected channel element, got {other:?}"),
+        other @ sotf_iamf::types::ElementConfig::Scene(_) => panic!("expected channel element, got {other:?}"),
     }
 }

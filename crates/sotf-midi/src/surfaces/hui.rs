@@ -477,12 +477,10 @@ pub fn decode_vpot(message: &MidiMessage) -> Option<(u8, i8)> {
             controller,
             value,
         } if (VPOT_CC_START..VPOT_CC_START + 13).contains(controller) => {
-            let delta = if *value > 0x40 {
-                (value - 0x40) as i8
-            } else if *value < 0x40 {
-                -(*value as i8)
-            } else {
-                return None;
+            let delta = match (*value).cmp(&0x40) {
+                std::cmp::Ordering::Greater => (value - 0x40) as i8,
+                std::cmp::Ordering::Less => -(*value as i8),
+                std::cmp::Ordering::Equal => return None,
             };
             Some((controller - VPOT_CC_START, delta))
         }
@@ -500,12 +498,10 @@ pub fn decode_jog(message: &MidiMessage) -> Option<i8> {
             controller: JOG_CC,
             value,
         } => {
-            if *value > 0x40 {
-                Some((value - 0x40) as i8)
-            } else if *value < 0x40 {
-                Some(-(*value as i8))
-            } else {
-                None
+            match (*value).cmp(&0x40) {
+                std::cmp::Ordering::Greater => Some((value - 0x40) as i8),
+                std::cmp::Ordering::Less => Some(-(*value as i8)),
+                std::cmp::Ordering::Equal => None,
             }
         }
         _ => None,

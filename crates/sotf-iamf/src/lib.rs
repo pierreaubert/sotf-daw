@@ -85,6 +85,10 @@ pub struct IamfDecoder {
     element_out_bufs: Vec<Vec<f32>>,
 }
 
+#[expect(
+    clippy::missing_fields_in_debug,
+    reason = "Debug intentionally reports only selection, spec, EOF, and frame position; stream bytes, descriptors, and scratch buffers are omitted to keep logs compact"
+)]
 impl std::fmt::Debug for IamfDecoder {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("IamfDecoder")
@@ -743,7 +747,7 @@ mod tests {
     /// Descriptor section for one single-layer element over codec `codec_id`
     /// with raw `decoder_config` bytes, mixed stereo at unity gain.
     fn descriptors(
-        codec_id: &[u8; 4],
+        codec_id: [u8; 4],
         num_samples_per_frame: u32,
         decoder_config: &[u8],
         layer_bytes: [u8; 3],
@@ -753,7 +757,7 @@ mod tests {
         stream.extend(obu(31, &[b'i', b'a', b'm', b'f', 0, 0]));
         // Codec config.
         let mut cc = leb(0);
-        cc.extend_from_slice(codec_id);
+        cc.extend_from_slice(&codec_id);
         cc.extend(leb(num_samples_per_frame));
         cc.extend_from_slice(&0i16.to_be_bytes()); // audio_roll_distance
         cc.extend_from_slice(decoder_config);
@@ -818,7 +822,7 @@ mod tests {
     #[test]
     fn aac_declares_its_own_sample_rate() {
         let config = h("04114015000000000000000000000005021210");
-        let bytes = descriptors(b"mp4a", 1024, &config, [0x10, 0x01, 0x01]);
+        let bytes = descriptors(*b"mp4a", 1024, &config, [0x10, 0x01, 0x01]);
         let decoder = IamfDecoder::open(std::io::Cursor::new(bytes)).unwrap();
         assert_eq!(decoder.spec().sample_rate, 44_100);
     }
@@ -827,7 +831,7 @@ mod tests {
     fn end_to_end_aac_stereo_frame() {
         // ISO/IEC 14496-1 DecoderConfigDescriptor from AOMedia test_000076.
         let config = h("04114015000000000000000000000005021190");
-        let mut bytes = descriptors(b"mp4a", 1024, &config, [0x10, 0x01, 0x01]);
+        let mut bytes = descriptors(*b"mp4a", 1024, &config, [0x10, 0x01, 0x01]);
         bytes.extend(temporal_unit(&h(TEST_AAC_FRAME0)));
 
         let mut dec = IamfDecoder::open(std::io::Cursor::new(bytes)).expect("open AAC stream");
@@ -850,7 +854,7 @@ mod tests {
         // (last + STREAMINFO type + 34-byte length) + STREAMINFO.
         let mut config = vec![0x80, 0x00, 0x00, 0x22];
         config.extend(h(TEST_STREAMINFO));
-        let mut bytes = descriptors(b"fLaC", 32, &config, [0x00, 0x01, 0x00]);
+        let mut bytes = descriptors(*b"fLaC", 32, &config, [0x00, 0x01, 0x00]);
         bytes.extend(temporal_unit(&h(TEST_FLAC_FRAME0)));
 
         let mut dec = IamfDecoder::open(std::io::Cursor::new(bytes)).expect("open FLAC stream");
@@ -870,7 +874,7 @@ mod tests {
 
     #[test]
     fn mix_switch_rebuilds_state() {
-        let mut bytes = descriptors(b"mp4a", 1024, &h(TEST_ASC), [0x10, 0x01, 0x01]);
+        let mut bytes = descriptors(*b"mp4a", 1024, &h(TEST_ASC), [0x10, 0x01, 0x01]);
         bytes.extend(second_mix_obu());
         bytes.extend(temporal_unit(&h(TEST_AAC_FRAME0)));
 

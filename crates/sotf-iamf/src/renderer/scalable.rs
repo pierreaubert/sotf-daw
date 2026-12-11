@@ -443,6 +443,10 @@ pub struct ScalableFrameParams {
 ///
 /// Reconstructed roles are inserted into `buffers`. Returns an error when a
 /// required input is missing (malformed stream), never silently.
+#[expect(
+    clippy::implicit_hasher,
+    reason = "public API is defined over std HashMap with the default hasher; callers construct that exact map type"
+)]
 pub fn demix_layer(
     buffers: &mut std::collections::HashMap<Role, ChannelBuf>,
     first: IamfChannelLayout,

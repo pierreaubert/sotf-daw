@@ -119,11 +119,11 @@ impl TemplateRegistry {
                             count += 1;
                         }
                         Err(e) => {
-                            log::warn!("Failed to parse template {path:?}: {e}");
+                            log::warn!("Failed to parse template {}: {e}", path.display());
                         }
                     },
                     Err(e) => {
-                        log::warn!("Failed to read template {path:?}: {e}");
+                        log::warn!("Failed to read template {}: {e}", path.display());
                     }
                 }
             }

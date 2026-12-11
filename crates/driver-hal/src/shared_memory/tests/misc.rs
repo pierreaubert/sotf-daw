@@ -1325,7 +1325,7 @@ fn test_heartbeat_if_progressed_stale_when_active_and_frozen() {
     );
 
     // Advancing the frame counter (encrypted-write progress) refreshes.
-    buffer.increment_frame_counter();
+    assert!(buffer.increment_frame_counter() > 0, "frame counter must advance");
     buffer.refresh_daemon_heartbeat_if_progressed(&mut last_progress);
     assert_ne!(
         buffer.header().daemon_heartbeat_ms.load(Ordering::Acquire),
@@ -1385,7 +1385,7 @@ fn test_heartbeat_if_progressed_no_revive_when_not_ready() {
     buffer.refresh_daemon_heartbeat_if_progressed(&mut last_progress);
 
     buffer.set_engine_ready(false);
-    buffer.increment_frame_counter();
+    assert!(buffer.increment_frame_counter() > 0, "frame counter must advance");
     buffer.refresh_daemon_heartbeat_if_progressed(&mut last_progress);
     assert_eq!(
         buffer.header().daemon_heartbeat_ms.load(Ordering::Acquire),

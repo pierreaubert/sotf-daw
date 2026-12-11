@@ -18,7 +18,7 @@ pub(super) fn decode_utility(group: u8, word: u32) -> Option<UmpMessage> {
     let status = ((word >> 16) & 0xF0) as u8;
     let time = (word & 0xFFFF) as u16;
     match status {
-        0x00 if word & 0x00FF_FFFF == 0 => Some(UmpMessage::Utility {
+        0x00 if word.trailing_zeros() >= 24 => Some(UmpMessage::Utility {
             group,
             op: UmpUtility::Noop,
         }),

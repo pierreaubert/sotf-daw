@@ -112,9 +112,7 @@ where
                     e.kind(),
                     io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
                 ) =>
-            {
-                continue;
-            }
+            {}
             Err(e) => panic!("read failed: {e}"),
         }
     }

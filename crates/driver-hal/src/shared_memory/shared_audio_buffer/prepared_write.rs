@@ -49,7 +49,7 @@ impl SharedAudioBuffer {
         // section as encryption, the ring copy and cursor publication.
         if guard.shared.is_encrypted() {
             let cipher = cipher
-                .filter(|c| fingerprints_equal(c.fingerprint(), &guard.shared.key_fingerprint()))
+                .filter(|c| fingerprints_equal(*c.fingerprint(), guard.shared.key_fingerprint()))
                 .ok_or(PreparedWriteRefusal::KeyMismatch)?;
             Ok(guard
                 .shared

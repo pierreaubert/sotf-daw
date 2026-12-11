@@ -2,6 +2,10 @@
 
 use super::audio_driver::AudioDriver;
 use super::audio_driver::test_support;
+#[expect(
+    unused_imports,
+    reason = "r2factor facade: child modules import these names via super::*"
+)]
 use super::capture_input::CaptureInput;
 use super::config_result::ConfigResult;
 use super::driver_config::DriverConfig;

@@ -65,7 +65,7 @@ impl HalOutputWriter {
             return true;
         }
         self.cipher.as_ref().is_some_and(|cipher| {
-            fingerprints_equal(cipher.fingerprint(), &buffer.key_fingerprint())
+            fingerprints_equal(*cipher.fingerprint(), buffer.key_fingerprint())
         })
     }
 
@@ -79,7 +79,7 @@ impl HalOutputWriter {
             let key = crate::encryption::load_session_key()?;
             let cipher = crate::encryption::AudioCipher::new(&key);
             let expected = buf.key_fingerprint();
-            if fingerprints_equal(cipher.fingerprint(), &expected) {
+            if fingerprints_equal(*cipher.fingerprint(), expected) {
                 self.cipher = Some(cipher);
                 Ok(())
             } else {
@@ -116,7 +116,7 @@ impl HalOutputWriter {
             let header_fingerprint = self.buffer.as_ref().map(super::shared_audio_buffer::SharedAudioBuffer::key_fingerprint);
             let fingerprint_ok = matches!(
                 (&self.cipher, header_fingerprint),
-                (Some(c), Some(fp)) if fingerprints_equal(c.fingerprint(), &fp)
+                (Some(c), Some(fp)) if fingerprints_equal(*c.fingerprint(), fp)
             );
 
             if !fingerprint_ok {

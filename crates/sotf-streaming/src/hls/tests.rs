@@ -6,6 +6,7 @@ use super::parse::parse_master_playlist;
 use super::parse::parse_media_playlist;
 use super::resolve;
 use super::types::PendingByteRange;
+use std::fmt::Write as _;
 use std::io::{self, Read};
 use std::time::Duration;
 use url::Url;
@@ -394,7 +395,7 @@ fn parse_media_playlist_rejects_segment_count_bomb() {
     let mut playlist = String::from("#EXTM3U\n#EXT-X-TARGETDURATION:1\n");
     for i in 0..=super::consts::MAX_SEGMENTS {
         playlist.push_str("#EXTINF:1,\n");
-        playlist.push_str(&format!("seg{i}.aac\n"));
+        let _ = writeln!(playlist, "seg{i}.aac");
     }
     let err = parse::parse_media_playlist(&base_url("hls/live/index.m3u8"), &playlist).unwrap_err();
     assert_eq!(err.kind(), io::ErrorKind::InvalidData);

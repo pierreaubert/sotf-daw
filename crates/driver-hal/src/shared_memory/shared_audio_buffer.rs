@@ -49,8 +49,8 @@ mod read_commit;
 #[cfg(test)]
 mod tests;
 
-pub use consts::*;
-pub use read_commit::*;
+pub(in crate::shared_memory) use consts::*;
+pub(in crate::shared_memory) use read_commit::*;
 
 use consts::CONFIGURING_IO_MASK;
 
@@ -692,6 +692,10 @@ impl SharedAudioBuffer {
     }
 
     /// The caller proves extent stability for this private mapping boundary.
+    #[expect(
+        clippy::cast_ptr_alignment,
+        reason = "mmap base is page-aligned, which satisfies the align(8) header type; the length check above covers the full header"
+    )]
     unsafe fn open_region(
         path: &Path,
         file: std::fs::File,
@@ -813,6 +817,10 @@ impl SharedAudioBuffer {
     /// reads the same struct was a Rust memory-model data race (undefined
     /// behaviour).
     #[must_use]
+    #[expect(
+        clippy::cast_ptr_alignment,
+        reason = "mmap base is page-aligned, which satisfies the align(8) header type; mapping length was validated at construction"
+    )]
     pub fn header(&self) -> &SharedAudioHeader {
         // SAFETY: We hold a valid mmap of at least
         // `size_of::<SharedAudioHeader>()` bytes (validated at construction).
@@ -1032,13 +1040,14 @@ impl SharedAudioBuffer {
 
         let buffer_frames = self.header().buffer_frames.load(Ordering::Acquire) as usize;
         let sample_rate = self.header().sample_rate.load(Ordering::Acquire);
-        let new_capacity =
-            if let Some(capacity) = ring_capacity_samples(buffer_frames, channel_count as usize, sample_rate) { capacity } else {
-                log::warn!(
-                    "Requested channel_count {channel_count} overflowed capacity math"
-                );
-                return;
-            };
+        let Some(new_capacity) =
+            ring_capacity_samples(buffer_frames, channel_count as usize, sample_rate)
+        else {
+            log::warn!(
+                "Requested channel_count {channel_count} overflowed capacity math"
+            );
+            return;
+        };
 
         if new_capacity > self.max_audio_capacity {
             log::warn!(
@@ -1420,7 +1429,8 @@ impl SharedAudioBuffer {
         error_code: u32,
     ) {
         if let Some(snapshot) = self.configuration_snapshot() {
-            self.acknowledge_config_request(
+            // Legacy test fixtures do not observe whether the ack was adopted.
+            let _acked = self.acknowledge_config_request(
                 snapshot.request.request_id,
                 driver_common::DriverConfig::new(
                     actual_rate,
@@ -1450,6 +1460,10 @@ impl SharedAudioBuffer {
     }
 
     /// Get pointer to audio data.
+    #[expect(
+        clippy::cast_ptr_alignment,
+        reason = "audio_offset is rounded up to a 64-byte boundary in audio_layout from a page-aligned mmap base, so f32 alignment holds"
+    )]
     pub(super) fn audio_data(&self) -> *const f32 {
         // SAFETY: `self.audio_offset` is validated to be within `mmap.len()`
         // at construction; the resulting pointer is valid for reads up to
@@ -1458,6 +1472,10 @@ impl SharedAudioBuffer {
     }
 
     /// Get mutable pointer to audio data.
+    #[expect(
+        clippy::cast_ptr_alignment,
+        reason = "audio_offset is rounded up to a 64-byte boundary in audio_layout from a page-aligned mmap base, so f32 alignment holds"
+    )]
     pub(super) fn audio_data_mut(&mut self) -> *mut f32 {
         // SAFETY: same as `audio_data` but yields a `*mut`. We hold an
         // exclusive borrow on `self`, so no aliasing `*const` references to
@@ -1961,6 +1979,10 @@ impl SharedAudioBuffer {
         self.read_audio_encrypted_into(buffer, cipher, &mut encrypted_buf, &mut ciphertext_buf)
     }
 
+    #[expect(
+        clippy::option_option,
+        reason = "outer None means the ring header is invalid and the caller must flush it; inner None means fewer slots than one header are available"
+    )]
     pub(super) fn peek_encrypted_record_header(
         &self,
         read_pos: u64,
@@ -2385,7 +2407,7 @@ pub(super) fn load_initial_cipher(
     match crate::encryption::load_session_key() {
         Ok(key) => {
             let cipher = crate::encryption::AudioCipher::new(&key);
-            if super::misc::fingerprints_equal(cipher.fingerprint(), &buffer.key_fingerprint()) {
+            if super::misc::fingerprints_equal(*cipher.fingerprint(), buffer.key_fingerprint()) {
                 log::info!("[HAL] Loaded session key, fingerprint matches header");
                 Some(cipher)
             } else {

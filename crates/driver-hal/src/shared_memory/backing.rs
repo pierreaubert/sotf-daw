@@ -496,7 +496,7 @@ mod tests {
         let first =
             SharedAudioBuffer::create_replacement_with_max_geometry(&path, 48_000, 64, 2, 64, 2)
                 .unwrap();
-        first.set_output_volume(0.375, true);
+        assert!(first.set_output_volume(0.375, true) > 0);
         let mut pinned = SharedAudioBuffer::open_brokered(&path).unwrap();
         let second =
             SharedAudioBuffer::create_replacement_with_max_geometry(&path, 48_000, 64, 2, 64, 2)
