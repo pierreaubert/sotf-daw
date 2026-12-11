@@ -273,7 +273,7 @@ impl std::fmt::Debug for AmbisonicsDecoderPlugin {
             .field("output_channels", &self.output_channels)
             .field("dual_band", &self.dual_band)
             .field("algorithm", &self.algorithm)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 

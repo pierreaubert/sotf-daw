@@ -1011,7 +1011,7 @@ impl ParametricInPlacePlugin for CrossfeedPlugin {
             CrossfeedMode::Meier => self.process_meier(nf),
             CrossfeedMode::Mb => self.process_mb(nf),
             CrossfeedMode::Hrtf => self.process_hrtf(nf),
-            _ => {
+            CrossfeedMode::Off => {
                 self.wet_l[..nf].copy_from_slice(&self.dry_l[..nf]);
                 self.wet_r[..nf].copy_from_slice(&self.dry_r[..nf]);
             }

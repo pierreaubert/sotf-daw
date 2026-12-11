@@ -244,7 +244,7 @@ fn declick_corpus_music_damage_and_finite() {
 // deferred-backlog.md. Run with --ignored plus SOTF_TEST_DATA_ROOT
 // for characterization.
 #[test]
-#[ignore]
+#[ignore = "DECLK-DEFER-03: strict 0.025 corpus repair accuracy is deferred research, not a release gate; requires SOTF_TEST_DATA_ROOT"]
 fn declick_corpus_music_repair_accuracy() {
     run_corpus_matrix(true);
 }

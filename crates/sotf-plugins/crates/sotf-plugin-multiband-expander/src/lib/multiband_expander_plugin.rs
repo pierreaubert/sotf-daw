@@ -796,10 +796,7 @@ impl MultibandExpanderPlugin {
     /// Attack/release coefficients are at *hop rate* so time constants are
     /// perceptually equivalent to the time-domain mode.
     pub(super) fn process_spectral_hop(&mut self, any_solo: bool) {
-        let ss = match &mut self.spectral {
-            Some(s) => s,
-            None => return,
-        };
+        let Some(ss) = &mut self.spectral else { return };
 
         let fft_size = ss.fft_size;
         let num_bins = ss.num_bins;
@@ -813,10 +810,10 @@ impl MultibandExpanderPlugin {
         // borrowing conflicts without allocating on every audio hop.
         let hop_rate = self.sample_rate as f32 / ss.hop_size as f32;
         debug_assert!(ss.band_info.len() >= self.num_bands);
-        for b in 0..self.num_bands {
+        for (b, band_info) in ss.band_info.iter_mut().enumerate().take(self.num_bands) {
             let bp = self.band_params.get(b);
             let hold_ms = bp.and_then(|p| p.hold_ms).unwrap_or(self.hold_ms);
-            ss.band_info[b] = SpectralBandInfo {
+            *band_info = SpectralBandInfo {
                 threshold_db: bp.and_then(|p| p.threshold_db).unwrap_or(self.threshold_db),
                 ratio: bp.and_then(|p| p.ratio).unwrap_or(self.ratio),
                 knee_db: bp.and_then(|p| p.knee_db).unwrap_or(self.knee_db),
@@ -1093,9 +1090,9 @@ impl MultibandExpanderPlugin {
                         "spectral expander state missing for spectral mode".to_string()
                     })?;
                     let overlap = fft_size - hop;
-                    for ch in 0..channels {
-                        ss.input_buffers[ch].copy_within(hop..fft_size, 0);
-                        ss.input_buffers[ch][overlap..].fill(0.0);
+                    for buffer in ss.input_buffers.iter_mut().take(channels) {
+                        buffer.copy_within(hop..fft_size, 0);
+                        buffer[overlap..].fill(0.0);
                     }
                     ss.input_fill = overlap;
                 }
@@ -1858,8 +1855,8 @@ impl MultibandExpanderPlugin {
                         det_db = max_rms_db;
                     } else {
                         let mut peak = 0.0f32;
-                        for ch in 0..self.channels {
-                            peak = peak.max(bexp.peak_env[ch]);
+                        for &peak_env_ch in bexp.peak_env.iter().take(self.channels) {
+                            peak = peak.max(peak_env_ch);
                         }
                         det_db = 20.0 * fast_log10(peak.max(1e-10));
                     }

@@ -2801,8 +2801,14 @@ fn hr_gain_ramp_is_scheduled_by_sample_before_future_analysis() {
         plugin.hr_buffers.hr_output_accumulator.fill(1.0);
         plugin.hr_buffers.hr_output_accumulator_fill = hop;
         plugin.hr_buffers.hr_output_read_position = 0;
-        for frame in 0..hop {
-            plugin.hr_buffers.hr_output_source_tags[frame] = frame as u64;
+        for (frame, tag) in plugin
+            .hr_buffers
+            .hr_output_source_tags
+            .iter_mut()
+            .enumerate()
+            .take(hop)
+        {
+            *tag = frame as u64;
         }
         let mut actual = vec![0.0; hop * 2];
         let mut frame = 0;

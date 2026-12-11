@@ -846,18 +846,22 @@ impl CrossoverPlugin {
                             &mut self.low_buf,
                             &mut self.high_buf,
                         );
-                        if band < split {
-                            for (low, high) in self.low_buf.iter_mut().zip(&self.high_buf) {
-                                *low += *high;
+                        match band.cmp(&split) {
+                            std::cmp::Ordering::Less => {
+                                for (low, high) in self.low_buf.iter_mut().zip(&self.high_buf) {
+                                    *low += *high;
+                                }
+                                self.band_flat[band_offset..band_offset + channels]
+                                    .copy_from_slice(&self.low_buf);
                             }
-                            self.band_flat[band_offset..band_offset + channels]
-                                .copy_from_slice(&self.low_buf);
-                        } else if band == split {
-                            self.band_flat[band_offset..band_offset + channels]
-                                .copy_from_slice(&self.low_buf);
-                        } else {
-                            self.band_flat[band_offset..band_offset + channels]
-                                .copy_from_slice(&self.high_buf);
+                            std::cmp::Ordering::Equal => {
+                                self.band_flat[band_offset..band_offset + channels]
+                                    .copy_from_slice(&self.low_buf);
+                            }
+                            std::cmp::Ordering::Greater => {
+                                self.band_flat[band_offset..band_offset + channels]
+                                    .copy_from_slice(&self.high_buf);
+                            }
                         }
                     }
                 }
@@ -1540,18 +1544,18 @@ impl Plugin for CrossoverPlugin {
                             &mut self.low_buf,
                             &mut self.high_buf,
                         );
-                        let filtered = if band < split {
+                        let filtered = match band.cmp(&split) {
                             // Earlier branches must stay all-pass through later
                             // splits so their sum telescopes to the product of
                             // each LR low/high all-pass pair.
-                            for (low, high) in self.low_buf.iter_mut().zip(&self.high_buf) {
-                                *low += *high;
+                            std::cmp::Ordering::Less => {
+                                for (low, high) in self.low_buf.iter_mut().zip(&self.high_buf) {
+                                    *low += *high;
+                                }
+                                &self.low_buf
                             }
-                            &self.low_buf
-                        } else if band == split {
-                            &self.low_buf
-                        } else {
-                            &self.high_buf
+                            std::cmp::Ordering::Equal => &self.low_buf,
+                            std::cmp::Ordering::Greater => &self.high_buf,
                         };
                         self.band_flat[band_offset..band_offset + in_ch].copy_from_slice(filtered);
                     }

@@ -381,9 +381,12 @@ fn local_energy_detector_is_stable_across_fft_size_and_bin_alignment() {
         plugin.initialize(48_000.0).unwrap();
         let fft_size = plugin.fft_size;
         let bin = 43.0 + fractional_bin;
-        for frame in 0..fft_size {
-            plugin.stft.input_buffers[0][frame] =
-                0.1 * (std::f32::consts::TAU * bin * frame as f32 / fft_size as f32).sin();
+        for (frame, sample) in plugin.stft.input_buffers[0]
+            .iter_mut()
+            .enumerate()
+            .take(fft_size)
+        {
+            *sample = 0.1 * (std::f32::consts::TAU * bin * frame as f32 / fft_size as f32).sin();
         }
         plugin.stft.input_fill = fft_size;
         plugin.process_spectral_hop();
@@ -454,9 +457,12 @@ fn adaptive_estimator_primes_from_first_valid_spectrum_and_reprime_on_enable() {
     let mut plugin = SpectralCompressorPlugin::from_params(1, params);
     plugin.initialize(48_000.0).unwrap();
     let fft_size = plugin.fft_size;
-    for frame in 0..fft_size {
-        plugin.stft.input_buffers[0][frame] =
-            0.02 * (std::f32::consts::TAU * 24.0 * frame as f32 / fft_size as f32).sin();
+    for (frame, sample) in plugin.stft.input_buffers[0]
+        .iter_mut()
+        .enumerate()
+        .take(fft_size)
+    {
+        *sample = 0.02 * (std::f32::consts::TAU * 24.0 * frame as f32 / fft_size as f32).sin();
     }
     plugin.stft.input_fill = fft_size;
     plugin.process_spectral_hop();

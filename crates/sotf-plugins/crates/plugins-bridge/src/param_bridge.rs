@@ -204,7 +204,7 @@ impl ParamBridge {
     pub fn get_normalized(&self, plugin: &dyn Plugin, index: usize) -> Option<f64> {
         let spec = self.specs.get(index)?;
         let value = plugin.get_parameter(&self.ids[index])?;
-        let raw = self.raw_value_from_plugin(plugin, spec, &value)?;
+        let raw = Self::raw_value_from_plugin(plugin, spec, &value)?;
         Some(normalize_value(spec, raw))
     }
 
@@ -243,7 +243,7 @@ impl ParamBridge {
             (None, plugin.get_parameter(&ParameterId::from(engine_key))?)
         };
         match spec {
-            Some(spec) => self.raw_value_from_plugin(plugin, spec, &value),
+            Some(spec) => Self::raw_value_from_plugin(plugin, spec, &value),
             None => parameter_value_to_raw(None, &value),
         }
     }
@@ -271,7 +271,7 @@ impl ParamBridge {
                 .ok_or_else(|| format!("Invalid choice for {}", spec.engine_key))?;
             return Ok(ParameterValue::String((*label).to_owned()));
         }
-        let raw = if self.is_eq_oversampling_parameter(plugin, spec) {
+        let raw = if Self::is_eq_oversampling_parameter(plugin, spec) {
             let choice_index = raw.round();
             if !choice_index.is_finite()
                 || choice_index < 0.0
@@ -287,13 +287,12 @@ impl ParamBridge {
     }
 
     fn raw_value_from_plugin(
-        &self,
         plugin: &dyn Plugin,
         spec: &ParamSpec,
         value: &ParameterValue,
     ) -> Option<f64> {
         let raw = parameter_value_to_raw(Some(spec), value)?;
-        if self.is_eq_oversampling_parameter(plugin, spec) {
+        if Self::is_eq_oversampling_parameter(plugin, spec) {
             EQ_OVERSAMPLING_FACTORS
                 .iter()
                 .position(|factor| f64::from(*factor) == raw)
@@ -303,7 +302,7 @@ impl ParamBridge {
         }
     }
 
-    fn is_eq_oversampling_parameter(&self, plugin: &dyn Plugin, spec: &ParamSpec) -> bool {
+    fn is_eq_oversampling_parameter(plugin: &dyn Plugin, spec: &ParamSpec) -> bool {
         spec.engine_key == EQ_OVERSAMPLING_PARAMETER_ID
             && matches!(spec.param_type, ParamType::Choice { .. })
             && plugin.info().name == EQ_PLUGIN_INFO_NAME

@@ -445,8 +445,13 @@ impl PeriodTracker {
         }
         let mut best_lag = MIN_PERIOD_SAMPLES;
         let mut best_norm = 0.0_f32;
-        for lag in MIN_PERIOD_SAMPLES..=MAX_PERIOD_SAMPLES {
-            let norm = f32::from(counts[lag]) / energy;
+        for (lag, &count) in counts
+            .iter()
+            .enumerate()
+            .take(MAX_PERIOD_SAMPLES + 1)
+            .skip(MIN_PERIOD_SAMPLES)
+        {
+            let norm = f32::from(count) / energy;
             if norm > best_norm {
                 best_norm = norm;
                 best_lag = lag;
@@ -4260,7 +4265,7 @@ mod tests {
     // deferred-backlog.md. Run with --ignored plus
     // SOTF_TEST_DATA_ROOT for characterization.
     #[test]
-    #[ignore]
+    #[ignore = "DECLK-DEFER-03: strict 0.025 corpus accuracy is deferred research, not a release gate; requires SOTF_TEST_DATA_ROOT"]
     fn diagnostic_r44_corpus_slot_anatomy() {
         // R44: DSP-state microscope for the corpus miss (piano slot
         // 13824 ch0 0.117 vs 0.025, owned periodic 3-band sens 5). Fresh
@@ -4577,7 +4582,7 @@ mod tests {
     // limited: sens-5 bars + peak veto + shape caps). Backlog:
     // lane deferred-backlog.md. Run with --ignored.
     #[test]
-    #[ignore]
+    #[ignore = "DECLK-DEFER-04: tone estimator accuracy is deferred research, not a release gate"]
     fn r48_tone_estimator_holds_corpus_bound() {
         // R48: independent synthetic proof for the reconstructive
         // estimator — analytic tone reference (never the median),
@@ -4714,7 +4719,7 @@ mod tests {
     // estimator). Backlog: lane deferred-backlog.md. Run with
     // --ignored.
     #[test]
-    #[ignore]
+    #[ignore = "DECLK-DEFER-04: quadratic estimator accuracy is deferred research, not a release gate"]
     fn r48_quadratic_estimator_is_curvature_exact() {
         // R48: parabolas prove second-order exactness (the corpus
         // defect class: transient peaks the median undershoots by
@@ -5210,13 +5215,13 @@ mod tests {
             !engine.cores[0].own_gated_at(stop, 0),
             "band0 must never join at 1290"
         );
-        for band in 1..3 {
+        for (band, core) in engine.cores.iter().enumerate().take(3).skip(1) {
             assert!(
-                engine.cores[band].test_decision_at(stop, 0),
+                core.test_decision_at(stop, 0),
                 "band{band} must join at 1290"
             );
             assert!(
-                engine.cores[band].own_gated_at(stop, 0),
+                core.own_gated_at(stop, 0),
                 "band{band} must show the own-channel join at 1290"
             );
         }
@@ -5259,13 +5264,13 @@ mod tests {
             "1292 must keep supervisor override"
         );
         // Mechanism (stored flags): every band joins own-channel.
-        for band in 0..3 {
+        for (band, core) in engine.cores.iter().enumerate().take(3) {
             assert!(
-                engine.cores[band].test_decision_at(stop, 0),
+                core.test_decision_at(stop, 0),
                 "band{band} must join at 1292"
             );
             assert!(
-                engine.cores[band].own_gated_at(stop, 0),
+                core.own_gated_at(stop, 0),
                 "band{band} must show the own-channel join at 1292"
             );
         }
@@ -5307,9 +5312,9 @@ mod tests {
             engine.supervisor.own_gated_at(stop, 0),
             "1292 must keep supervisor override at amp 2.0"
         );
-        for band in 0..3 {
+        for (band, core) in engine.cores.iter().enumerate().take(3) {
             assert!(
-                engine.cores[band].test_decision_at(stop, 0),
+                core.test_decision_at(stop, 0),
                 "band{band} must join at 1292 amp 2.0"
             );
         }
@@ -5459,8 +5464,8 @@ mod tests {
                 let mut drum_joins = Vec::new();
                 let mut train_repairs = 0_usize;
                 let mut strays = Vec::new();
-                for band in 0..bands {
-                    for sample in &engine.cores[band].emit_log {
+                for (band, core) in engine.cores.iter().enumerate().take(bands) {
+                    for sample in &core.emit_log {
                         if !sample.repaired {
                             continue;
                         }
@@ -5616,8 +5621,8 @@ mod tests {
                 // with both a supervisor fire and a band wet emission
                 // (+-2) are reported as coincident joins.
                 let mut wet_total = 0_usize;
-                for band in 0..bands {
-                    let wet = engine.cores[band]
+                for (band, core) in engine.cores.iter().enumerate().take(bands) {
+                    let wet = core
                         .emit_log
                         .iter()
                         .filter(|sample| sample.repaired)
@@ -5901,8 +5906,8 @@ mod tests {
                     ));
                 }
                 let mut wet_total = 0_usize;
-                for band in 0..bands {
-                    let wet = engine.cores[band]
+                for (band, core) in engine.cores.iter().enumerate().take(bands) {
+                    let wet = core
                         .emit_log
                         .iter()
                         .filter(|sample| sample.repaired)
@@ -6118,8 +6123,8 @@ mod tests {
                     ));
                 }
                 let mut wet_total = 0_usize;
-                for band in 0..bands {
-                    let wet = engine.cores[band]
+                for (band, core) in engine.cores.iter().enumerate().take(bands) {
+                    let wet = core
                         .emit_log
                         .iter()
                         .filter(|sample| sample.repaired)
@@ -6838,9 +6843,8 @@ mod tests {
                     let tag = format!("rate={rate} stop={stop} skew={skew}");
                     let mut engine = diag_engine(3, rate, true, 5.0, 4000.0);
                     engine.set_skew(skew);
-                    for band in 0..3 {
-                        engine.cores[band]
-                            .set_sensitivity_immediate(skewed_sensitivity(5.0, skew, band, 3));
+                    for (band, core) in engine.cores.iter_mut().enumerate().take(3) {
+                        core.set_sensitivity_immediate(skewed_sensitivity(5.0, skew, band, 3));
                     }
                     let latency = engine.latency_samples();
                     let mut out = Vec::new();
@@ -6994,9 +6998,9 @@ mod tests {
             mix_b < 1.0 && mix_b > 0.98,
             "engine B must sit mid-fade at emission, mix={mix_b}"
         );
-        for band in 1..3 {
+        for core in engine_b.cores.iter().take(3).skip(1) {
             assert_eq!(
-                engine_b.cores[band].repair_mix_current, mix_b,
+                core.repair_mix_current, mix_b,
                 "engine B mixes must fade uniformly"
             );
         }
@@ -7260,9 +7264,8 @@ mod tests {
             engine.set_skew(skew);
             // Pin exact skew from frame 0 (targets alone would lag
             // the 5 ms smoothing); the supervisor stays unskewed.
-            for band in 0..3 {
-                engine.cores[band]
-                    .set_sensitivity_immediate(skewed_sensitivity(5.0, skew, band, 3));
+            for (band, core) in engine.cores.iter_mut().enumerate().take(3) {
+                core.set_sensitivity_immediate(skewed_sensitivity(5.0, skew, band, 3));
             }
             let mut out = Vec::new();
             for &stop in &[1290_usize, 1292] {
@@ -7316,9 +7319,8 @@ mod tests {
             for skew in [-1.0_f32, 0.0, 1.0] {
                 let mut engine = diag_engine(3, 96_000, true, 5.0, 4000.0);
                 engine.set_skew(skew);
-                for band in 0..3 {
-                    engine.cores[band]
-                        .set_sensitivity_immediate(skewed_sensitivity(5.0, skew, band, 3));
+                for (band, core) in engine.cores.iter_mut().enumerate().take(3) {
+                    core.set_sensitivity_immediate(skewed_sensitivity(5.0, skew, band, 3));
                 }
                 let latency = engine.latency_samples();
                 let mut out = Vec::new();
@@ -7980,17 +7982,13 @@ mod tests {
     ) {
         let latency = engine.latency_samples();
         diag_core_line(&engine.supervisor, "sup", label, target);
-        for band in 0..engine.bands {
-            diag_core_line(&engine.cores[band], &format!("band{band}"), label, target);
+        for (band, core) in engine.cores.iter().enumerate().take(engine.bands) {
+            diag_core_line(core, &format!("band{band}"), label, target);
         }
         let output = outputs[target + latency];
         let mut band_sum = 0.0_f32;
-        for band in 0..engine.bands {
-            let emit = engine.cores[band]
-                .emit_log
-                .iter()
-                .rev()
-                .find(|sample| sample.ch == 0);
+        for core in engine.cores.iter().take(engine.bands) {
+            let emit = core.emit_log.iter().rev().find(|sample| sample.ch == 0);
             if let Some(emit) = emit {
                 band_sum += emit.dry + (emit.wet - emit.dry) * emit.mix;
             }
@@ -8314,23 +8312,13 @@ mod tests {
     ) {
         let latency = engine.latency_samples();
         diag_core_line_ch(&engine.supervisor, "sup", label, target, ch);
-        for band in 0..engine.bands {
-            diag_core_line_ch(
-                &engine.cores[band],
-                &format!("band{band}"),
-                label,
-                target,
-                ch,
-            );
+        for (band, core) in engine.cores.iter().enumerate().take(engine.bands) {
+            diag_core_line_ch(core, &format!("band{band}"), label, target, ch);
         }
         let output = outputs[(target + latency) * 2 + ch];
         let mut band_sum = 0.0_f32;
-        for band in 0..engine.bands {
-            let emit = engine.cores[band]
-                .emit_log
-                .iter()
-                .rev()
-                .find(|sample| sample.ch == ch);
+        for core in engine.cores.iter().take(engine.bands) {
+            let emit = core.emit_log.iter().rev().find(|sample| sample.ch == ch);
             if let Some(emit) = emit {
                 band_sum += emit.dry + (emit.wet - emit.dry) * emit.mix;
             }
@@ -8674,14 +8662,8 @@ mod tests {
             );
             for ch in 0..2 {
                 diag_stats(&engine_kg.supervisor, "sup", "K-G", target, ch);
-                for band in 0..engine_kg.bands {
-                    diag_stats(
-                        &engine_kg.cores[band],
-                        &format!("band{band}"),
-                        "K-G",
-                        target,
-                        ch,
-                    );
+                for (band, core) in engine_kg.cores.iter().enumerate().take(engine_kg.bands) {
+                    diag_stats(core, &format!("band{band}"), "K-G", target, ch);
                 }
             }
         }
@@ -8726,14 +8708,8 @@ mod tests {
                 diag_advance(&mut engine, &signal, &mut outputs, target + latency + 1);
                 diag_record(&engine, &outputs, label, target, tone[target]);
                 diag_stats(&engine.supervisor, "sup", label, target, 0);
-                for band in 0..engine.bands {
-                    diag_stats(
-                        &engine.cores[band],
-                        &format!("band{band}"),
-                        label,
-                        target,
-                        0,
-                    );
+                for (band, core) in engine.cores.iter().enumerate().take(engine.bands) {
+                    diag_stats(core, &format!("band{band}"), label, target, 0);
                 }
             }
         }
@@ -8777,14 +8753,8 @@ mod tests {
                 let tone = if ch == 0 { &tone0 } else { &tone1 };
                 diag_record_ch(&engine_corr, &out_corr, "W3-corr", target, tone[target], ch);
                 diag_stats(&engine_corr.supervisor, "sup", "W3-corr", target, ch);
-                for band in 0..engine_corr.bands {
-                    diag_stats(
-                        &engine_corr.cores[band],
-                        &format!("band{band}"),
-                        "W3-corr",
-                        target,
-                        ch,
-                    );
+                for (band, core) in engine_corr.cores.iter().enumerate().take(engine_corr.bands) {
+                    diag_stats(core, &format!("band{band}"), "W3-corr", target, ch);
                 }
             }
         }
@@ -8801,14 +8771,13 @@ mod tests {
             let tone = if ch == 0 { &tone0 } else { &tone1 };
             diag_record_ch(&engine_clean, &out_clean, "W3-clean", 254, tone[254], ch);
             diag_stats(&engine_clean.supervisor, "sup", "W3-clean", 254, ch);
-            for band in 0..engine_clean.bands {
-                diag_stats(
-                    &engine_clean.cores[band],
-                    &format!("band{band}"),
-                    "W3-clean",
-                    254,
-                    ch,
-                );
+            for (band, core) in engine_clean
+                .cores
+                .iter()
+                .enumerate()
+                .take(engine_clean.bands)
+            {
+                diag_stats(core, &format!("band{band}"), "W3-clean", 254, ch);
             }
         }
         diag_advance_stereo(
@@ -8893,14 +8862,8 @@ mod tests {
                 diag_advance(&mut engine_l, &signal_l, &mut out_l, target + latency_l + 1);
                 diag_record(&engine_l, &out_l, "L11", target, tone_l[target]);
                 diag_stats(&engine_l.supervisor, "sup", "L11", target, 0);
-                for band in 0..engine_l.bands {
-                    diag_stats(
-                        &engine_l.cores[band],
-                        &format!("band{band}"),
-                        "L11",
-                        target,
-                        0,
-                    );
+                for (band, core) in engine_l.cores.iter().enumerate().take(engine_l.bands) {
+                    diag_stats(core, &format!("band{band}"), "L11", target, 0);
                 }
             }
         }
@@ -8959,14 +8922,8 @@ mod tests {
                 diag_advance(&mut engine_e, &signal_e, &mut out_e, target + latency_e + 1);
                 diag_record(&engine_e, &out_e, "E11", target, tone_e[target]);
                 diag_stats(&engine_e.supervisor, "sup", "E11", target, 0);
-                for band in 0..engine_e.bands {
-                    diag_stats(
-                        &engine_e.cores[band],
-                        &format!("band{band}"),
-                        "E11",
-                        target,
-                        0,
-                    );
+                for (band, core) in engine_e.cores.iter().enumerate().take(engine_e.bands) {
+                    diag_stats(core, &format!("band{band}"), "E11", target, 0);
                 }
             }
         }
@@ -9100,14 +9057,8 @@ mod tests {
             diag_record_ch(&engine_p, &out_p, "P13", target, tone1[target], 1);
             for &ch in &hot_at(target) {
                 diag_stats(&engine_p.supervisor, "sup", "P13", target, ch);
-                for band in 0..engine_p.bands {
-                    diag_stats(
-                        &engine_p.cores[band],
-                        &format!("band{band}"),
-                        "P13",
-                        target,
-                        ch,
-                    );
+                for (band, core) in engine_p.cores.iter().enumerate().take(engine_p.bands) {
+                    diag_stats(core, &format!("band{band}"), "P13", target, ch);
                 }
             }
             for ch in 0..2 {
@@ -9280,9 +9231,9 @@ mod tests {
                 diag_advance_stereo(&mut engine, signal, out, stop_seen(target));
                 line(&engine.supervisor, "sup", target, 0);
                 line(&engine.supervisor, "sup", target, 1);
-                for band in 0..engine.bands {
-                    line(&engine.cores[band], &format!("band{band}"), target, 0);
-                    line(&engine.cores[band], &format!("band{band}"), target, 1);
+                for (band, core) in engine.cores.iter().enumerate().take(engine.bands) {
+                    line(core, &format!("band{band}"), target, 0);
+                    line(core, &format!("band{band}"), target, 1);
                 }
                 for (ch, tone) in [&tone0, &tone1].iter().enumerate() {
                     let analytical = tone[target];

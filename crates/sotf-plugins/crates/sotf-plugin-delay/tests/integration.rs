@@ -138,9 +138,8 @@ fn instantiate_per_channel() {
 
 #[test]
 fn instantiate_per_channel_empty_rejected() {
-    let err = match DelayPlugin::new_per_channel(vec![]) {
-        Err(e) => e,
-        Ok(_) => panic!("expected empty per-channel delay to fail"),
+    let Err(err) = DelayPlugin::new_per_channel(vec![]) else {
+        panic!("expected empty per-channel delay to fail")
     };
     assert!(err.contains("empty"), "unexpected error: {err}");
 }
@@ -161,9 +160,8 @@ fn from_params_channels_mismatch_rejected() {
             channel_delays_ms: vec![10.0, 20.0, 30.0],
         },
     );
-    let err = match result {
-        Err(e) => e,
-        Ok(_) => panic!("expected channel mismatch to fail"),
+    let Err(err) = result else {
+        panic!("expected channel mismatch to fail")
     };
     assert!(err.contains("does not match"), "unexpected error: {err}");
 }

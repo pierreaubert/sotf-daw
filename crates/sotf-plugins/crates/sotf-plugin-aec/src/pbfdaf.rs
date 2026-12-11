@@ -199,8 +199,8 @@ impl Pbfdaf {
         }
 
         // FFT error for weight update
-        for i in 0..b {
-            self.error_freq[i] = Complex::new(0.0, 0.0); // Zero-pad first half
+        for slot in self.error_freq.iter_mut().take(b) {
+            *slot = Complex::new(0.0, 0.0); // Zero-pad first half
         }
         for i in 0..b {
             self.error_freq[b + i] = Complex::new(self.error_buf[i], 0.0);
@@ -373,7 +373,7 @@ impl std::fmt::Debug for Pbfdaf {
             .field("block_size", &self.block_size)
             .field("num_partitions", &self.num_partitions)
             .field("mu", &self.mu)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 

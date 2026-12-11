@@ -1698,9 +1698,8 @@ mod tests {
 
     #[test]
     fn new_rejects_invalid_channel_count_with_static_error() {
-        let err = match HalOutputPlugin::new(0) {
-            Err(e) => e,
-            Ok(_) => panic!("expected error for 0 channels"),
+        let Err(err) = HalOutputPlugin::new(0) else {
+            panic!("expected error for 0 channels")
         };
         assert_eq!(err, ERR_INVALID_CHANNEL_COUNT);
     }
@@ -1803,12 +1802,10 @@ mod tests {
                     .prime_write
                     .take()
                     .unwrap_or(buffer.len() / channel_count)
+            } else if state.scheduled_writes.is_empty() {
+                buffer.len() / channel_count
             } else {
-                if state.scheduled_writes.is_empty() {
-                    buffer.len() / channel_count
-                } else {
-                    state.scheduled_writes.remove(0)
-                }
+                state.scheduled_writes.remove(0)
             };
             let frames = if was_priming {
                 frames
@@ -2189,6 +2186,10 @@ mod tests {
     }
 
     #[derive(Debug, Default, Clone, PartialEq, Eq)]
+    #[expect(
+        clippy::struct_field_names,
+        reason = "each field counts calls to the probe method it is named after (process, begin_drain, drain), so the shared suffix is the descriptive part"
+    )]
     struct TailMetadataObservation {
         process_calls: usize,
         begin_drain_calls: usize,
@@ -2551,9 +2552,10 @@ mod tests {
             if fail_after_process {
                 return Err("injected source failure after processing".into());
             }
-            if panic_after_process {
-                panic!("injected source panic after processing");
-            }
+            assert!(
+                !panic_after_process,
+                "injected source panic after processing"
+            );
             Ok(context.num_frames)
         }
     }

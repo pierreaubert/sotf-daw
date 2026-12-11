@@ -46,12 +46,8 @@ fn test_lfe_lookup_uses_channel_indexed_flags() {
     assert_eq!(p.lfe_is_channel.len(), 6);
     assert_eq!(p.lfe_lpf.len(), 6);
     assert_eq!(p.lfe_channels, vec![3]);
-    for ch in 0..6 {
-        assert_eq!(
-            p.lfe_is_channel[ch],
-            ch == 3,
-            "5.1 should mark only channel 3 as LFE"
-        );
+    for (ch, is_lfe) in p.lfe_is_channel.iter().enumerate().take(6) {
+        assert_eq!(*is_lfe, ch == 3, "5.1 should mark only channel 3 as LFE");
     }
 }
 

@@ -14,9 +14,9 @@ pub(super) fn apply_window_and_forward_fft(
 ) -> Result<(), String> {
     for i in 0..config.fft_size {
         let window_val = fft.window[i];
-        for ch in 0..config.channels {
+        for (ch, channel) in fft.time_domain.iter_mut().enumerate().take(config.channels) {
             let idx = i * config.channels + ch;
-            fft.time_domain[ch][i] = input[idx] * window_val;
+            channel[i] = input[idx] * window_val;
         }
     }
 

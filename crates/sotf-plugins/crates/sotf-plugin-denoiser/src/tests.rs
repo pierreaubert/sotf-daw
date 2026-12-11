@@ -1380,9 +1380,9 @@ fn test_non_finite_input_is_sanitized_and_state_recovers() {
         plugin.process_in_place(&mut clean, &context).unwrap();
         assert!(clean.iter().all(|sample| sample.is_finite()));
     }
-    for ch in 0..2 {
+    for noise_psd in plugin.mcra.noise_psd.iter().take(2) {
         assert!(
-            plugin.mcra.noise_psd[ch].iter().all(|v| v.is_finite()),
+            noise_psd.iter().all(|v| v.is_finite()),
             "noise_psd must stay finite after recovery blocks"
         );
     }
@@ -1515,9 +1515,9 @@ fn estimator_impulse_floor_capture_characterization() {
     let mut floor_before = [0.0f32; 4];
     let mut gain_at = [0.0f32; 4];
     for (frame, &power) in impulse_power.iter().enumerate() {
-        for k in 0..spectrum {
-            plugin.fft.freq_domain[0][k].re = power.sqrt();
-            plugin.fft.freq_domain[0][k].im = 0.0;
+        for bin in plugin.fft.freq_domain[0].iter_mut().take(spectrum) {
+            bin.re = power.sqrt();
+            bin.im = 0.0;
         }
         let floor_old = plugin.mcra.noise_psd[0][probe];
         let bootstrapping = plugin.update_noise_estimation();

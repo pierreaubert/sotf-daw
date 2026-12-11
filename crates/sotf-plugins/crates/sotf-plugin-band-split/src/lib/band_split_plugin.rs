@@ -488,17 +488,14 @@ impl Plugin for BandSplitPlugin {
             // Side effect: frequency change needs to propagate to crossover
             if idx == 0 {
                 // frequency was already set via set_param_value -> smoother.set_target
-            } else if idx == 1 && self.crossover_type_index != previous_crossover_type {
-                let freqs: Vec<f32> = self.freq_smoothers.iter().map(sotf_host::smoothing::LogSmoother::target).collect();
-                self.crossover.reinit(
-                    &freqs,
-                    self.sample_rate,
-                    self.input_channels,
-                    self.crossover_type_index,
-                    self.recombination_mode,
-                );
-            } else if idx == 2 && self.recombination_mode != previous_recombination_mode {
-                let freqs: Vec<f32> = self.freq_smoothers.iter().map(sotf_host::smoothing::LogSmoother::target).collect();
+            } else if (idx == 1 && self.crossover_type_index != previous_crossover_type)
+                || (idx == 2 && self.recombination_mode != previous_recombination_mode)
+            {
+                let freqs: Vec<f32> = self
+                    .freq_smoothers
+                    .iter()
+                    .map(sotf_host::smoothing::LogSmoother::target)
+                    .collect();
                 self.crossover.reinit(
                     &freqs,
                     self.sample_rate,

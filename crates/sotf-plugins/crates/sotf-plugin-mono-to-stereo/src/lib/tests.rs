@@ -764,7 +764,7 @@ fn test_try_from_params_validates_channels_and_each_numeric_field() {
         );
     }
 
-    let error = match MonoToStereoPlugin::try_from_params(
+    let Err(error) = MonoToStereoPlugin::try_from_params(
         2,
         MonoToStereoPluginParams {
             stereo_width: 0.25,
@@ -772,14 +772,13 @@ fn test_try_from_params_validates_channels_and_each_numeric_field() {
             haas_delay_ms: 2.5,
             ..Default::default()
         },
-    ) {
-        Ok(_) => panic!("wrong channel count must fail"),
-        Err(error) => error,
+    ) else {
+        panic!("wrong channel count must fail")
     };
     assert!(error.contains("1 input channel"));
 
     for width in [-0.01, 1.01, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        let error = match MonoToStereoPlugin::try_from_params(
+        let Err(error) = MonoToStereoPlugin::try_from_params(
             1,
             MonoToStereoPluginParams {
                 stereo_width: width,
@@ -787,15 +786,14 @@ fn test_try_from_params_validates_channels_and_each_numeric_field() {
                 haas_delay_ms: 2.5,
                 ..Default::default()
             },
-        ) {
-            Ok(_) => panic!("invalid stereo width {width} must fail"),
-            Err(error) => error,
+        ) else {
+            panic!("invalid stereo width {width} must fail")
         };
         assert!(error.contains("stereo_width"), "unexpected error: {error}");
     }
 
     for delay in [-0.01, 5.01, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        let error = match MonoToStereoPlugin::try_from_params(
+        let Err(error) = MonoToStereoPlugin::try_from_params(
             1,
             MonoToStereoPluginParams {
                 stereo_width: 0.25,
@@ -803,9 +801,8 @@ fn test_try_from_params_validates_channels_and_each_numeric_field() {
                 haas_delay_ms: delay,
                 ..Default::default()
             },
-        ) {
-            Ok(_) => panic!("invalid Haas delay {delay} must fail"),
-            Err(error) => error,
+        ) else {
+            panic!("invalid Haas delay {delay} must fail")
         };
         assert!(error.contains("haas_delay_ms"), "unexpected error: {error}");
     }

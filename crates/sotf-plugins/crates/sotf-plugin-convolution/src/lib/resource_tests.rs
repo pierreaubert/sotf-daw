@@ -81,7 +81,9 @@ fn ordinary_admission_boundaries_follow_resampled_geometry() {
                     ConvolutionPlugin::validate_ir_limits_for_routing(&ir, 48_000, options).is_ok(),
                     "last admitted source length {low}: {outputs}/{ir_channels}/{use_nupc}/{head}"
                 );
-                ir.iter_mut().for_each(|channel| channel.push(0.0));
+                for channel in &mut ir {
+                    channel.push(0.0);
+                }
                 assert!(
                     ConvolutionPlugin::validate_ir_limits_for_routing(&ir, 48_000, options)
                         .is_err(),

@@ -723,8 +723,7 @@ impl DynamicEqPlugin {
         // Expose stored settings for inactive slots as well. `num_bands`
         // controls processing topology; it must not hide values needed for
         // state round-trips or prevent later re-expansion.
-        for i in 0..MAX_BANDS {
-            let band = &self.bands[i];
+        for (i, band) in self.bands.iter().enumerate().take(MAX_BANDS) {
             for spec in BAND_PARAMS {
                 let id = format!("band_{i}_{}", spec.engine_key);
                 let p = match spec.param_type {
@@ -763,7 +762,7 @@ impl DynamicEqPlugin {
             }
             let shape_id = format!("band_{i}_shape");
             params.push(
-                Parameter::new_int(&shape_id, "Shape", self.bands[i].shape.choice_index(), 0, 3)
+                Parameter::new_int(&shape_id, "Shape", band.shape.choice_index(), 0, 3)
                     .with_description("Peak, low shelf, high shelf, or tilt filter shape")
                     .with_group("EQ")
                     .with_update_mode(UpdateMode::Structural)
@@ -774,7 +773,7 @@ impl DynamicEqPlugin {
                 Parameter::new_float(
                     &format!("band_{i}_shelf_slope"),
                     "Shelf Slope",
-                    self.bands[i].shelf_slope,
+                    band.shelf_slope,
                     slope_spec.min_f64() as f32,
                     slope_spec.max_f64() as f32,
                 )
@@ -788,7 +787,7 @@ impl DynamicEqPlugin {
                 Parameter::new_int(
                     &format!("band_{i}_placement"),
                     "Placement",
-                    self.bands[i].placement.choice_index(),
+                    band.placement.choice_index(),
                     0,
                     4,
                 )

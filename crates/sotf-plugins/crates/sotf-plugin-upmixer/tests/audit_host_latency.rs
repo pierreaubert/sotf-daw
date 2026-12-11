@@ -65,12 +65,15 @@ fn all_structural_controls_are_rejected_by_every_live_admission_route() {
                     let min = p.min_value.unwrap().as_float().unwrap();
                     ParameterValue::Float(if v == max { min } else { max })
                 }
-                _ => panic!("unexpected structural type"),
+                ParameterValue::String(_) => panic!("unexpected structural type"),
             };
             (p.id, value)
         })
         .collect();
-    assert_ne!(controls, [] as [(sotf_host::ParameterId, sotf_host::ParameterValue); 0]);
+    assert_ne!(
+        controls,
+        [] as [(sotf_host::ParameterId, sotf_host::ParameterValue); 0]
+    );
     let mut checked = 0;
     for prepared in [false, true] {
         for route in 0..6 {

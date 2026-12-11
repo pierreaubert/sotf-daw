@@ -40,18 +40,16 @@ fn from_params_applies_gains_and_mutes() {
 
 #[test]
 fn new_with_too_few_bands_fails() {
-    let err = match BandMergePlugin::new(1, 1) {
-        Err(e) => e,
-        Ok(_) => panic!("expected an error"),
+    let Err(err) = BandMergePlugin::new(1, 1) else {
+        panic!("expected an error")
     };
     assert!(err.contains("Min 2 bands"));
 }
 
 #[test]
 fn new_with_too_many_bands_fails() {
-    let err = match BandMergePlugin::new(1, 33) {
-        Err(e) => e,
-        Ok(_) => panic!("expected an error"),
+    let Err(err) = BandMergePlugin::new(1, 33) else {
+        panic!("expected an error")
     };
     assert!(err.contains("Max"));
 }

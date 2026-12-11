@@ -160,8 +160,8 @@ impl EarlyReflections {
         self.num_taps = num_taps;
         self.lp_states.fill(0.0);
         self.allpass_states.fill(0.0);
-        for i in 0..MAX_TAPS {
-            self.mod_phases[i] = if num_taps > 0 {
+        for (i, phase) in self.mod_phases.iter_mut().enumerate().take(MAX_TAPS) {
+            *phase = if num_taps > 0 {
                 i as f32 / num_taps as f32
             } else {
                 0.0

@@ -418,9 +418,8 @@ fn explicit_neural_state_is_rejected_when_inference_is_not_built() {
         }
     }))
     .unwrap();
-    let error = match PndPlugin::from_params(1, params) {
-        Ok(_) => panic!("unavailable inference must not silently become classical"),
-        Err(error) => error,
+    let Err(error) = PndPlugin::from_params(1, params) else {
+        panic!("unavailable inference must not silently become classical")
     };
     assert!(error.contains("build feature"));
 }

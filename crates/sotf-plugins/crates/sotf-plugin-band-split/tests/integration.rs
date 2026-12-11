@@ -96,18 +96,17 @@ fn new_multiband_plugin_has_expected_channel_counts() {
 
 #[test]
 fn new_with_no_frequencies_fails() {
-    let err = match BandSplitPlugin::new_multiband(1, &[], "LR24") {
-        Err(e) => e,
-        Ok(_) => panic!("expected an error"),
+    let Err(err) = BandSplitPlugin::new_multiband(1, &[], "LR24") else {
+        panic!("expected an error")
     };
     assert!(err.contains("At least one crossover frequency"));
 }
 
 #[test]
 fn new_with_too_many_frequencies_fails() {
-    let err = match BandSplitPlugin::new_multiband(1, &[100.0, 500.0, 1000.0, 4000.0], "LR24") {
-        Err(e) => e,
-        Ok(_) => panic!("expected an error"),
+    let Err(err) = BandSplitPlugin::new_multiband(1, &[100.0, 500.0, 1000.0, 4000.0], "LR24")
+    else {
+        panic!("expected an error")
     };
     assert!(err.contains("Too many bands") || err.contains("max"));
 }

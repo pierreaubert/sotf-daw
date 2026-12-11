@@ -368,14 +368,10 @@ impl GainPlugin {
         (smoother.current() - smoother.target()).abs() < 1e-5
     }
 
-    fn process_in_place(
-        &mut self,
-        buffer: &mut [f32],
-        context: &ProcessContext,
-    ) -> PluginResult<usize> {
+    fn process_in_place(&mut self, buffer: &mut [f32], context: &ProcessContext) -> usize {
         let nf = context.num_frames;
         if nf == 0 {
-            return Ok(0);
+            return 0;
         }
         if self.channel_gains_smoothers.is_empty() {
             if Self::smoother_is_settled(&self.global_gain_smoother) {
@@ -386,7 +382,7 @@ impl GainPlugin {
                 {
                     self.last_process_path = GainProcessPath::SettledBlock;
                 }
-                return Ok(nf);
+                return nf;
             }
             #[cfg(test)]
             {
@@ -421,7 +417,7 @@ impl GainPlugin {
                 {
                     self.last_process_path = GainProcessPath::SettledBlock;
                 }
-                return Ok(nf);
+                return nf;
             }
             #[cfg(test)]
             {
@@ -442,7 +438,7 @@ impl GainPlugin {
                 self.global_gain_smoother = self.channel_gains_smoothers[0];
             }
         }
-        Ok(nf)
+        nf
     }
 }
 
@@ -720,7 +716,7 @@ impl ParametricPlugin for GainPlugin {
             ));
         }
         output[..sample_len].copy_from_slice(&input[..sample_len]);
-        self.process_in_place(&mut output[..sample_len], context)
+        Ok(self.process_in_place(&mut output[..sample_len], context))
     }
 
     fn process_compiled_f32(
@@ -733,9 +729,8 @@ impl ParametricPlugin for GainPlugin {
         if op != PluginCompiledOp::ApplyGain {
             return None;
         }
-        let sample_len = match context.num_frames.checked_mul(self.channels) {
-            Some(sample_len) => sample_len,
-            None => return Some(Err("Gain block sample count overflow".to_string())),
+        let Some(sample_len) = context.num_frames.checked_mul(self.channels) else {
+            return Some(Err("Gain block sample count overflow".to_string()));
         };
         if input.len() < sample_len {
             return Some(Err(format!(
@@ -750,7 +745,7 @@ impl ParametricPlugin for GainPlugin {
             )));
         }
         output[..sample_len].copy_from_slice(&input[..sample_len]);
-        Some(self.process_in_place(&mut output[..sample_len], context))
+        Some(Ok(self.process_in_place(&mut output[..sample_len], context)))
     }
 
     fn compiled_static_gain(&self) -> Option<f32> {
@@ -1323,9 +1318,7 @@ mod tests {
             }
 
             let mut actual = [0.25_f32, -0.5];
-            plugin
-                .process_in_place(&mut actual, &ProcessContext::new(1_000, 1))
-                .unwrap();
+            plugin.process_in_place(&mut actual, &ProcessContext::new(1_000, 1));
 
             let mut reference = if starts_per_channel {
                 GainPlugin::new_per_channel_with_smoothing(vec![-3.0, -12.0], 100.0).unwrap()
@@ -1339,9 +1332,7 @@ mod tests {
                 reference.set_gain_db(-18.0);
             }
             let mut expected = [0.25_f32, -0.5];
-            reference
-                .process_in_place(&mut expected, &ProcessContext::new(1_000, 1))
-                .unwrap();
+            reference.process_in_place(&mut expected, &ProcessContext::new(1_000, 1));
             assert_eq!(actual, expected);
         }
     }

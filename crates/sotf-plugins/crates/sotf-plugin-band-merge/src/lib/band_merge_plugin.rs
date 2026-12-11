@@ -383,8 +383,8 @@ impl Plugin for BandMergePlugin {
             return Err("Band Merge sample rate must be finite and positive".into());
         }
         self.sample_rate = sample_rate;
-        for i in 0..MAX_BANDS {
-            self.band_gain_smoothers[i].set_time(GAIN_SMOOTH_MS, sample_rate);
+        for smoother in self.band_gain_smoothers.iter_mut().take(MAX_BANDS) {
+            smoother.set_time(GAIN_SMOOTH_MS, sample_rate);
         }
         self.initialized = true;
         Ok(())

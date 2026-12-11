@@ -377,6 +377,10 @@ pub(super) struct UpmixerPanning {
     pub(super) cached_hr_active_channels: Vec<usize>,
 }
 
+#[expect(
+    clippy::struct_field_names,
+    reason = "cached prefix groups the recomputed cache fields under the parent struct name"
+)]
 pub(super) struct UpmixerCache {
     // Cached bin indices for ERB-band and dialogue processing (recomputed in initialize()
     // and when lfe_cutoff_hz, bandpass_hz, voice_freq_min/max_hz, or sample_rate changes).
@@ -464,6 +468,10 @@ pub(super) struct UpmixerOutput {
     pub(super) output_block: Vec<f32>,
 }
 
+#[expect(
+    clippy::struct_field_names,
+    reason = "hr prefix groups the high-resolution path fields under the parent struct name"
+)]
 pub(super) struct UpmixerHrBuffers {
     pub(super) hr_startup_discard_remaining: usize,
     /// Periodic sqrt-Hann window for high-resolution FFT path
@@ -2214,6 +2222,10 @@ impl UpmixerPlugin {
     }
 
     #[cfg(not(feature = "onnx"))]
+    #[expect(
+        clippy::unused_self,
+        reason = "stub keeps the signature of the onnx-feature counterpart, which uses self"
+    )]
     pub(super) fn try_start_ml_inference(&mut self) {
         // ONNX runtime not available — ML vocal detection disabled
     }
@@ -2237,6 +2249,10 @@ impl UpmixerPlugin {
     }
 
     #[cfg(not(feature = "onnx"))]
+    #[expect(
+        clippy::unused_self,
+        reason = "stub keeps the signature of the onnx-feature counterpart, which uses self"
+    )]
     pub(super) fn try_ml_inference(&mut self) -> Option<f32> {
         None
     }
@@ -2862,8 +2878,8 @@ impl Plugin for UpmixerPlugin {
     fn drain_output_frames_max(&self) -> usize {
         self.surround_processor
             .as_ref()
-            .map_or(self.core.hop_size, |processor| {
-                processor.drain_output_frames_max()
+            .map_or(self.core.hop_size, |_processor| {
+                SurroundProcessor::drain_output_frames_max()
             })
     }
 

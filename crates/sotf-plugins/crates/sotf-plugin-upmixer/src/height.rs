@@ -155,9 +155,15 @@ impl UpmixerPlugin {
 
             if start < bandpass_bin {
                 // Below bandpass: no height content
-                for i in start..end.min(bandpass_bin) {
-                    self.height.height_flux_gate[i] = smooth_slew_limited(
-                        self.height.height_flux_gate[i],
+                for gate in self
+                    .height
+                    .height_flux_gate
+                    .iter_mut()
+                    .take(end.min(bandpass_bin))
+                    .skip(start)
+                {
+                    *gate = smooth_slew_limited(
+                        *gate,
                         HEIGHT_GATE_FLOOR,
                         HEIGHT_GATE_ATTACK_ALPHA,
                         HEIGHT_GATE_RELEASE_ALPHA,
@@ -184,9 +190,15 @@ impl UpmixerPlugin {
             // Combined gate: onset detection OR reverb detection, clamped
             let combined = (onset_gate + reverb_gate).clamp(HEIGHT_GATE_FLOOR, 1.0);
 
-            for i in band_start..end {
-                self.height.height_flux_gate[i] = smooth_slew_limited(
-                    self.height.height_flux_gate[i],
+            for gate in self
+                .height
+                .height_flux_gate
+                .iter_mut()
+                .take(end)
+                .skip(band_start)
+            {
+                *gate = smooth_slew_limited(
+                    *gate,
                     combined,
                     HEIGHT_GATE_ATTACK_ALPHA,
                     HEIGHT_GATE_RELEASE_ALPHA,

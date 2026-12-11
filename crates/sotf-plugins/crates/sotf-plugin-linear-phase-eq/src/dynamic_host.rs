@@ -392,7 +392,7 @@ impl LinearPhaseEqControlHandle {
     ///
     /// Returns a full-queue or busy error without touching live state.
     pub fn try_submit(&self, prepared: PreparedBandUpdate) -> Result<(), String> {
-        let mut producer = if let Ok(guard) = self.prepared_tx.try_lock() { guard } else {
+        let Ok(mut producer) = self.prepared_tx.try_lock() else {
             drop(prepared);
             return Err("linear-phase EQ control queue busy; retry later".to_string());
         };
@@ -410,9 +410,8 @@ impl LinearPhaseEqControlHandle {
     /// Nonblocking control call with a bounded pop count. Returns the number
     /// reclaimed. A contended lock reclaims nothing; retry later.
     pub fn try_reclaim(&self) -> usize {
-        let mut consumer = match self.retired_rx.try_lock() {
-            Ok(guard) => guard,
-            Err(_) => return 0,
+        let Ok(mut consumer) = self.retired_rx.try_lock() else {
+            return 0;
         };
         let mut reclaimed = 0;
         for _ in 0..MAILBOX_POP_BOUND {
@@ -443,9 +442,8 @@ impl LinearPhaseEqControlHandle {
     /// Nonblocking control call with a bounded pop count. Returns the number
     /// destroyed off audio. A contended lock reclaims nothing; retry later.
     pub fn try_reclaim_cancelled(&self) -> usize {
-        let mut consumer = match self.cancelled_rx.try_lock() {
-            Ok(guard) => guard,
-            Err(_) => return 0,
+        let Ok(mut consumer) = self.cancelled_rx.try_lock() else {
+            return 0;
         };
         let mut reclaimed = 0;
         for _ in 0..MAILBOX_POP_BOUND {

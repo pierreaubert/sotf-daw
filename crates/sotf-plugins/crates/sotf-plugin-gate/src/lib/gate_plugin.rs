@@ -706,6 +706,10 @@ impl GatePlugin {
         }
     }
 
+    #[expect(
+        clippy::unused_self,
+        reason = "self is used when the neural-speech feature is enabled"
+    )]
     fn advance_speech<B: AudioBuffer + ?Sized>(&mut self, buffer: &B, frame_start: usize) {
         #[cfg(feature = "neural-speech")]
         if let Some(speech) = &mut self.speech {
@@ -730,6 +734,10 @@ impl GatePlugin {
         let _ = (buffer, frame_start);
     }
 
+    #[expect(
+        clippy::unused_self,
+        reason = "self is used when the neural-speech feature is enabled"
+    )]
     fn speech_status(&self) -> Option<crate::SpeechProtectionData> {
         #[cfg(feature = "neural-speech")]
         {

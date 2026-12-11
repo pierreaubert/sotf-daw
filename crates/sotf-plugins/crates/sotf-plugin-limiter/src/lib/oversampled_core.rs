@@ -380,8 +380,8 @@ mod tests {
         for factor in [2, 4] {
             let mut core = WetCore::new(2, factor, 48_000.0 * factor as f64, 0, controls);
             core.output_frames = (4 * CHUNK * factor) as u64;
-            for block in 0..4 {
-                core.descriptors[block] = Descriptor {
+            for (block, descriptor) in core.descriptors.iter_mut().enumerate().take(4) {
+                *descriptor = Descriptor {
                     block: Some(block as u64),
                     gains: [1.0; MAX_CHANNELS],
                 };

@@ -29,6 +29,10 @@ fn process(plugin: &mut BeamformerPlugin, input: &[f32]) -> Vec<f32> {
 }
 
 #[test]
+#[expect(
+    clippy::large_stack_arrays,
+    reason = "test fixture passes a fixed 16384-sample silence block on the stack"
+)]
 fn gsc_finite_extreme_input_recovers_without_reset() {
     for amplitude in [0.25, 1e-20, f32::MAX * 0.5, f32::MAX * 0.75, f32::MAX] {
         let mut plugin = plugin(4, 2);

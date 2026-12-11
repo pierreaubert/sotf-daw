@@ -566,7 +566,7 @@ impl std::fmt::Debug for AecPlugin {
             .field("echo_tail_ms", &self.echo_tail_ms)
             .field("step_size", &self.step_size)
             .field("post_filter_enabled", &self.post_filter_enabled)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 

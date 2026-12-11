@@ -28,7 +28,7 @@ impl CrossoverMode {
         }
     }
 
-    pub(super) fn as_str(&self) -> &'static str {
+    pub(super) fn as_str(self) -> &'static str {
         match self {
             CrossoverMode::Lowpass => "lowpass",
             CrossoverMode::Highpass => "highpass",

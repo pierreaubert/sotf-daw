@@ -157,6 +157,10 @@ mod legacy_head {
             self.bypass.target = if enabled { 1.0 } else { 0.0 };
         }
 
+        #[expect(
+            clippy::unused_self,
+            reason = "mirrors the legacy HEAD API signature used by the baseline comparison calls"
+        )]
         pub const fn latency_samples(&self) -> usize {
             LEGACY_FFT_SIZE
         }
@@ -499,6 +503,10 @@ mod legacy_head {
         /// `HissReducer` is a sample-by-sample first-order IIR lowpass with an
         /// envelope follower. It has no lookahead, FFT buffering, or block
         /// processing, so its latency is zero.
+        #[expect(
+            clippy::unused_self,
+            reason = "mirrors the legacy HEAD API signature used by the baseline comparison calls"
+        )]
         pub fn latency_samples(&self) -> usize {
             0
         }

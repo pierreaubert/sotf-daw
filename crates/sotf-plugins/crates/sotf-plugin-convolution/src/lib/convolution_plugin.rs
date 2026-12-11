@@ -100,6 +100,10 @@ fn get_ir_loader() -> &'static mpsc::SyncSender<IrLoadRequest> {
     })
 }
 
+#[expect(
+    clippy::manual_let_else,
+    reason = "match form drops the receiver mutex guard at the end of the statement; let-else scrutinee temporaries live to the end of the enclosing block and would hold the mutex while building IR state"
+)]
 fn spawn_ir_loader(
     num_workers: usize,
 ) -> (
@@ -1455,16 +1459,12 @@ impl ConvolutionPlugin {
         let track = reader
             .default_track(TrackType::Audio)
             .ok_or("No track found in IR file")?;
-        let codec_params = match track.codec_params.clone() {
-            Some(CodecParameters::Audio(params)) => params,
-            _ => return Err("IR file does not contain an audio track".into()),
+        let Some(CodecParameters::Audio(codec_params)) = track.codec_params.clone() else {
+            return Err("IR file does not contain an audio track".into());
         };
 
         let sample_rate = codec_params.sample_rate.unwrap_or(0);
-        let num_channels = codec_params
-            .channels
-            .as_ref()
-            .map_or(0, |c| c.count());
+        let num_channels = codec_params.channels.as_ref().map_or(0, |c| c.count());
         let mut samples = DecodedIr::new(sample_rate, num_channels, track.num_frames)?;
 
         let mut decoder = IR_CODEC_REGISTRY
@@ -1958,21 +1958,7 @@ impl ConvolutionPlugin {
             // Each request has its own one-result mailbox. Consume once, but
             // retain the receiver storage until a control-thread replacement.
             self.completion_pending = false;
-            if completion.generation != self.desired_generation {
-                match completion.result {
-                    Ok(loaded) => self.retire_uninstalled(loaded),
-                    Err(error) => {
-                        if let Err(error) = try_reclaim(
-                            get_ir_error_reclaimer(),
-                            get_ir_error_reclaimer_fallback(),
-                            error,
-                        ) {
-                            debug_assert!(self.failed_error_pending.is_none());
-                            self.failed_error_pending = Some(error);
-                        }
-                    }
-                }
-            } else {
+            if completion.generation == self.desired_generation {
                 match completion.result {
                     Ok(loaded) => self.apply_ir_state(loaded),
                     Err(e) => {
@@ -1982,6 +1968,20 @@ impl ConvolutionPlugin {
                             get_ir_error_reclaimer(),
                             get_ir_error_reclaimer_fallback(),
                             e,
+                        ) {
+                            debug_assert!(self.failed_error_pending.is_none());
+                            self.failed_error_pending = Some(error);
+                        }
+                    }
+                }
+            } else {
+                match completion.result {
+                    Ok(loaded) => self.retire_uninstalled(loaded),
+                    Err(error) => {
+                        if let Err(error) = try_reclaim(
+                            get_ir_error_reclaimer(),
+                            get_ir_error_reclaimer_fallback(),
+                            error,
                         ) {
                             debug_assert!(self.failed_error_pending.is_none());
                             self.failed_error_pending = Some(error);
@@ -2005,37 +2005,34 @@ impl ConvolutionPlugin {
         validate_interleaved_in_place("Convolution", nf, self.channels, buffer.len())?;
 
         let state_guard = Arc::clone(&self.ir_runtime.state);
-        let state = match state_guard.as_ref() {
-            Some(s) => s,
-            None => {
-                let latency = self.latency_samples();
-                for frame in 0..nf {
-                    let base = frame * self.channels;
-                    self.mix.advance();
-                    self.gain_linear.advance();
-                    for ch in 0..self.channels {
-                        let dry = buffer[base + ch];
-                        let output = if latency == 0 {
-                            dry
-                        } else {
-                            let delayed = self.inactive_dry_delay[ch][self.inactive_dry_delay_pos];
-                            self.inactive_dry_delay[ch][self.inactive_dry_delay_pos] = dry;
-                            delayed
-                        };
-                        buffer[base + ch] = output;
-                        self.last_output[ch] = output;
-                    }
-                    if latency > 0 {
-                        self.inactive_dry_delay_pos += 1;
-                        if self.inactive_dry_delay_pos == latency {
-                            self.inactive_dry_delay_pos = 0;
-                        }
+        let Some(state) = state_guard.as_ref() else {
+            let latency = self.latency_samples();
+            for frame in 0..nf {
+                let base = frame * self.channels;
+                self.mix.advance();
+                self.gain_linear.advance();
+                for ch in 0..self.channels {
+                    let dry = buffer[base + ch];
+                    let output = if latency == 0 {
+                        dry
+                    } else {
+                        let delayed = self.inactive_dry_delay[ch][self.inactive_dry_delay_pos];
+                        self.inactive_dry_delay[ch][self.inactive_dry_delay_pos] = dry;
+                        delayed
+                    };
+                    buffer[base + ch] = output;
+                    self.last_output[ch] = output;
+                }
+                if latency > 0 {
+                    self.inactive_dry_delay_pos += 1;
+                    if self.inactive_dry_delay_pos == latency {
+                        self.inactive_dry_delay_pos = 0;
                     }
                 }
-                drop(state_guard);
-                self.finish_output_block(buffer, nf);
-                return Ok(nf);
             }
+            drop(state_guard);
+            self.finish_output_block(buffer, nf);
+            return Ok(nf);
         };
 
         // NUPC path: per-channel block processing with non-uniform partitions.

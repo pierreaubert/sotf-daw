@@ -201,7 +201,13 @@ impl UpmixerPlugin {
         let hf_end = self.height.height_hf_cap_hz.min(nyquist);
         let freq_per_bin = self.core.sample_rate as f32 / self.core.fft_size as f32;
 
-        for i in 0..spectrum_size {
+        for (i, weight) in self
+            .height
+            .height_freq_weights
+            .iter_mut()
+            .enumerate()
+            .take(spectrum_size)
+        {
             let freq = i as f32 * freq_per_bin;
             let hf_ratio = if freq <= hf_start {
                 0.0
@@ -210,7 +216,7 @@ impl UpmixerPlugin {
             } else {
                 (freq - hf_start) / (hf_end - hf_start)
             };
-            self.height.height_freq_weights[i] = hf_ratio.powf(0.7);
+            *weight = hf_ratio.powf(0.7);
         }
     }
 

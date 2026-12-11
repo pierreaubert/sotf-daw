@@ -695,9 +695,11 @@ fn vbap_2d(physical: &[(usize, [f32; 3])], source_azimuth: f64, gains: &mut [f64
 /// physical speaker layout leaves a polar cap open so the convex hull covers the
 /// entire unit sphere symmetrically without snapping lower-hemisphere directions
 /// to nearest ear-level speakers or breaking L/R symmetry on coplanar height quads.
+type VbapTriangle = ([Option<usize>; 3], [[f64; 3]; 3]);
+
 struct Vbap3dHull {
     physical: Vec<(usize, [f32; 3])>,
-    triangles: Vec<([Option<usize>; 3], [[f64; 3]; 3])>,
+    triangles: Vec<VbapTriangle>,
 }
 
 impl Vbap3dHull {

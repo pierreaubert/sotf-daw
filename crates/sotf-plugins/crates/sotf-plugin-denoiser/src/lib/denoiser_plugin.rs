@@ -122,6 +122,10 @@ pub(super) struct DenoiserGains {
 }
 
 /// Spectral subtraction parameters.
+#[expect(
+    clippy::struct_field_names,
+    reason = "spectral_sub prefix groups the spectral-subtraction fields under the parent struct name"
+)]
 pub(super) struct DenoiserSpectralSub {
     pub spectral_sub_enabled: bool,
     pub spectral_sub_alpha: f32,
@@ -1290,9 +1294,8 @@ impl DenoiserPlugin {
         let _ftz_guard = ScopedFtz::new();
 
         let num_frames = context.num_frames;
-        let total_samples = match num_frames.checked_mul(self.config.channels) {
-            Some(total_samples) => total_samples,
-            None => return Err("Frame/channel count overflow".to_string()),
+        let Some(total_samples) = num_frames.checked_mul(self.config.channels) else {
+            return Err("Frame/channel count overflow".to_string());
         };
         if buffer.len() != total_samples {
             return Err(format!(

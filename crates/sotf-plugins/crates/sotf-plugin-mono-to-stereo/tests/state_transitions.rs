@@ -118,6 +118,10 @@ fn cold_duplicate_transition_and_reset_do_not_allocate() {
 }
 
 #[test]
+#[expect(
+    clippy::large_stack_arrays,
+    reason = "test fixture uses fixed stack input and output blocks for the no-allocation assertion"
+)]
 fn width_and_haas_automation_preserve_metadata_without_heap_activity() {
     let mut plugin = duplicate_plugin();
     let width = ParameterId::from("stereo_width");

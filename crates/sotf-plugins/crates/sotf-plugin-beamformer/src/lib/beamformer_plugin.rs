@@ -506,7 +506,7 @@ impl std::fmt::Debug for BeamformerPlugin {
             .field("num_mics", &self.num_mics)
             .field("beamformer_type", &self.beamformer_type)
             .field("steer_angle_deg", &self.steer_angle_deg)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 

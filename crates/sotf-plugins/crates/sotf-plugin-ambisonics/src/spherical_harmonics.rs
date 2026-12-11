@@ -61,12 +61,10 @@ pub fn spherical_harmonic(l: i32, m: i32, azimuth: f64, elevation: f64) -> f64 {
     // AmbiX convention (ACN + SN3D):
     //   m >= 0: cos(m * azimuth)
     //   m <  0: sin(|m| * azimuth)
-    if m > 0 {
-        sn3d * alp * (f64::from(m) * azimuth).cos()
-    } else if m < 0 {
-        sn3d * alp * (f64::from(-m) * azimuth).sin()
-    } else {
-        sn3d * alp
+    match m.cmp(&0) {
+        std::cmp::Ordering::Greater => sn3d * alp * (f64::from(m) * azimuth).cos(),
+        std::cmp::Ordering::Less => sn3d * alp * (f64::from(-m) * azimuth).sin(),
+        std::cmp::Ordering::Equal => sn3d * alp,
     }
 }
 

@@ -186,9 +186,9 @@ fn test_default_mode_is_manual() {
 #[test]
 fn test_iso226_mode_has_seven_filters_per_channel() {
     let p = LoudnessCompensationPlugin::new(2, 100.0, 6.0, 10000.0, 6.0);
-    for ch in 0..2 {
+    for (ch, filters) in p.iso_filters.iter().enumerate().take(2) {
         assert_eq!(
-            p.iso_filters[ch].len(),
+            filters.len(),
             ISO_FILTER_COUNT,
             "Channel {ch} should have {ISO_FILTER_COUNT} ISO filters"
         );
@@ -1694,7 +1694,7 @@ fn iso_bank_remains_finite_for_long_dc_stream() {
     ParametricInPlacePlugin::initialize(&mut p, 48000.0).unwrap();
     for sample in 0..30000 {
         let output = p.process_sample(0, 0.1);
-        assert!(output.is_finite(), "nonfinite at {sample}")
+        assert!(output.is_finite(), "nonfinite at {sample}");
     }
 }
 

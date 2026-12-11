@@ -259,9 +259,8 @@ impl<M: AudioFrameModel<N>, const N: usize> FramedAudio<M, N> {
         let generation = self.shared.generation.load(Ordering::Acquire);
         // Both queues and the one future slot are bounded at construction.
         for _ in 0..self.playout_packets + 3 {
-            let result = match self.future.take().or_else(|| self.consumer.pop().ok()) {
-                Some(result) => result,
-                None => break,
+            let Some(result) = self.future.take().or_else(|| self.consumer.pop().ok()) else {
+                break;
             };
             if result.generation != generation || result.sequence < expected {
                 continue;

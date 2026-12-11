@@ -269,20 +269,19 @@ fn small_profile_matches_independent_periodograms_and_commits_new_gains_together
     assert_eq!(state.capture_frames, 0);
     let mut maximum_power_error = 0.0_f64;
     let mut maximum_gain_error = 0.0_f64;
-    for channel in 0..2 {
+    for (channel, channel_state) in state.channels.iter().enumerate().take(2) {
         for bin in [0, 1, 5, 37, 128, 256] {
             let expected = (0..7)
                 .map(|frame| power(frame * 256, channel, bin))
                 .sum::<f64>()
                 / 7.0;
-            let actual = f64::from(state.channels[channel].captured_psd[bin]);
+            let actual = f64::from(channel_state.captured_psd[bin]);
             let error = (actual - expected).abs() / expected.max(1.0);
             maximum_power_error = maximum_power_error.max(error);
             assert!(error < 2e-6, "channel={channel} bin={bin} error={error}");
             let ratio = (power(1536, channel, bin) - expected).max(0.0) / expected.max(1e-10);
             let expected_gain = (ratio / (ratio + 100.0)).max(0.01);
-            let error =
-                (f64::from(state.channels[channel].smoothed_gain[bin]) - expected_gain).abs();
+            let error = (f64::from(channel_state.smoothed_gain[bin]) - expected_gain).abs();
             maximum_gain_error = maximum_gain_error.max(error);
             assert!(
                 error < 1e-5,

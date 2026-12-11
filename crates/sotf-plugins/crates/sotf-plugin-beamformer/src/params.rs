@@ -121,6 +121,10 @@ fn d_beamformer_type() -> usize {
 mod beamformer_type_serde {
     use serde::{Deserialize, Deserializer, Serializer};
 
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde serialize_with function signature requires &usize"
+    )]
     pub fn serialize<S>(value: &usize, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,

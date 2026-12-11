@@ -2435,9 +2435,8 @@ fn try_from_params_rejects_invalid_global_values() {
         ratio: 0.5,
         ..Default::default()
     };
-    let error = match MultibandCompressorPlugin::try_from_params(2, params, 48_000) {
-        Err(error) => error,
-        Ok(_) => panic!("factory construction must reject a ratio below the public range"),
+    let Err(error) = MultibandCompressorPlugin::try_from_params(2, params, 48_000) else {
+        panic!("factory construction must reject a ratio below the public range")
     };
     assert!(error.contains("ratio"), "unexpected error: {error}");
 
@@ -2445,9 +2444,8 @@ fn try_from_params_rejects_invalid_global_values() {
         attack_ms: f32::NAN,
         ..Default::default()
     };
-    let error = match MultibandCompressorPlugin::try_from_params(2, params, 48_000) {
-        Err(error) => error,
-        Ok(_) => panic!("factory construction must reject non-finite timing values"),
+    let Err(error) = MultibandCompressorPlugin::try_from_params(2, params, 48_000) else {
+        panic!("factory construction must reject non-finite timing values")
     };
     assert!(error.contains("attack"), "unexpected error: {error}");
 }
@@ -2458,9 +2456,8 @@ fn try_from_params_rejects_invalid_crossover_configuration() {
         crossover_frequencies: vec![200.0, 100.0, 8_000.0, 12_000.0],
         ..Default::default()
     };
-    let error = match MultibandCompressorPlugin::try_from_params(2, params, 48_000) {
-        Err(error) => error,
-        Ok(_) => panic!("factory construction must reject descending crossovers"),
+    let Err(error) = MultibandCompressorPlugin::try_from_params(2, params, 48_000) else {
+        panic!("factory construction must reject descending crossovers")
     };
     assert!(error.contains("crossover"), "unexpected error: {error}");
 

@@ -258,8 +258,13 @@ impl PhaseVocoderChannel {
             let end = (bin + PEAK_REGION_RADIUS + 1).min(positive_bins);
             let mut owner = bin;
             let mut owner_magnitude = self.analysis_magnitude[bin];
-            for candidate in start..end {
-                let candidate_magnitude = self.analysis_magnitude[candidate];
+            for (candidate, &candidate_magnitude) in self
+                .analysis_magnitude
+                .iter()
+                .enumerate()
+                .take(end)
+                .skip(start)
+            {
                 if candidate_magnitude > owner_magnitude {
                     owner = candidate;
                     owner_magnitude = candidate_magnitude;
@@ -280,8 +285,8 @@ impl PhaseVocoderChannel {
                 let start = bin.saturating_sub(ENVELOPE_RADIUS);
                 let end = (bin + ENVELOPE_RADIUS + 1).min(positive_bins);
                 let mut log_sum = 0.0_f32;
-                for sample in start..end {
-                    log_sum += (self.analysis_magnitude[sample] + 1.0e-6).ln();
+                for &magnitude in self.analysis_magnitude.iter().take(end).skip(start) {
+                    log_sum += (magnitude + 1.0e-6).ln();
                 }
                 self.analysis_envelope[bin] = (log_sum / (end - start) as f32).exp();
             }

@@ -68,7 +68,9 @@ fn changed_scalar_controls_and_profile_triggers_are_allocation_free() {
                             ParameterValue::Int(min + (max - min) / 3)
                         }
                         ParameterValue::Bool(value) => ParameterValue::Bool(!value),
-                        _ => panic!("unexpected nonprimitive denoiser control"),
+                        ParameterValue::String(_) => {
+                            panic!("unexpected nonprimitive denoiser control")
+                        }
                     };
                     (parameter.id, value)
                 })

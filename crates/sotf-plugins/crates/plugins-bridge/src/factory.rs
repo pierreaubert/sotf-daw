@@ -906,15 +906,13 @@ mod tests {
                 "true_stereo": value,
             })
             .to_string();
-            let error = match create_plugin("Convolution", 2, 48_000.0, &config) {
-                Ok(_) => panic!("nonboolean true_stereo must fail: {value}"),
-                Err(error) => error,
+            let Err(error) = create_plugin("Convolution", 2, 48_000.0, &config) else {
+                panic!("nonboolean true_stereo must fail: {value}")
             };
             assert!(error.contains("true_stereo must be a boolean"), "{error}");
         }
-        let wrong_width = match create_plugin("Convolution", 3, 48_000.0, &true_config) {
-            Ok(_) => panic!("true-stereo convolution must reject three plugin channels"),
-            Err(error) => error,
+        let Err(wrong_width) = create_plugin("Convolution", 3, 48_000.0, &true_config) else {
+            panic!("true-stereo convolution must reject three plugin channels")
         };
         assert!(
             wrong_width.contains("exactly 2 plugin channels"),

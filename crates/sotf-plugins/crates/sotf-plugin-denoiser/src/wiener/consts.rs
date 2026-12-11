@@ -390,8 +390,8 @@ impl DenoiserPlugin {
             let hi = (k + radius).min(n - 1);
             let count = (hi - lo + 1) as f32;
             let mut sum = 0.0_f32;
-            for j in lo..=hi {
-                sum += self.gains.freq_smooth_temp[j];
+            for &value in self.gains.freq_smooth_temp.iter().take(hi + 1).skip(lo) {
+                sum += value;
             }
             let wide_val = sum / count;
             let narrow_val = self.gains.freq_smooth_temp[k];
@@ -444,8 +444,8 @@ impl DenoiserPlugin {
             let mut count = 0;
 
             for k in start_bin..end_bin {
-                for ch in 0..self.config.channels {
-                    let power = self.mcra.noise_psd[ch][k].max(EPSILON);
+                for channel_psd in self.mcra.noise_psd.iter().take(self.config.channels) {
+                    let power = channel_psd[k].max(EPSILON);
                     sum += power;
                     count += 1;
                 }

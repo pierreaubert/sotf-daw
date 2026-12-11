@@ -255,9 +255,11 @@ fn returning_to_identity_settles_and_reset_uses_requested_delay() {
             .unwrap();
         assert!(
             output
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .zip(&input)
-                .all(|(pair, &sample)| pair == [sample, sample])
+                .all(|(pair, &sample)| *pair == [sample, sample])
         );
     }
 }

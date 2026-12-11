@@ -122,7 +122,7 @@ fn write_impulse_with_nonce(channels: &[Vec<i16>], sample_rate: u32, nonce: u64)
                 file.write_all(&bytes).unwrap();
                 return ImpulseFile(path);
             }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => (),
             Err(error) => panic!("failed to create temporary impulse file: {error}"),
         }
     }

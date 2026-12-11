@@ -186,7 +186,7 @@ impl PluginParamDef for Params {
             3 => self.dual_band = PARAMS[3].clamp_f64(value) > 0.5,
             4 => {
                 let index = (value as usize).min(ALGORITHMS.len() - 1);
-                self.algorithm = ALGORITHMS[index].to_owned();
+                ALGORITHMS[index].clone_into(&mut self.algorithm);
             }
             _ => {}
         }

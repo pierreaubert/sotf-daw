@@ -201,7 +201,7 @@ fn run_denoised(input: &[f32], channels: usize, params: DenoiserPluginParams) ->
 // verbatim below. Backlog: audit/requirements/denoiser.md R4/A2 and
 // release-stabilization/denoiser-result.md. Reproduce with --ignored.
 #[test]
-#[ignore]
+#[ignore = "deferred post-release under stabilization scope per the test comment; reproduce with --ignored"]
 fn stationary_noise_snr_improves_with_tone_preserved() {
     let frames = 4 * RATE as usize;
     let clean = clean_programme(frames);
@@ -284,7 +284,7 @@ fn changing_noise_improves_in_both_halves() {
 // below. Backlog: audit/requirements/denoiser.md R4/A2 and
 // release-stabilization/denoiser-result.md. Reproduce with --ignored.
 #[test]
-#[ignore]
+#[ignore = "deferred post-release under stabilization scope per the test comment; reproduce with --ignored"]
 fn transient_peaks_preserved_with_fast_attack() {
     let frames = 2 * RATE as usize;
     let mut clean = vec![0.0; frames];
@@ -338,7 +338,7 @@ fn transient_peaks_preserved_with_fast_attack() {
 // audit/requirements/denoiser.md R4/A2 and
 // release-stabilization/denoiser-result.md. Reproduce with --ignored.
 #[test]
-#[ignore]
+#[ignore = "deferred post-release under stabilization scope per the test comment; reproduce with --ignored"]
 fn diagnostic_burst_wanted_signal_reference() {
     // Non-gate reference: the same metrics on non-stationary tone bursts.
     // The r2 "minima see gaps" theory was wrong: the minima are fine, but
@@ -392,7 +392,7 @@ fn diagnostic_burst_wanted_signal_reference() {
 // audit/requirements/denoiser.md R4/A2 and
 // release-stabilization/denoiser-result.md. Reproduce with --ignored.
 #[test]
-#[ignore]
+#[ignore = "deferred post-release under stabilization scope per the test comment; reproduce with --ignored"]
 fn diagnostic_transient_ml_snr_reference() {
     // Non-gate reference: transient peaks with maximum-likelihood SNR
     // (`dd_enabled = false`). r3 showed early impulses survive (~0.5 via

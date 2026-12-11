@@ -38,6 +38,10 @@ pub const PROFILE_FORMAT_VERSION_V1: u32 = 1;
 pub const PROFILE_FORMAT_VERSION_V3: u32 = 3;
 
 /// Preserve the integer JSON representation consumed by version 1/2 readers.
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde serialize_with function signature requires &f64"
+)]
 fn serialize_profile_rate<S: Serializer>(rate: &f64, serializer: S) -> Result<S::Ok, S::Error> {
     if rate.is_finite() && *rate > 0.0 && *rate <= f64::from(u32::MAX) && rate.fract() == 0.0 {
         serializer.serialize_u32(*rate as u32)

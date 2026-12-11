@@ -239,7 +239,7 @@ fn nondefault_normalized_parameters_match_direct_typed_audio() {
             ParameterValue::Float(value) => f64::from(value),
             ParameterValue::Int(value) => f64::from(value),
             ParameterValue::Bool(value) => f64::from(value),
-            _ => unreachable!(),
+            ParameterValue::String(_) => unreachable!(),
         };
         let index = bridge.find_index(key).unwrap();
         bridge

@@ -3984,8 +3984,7 @@ unsafe impl Params for DynamicParams {
                 if let Some(encoded) =
                     serialized.get(ambisonics_custom::ambisonics_custom_state_field())
                 {
-                    if let Ok(geometry) =
-                        ambisonics_custom::decode_ambisonics_custom_field(encoded)
+                    if let Ok(geometry) = ambisonics_custom::decode_ambisonics_custom_field(encoded)
                     {
                         state.pending_restore = Some(geometry);
                         state.invalid_restore = false;

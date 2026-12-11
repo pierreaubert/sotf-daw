@@ -709,9 +709,8 @@ fn per_channel_mode_rejects_every_effect_control() {
         ),
     ];
     for (name, params) in violations {
-        let error = match DelayPlugin::from_params(2, params) {
-            Ok(_) => panic!("per-channel mode must reject {name}"),
-            Err(error) => error,
+        let Err(error) = DelayPlugin::from_params(2, params) else {
+            panic!("per-channel mode must reject {name}")
         };
         assert!(
             error.contains("pure routing delay"),

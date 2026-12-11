@@ -473,7 +473,9 @@ fn true_stereo_validation_checks_matrix_shape_and_four_engine_budget() {
             .is_ok()
     );
     let mut over_budget = ir;
-    over_budget.iter_mut().for_each(|path| path.push(0.0));
+    for path in &mut over_budget {
+        path.push(0.0);
+    }
     assert!(
         ConvolutionPlugin::validate_ir_limits_for_routing(
             &over_budget,

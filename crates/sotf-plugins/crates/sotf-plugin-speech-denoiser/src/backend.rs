@@ -99,6 +99,10 @@ impl Backend {
         }
     }
 
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "Option is the cfg(deep-filter) contract: the DeepFilter variant returns None"
+    )]
     pub(super) fn analyzer_data(&self) -> Option<SpeechDenoiserData> {
         match self {
             Self::Rnnoise(backend) => Some(backend.analyzer_data()),

@@ -352,7 +352,6 @@ impl PndPlugin {
         // `phase_vocoder` is a legacy serialized compatibility field. Both
         // historical values now migrate explicitly to the sole fixed-frame,
         // duration-preserving correction engine.
-        let _legacy_phase_vocoder = params.phase_vocoder;
         plugin.rebuild_cached_parameters();
         Ok(plugin)
     }

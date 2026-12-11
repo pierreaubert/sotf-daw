@@ -348,16 +348,27 @@ pub fn evaluate(
     }
 }
 
+fn to_hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut hex = String::with_capacity(bytes.len() * 2);
+    for &byte in bytes {
+        hex.push(HEX[(byte >> 4) as usize] as char);
+        hex.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    hex
+}
+
 #[must_use]
 pub fn manifest_digest(manifest: &ValidationManifest) -> String {
     let bytes = serde_json::to_vec(manifest).expect("validation manifest is serializable");
     let digest = Sha256::digest(bytes);
-    digest
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>()
+    to_hex(digest.as_slice())
 }
 
+#[expect(
+    clippy::large_stack_arrays,
+    reason = "fixed 64 KiB stack read buffer for file hashing; avoids a heap allocation per hash"
+)]
 pub fn sha256_file(path: &Path) -> Result<String, String> {
     let file = File::open(path).map_err(|error| error.to_string())?;
     let mut reader = BufReader::new(file);
@@ -372,11 +383,7 @@ pub fn sha256_file(path: &Path) -> Result<String, String> {
         }
         hasher.update(&buffer[..read]);
     }
-    Ok(hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>())
+    Ok(to_hex(hasher.finalize().as_slice()))
 }
 
 fn is_sha256(value: &str) -> bool {

@@ -166,7 +166,7 @@ impl std::fmt::Debug for SuperdirectiveBeamformer {
         f.debug_struct("SuperdirectiveBeamformer")
             .field("spectrum_size", &self.spectrum_size)
             .field("num_mics", &self.weights.first().map_or(0, Vec::len))
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 

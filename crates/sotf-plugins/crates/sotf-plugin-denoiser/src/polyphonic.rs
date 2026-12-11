@@ -53,7 +53,12 @@ impl DenoiserPlugin {
                 let taper_start = center_k.saturating_sub(TAPER_HALF_WIDTH);
                 let taper_end = (center_k + TAPER_HALF_WIDTH).min(self.config.spectrum_size - 1);
 
-                for k in taper_start..=taper_end {
+                for (k, gain) in self.gains.gain[ch]
+                    .iter_mut()
+                    .enumerate()
+                    .take(taper_end + 1)
+                    .skip(taper_start)
+                {
                     let dist = (k as f32 - center_k as f32).abs();
                     let taper_gain = if dist <= 1.0 {
                         // Center bin and immediate neighbors: unity gain
@@ -61,12 +66,13 @@ impl DenoiserPlugin {
                     } else {
                         // Cosine taper from 1.0 to 0.0 over TAPER_HALF_WIDTH bins
                         let t = (dist - 1.0) / (TAPER_HALF_WIDTH as f32 - 1.0);
-                        let cosine_weight = f32::midpoint(1.0, (std::f32::consts::PI * t.min(1.0)).cos());
+                        let cosine_weight =
+                            f32::midpoint(1.0, (std::f32::consts::PI * t.min(1.0)).cos());
                         // Blend between floor and 1.0
                         floor_linear + cosine_weight * (1.0 - floor_linear)
                     };
                     // Take the max in case of overlapping tapers from adjacent peaks
-                    self.gains.gain[ch][k] = self.gains.gain[ch][k].max(taper_gain);
+                    *gain = (*gain).max(taper_gain);
                 }
             }
 

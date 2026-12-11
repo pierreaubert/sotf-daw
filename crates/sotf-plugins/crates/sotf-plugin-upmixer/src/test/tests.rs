@@ -2098,8 +2098,14 @@ mod upmixer_tests {
         let spectrum_size = fft_size / 2 + 1;
         let check_end = bandpass_bin.min(spectrum_size);
 
-        for i in 0..check_end {
-            let norm = plugin.main_buffers.direct[i].norm();
+        for (i, sample) in plugin
+            .main_buffers
+            .direct
+            .iter()
+            .enumerate()
+            .take(check_end)
+        {
+            let norm = sample.norm();
             assert!(
                 norm < 1e-10,
                 "direct[{i}] should be zero after silence frame, got norm={norm}",

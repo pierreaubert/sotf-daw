@@ -410,7 +410,7 @@ impl SurroundProcessor {
     }
 
     /// Reports the maximum number of frames emitted by one drain call.
-    pub(super) fn drain_output_frames_max(&self) -> usize {
+    pub(super) fn drain_output_frames_max() -> usize {
         CHUNK_FRAMES
     }
 

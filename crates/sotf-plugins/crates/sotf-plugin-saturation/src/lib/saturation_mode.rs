@@ -24,7 +24,7 @@ impl SaturationMode {
         }
     }
 
-    pub(super) fn name(&self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Self::SoftClip => "Soft Clip",
             Self::Tube => "Tube",

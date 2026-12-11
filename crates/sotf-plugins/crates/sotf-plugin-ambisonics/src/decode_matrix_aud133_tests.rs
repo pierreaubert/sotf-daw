@@ -72,12 +72,10 @@ fn oracle_harmonics(order: usize, azimuth: f64, elevation: f64) -> Vec<f64> {
                 / oracle_factorial(degree + abs_m))
             .sqrt();
             let legendre = oracle_associated_legendre(degree, abs_m, elevation.sin());
-            let angular = if azimuthal_index > 0 {
-                (azimuthal_index as f64 * azimuth).cos()
-            } else if azimuthal_index < 0 {
-                (azimuthal_index.unsigned_abs() as f64 * azimuth).sin()
-            } else {
-                1.0
+            let angular = match azimuthal_index.cmp(&0) {
+                std::cmp::Ordering::Greater => (azimuthal_index as f64 * azimuth).cos(),
+                std::cmp::Ordering::Less => (azimuthal_index.unsigned_abs() as f64 * azimuth).sin(),
+                std::cmp::Ordering::Equal => 1.0,
             };
             harmonics.push(normalization * legendre * angular);
         }

@@ -349,12 +349,12 @@ impl ChannelMuteSoloPlugin {
                 .with_group(fade_spec.group),
             ];
             cached.reserve(self.channels.saturating_mul(3));
-            for ch in 0..self.channels {
+            for (ch, state) in self.channel_states.iter().enumerate().take(self.channels) {
                 cached.push(
                     Parameter::new_bool(
                         &format!("mute_{ch}"),
                         &format!("Mute Ch{ch}"),
-                        self.channel_states[ch].muted,
+                        state.muted,
                     )
                     .with_group("Per-Channel"),
                 );
@@ -362,17 +362,13 @@ impl ChannelMuteSoloPlugin {
                     Parameter::new_bool(
                         &format!("solo_{ch}"),
                         &format!("Solo Ch{ch}"),
-                        self.channel_states[ch].soloed,
+                        state.soloed,
                     )
                     .with_group("Per-Channel"),
                 );
                 cached.push(
-                    Parameter::new_bool(
-                        &format!("dim_{ch}"),
-                        &format!("Dim Ch{ch}"),
-                        self.channel_states[ch].dimmed,
-                    )
-                    .with_group("Per-Channel"),
+                    Parameter::new_bool(&format!("dim_{ch}"), &format!("Dim Ch{ch}"), state.dimmed)
+                        .with_group("Per-Channel"),
                 );
             }
         } else {
@@ -781,13 +777,10 @@ impl ParametricInPlacePlugin for ChannelMuteSoloPlugin {
                 "Channel Mute/Solo callback must match the prepared sample rate".into(),
             ));
         }
-        let sample_len = match context.num_frames.checked_mul(self.channels) {
-            Some(sample_len) => sample_len,
-            None => {
-                return Some(Err(
-                    "Channel mute/solo block sample count overflow".to_string()
-                ));
-            }
+        let Some(sample_len) = context.num_frames.checked_mul(self.channels) else {
+            return Some(Err(
+                "Channel mute/solo block sample count overflow".to_string()
+            ));
         };
         if input.len() < sample_len {
             return Some(Err(format!(

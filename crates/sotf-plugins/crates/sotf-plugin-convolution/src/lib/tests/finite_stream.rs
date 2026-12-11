@@ -403,7 +403,7 @@ fn ready_and_late_completions_remain_owned_until_reset_publication() {
         assert_eq!(p.tail_length(), sotf_host::TailLength::Unknown);
         assert!(p.completion_pending);
         let mut output = [0.0; 17];
-        let (_, first_counts) = heap_counts(|| {
+        let ((), first_counts) = heap_counts(|| {
             p.drain(&mut output, &ProcessContext::new(48_000, 0))
                 .unwrap();
         });

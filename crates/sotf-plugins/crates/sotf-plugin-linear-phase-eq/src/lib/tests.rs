@@ -556,8 +556,8 @@ fn test_reset_clears_overlap() {
         plugin.overlap[ch].fill(1.0);
     }
     plugin.reset();
-    for ch in 0..plugin.channels {
-        assert!(plugin.overlap[ch].iter().all(|&s| s == 0.0));
+    for overlap in plugin.overlap.iter().take(plugin.channels) {
+        assert!(overlap.iter().all(|&s| s == 0.0));
     }
 }
 

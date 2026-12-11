@@ -444,12 +444,11 @@ fn test_reconstruction_error_db_is_computed_on_demand() {
 
     // No diagnostic read was requested yet, so the value should still be the
     // default 0 dB in-place (no on-demand work performed this frame).
-    let err_before = match p
+    let ParameterValue::Float(err_before) = p
         .get_parameter(&ParameterId::from("reconstruction_error_db"))
         .unwrap()
-    {
-        ParameterValue::Float(v) => v,
-        _ => panic!("reconstruction_error_db should be a Float parameter"),
+    else {
+        panic!("reconstruction_error_db should be a Float parameter")
     };
     assert!(
         err_before.abs() < 0.0001,
@@ -460,12 +459,11 @@ fn test_reconstruction_error_db_is_computed_on_demand() {
     p.process(&input, &mut output, &ProcessContext::new(48000, 1))
         .unwrap();
 
-    let err_after = match p
+    let ParameterValue::Float(err_after) = p
         .get_parameter(&ParameterId::from("reconstruction_error_db"))
         .unwrap()
-    {
-        ParameterValue::Float(v) => v,
-        _ => panic!("reconstruction_error_db should be a Float parameter"),
+    else {
+        panic!("reconstruction_error_db should be a Float parameter")
     };
     assert!(
         err_after.abs() > 1.0,

@@ -123,7 +123,13 @@ impl UpmixerPlugin {
         self.decorrelation
             .cached_lfo_depth_table
             .resize(half + 1, 0.0);
-        for i in 0..=half {
+        for (i, depth) in self
+            .decorrelation
+            .cached_lfo_depth_table
+            .iter_mut()
+            .enumerate()
+            .take(half + 1)
+        {
             let freq = i as f32 * freq_per_bin;
 
             let hf_ratio = if freq <= hf_start {
@@ -141,7 +147,7 @@ impl UpmixerPlugin {
                 0.3 + 0.7 * (std::f32::consts::PI * t).cos().abs()
             };
 
-            self.decorrelation.cached_lfo_depth_table[i] = max_depth * hf_ratio * mid_reduction;
+            *depth = max_depth * hf_ratio * mid_reduction;
         }
         // DC and Nyquist: zero depth (force real-only)
         self.decorrelation.cached_lfo_depth_table[0] = 0.0;

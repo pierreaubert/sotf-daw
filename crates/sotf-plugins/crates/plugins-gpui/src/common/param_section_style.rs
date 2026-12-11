@@ -5,10 +5,13 @@ use gpui::*;
 /// Trait extension for applying parameter section styling to any Div
 pub trait ParamSectionStyle {
     /// Apply base param section styling (rounded, background, border) without padding
+    #[must_use]
     fn param_section_base(self, theme: &PluginViewTheme) -> Self;
     /// Apply param section styling with standard `p_3` padding
+    #[must_use]
     fn param_section_style(self, theme: &PluginViewTheme) -> Self;
     /// Apply param section styling with larger `p_4` padding
+    #[must_use]
     fn param_section_style_lg(self, theme: &PluginViewTheme) -> Self;
 }
 

@@ -194,7 +194,6 @@ fn test_threshold_transition_is_smooth() {
     let mut b = vec![1.0f32; 4800];
     let ctx = ProcessContext::new(48000, 4800);
     p.process_in_place(&mut b, &ctx).unwrap();
-    let _output_before = b[4799];
 
     // Now change threshold from -6 dB to -20 dB
     p.parametric_set_parameter(ParameterId::from("threshold"), ParameterValue::Float(-20.0))
