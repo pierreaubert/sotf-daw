@@ -288,6 +288,19 @@ multiple_crate_versions = { level = "allow" }
 # per crate as docs are completed; re-enable per crate when done.
 missing_errors_doc = { level = "allow" }
 missing_panics_doc = { level = "allow" }
+# Style classes where the codebase spelling is deliberate: enum dispatch
+# tables keep one arm per variant, local helper items sit next to their
+# single caller, tests assert emptiness directly, and Default::default()
+# is used where the type is inferred from context.
+assert_is_empty = { level = "allow" }
+default_trait_access = { level = "allow" }
+items_after_statements = { level = "allow" }
+match_same_arms = { level = "allow" }
+used_underscore_binding = { level = "allow" }
+used_underscore_items = { level = "allow" }
+# Closure-to-path rewrites are unsafe in generated/facade modules where
+# the suggested path is not visible at the call site.
+redundant_closure_for_method_calls = { level = "allow" }
 
 [profile.dev]
 opt-level = 1
