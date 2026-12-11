@@ -164,16 +164,19 @@ fn multiband_feed_roundtrip() {
             ParameterValue::Float(-3.0),
         )
         .unwrap();
+    // Since 554513c0 the multiband feed specs cap at 0 dB
+    // (ParamSpec range -60..=0 dB, monotonic head-shadow defaults), so
+    // the round-trip values must be attenuations, not boosts.
     plugin
         .set_parameter(
             ParameterId::from("mb_mid_feed_db"),
-            ParameterValue::Float(4.0),
+            ParameterValue::Float(-4.0),
         )
         .unwrap();
     plugin
         .set_parameter(
             ParameterId::from("mb_high_feed_db"),
-            ParameterValue::Float(5.0),
+            ParameterValue::Float(-5.0),
         )
         .unwrap();
     assert_eq!(
@@ -182,11 +185,11 @@ fn multiband_feed_roundtrip() {
     );
     assert_eq!(
         plugin.get_parameter(&ParameterId::from("mb_mid_feed_db")),
-        Some(ParameterValue::Float(4.0))
+        Some(ParameterValue::Float(-4.0))
     );
     assert_eq!(
         plugin.get_parameter(&ParameterId::from("mb_high_feed_db")),
-        Some(ParameterValue::Float(5.0))
+        Some(ParameterValue::Float(-5.0))
     );
 }
 

@@ -1345,15 +1345,27 @@ fn mono_to_stereo_facade_factory_validates_constructor_contract() {
         );
     }
 
-    assert!(
-        create_plugin(
-            "mono_to_stereo",
-            &serde_json::json!({"decor_high_hz": 5_000.0}),
-            1,
-            8_000,
-        )
-        .is_err(),
-        "facade factory must reject a decorrelator crossover above Nyquist"
+    // Since 4570b3f5 a decorrelator crossover above Nyquist no longer
+    // rejects: the initialize-time Nyquist check was removed and
+    // prepare_decorrelator clamps the first-order pole to
+    // 0.45 * sample_rate (the allpass section cosines stay on the unit
+    // circle with radius < 1, so they remain stable at any spacing).
+    // The stored crossover survives the low-rate activation.
+    let plugin = create_plugin(
+        "mono_to_stereo",
+        &serde_json::json!({"decor_high_hz": 5_000.0}),
+        1,
+        8_000,
+    )
+    .expect(
+        "facade factory must accept a decorrelator crossover above Nyquist with clamped design",
+    );
+    assert_eq!(plugin.input_channels(), 1);
+    assert_eq!(plugin.output_channels(), 2);
+    assert_eq!(
+        plugin.get_parameter(&sotf_host::parameters::ParameterId::from("decor_high_hz")),
+        Some(sotf_host::parameters::ParameterValue::Float(5_000.0)),
+        "stored decorrelator crossover must survive the low-rate construction"
     );
 }
 
@@ -1584,12 +1596,22 @@ fn factory_rejects_invalid_de_esser_configuration() {
         "factory must reject De-Esser values outside the public schema"
     );
 
-    let nyquist_invalid = serde_json::json!({
+    // Since 4570b3f5 a detection band above the host Nyquist margin no
+    // longer rejects: try_from_params_at_sample_rate dropped
+    // validate_detection_band, and the Biquad detector/crossover designs
+    // clamp their effective edges below Nyquist. The stored frequency
+    // (16000 Hz is the spec maximum, so the absolute range still passes)
+    // survives the low-rate construction.
+    let above_nyquist = serde_json::json!({
         "frequency": 16_000.0,
     });
-    assert!(
-        create_plugin("de_esser", &nyquist_invalid, 1, 22_050).is_err(),
-        "factory must reject a De-Esser band that cannot be represented at the host rate"
+    let plugin = create_plugin("de_esser", &above_nyquist, 1, 22_050).expect(
+        "factory must accept a De-Esser band above the host Nyquist margin with clamped design",
+    );
+    assert_eq!(
+        plugin.get_parameter(&sotf_host::parameters::ParameterId::from("frequency")),
+        Some(sotf_host::parameters::ParameterValue::Float(16_000.0)),
+        "stored De-Esser frequency must survive the low-rate construction"
     );
 }
 
@@ -1611,12 +1633,23 @@ fn factory_rejects_invalid_dynamic_eq_configuration() {
         "factory must reject Dynamic EQ per-band values outside the public schema"
     );
 
-    let low_rate_invalid = serde_json::json!({
+    // Since 4570b3f5 a band outside the host Nyquist margin no longer
+    // rejects: DynEqBand rebuilds design at the frequency clamped to
+    // max_frequency(sample_rate) while the stored band frequency is
+    // preserved (the plugin's own lib tests were updated to this in the
+    // same commit). Absolute spec range 20..=20000 Hz still applies.
+    let low_rate_band = serde_json::json!({
         "bands": [{"frequency": 10_000.0}],
     });
-    assert!(
-        create_plugin("dynamic_eq", &low_rate_invalid, 16, 16_000).is_err(),
-        "factory must reject a Dynamic EQ band outside the host Nyquist margin"
+    let plugin = create_plugin("dynamic_eq", &low_rate_band, 16, 16_000).expect(
+        "factory must accept a Dynamic EQ band outside the host Nyquist margin with clamped design",
+    );
+    assert_eq!(
+        plugin.get_parameter(&sotf_host::parameters::ParameterId::from(
+            "band_0_frequency"
+        )),
+        Some(sotf_host::parameters::ParameterValue::Float(10_000.0)),
+        "stored Dynamic EQ band frequency must survive the low-rate construction"
     );
 }
 

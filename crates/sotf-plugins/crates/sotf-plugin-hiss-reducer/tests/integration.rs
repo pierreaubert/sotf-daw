@@ -286,20 +286,61 @@ fn initialization_canonicalizes_cutoff_to_sample_rate() {
         "host-visible state must match the reducer's 0.45 * sample-rate limit"
     );
 
-    let err = plugin
+    // Since 4570b3f5 a cutoff above the rate-dependent maximum is accepted
+    // at the host boundary (parametric_validate_parameter no longer rejects
+    // it); the stored value clamps back to 0.45 * sample_rate at the next
+    // initialize()'s canonicalize_params.
+    plugin
         .set_parameter(
             ParameterId::from("frequency_hz"),
             ParameterValue::Float(3_601.0),
         )
-        .unwrap_err();
-    assert!(err.contains("sample rate"), "unexpected error: {err}");
+        .unwrap();
+    assert_eq!(
+        plugin
+            .get_parameter(&ParameterId::from("frequency_hz"))
+            .and_then(|value| value.as_float()),
+        Some(3_601.0),
+        "host value above the rate maximum is accepted verbatim"
+    );
+    plugin.initialize(8_000.0).unwrap();
+    assert_eq!(
+        plugin
+            .get_parameter(&ParameterId::from("frequency_hz"))
+            .and_then(|value| value.as_float()),
+        Some(3_600.0),
+        "re-initialize canonicalizes the cutoff back to 0.45 * sample_rate"
+    );
 }
 
 #[test]
-fn initialization_rejects_rates_without_a_valid_cutoff_range() {
+fn initialization_clamps_cutoff_at_very_low_rates() {
+    // Since 4570b3f5 maximum_frequency() no longer rejects when
+    // 0.45 * sample_rate falls below the 1000 Hz spec minimum: the
+    // canonicalize clamp uses min(spec_min, maximum) as its lower bound,
+    // so the effective cutoff sits at 0.45 * sample_rate instead.
     let mut plugin = HissReducerPlugin::new(1);
-    let err = plugin.initialize(2_000.0).unwrap_err();
-    assert!(err.contains("sample rate"), "unexpected error: {err}");
+    plugin.initialize(2_000.0).unwrap();
+    assert_eq!(
+        plugin
+            .get_parameter(&ParameterId::from("frequency_hz"))
+            .and_then(|value| value.as_float()),
+        Some(900.0),
+        "cutoff clamps to 0.45 * 2000 Hz even though that is below the spec minimum"
+    );
+    let mut buffer = vec![0.1_f32; 64];
+    plugin
+        .process_in_place(&mut buffer, &ProcessContext::new(2_000, 64))
+        .unwrap();
+    assert!(buffer.iter().all(|sample| sample.is_finite()));
+    // Returning to a normal rate canonicalizes up to the spec minimum.
+    plugin.initialize(f64::from(SR)).unwrap();
+    assert_eq!(
+        plugin
+            .get_parameter(&ParameterId::from("frequency_hz"))
+            .and_then(|value| value.as_float()),
+        Some(1_000.0),
+    );
 }
 
 #[test]

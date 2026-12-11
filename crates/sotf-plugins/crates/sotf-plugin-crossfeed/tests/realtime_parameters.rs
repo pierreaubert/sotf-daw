@@ -20,8 +20,9 @@ fn realtime_parameter_updates_and_reset_do_not_allocate() {
         ("mb_low_freq_hz", ParameterValue::Float(180.0)),
         ("mb_mid_high_freq_hz", ParameterValue::Float(6_000.0)),
         ("mb_low_feed_db", ParameterValue::Float(-6.0)),
-        ("mb_mid_feed_db", ParameterValue::Float(3.0)),
-        ("mb_high_feed_db", ParameterValue::Float(1.0)),
+        // Multiband feed specs cap at 0 dB since 554513c0 (-60..=0 dB).
+        ("mb_mid_feed_db", ParameterValue::Float(-3.0)),
+        ("mb_high_feed_db", ParameterValue::Float(-1.0)),
         ("itd_delay_ms", ParameterValue::Float(0.4)),
         ("autogain_enabled", ParameterValue::Bool(true)),
         ("autogain_target_lufs", ParameterValue::Float(-20.0)),

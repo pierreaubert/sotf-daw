@@ -96,7 +96,13 @@ fn rejected_reinitialize_preserves_populated_program_history() {
         expected.initialize(48_000.0).unwrap();
         for epoch in 0..2 {
             if epoch == 1 {
-                for invalid in [0.0, f64::NAN, f64::INFINITY, 8000.0] {
+                // Non-finite / non-positive rates still reject before any
+                // mutation. Since 4570b3f5 the finite 8000 Hz rate no
+                // longer rejects: validate_detection_band was removed from
+                // initialize(), and the detector/crossover designs clamp
+                // their effective edges below Nyquist (Biquad::new maps a
+                // frequency at or above Nyquist to Nyquist - margin).
+                for invalid in [0.0, f64::NAN, f64::INFINITY] {
                     assert!(actual.initialize(invalid).is_err());
                 }
             }
@@ -121,6 +127,28 @@ fn rejected_reinitialize_preserves_populated_program_history() {
                 .fold(0.0_f32, f32::max);
             assert_eq!(maximum, 0.0, "{mode}/{epoch}");
         }
+        // The 6000 Hz detection band at an 8000 Hz rate now activates with
+        // clamped detector/crossover edges and renders finite audio; the
+        // stored frequency survives the excursion.
+        actual.initialize(8_000.0).unwrap();
+        let mut low_rate: Vec<_> = (0..512)
+            .flat_map(|i| {
+                let x = 0.5 * (std::f32::consts::TAU * 1000.0 * i as f32 / 8_000.0).sin();
+                [x, x * 0.1]
+            })
+            .collect();
+        actual
+            .process_in_place(&mut low_rate, &ProcessContext::new(8_000, 512))
+            .unwrap();
+        assert!(
+            low_rate.iter().all(|sample| sample.is_finite()),
+            "{mode}: clamped 8 kHz render must stay finite"
+        );
+        assert_eq!(
+            actual.parametric_get_parameter(&ParameterId::from("frequency")),
+            Some(ParameterValue::Float(6000.0)),
+            "{mode}: stored detection frequency survives the low-rate excursion"
+        );
     }
 }
 

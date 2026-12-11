@@ -202,16 +202,37 @@ fn rejected_update_preserves_config_and_audio() {
 
 #[test]
 fn supported_rate_boundaries_follow_nyquist_validation() {
-    // Default parameters initialize at every supported rate. The 8 kHz
-    // rejection pins the documented Nyquist rule (the 5700 Hz default
-    // crossover exceeds the 4 kHz Nyquist there).
+    // Default parameters initialize at every supported rate. Since
+    // 4570b3f5 validate_params no longer rejects frequencies at or above
+    // Nyquist (the 5700 Hz default crossover exceeds the 4 kHz Nyquist
+    // at 8 kHz): the biquad/LR4 designs clamp the effective frequency
+    // into the open Nyquist interval and the stored parameter survives.
     for rate in [44_100u32, 48_000, 96_000, 192_000] {
         let mut plugin = CrossfeedPlugin::new(CrossfeedPluginParams::default()).unwrap();
         plugin.initialize(f64::from(rate)).unwrap();
     }
     let mut plugin = CrossfeedPlugin::new(CrossfeedPluginParams::default()).unwrap();
+    plugin.initialize(8_000.0).unwrap();
+    assert_eq!(
+        plugin.get_parameter(&ParameterId::from("mb_mid_high_freq_hz")),
+        Some(ParameterValue::Float(5700.0)),
+        "stored crossover must survive activation above Nyquist"
+    );
+    let input = tone_pair(8_000, 512);
+    let output = render(&mut plugin, &input, 8_000, 512);
     assert!(
-        plugin.initialize(8_000.0).is_err(),
-        "default parameters must be rejected where the Nyquist rule fails"
+        output.iter().all(|sample| sample.is_finite()),
+        "clamped 8 kHz render must stay finite"
+    );
+    // The stored crossover, not the clamp, is realized again at 48 kHz.
+    plugin.initialize(48_000.0).unwrap();
+    assert_eq!(
+        plugin.get_parameter(&ParameterId::from("mb_mid_high_freq_hz")),
+        Some(ParameterValue::Float(5700.0)),
+    );
+    let resumed = render(&mut plugin, &tone_pair(48_000, 512), 48_000, 512);
+    assert!(
+        resumed.iter().all(|sample| sample.is_finite()),
+        "render after returning to 48 kHz must stay finite"
     );
 }

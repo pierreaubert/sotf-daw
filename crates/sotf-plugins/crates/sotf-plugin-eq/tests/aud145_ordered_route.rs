@@ -546,9 +546,16 @@ fn rejected_legacy_mixed_advanced_reinitialize_preserves_populated_epoch() {
     render(&mut actual, &prefix, 2, 48_000, 37);
     render(&mut twin, &prefix, 2, 48_000, 37);
 
+    // Since 4570b3f5 a finite 16 kHz reinitialize no longer refuses: the
+    // Kautz pole>=Nyquist rejection in KautzRuntime::apply_sample_rate was
+    // replaced with poles clamped to 0.495 * sample_rate (and biquad
+    // frequencies clamp inside Biquad::new), so the 10 kHz pole applies
+    // clamped at 7.92 kHz. The transactional refusal this test pins is
+    // now exercised with a non-finite rate, which EqPlugin::initialize
+    // rejects before mutating any live filter state.
     assert!(
-        actual.plugin_initialize(16_000.0).is_err(),
-        "the 10 kHz Kautz pole is invalid below 20 kHz sample rate"
+        actual.plugin_initialize(f64::NAN).is_err(),
+        "a non-finite sample rate must still refuse reinitialization"
     );
 
     let continuation = (0..128 * 2)
