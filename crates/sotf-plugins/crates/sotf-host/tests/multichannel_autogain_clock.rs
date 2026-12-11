@@ -26,33 +26,103 @@ fn source(frames: usize, channels: usize, offset: usize) -> Vec<f32> {
 
 // Independent ordered fold, using per-speaker contributions to each frame.
 // Speaker order intentionally matches the public compatibility contract.
+//
+// Since commit 6f17ce37 the fold is power-preserving: linear L/R sums are
+// rescaled per side by sqrt(uncorr_power/raw_power) over the whole span so
+// the folded stereo carries the exact BS.1770 uncorrelated energy. The span
+// is one legacy callback or one fixed paired interval (never a scratch
+// fragment), matching MultichannelAutoGain. Anti-phase cancellation
+// (raw <= uncorr * 1e-6) reconstructs from the dominant (=peak) channel.
 fn fold(output: &[f32], channels: usize, config: &SpeakerConfig) -> Vec<f32> {
-    output
-        .chunks_exact(channels)
-        .flat_map(|frame| {
-            if channels == 1 {
-                return [frame[0], frame[0]];
+    if channels == 1 {
+        return output.iter().flat_map(|&x| [x, x]).collect();
+    }
+    if channels == 2 {
+        return output.to_vec();
+    }
+    let frames = output.len() / channels;
+    let mut buf = vec![0.0_f32; frames * 2];
+    let (mut raw_l, mut raw_r) = (0.0_f64, 0.0_f64);
+    let (mut uncorr_l, mut uncorr_r) = (0.0_f64, 0.0_f64);
+    let (mut dom_l, mut dom_r) = (None::<usize>, None::<usize>);
+    let (mut peak_l, mut peak_r) = (0.0_f32, 0.0_f32);
+    for (frame_idx, frame) in output.chunks_exact(channels).enumerate() {
+        let (mut sum_l, mut sum_r) = (0.0_f32, 0.0_f32);
+        for sp in config.speakers {
+            if sp.is_lfe || sp.channel >= channels {
+                continue;
             }
-            if channels == 2 {
-                return [frame[0], frame[1]];
-            }
-            config.speakers.iter().fold([0.0, 0.0], |mut lr, sp| {
-                if !sp.is_lfe && sp.channel < channels {
-                    let x = frame[sp.channel];
-                    if sp.azimuth > 10.0 {
-                        lr[0] += x;
-                    } else if sp.azimuth < -10.0 {
-                        lr[1] += x;
-                    } else {
-                        let center = x * std::f32::consts::FRAC_1_SQRT_2;
-                        lr[0] += center;
-                        lr[1] += center;
-                    }
+            let x = frame[sp.channel];
+            let s2 = f64::from(x) * f64::from(x);
+            if sp.azimuth > 10.0 {
+                sum_l += x;
+                uncorr_l += s2;
+                if x.abs() > peak_l {
+                    peak_l = x.abs();
+                    dom_l = Some(sp.channel);
                 }
-                lr
+            } else if sp.azimuth < -10.0 {
+                sum_r += x;
+                uncorr_r += s2;
+                if x.abs() > peak_r {
+                    peak_r = x.abs();
+                    dom_r = Some(sp.channel);
+                }
+            } else {
+                let center = x * std::f32::consts::FRAC_1_SQRT_2;
+                sum_l += center;
+                sum_r += center;
+                uncorr_l += 0.5 * s2;
+                uncorr_r += 0.5 * s2;
+            }
+        }
+        buf[frame_idx * 2] = sum_l;
+        buf[frame_idx * 2 + 1] = sum_r;
+        raw_l += f64::from(sum_l) * f64::from(sum_l);
+        raw_r += f64::from(sum_r) * f64::from(sum_r);
+    }
+    let dom_power = |ch: Option<usize>| match ch {
+        Some(ch) => (0..frames)
+            .map(|f| {
+                let s = f64::from(output[f * channels + ch]);
+                s * s
             })
-        })
-        .collect()
+            .sum::<f64>(),
+        None => 0.0,
+    };
+    if uncorr_l > 1e-24 {
+        if raw_l > uncorr_l * 1e-6 {
+            let scale = (uncorr_l / raw_l).sqrt() as f32;
+            for frame in buf.chunks_exact_mut(2) {
+                frame[0] *= scale;
+            }
+        } else if dom_l.is_some() {
+            let dp = dom_power(dom_l);
+            if dp > 1e-24 {
+                let scale = (uncorr_l / dp).sqrt() as f32;
+                for (f, frame) in buf.chunks_exact_mut(2).enumerate() {
+                    frame[0] = output[f * channels + dom_l.unwrap()] * scale;
+                }
+            }
+        }
+    }
+    if uncorr_r > 1e-24 {
+        if raw_r > uncorr_r * 1e-6 {
+            let scale = (uncorr_r / raw_r).sqrt() as f32;
+            for frame in buf.chunks_exact_mut(2) {
+                frame[1] *= scale;
+            }
+        } else if dom_r.is_some() {
+            let dp = dom_power(dom_r);
+            if dp > 1e-24 {
+                let scale = (uncorr_r / dp).sqrt() as f32;
+                for (f, frame) in buf.chunks_exact_mut(2).enumerate() {
+                    frame[1] = output[f * channels + dom_r.unwrap()] * scale;
+                }
+            }
+        }
+    }
+    buf
 }
 
 fn compare_legacy_schedule(blocks: &[usize]) {
@@ -467,10 +537,31 @@ fn fold_uses_exact_center_boundaries_and_ignores_lfe_and_missing_channels() {
         speakers: &SPEAKERS,
         meter_groups: &[],
     };
-    let left =
-        (0.01 * std::f32::consts::FRAC_1_SQRT_2 + 0.02 * std::f32::consts::FRAC_1_SQRT_2) + 0.03;
-    let right =
-        (0.01 * std::f32::consts::FRAC_1_SQRT_2 + 0.02 * std::f32::consts::FRAC_1_SQRT_2) + 0.04;
+    // Power-preserving fold (6f17ce37): constant frames make the span
+    // statistics exact per frame. Uncorrelated power per side is
+    // 0.5*(0.01^2+0.02^2) from the two center speakers plus the side
+    // speaker's square; raw power is the squared linear sum. The folded
+    // sample is sum * sqrt(uncorr/raw), identical on every frame.
+    // Accumulate over one 4800-frame interval in speaker order so the
+    // f64 rounding matches the production span accumulation bit-exactly.
+    let split = 0.01 * std::f32::consts::FRAC_1_SQRT_2
+        + 0.02 * std::f32::consts::FRAC_1_SQRT_2;
+    let sum_l = split + 0.03;
+    let sum_r = split + 0.04;
+    let (mut uncorr_l, mut uncorr_r) = (0.0_f64, 0.0_f64);
+    let (mut raw_l, mut raw_r) = (0.0_f64, 0.0_f64);
+    for _ in 0..4800 {
+        uncorr_l += 0.5 * f64::from(0.01_f32).powi(2);
+        uncorr_r += 0.5 * f64::from(0.01_f32).powi(2);
+        uncorr_l += 0.5 * f64::from(0.02_f32).powi(2);
+        uncorr_r += 0.5 * f64::from(0.02_f32).powi(2);
+        uncorr_l += f64::from(0.03_f32).powi(2);
+        uncorr_r += f64::from(0.04_f32).powi(2);
+        raw_l += f64::from(sum_l).powi(2);
+        raw_r += f64::from(sum_r).powi(2);
+    }
+    let left = sum_l * (uncorr_l / raw_l).sqrt() as f32;
+    let right = sum_r * (uncorr_r / raw_r).sqrt() as f32;
     let frames = 48_000;
     let input: Vec<_> = std::iter::repeat_n([left, right], frames)
         .flatten()

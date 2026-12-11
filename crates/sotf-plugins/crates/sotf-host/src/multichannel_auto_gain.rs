@@ -18,6 +18,24 @@
 use crate::auto_gain::{AutoGain, AutoGainData, AutoGainParams};
 use crate::speaker_config::SpeakerConfig;
 
+/// Power statistics for one power-preserving fold span (a whole legacy
+/// callback, or one fixed paired measurement interval). The rescale derived
+/// from these statistics must be constant over the span; computing it per
+/// scratch fragment would leak callback partitioning into the measurement.
+#[derive(Debug, Default, Clone, Copy)]
+struct FoldStats {
+    raw_power_l: f64,
+    raw_power_r: f64,
+    uncorr_power_l: f64,
+    uncorr_power_r: f64,
+    dom_ch_l: Option<usize>,
+    dom_ch_r: Option<usize>,
+    dom_peak_l: f32,
+    dom_peak_r: f32,
+    dom_power_l: f64,
+    dom_power_r: f64,
+}
+
 /// Stereo `AutoGain` with multichannel output support via stereo fold-down.
 #[derive(Debug)]
 pub struct MultichannelAutoGain {
@@ -25,6 +43,14 @@ pub struct MultichannelAutoGain {
     meter_buf: Vec<f32>,
     measurement_interval: usize,
     measurement_phase: usize,
+    /// Folded stereo sums for the current paired interval, ingested only
+    /// when the interval completes so the fold rescale is interval-fixed.
+    interval_buf: Vec<f32>,
+    /// Raw output frames of the current paired interval (dominant-channel
+    /// reconstruction for the anti-phase fold fallback).
+    interval_raw: Vec<f32>,
+    interval_out_ch: usize,
+    fold_acc: FoldStats,
 }
 
 impl MultichannelAutoGain {
@@ -35,16 +61,26 @@ impl MultichannelAutoGain {
     /// all current SOTF host block sizes (128–8192) without reallocation.
     const MAX_METER_FRAMES: usize = 8192;
 
+    /// Output channel count the paired interval raw buffer is pre-sized for
+    /// at construction (covers all current speaker layouts, max 9.1.6 = 16).
+    /// Wider layouts grow it once on first use.
+    const MAX_INTERVAL_CHANNELS: usize = 16;
+
     pub fn new(sample_rate: impl Into<f64>, params: AutoGainParams) -> Result<Self, String> {
         let sample_rate = sample_rate.into();
         if !sample_rate.is_finite() || sample_rate <= 0.0 {
             return Err("auto-gain sample rate must be finite and positive".into());
         }
+        let measurement_interval = (sample_rate / 10.0).floor().max(1.0) as usize;
         Ok(Self {
             inner: AutoGain::new(2, sample_rate, params)?,
             meter_buf: vec![0.0; Self::MAX_METER_FRAMES * 2],
-            measurement_interval: (sample_rate / 10.0).floor().max(1.0) as usize,
+            measurement_interval,
             measurement_phase: 0,
+            interval_buf: vec![0.0; measurement_interval * 2],
+            interval_raw: vec![0.0; measurement_interval * Self::MAX_INTERVAL_CHANNELS],
+            interval_out_ch: 0,
+            fold_acc: FoldStats::default(),
         })
     }
 
@@ -56,12 +92,20 @@ impl MultichannelAutoGain {
         self.inner.set_sample_rate(sr)?;
         self.measurement_interval = (sr / 10.0).floor().max(1.0) as usize;
         self.measurement_phase = 0;
+        self.interval_buf
+            .resize(self.measurement_interval * 2, 0.0);
+        self.interval_raw
+            .resize(self.measurement_interval * Self::MAX_INTERVAL_CHANNELS, 0.0);
+        self.interval_out_ch = 0;
+        self.fold_acc = FoldStats::default();
         Ok(())
     }
 
     pub fn reset(&mut self) {
         self.inner.reset();
         self.measurement_phase = 0;
+        self.interval_out_ch = 0;
+        self.fold_acc = FoldStats::default();
     }
 
     pub fn set_enabled(&mut self, enabled: bool) {
@@ -112,6 +156,13 @@ impl MultichannelAutoGain {
 
         // Preserve the legacy whole-callback target refresh, while bounding
         // scratch storage even for offline callbacks larger than 8192 frames.
+        // The fold rescale is derived from the whole callback (not each
+        // scratch fragment) so fragmenting cannot change the measurement.
+        let fold_stats = if out_ch > 2 {
+            Self::fold_span_stats(output, num_frames, out_ch, speaker_config)
+        } else {
+            FoldStats::default()
+        };
         let mut position = 0;
         while position < num_frames {
             let frames = (num_frames - position).min(Self::MAX_METER_FRAMES);
@@ -120,6 +171,9 @@ impl MultichannelAutoGain {
                 frames,
                 out_ch,
                 speaker_config,
+                &fold_stats,
+                output,
+                position,
             );
             let measured = &self.meter_buf[..frames * 2];
             self.inner.ingest_output(measured)?;
@@ -174,6 +228,27 @@ impl MultichannelAutoGain {
             ));
         }
 
+        if self.measurement_phase > 0
+            && self.interval_out_ch != 0
+            && self.interval_out_ch != out_ch
+        {
+            return Err(format!(
+                "aligned AutoGain output channel count changed mid-interval: \
+                 was {}, got {out_ch}",
+                self.interval_out_ch
+            ));
+        }
+        if out_ch > 2 {
+            let needed = self
+                .measurement_interval
+                .checked_mul(out_ch)
+                .ok_or_else(|| "aligned AutoGain interval buffer size overflow".to_string())?;
+            if self.interval_raw.len() < needed {
+                self.interval_raw.resize(needed, 0.0);
+            }
+        }
+        self.interval_out_ch = out_ch;
+
         let mut position = 0;
         while position < num_frames {
             let frames = (num_frames - position)
@@ -183,16 +258,60 @@ impl MultichannelAutoGain {
             let output_span = &mut output[position * out_ch..end * out_ch];
             let input_span = &input[position * 2..end * 2];
             self.inner.ingest_input(input_span)?;
-            self.fill_meter_buffer(output_span, frames, out_ch, speaker_config);
-            let measured = &self.meter_buf[..frames * 2];
-            self.inner.ingest_output(measured)?;
-            // Ingesting cannot change gain until the explicit boundary refresh.
+            // Buffer the folded interval before applying gain. The output
+            // measurement is ingested only at the fixed interval boundary,
+            // with a rescale derived from the whole interval, so callback
+            // partitioning cannot leak into the measured loudness. Ingest
+            // cannot change gain until the explicit boundary refresh, so
+            // deferring output ingest does not change applied gains.
+            let phase = self.measurement_phase;
+            if out_ch > 2 {
+                Self::accumulate_fold(
+                    output_span,
+                    frames,
+                    out_ch,
+                    speaker_config,
+                    &mut self.interval_buf[phase * 2..(phase + frames) * 2],
+                    &mut self.fold_acc,
+                );
+                self.interval_raw[phase * out_ch..(phase + frames) * out_ch]
+                    .copy_from_slice(output_span);
+            } else {
+                for frame in 0..frames {
+                    let out_base = frame * out_ch;
+                    self.interval_buf[(phase + frame) * 2] = output_span[out_base];
+                    self.interval_buf[(phase + frame) * 2 + 1] = if out_ch == 2 {
+                        output_span[out_base + 1]
+                    } else {
+                        output_span[out_base]
+                    };
+                }
+            }
             self.apply_gains(output_span, out_ch);
             self.measurement_phase += frames;
             if self.measurement_phase == self.measurement_interval {
+                if out_ch > 2 {
+                    self.fold_acc.dom_power_l =
+                        Self::channel_power(&self.interval_raw, self.measurement_interval, out_ch, self.fold_acc.dom_ch_l);
+                    self.fold_acc.dom_power_r =
+                        Self::channel_power(&self.interval_raw, self.measurement_interval, out_ch, self.fold_acc.dom_ch_r);
+                    Self::apply_fold_scale(
+                        &mut self.interval_buf,
+                        self.measurement_interval,
+                        out_ch,
+                        &self.interval_raw,
+                        0,
+                        &self.fold_acc,
+                    );
+                }
+                let interval = self.measurement_interval;
+                self.inner
+                    .ingest_output(&self.interval_buf[..interval * 2])?;
                 self.inner.refresh_input_measurement();
                 self.inner.refresh_output_measurement();
                 self.measurement_phase = 0;
+                self.fold_acc = FoldStats::default();
+                self.interval_out_ch = 0;
             }
             position = end;
         }
@@ -213,50 +332,20 @@ impl MultichannelAutoGain {
         self.inner.get_data()
     }
 
-    fn fill_meter_buffer(
-        &mut self,
+    /// Per-frame linear L/R fold sums plus accumulated power statistics.
+    /// `dest` receives the two sums per frame; `acc` accumulates over the
+    /// span. Center speakers (|azimuth| <= 10°) split -3 dB to both sides.
+    fn accumulate_fold(
         output: &[f32],
         num_frames: usize,
         out_ch: usize,
         speaker_config: &SpeakerConfig,
+        dest: &mut [f32],
+        acc: &mut FoldStats,
     ) {
-        let needed = num_frames * 2;
-        debug_assert!(num_frames <= Self::MAX_METER_FRAMES);
-        let buf = &mut self.meter_buf[..needed];
-
-        // Stereo or mono passthrough: copy directly.
-        if out_ch <= 2 {
-            for frame in 0..num_frames {
-                let out_base = frame * out_ch;
-                let meter_base = frame * 2;
-                buf[meter_base] = output[out_base];
-                buf[meter_base + 1] = if out_ch == 2 {
-                    output[out_base + 1]
-                } else {
-                    output[out_base]
-                };
-            }
-            return;
-        }
-
-        buf.fill(0.0);
-
-        // Compute linear L/R sums (preserving exact frequency spectrum for the
-        // K-weighting filter) alongside uncorrelated power sums, then rescale
-        // each block so the folded stereo signal carries the exact BS.1770
-        // uncorrelated energy even when channels are correlated or anti-phase.
-        let mut raw_power_l = 0.0_f64;
-        let mut raw_power_r = 0.0_f64;
-        let mut uncorr_power_l = 0.0_f64;
-        let mut uncorr_power_r = 0.0_f64;
-        let mut dom_ch_l = None;
-        let mut dom_ch_r = None;
-        let mut dom_peak_l = 0.0_f32;
-        let mut dom_peak_r = 0.0_f32;
-
+        debug_assert!(dest.is_empty() || dest.len() == num_frames * 2);
         for frame in 0..num_frames {
             let out_base = frame * out_ch;
-            let meter_base = frame * 2;
             let mut sum_l = 0.0_f32;
             let mut sum_r = 0.0_f32;
             for sp in speaker_config.speakers {
@@ -267,74 +356,153 @@ impl MultichannelAutoGain {
                 let s2 = f64::from(sample) * f64::from(sample);
                 if sp.azimuth > 10.0 {
                     sum_l += sample;
-                    uncorr_power_l += s2;
-                    if sample.abs() > dom_peak_l {
-                        dom_peak_l = sample.abs();
-                        dom_ch_l = Some(sp.channel);
+                    acc.uncorr_power_l += s2;
+                    if sample.abs() > acc.dom_peak_l {
+                        acc.dom_peak_l = sample.abs();
+                        acc.dom_ch_l = Some(sp.channel);
                     }
                 } else if sp.azimuth < -10.0 {
                     sum_r += sample;
-                    uncorr_power_r += s2;
-                    if sample.abs() > dom_peak_r {
-                        dom_peak_r = sample.abs();
-                        dom_ch_r = Some(sp.channel);
+                    acc.uncorr_power_r += s2;
+                    if sample.abs() > acc.dom_peak_r {
+                        acc.dom_peak_r = sample.abs();
+                        acc.dom_ch_r = Some(sp.channel);
                     }
                 } else {
                     let split = sample * std::f32::consts::FRAC_1_SQRT_2;
                     sum_l += split;
                     sum_r += split;
-                    uncorr_power_l += 0.5 * s2;
-                    uncorr_power_r += 0.5 * s2;
+                    acc.uncorr_power_l += 0.5 * s2;
+                    acc.uncorr_power_r += 0.5 * s2;
                 }
             }
-            buf[meter_base] = sum_l;
-            buf[meter_base + 1] = sum_r;
-            raw_power_l += f64::from(sum_l) * f64::from(sum_l);
-            raw_power_r += f64::from(sum_r) * f64::from(sum_r);
+            if !dest.is_empty() {
+                dest[frame * 2] = sum_l;
+                dest[frame * 2 + 1] = sum_r;
+            }
+            acc.raw_power_l += f64::from(sum_l) * f64::from(sum_l);
+            acc.raw_power_r += f64::from(sum_r) * f64::from(sum_r);
         }
+    }
 
-        if uncorr_power_l > 1e-24 {
-            if raw_power_l > uncorr_power_l * 1e-6 {
-                let scale = (uncorr_power_l / raw_power_l).sqrt() as f32;
+    fn channel_power(output: &[f32], num_frames: usize, out_ch: usize, ch: Option<usize>) -> f64 {
+        match ch {
+            Some(ch) => (0..num_frames)
+                .map(|frame| {
+                    let s = f64::from(output[frame * out_ch + ch]);
+                    s * s
+                })
+                .sum(),
+            None => 0.0,
+        }
+    }
+
+    /// Statistics over a complete span, with dominant-channel powers filled.
+    fn fold_span_stats(
+        output: &[f32],
+        num_frames: usize,
+        out_ch: usize,
+        speaker_config: &SpeakerConfig,
+    ) -> FoldStats {
+        let mut acc = FoldStats::default();
+        Self::accumulate_fold(output, num_frames, out_ch, speaker_config, &mut [], &mut acc);
+        acc.dom_power_l = Self::channel_power(output, num_frames, out_ch, acc.dom_ch_l);
+        acc.dom_power_r = Self::channel_power(output, num_frames, out_ch, acc.dom_ch_r);
+        acc
+    }
+
+    /// Rescale folded stereo sums in `buf` so each side carries the exact
+    /// uncorrelated BS.1770 energy of the span described by `stats`
+    /// (commit 6f17ce37). `raw_source` holds the span's multichannel frames
+    /// for the anti-phase dominant-channel fallback.
+    fn apply_fold_scale(
+        buf: &mut [f32],
+        num_frames: usize,
+        out_ch: usize,
+        raw_source: &[f32],
+        raw_offset_frames: usize,
+        stats: &FoldStats,
+    ) {
+        if stats.uncorr_power_l > 1e-24 {
+            if stats.raw_power_l > stats.uncorr_power_l * 1e-6 {
+                let scale = (stats.uncorr_power_l / stats.raw_power_l).sqrt() as f32;
                 for frame in 0..num_frames {
                     buf[frame * 2] *= scale;
                 }
-            } else if let Some(ch) = dom_ch_l {
-                // Exact anti-phase cancellation in linear sum: reconstruct from
-                // dominant channel scaled to the true uncorrelated block power.
-                let mut dom_power = 0.0_f64;
-                for frame in 0..num_frames {
-                    let s = output[frame * out_ch + ch];
-                    dom_power += f64::from(s) * f64::from(s);
-                }
-                if dom_power > 1e-24 {
-                    let scale = (uncorr_power_l / dom_power).sqrt() as f32;
+            } else if let Some(ch) = stats.dom_ch_l {
+                if stats.dom_power_l > 1e-24 {
+                    let scale = (stats.uncorr_power_l / stats.dom_power_l).sqrt() as f32;
                     for frame in 0..num_frames {
-                        buf[frame * 2] = output[frame * out_ch + ch] * scale;
+                        buf[frame * 2] =
+                            raw_source[(raw_offset_frames + frame) * out_ch + ch] * scale;
                     }
                 }
             }
         }
-        if uncorr_power_r > 1e-24 {
-            if raw_power_r > uncorr_power_r * 1e-6 {
-                let scale = (uncorr_power_r / raw_power_r).sqrt() as f32;
+        if stats.uncorr_power_r > 1e-24 {
+            if stats.raw_power_r > stats.uncorr_power_r * 1e-6 {
+                let scale = (stats.uncorr_power_r / stats.raw_power_r).sqrt() as f32;
                 for frame in 0..num_frames {
                     buf[frame * 2 + 1] *= scale;
                 }
-            } else if let Some(ch) = dom_ch_r {
-                let mut dom_power = 0.0_f64;
-                for frame in 0..num_frames {
-                    let s = output[frame * out_ch + ch];
-                    dom_power += f64::from(s) * f64::from(s);
-                }
-                if dom_power > 1e-24 {
-                    let scale = (uncorr_power_r / dom_power).sqrt() as f32;
+            } else if let Some(ch) = stats.dom_ch_r {
+                if stats.dom_power_r > 1e-24 {
+                    let scale = (stats.uncorr_power_r / stats.dom_power_r).sqrt() as f32;
                     for frame in 0..num_frames {
-                        buf[frame * 2 + 1] = output[frame * out_ch + ch] * scale;
+                        buf[frame * 2 + 1] =
+                            raw_source[(raw_offset_frames + frame) * out_ch + ch] * scale;
                     }
                 }
             }
         }
+    }
+
+    fn fill_meter_buffer(
+        &mut self,
+        output: &[f32],
+        num_frames: usize,
+        out_ch: usize,
+        speaker_config: &SpeakerConfig,
+        stats: &FoldStats,
+        span_source: &[f32],
+        span_offset_frames: usize,
+    ) {
+        let needed = num_frames * 2;
+        debug_assert!(num_frames <= Self::MAX_METER_FRAMES);
+        let buf_len = needed;
+        // Stereo or mono passthrough: copy directly.
+        if out_ch <= 2 {
+            for frame in 0..num_frames {
+                let out_base = frame * out_ch;
+                let meter_base = frame * 2;
+                self.meter_buf[meter_base] = output[out_base];
+                self.meter_buf[meter_base + 1] = if out_ch == 2 {
+                    output[out_base + 1]
+                } else {
+                    output[out_base]
+                };
+            }
+            return;
+        }
+        // Linear sums preserving the exact frequency spectrum for the
+        // K-weighting filter, then the span-constant power rescale.
+        let mut acc = FoldStats::default();
+        Self::accumulate_fold(
+            output,
+            num_frames,
+            out_ch,
+            speaker_config,
+            &mut self.meter_buf[..buf_len],
+            &mut acc,
+        );
+        Self::apply_fold_scale(
+            &mut self.meter_buf[..buf_len],
+            num_frames,
+            out_ch,
+            span_source,
+            span_offset_frames,
+            stats,
+        );
     }
 }
 

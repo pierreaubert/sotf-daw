@@ -191,11 +191,20 @@ fn resample_true_stereo_reference(
     let (_, written) = resampler
         .process_all_into_buffer(&input_adapter, &mut output_adapter, source_frames, None)
         .expect("resample reference paths");
+    // Commit 6f9dd7e5 scales resampled IRs by source_rate/target_rate in
+    // production: interpolation preserves sample amplitudes, so the
+    // resampled tap sum (transfer-function gain) grows by target/source;
+    // the factor restores it. The reference oracle must apply the same
+    // factor or every output is off by exactly that ratio.
+    let gain_scale = f64::from(source_rate) / f64::from(target_rate);
     output
         .into_iter()
         .map(|mut channel| {
             channel.truncate(written);
-            channel.into_iter().map(f64::from).collect()
+            channel
+                .into_iter()
+                .map(|s| f64::from(s) * gain_scale)
+                .collect()
         })
         .collect()
 }
