@@ -143,8 +143,8 @@ impl StereoImagerPlugin {
                 ));
             }
         }
-        if params.low_mid_freq > params.mid_high_freq {
-            return Err("low_mid_freq must not exceed mid_high_freq".into());
+        if params.low_mid_freq >= params.mid_high_freq {
+            return Err("low_mid_freq must be lower than mid_high_freq".into());
         }
         Ok(Self::new_validated(channels, params))
     }
@@ -324,9 +324,9 @@ impl StereoImagerPlugin {
                 _ => return Err(format!("Unknown parameter: {}", id)),
             }
         }
-        if low_mid_freq.unwrap_or(self.low_mid_freq) > mid_high_freq.unwrap_or(self.mid_high_freq)
+        if low_mid_freq.unwrap_or(self.low_mid_freq) >= mid_high_freq.unwrap_or(self.mid_high_freq)
         {
-            return Err("low_mid_freq must not exceed mid_high_freq".into());
+            return Err("low_mid_freq must be lower than mid_high_freq".into());
         }
         // mid_high_freq above Nyquist clamps inside ComplementaryLowpass;
         // the stored value survives a return to a higher rate.
