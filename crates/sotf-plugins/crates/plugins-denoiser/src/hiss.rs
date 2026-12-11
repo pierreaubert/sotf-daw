@@ -42,6 +42,7 @@ pub struct HissReducer {
 }
 
 impl HissReducer {
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         let mut reducer = Self {
             channels,
@@ -161,13 +162,18 @@ impl HissReducer {
 
     /// Algorithmic latency in samples.
     ///
-    /// HissReducer is a sample-by-sample first-order IIR lowpass with an
+    /// `HissReducer` is a sample-by-sample first-order IIR lowpass with an
     /// envelope follower. It has no lookahead, FFT buffering, or block
     /// processing, so its latency is zero.
+    #[must_use]
     pub fn latency_samples(&self) -> usize {
         0
     }
 
+    #[expect(
+        clippy::float_cmp,
+        reason = "exact unity comparison selects the bit-exact dry path"
+    )]
     pub fn process(&mut self, buffer: &mut [f32]) {
         if self.channels == 0 {
             return;
@@ -290,6 +296,15 @@ impl HissReducer {
         }
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "sample rates are integral and below 2^23, exact in f32; \
+                  millisecond counts stay far below u32::MAX"
+    )]
+    #[expect(
+        clippy::cast_sign_loss,
+        reason = "sample rate is clamped to at least 1.0, so the counts are positive"
+    )]
     fn update_coefficients(&mut self, snap_cutoff: bool) {
         let sr = self.sample_rate.max(1.0) as f32;
         let cutoff = self.cutoff_hz.min(sr * 0.45).max(20.0);
@@ -310,6 +325,10 @@ impl HissReducer {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "test fixtures convert small integral indices and counts, exact in f32"
+)]
 mod tests {
     use super::*;
 
@@ -328,6 +347,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::float_cmp,
+        reason = "test asserts the buffer is bit-untouched"
+    )]
     fn process_with_zero_channels_returns_early() {
         let mut reducer = HissReducer::new(0);
         let mut buffer = vec![1.0f32; 10];
@@ -341,7 +364,7 @@ mod tests {
         let mut buffer = vec![0.0f32; 100];
         reducer.process(&mut buffer);
         for &s in &buffer {
-            assert_eq!(s, 0.0, "Silence should remain zero, got {}", s);
+            assert_eq!(s, 0.0, "Silence should remain zero, got {s}");
         }
     }
 
