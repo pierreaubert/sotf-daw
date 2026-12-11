@@ -132,13 +132,15 @@ impl HissReducer {
 
     /// Selects linked-channel reduction.
     ///
-    /// When set, each frame shares the maximum per-channel reduction
-    /// depth across all channels before gain smoothing, so every channel
-    /// follows one common target gain and the image stays put. Envelopes
-    /// and the per-channel reducing state machine still run unchanged;
-    /// only the depth applied is shared (max-depth link semantics).
-    /// Per-channel gain smoothing with a shared target converges to
-    /// equal gains. Independent by default.
+    /// When set, each frame shares the least per-channel reduction
+    /// depth across all channels before gain smoothing, so a loud
+    /// panned signal in one channel is not ducked by hiss in the
+    /// opposite channel; a channel at zero depth vetoes reduction
+    /// everywhere (least-attenuation link semantics, matching the
+    /// spectral backend). Envelopes and the per-channel reducing
+    /// state machine still run unchanged; only the depth applied is
+    /// shared. Per-channel gain smoothing with a shared target
+    /// converges to equal gains. Independent by default.
     pub fn set_linked(&mut self, linked: bool) {
         self.linked = linked;
     }
