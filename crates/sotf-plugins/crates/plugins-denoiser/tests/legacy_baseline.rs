@@ -8,7 +8,7 @@
 use plugins_denoiser::hiss::HissReducer;
 use plugins_denoiser::spectral_hiss::{SPECTRAL_HISS_FFT_SIZE, SpectralHissReducer};
 
-/// Frozen transcription of the pre-change HEAD denoiser algorithms.
+/// Frozen transcription of the HEAD denoiser algorithms.
 ///
 /// Provenance: `audit/muse-parallel-2026-10-01/restoration-backend/`
 /// `legacy-head-reference/{spectral_hiss.rs.txt,hiss.rs.txt}` at HEAD
@@ -20,6 +20,14 @@ use plugins_denoiser::spectral_hiss::{SPECTRAL_HISS_FFT_SIZE, SpectralHissReduce
 /// the pre-fix spectral `set_params` (no non-finite guards). One
 /// read-only test accessor (`high_band_noise`) is added because HEAD
 /// stages those levels write-only; it changes no behavior.
+///
+/// Re-freeze: the time-domain body was updated to the algorithm as of
+/// commit `ee7ec09b` ("fix hiss-reducer attack/release polarity and
+/// least-attenuation stereo linking"), an intentional production fix
+/// that postdates `aa0a3d1f`. The only deltas from the `aa0a3d1f` text
+/// are the swapped attack/release branch and the 5 ms / 30 ms gain
+/// time constants, so the sha256 above no longer covers the
+/// time-domain body. The spectral body remains at `aa0a3d1f`.
 ///
 /// Limitation: this is a HEAD baseline, not a snapshot of the dirty
 /// pre-Muse worktree (`provenance.json`). Identity claims cover
@@ -569,10 +577,12 @@ mod legacy_head {
                         0.0
                     };
                     let target_gain = 1.0 - self.strength * reduction_depth;
+                    // Closing (attenuating) uses slow release; opening uses fast attack
+                    // so transients are not clipped.
                     let coeff = if target_gain < self.gain[ch] {
-                        self.gain_attack_coeff
-                    } else {
                         self.gain_release_coeff
+                    } else {
+                        self.gain_attack_coeff
                     };
                     self.gain[ch] = target_gain + coeff * (self.gain[ch] - target_gain);
                     if (self.gain[ch] - target_gain).abs() < 1e-8 {
@@ -599,8 +609,8 @@ mod legacy_head {
             self.threshold_power = 10.0_f32.powf(self.threshold_db / 10.0);
             self.fast_coeff = (-1.0 / (0.005 * sr)).exp();
             self.slow_coeff = (-1.0 / (0.100 * sr)).exp();
-            self.gain_attack_coeff = (-1.0 / (0.001 * sr)).exp();
-            self.gain_release_coeff = (-1.0 / (0.050 * sr)).exp();
+            self.gain_attack_coeff = (-1.0 / (0.005 * sr)).exp();
+            self.gain_release_coeff = (-1.0 / (0.030 * sr)).exp();
             self.persistence_samples = (0.030 * sr).round() as u32;
             self.hold_samples = (0.020 * sr).round() as u32;
             self.wet_mix_coeff = (-1.0 / (0.005 * sr)).exp();
