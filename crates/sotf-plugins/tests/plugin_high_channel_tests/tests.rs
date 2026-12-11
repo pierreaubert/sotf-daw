@@ -77,10 +77,12 @@ fn downmix_from_5_1_and_7_1_4_to_stereo_is_finite() {
     // Use a longer block so the STFT-based downmix is past its lookahead.
     let frames = 16_384;
 
-    for &channels in HIGH_CHANNEL_COUNTS {
+    // 7445435b added 12 to the ambiguous channel counts that require an explicit
+    // input_layout (README/CHANGELOG contract); name the layouts this test intends.
+    for (channels, layout) in [(6, "5.1"), (12, "7.1.4")] {
         let mut plugin = create_plugin(
             "downmix",
-            &serde_json::json!({"input_channels": channels}),
+            &serde_json::json!({"input_channels": channels, "input_layout": layout}),
             channels,
             SAMPLE_RATE,
         )

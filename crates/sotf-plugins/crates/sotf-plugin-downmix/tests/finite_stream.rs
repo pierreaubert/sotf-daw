@@ -184,12 +184,10 @@ fn recursive_lfe_is_eligible_only_when_unobservable() {
         assert_eq!(plugin.tail_length(), TailLength::Infinite);
         let input = vec![0.125; H * 6];
         render(&mut plugin, RATE, &input, &[137]);
-        assert!(
-            plugin
-                .drain(&mut [], &ProcessContext::new(RATE, 0))
-                .unwrap()
-                .complete
-        );
+        // 125f62d0 intentionally made drain flush the frozen EOS tail even when
+        // recursive LFE keeps the declared tail infinite (host trait allows an
+        // explicit cutoff; completion does not imply a finite tail). Drain now
+        // freezes controls, so move the LFE target to zero before any drain.
         plugin
             .set_parameter("itu_mode".into(), ParameterValue::Bool(true))
             .unwrap();

@@ -40,20 +40,20 @@ calls preserve output and retained audio. Constructor-time processing at that
 default rate remains supported; initialization configures the playback rate
 and LFE filters.
 
-`drain` preserves the stored spectral response when LFE is absent, discarded by
-Lt/Rt, or its left/right gains have both settled exactly to zero. With S accepted
-frames, it emits `3072 + ((1024 - S % 1024) % 1024)` further stereo frames, at most
-1024 per call. This conservative support includes trailing silence. The uniform
-finite tail bound is 4095 frames; simple matrix mode has zero finite support.
+`drain` flushes the stored spectral response. With S accepted frames, it emits
+`3072 + ((1024 - S % 1024) % 1024)` further stereo frames, at most 1024 per call.
+This conservative support includes trailing silence. The uniform finite tail
+bound is 4095 frames; simple matrix mode has zero finite support.
 
 Draining requires initialization, its matching sample rate and whole stereo
 output frames. A nonempty spectral tail requires positive capacity. Invalid
-calls leave audio state and output unchanged. Once eligible nonempty EOS starts,
-new input and changed controls require reset or reinitialization; identical
-known parameter snapshots remain harmless. An empty stream does not freeze.
+calls leave audio state and output unchanged. Once nonempty EOS starts, new
+input and changed controls require reset or reinitialization; identical known
+parameter snapshots remain harmless. An empty stream does not freeze.
 
 Observable LFE lowpass response is recursive and reports an infinite tail.
 An ITU target still fading from a nonzero LFE gain remains in that category.
-Those modes retain immediate default drain completion without freezing; use
-ordinary zero continuation with an explicitly selected offline duration to
-render that response. No finite recursive LFE bound is claimed (AUD073).
+Drain still flushes the spectral tail in those modes and completion cuts off
+the recursive residual; completion does not make the declared tail finite.
+Use ordinary zero continuation with an explicitly selected offline duration
+to render that response instead. No finite recursive LFE bound is claimed (AUD073).

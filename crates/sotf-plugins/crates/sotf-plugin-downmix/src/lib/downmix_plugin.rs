@@ -484,11 +484,12 @@ impl DownmixPlugin {
                             right_gain: (effective_gain * pan_angle.sin()).max(0.0),
                         };
                     } else if azimuth < 1.0 {
-                        // Center channel: center_gain_db (default -3 dB) already specifies
-                        // the per-ear fold-down attenuation (do not double-attenuate by 0.707).
+                        // Center channel: center_gain_db is the gain before the
+                        // equal-power split (README/USAGE), so total routed power
+                        // is c_lin^2, matching the surround/LFE/height gains.
                         self.target_coeffs[s.channel] = DownmixCoeffs {
-                            left_gain: c_lin,
-                            right_gain: c_lin,
+                            left_gain: c_lin * 0.707,
+                            right_gain: c_lin * 0.707,
                         };
                     } else if azimuth < 45.0 {
                         // Front L/R
@@ -687,10 +688,10 @@ impl DownmixPlugin {
             // Lt/Rt is encoded in the frequency domain so the surround branch is a
             // true unity-magnitude quadrature rotation. DC and Nyquist cannot carry
             // a real-signal quadrature component and are cleared below.
-            // Dolby Pro Logic / BS.775: Lt = L + 0.707*C - 0.707*j*S where
-            // S = 0.707*(Ls + Rs) => 0.5 (-6 dB) per surround channel avoids +3 dB overload.
+            // ATSC A/52 Lt/Rt: Lt = L + 0.707*C - 0.707*j*(Ls + Rs), Rt mirrored,
+            // with the mono surround S = Ls + Rs (plain sum, README equation).
             const CENTER_ATTEN: f32 = std::f32::consts::FRAC_1_SQRT_2;
-            const SURROUND_ATTEN: f32 = 0.5;
+            const SURROUND_ATTEN: f32 = std::f32::consts::FRAC_1_SQRT_2;
             let quadrature = Complex::new(0.0, 1.0);
             for ch in 0..self.input_ch {
                 let channel_fft = &self.fft_output[ch * num_bins..(ch + 1) * num_bins];
@@ -782,9 +783,10 @@ impl DownmixPlugin {
                         }
                     }
 
-                    // Energy-preserving active phase alignment: recover energy lost to
-                    // out-of-phase channel cancellation (up to sqrt(sum |g_i X_i|^2))
-                    // without attenuating in-phase sums or shrinking magnitude during lerp.
+                    // Magnitude-preserving phase alignment (CHANGELOG/USAGE contract):
+                    // rotate toward the energy-weighted phase vector without changing
+                    // the ordinary bin magnitude. The blended direction is renormalized
+                    // so the lerp cannot shrink magnitude mid-blend.
                     for (ordinary, phase_vec, energy_sum) in [
                         (&mut self.out_freq_l[bin], phase_vec_l, energy_sum_l),
                         (&mut self.out_freq_r[bin], phase_vec_r, energy_sum_r),
@@ -794,10 +796,7 @@ impl DownmixPlugin {
                             let phase_norm = phase_norm_sq.sqrt();
                             let confidence = (phase_norm / energy_sum).clamp(0.0, 1.0);
                             let ordinary_mag = ordinary.norm();
-                            let target_mag = ordinary_mag.max(energy_sum.sqrt());
                             let effective_blend = blend * confidence;
-                            let blended_mag =
-                                ordinary_mag + effective_blend * (target_mag - ordinary_mag);
                             let u_aligned = phase_vec * (1.0 / phase_norm);
                             let dir = if ordinary_mag > 1e-12 {
                                 let u_ord = *ordinary * (1.0 / ordinary_mag);
@@ -812,7 +811,7 @@ impl DownmixPlugin {
                             } else {
                                 u_aligned
                             };
-                            *ordinary = dir * blended_mag;
+                            *ordinary = dir * ordinary_mag;
                         }
                     }
                 }

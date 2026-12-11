@@ -459,7 +459,10 @@ fn construction_rejects_invalid_dimensions_and_modes() {
         itu_mode: false,
         matrix_ltrt: true,
     };
-    assert!(DownmixPlugin::try_from_params(params.clone()).is_err());
+    // 4570b3f5 intentionally removed the phase_coherence+matrix_ltrt construction
+    // rejection: matrix_ltrt takes precedence in the spectral block, so the
+    // combination is accepted with documented precedence, not an error.
+    assert!(DownmixPlugin::try_from_params(params.clone()).is_ok());
     params.matrix_ltrt = false;
     params.center_gain_db = f32::NAN;
     assert!(DownmixPlugin::try_from_params(params).is_err());
