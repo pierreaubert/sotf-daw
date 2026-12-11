@@ -50,7 +50,7 @@ pub fn require_device_visible(name: &str) {
     use cpal::traits::{DeviceTrait, HostTrait};
     let found: Vec<String> = cpal::default_host()
         .output_devices()
-        .map(|devices| {
+        .map_or_default(|devices| {
             devices
                 .filter_map(|device| {
                     device
@@ -59,8 +59,7 @@ pub fn require_device_visible(name: &str) {
                         .map(|description| description.name().to_string())
                 })
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     assert!(
         found.iter().any(|device| device == name),
         "device '{name}' is not CPAL-visible; found devices: {found:?}"
@@ -84,7 +83,7 @@ pub fn write_hot_wav(path: &std::path::Path, frames: usize, rate: u32, channels:
         let right = (time * 660.0 * std::f32::consts::TAU).sin() * 0.75
             + (time * 1000.0 * std::f32::consts::TAU).sin() * 0.15;
         for sample in [left, right] {
-            let quantized = (sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16;
+            let quantized = (sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16;
             writer
                 .write_sample(quantized)
                 .expect("wav sample must write");
@@ -460,7 +459,7 @@ pub fn write_tone_wav(path: &std::path::Path, frames: usize, rate: u32, channels
             _ => 0.0,
         };
         for sample in [left, right] {
-            let quantized = (sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16;
+            let quantized = (sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16;
             writer
                 .write_sample(quantized)
                 .expect("wav sample must write");
@@ -547,10 +546,10 @@ pub struct FeederReport {
 /// most, far under the Stop path's decoder-ack timeout.
 ///
 /// Lifecycle (termination-safe by structure, not by timing): the main
-/// thread retains an O_RDWR read end until teardown, so writes never
+/// thread retains an `O_RDWR` read end until teardown, so writes never
 /// EPIPE mid-leg (a reader always exists); the write end is nonblocking,
 /// so the drip thread never blocks in a write under ANY reader behavior
-/// — sleeping, WouldBlock, partial write, cap-idle, decoder-never-opened,
+/// — sleeping, `WouldBlock`, partial write, cap-idle, decoder-never-opened,
 /// even a hung decoder holding the read end open — and exits within ~one
 /// drip interval of the release signal on every path, including panics.
 /// Release order is signal → drop the read end → join, which additionally
@@ -594,7 +593,7 @@ impl FifoFeeder {
     /// blocks), writes the 44-byte header (always fits the empty pipe),
     /// and spawns the drip thread; the first 0.5 s drip lands as the
     /// decoder opens and reads — that rendezvous is by design, paced by
-    /// WouldBlock rather than blocking. The tempdir lives in the thread,
+    /// `WouldBlock` rather than blocking. The tempdir lives in the thread,
     /// so the FIFO cleans itself on exit.
     ///
     /// # Panics
@@ -730,7 +729,7 @@ impl FifoFeeder {
 impl Drop for FifoFeeder {
     /// Best-effort release on panic paths: signal, drop the read end,
     /// and join without propagating (a `Drop` must never panic into an
-    /// unwind). The join is bounded on every path — sleeping, WouldBlock,
+    /// unwind). The join is bounded on every path — sleeping, `WouldBlock`,
     /// partial write, cap-idle, decoder-never-opened, even a hung decoder
     /// holding the read end open — because the thread never blocks in a
     /// write. Closing the write ends EOF-unblocks a decoder stuck in a
@@ -770,7 +769,7 @@ fn wav_header_len(bytes: &[u8]) -> usize {
 /// tick offers up to one drip, the kernel accepts what fits, and the
 /// offset advances by exactly the accepted bytes — partial writes stay
 /// byte-exact (no duplication, no skip; the undelivered remainder slides
-/// into later ticks' offers by contiguity). WouldBlock (pipe full) simply
+/// into later ticks' offers by contiguity). `WouldBlock` (pipe full) simply
 /// paces to the next tick, preserving decoder backpressure. The first
 /// drip is large (decoder open/probe burst, spread over ticks as the pipe
 /// drains); steady drips pace at the drip interval. Past the cap — or
@@ -860,7 +859,7 @@ fn create_fifo(_path: &std::path::Path) {
 /// Open the FIFO write end with `O_NONBLOCK` (unix) or fail loud.
 ///
 /// `std::fs::File` has no `set_nonblocking` (sockets only), so the flag
-/// rides `OpenOptionsExt::custom_flags` at open — ORed with the write
+/// rides `OpenOptionsExt::custom_flags` at open — `ORed` with the write
 /// access mode by the standard library. Opening against our own retained
 /// read end, so the open itself never blocks. Same reachability note as
 /// [`create_fifo`]: the non-unix arm only keeps the suite compiling.

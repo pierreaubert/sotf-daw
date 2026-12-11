@@ -16,7 +16,7 @@ fn noise(frames: usize, channels: usize) -> Vec<f32> {
     (0..frames * channels)
         .map(|_| {
             seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-            0.03 * (seed as f64 / u32::MAX as f64 * 2.0 - 1.0) as f32
+            0.03 * (f64::from(seed) / f64::from(u32::MAX) * 2.0 - 1.0) as f32
         })
         .collect()
 }
@@ -36,7 +36,7 @@ fn oversized_capture_ignores_program_after_the_exact_one_second_endpoint() {
             actual.start(rate, 4000.0).unwrap();
             reference.start(rate, 4000.0).unwrap();
             assert_no_allocs_or_deallocs("bounded capture accumulation", || {
-                actual.accumulate(&overrun)
+                actual.accumulate(&overrun);
             });
             reference.accumulate(&prefix);
             assert_eq!(
@@ -169,7 +169,7 @@ fn backend_switch_refusals_preserve_partial_capture_and_the_previous_profile() {
         let next: Vec<_> = input.iter().map(|x| x * 4.0).collect();
         let a = render(&mut actual, &next[..24_000], 48_000.0, 1, &[73]);
         let b = render(&mut reference, &next[..24_000], 48_000.0, 1, &[73]);
-        assert!(a == b);
+        assert_eq!(a, b);
         assert!(
             actual
                 .parametric_set_parameter("spectral_mode".into(), ParameterValue::Bool(!spectral))
@@ -201,7 +201,7 @@ fn backend_switch_refusals_preserve_partial_capture_and_the_previous_profile() {
 
         let a = render(&mut actual, &next[24_000..], 48_000.0, 1, &[8192]);
         let b = render(&mut reference, &next[24_000..], 48_000.0, 1, &[8192]);
-        assert!(a == b);
+        assert_eq!(a, b);
         let new = actual.persisted_params().captured_profile.unwrap();
         assert_ne!(new.floor_db_per_channel, old.floor_db_per_channel);
         assert_eq!(Some(new), reference.persisted_params().captured_profile);

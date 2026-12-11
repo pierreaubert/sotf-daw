@@ -4,7 +4,7 @@ use sotf_audio::engine::{AudioEngine, PlaybackState};
 use std::time::{Duration, Instant};
 
 /// Test: Play to audible latency
-/// Measures how long it takes from play() call to actual audio output
+/// Measures how long it takes from `play()` call to actual audio output
 #[test]
 #[serial]
 fn test_play_to_audible_latency() {
@@ -25,14 +25,13 @@ fn test_play_to_audible_latency() {
         let state = engine.get_state();
         if state.playback_state == PlaybackState::Playing {
             let latency = start.elapsed();
-            println!("Play latency: {:?}", latency);
+            println!("Play latency: {latency:?}");
             // Cold play spins up decode plus the virtual device; allow headroom
             // for loaded parallel runs while still catching real stalls well
             // below the 2s never-transition timeout.
             assert!(
                 latency < Duration::from_millis(1500),
-                "Play transition took too long: {:?}",
-                latency
+                "Play transition took too long: {latency:?}"
             );
             return;
         }
@@ -43,7 +42,7 @@ fn test_play_to_audible_latency() {
 }
 
 /// Test: Pause latency
-/// Measures how long pause() takes to stop audio output
+/// Measures how long `pause()` takes to stop audio output
 #[test]
 #[serial]
 fn test_pause_latency() {
@@ -66,13 +65,13 @@ fn test_pause_latency() {
     let latency = start.elapsed();
 
     assert_eq!(state.playback_state, PlaybackState::Paused);
-    println!("Pause latency: {:?}", latency);
+    println!("Pause latency: {latency:?}");
     // Pause should be nearly instantaneous
     assert!(latency < Duration::from_millis(100));
 }
 
 /// Test: Resume latency
-/// Measures how long resume() takes to restart audio output
+/// Measures how long `resume()` takes to restart audio output
 #[test]
 #[serial]
 fn test_resume_latency() {
@@ -95,11 +94,10 @@ fn test_resume_latency() {
         let state = engine.get_state();
         if state.playback_state == PlaybackState::Playing {
             let latency = start.elapsed();
-            println!("Resume latency: {:?}", latency);
+            println!("Resume latency: {latency:?}");
             assert!(
                 latency < Duration::from_millis(500),
-                "Resume took too long: {:?}",
-                latency
+                "Resume took too long: {latency:?}"
             );
             return;
         }
@@ -110,7 +108,7 @@ fn test_resume_latency() {
 }
 
 /// Test: Stop latency
-/// Measures how long stop() takes to halt playback
+/// Measures how long `stop()` takes to halt playback
 #[test]
 #[serial]
 fn test_stop_latency() {
@@ -130,17 +128,16 @@ fn test_stop_latency() {
     let latency = start.elapsed();
 
     assert_eq!(state.playback_state, PlaybackState::Stopped);
-    println!("Stop latency: {:?}", latency);
+    println!("Stop latency: {latency:?}");
     // Stop involves flushing the buffer, allow up to 1 second
     assert!(
         latency < Duration::from_millis(1500),
-        "Stop took too long: {:?}",
-        latency
+        "Stop took too long: {latency:?}"
     );
 }
 
 /// Test: Seek latency
-/// Measures how long seek() takes to complete
+/// Measures how long `seek()` takes to complete
 #[test]
 #[serial]
 fn test_seek_latency() {
@@ -162,12 +159,11 @@ fn test_seek_latency() {
         let state = engine.get_state();
         if !state.seeking {
             let latency = start.elapsed();
-            println!("Seek latency: {:?}", latency);
+            println!("Seek latency: {latency:?}");
             // Allow up to 3 seconds for seek (includes flush + decode)
             assert!(
                 latency < Duration::from_millis(3000),
-                "Seek took too long: {:?}",
-                latency
+                "Seek took too long: {latency:?}"
             );
             return;
         }
@@ -280,8 +276,7 @@ fn test_underrun_monitoring() {
 
     let underruns_after_play = engine.get_state().underruns;
     println!(
-        "Underruns: initial={}, after_play={}",
-        initial_underruns, underruns_after_play
+        "Underruns: initial={initial_underruns}, after_play={underruns_after_play}"
     );
 
     // With a good buffer config, underruns should be 0
@@ -308,14 +303,14 @@ fn test_rapid_play_pause_cycles() {
     for i in 0..5 {
         let play_result = engine.play(temp_file.path().to_path_buf());
         if play_result.is_err() {
-            println!("Play failed at cycle {}, continuing...", i);
+            println!("Play failed at cycle {i}, continuing...");
             continue;
         }
         std::thread::sleep(Duration::from_millis(200));
 
         let pause_result = engine.pause();
         if pause_result.is_err() {
-            println!("Pause failed at cycle {}, continuing...", i);
+            println!("Pause failed at cycle {i}, continuing...");
             continue;
         }
         std::thread::sleep(Duration::from_millis(200));
@@ -342,7 +337,7 @@ fn test_rapid_seek_cycles() {
 
     // Rapid seeks with more delay between them
     for i in 0..10 {
-        let pos = (i % 5) as f64 * 4.0;
+        let pos = f64::from(i % 5) * 4.0;
         engine.seek(pos).unwrap();
         std::thread::sleep(Duration::from_millis(200));
 
@@ -378,7 +373,7 @@ fn test_volume_change_latency() {
     let latency = start.elapsed();
 
     assert_eq!(state.volume, 0.5);
-    println!("Volume change latency: {:?}", latency);
+    println!("Volume change latency: {latency:?}");
     assert!(latency < Duration::from_millis(50));
 }
 
@@ -405,7 +400,7 @@ fn test_mute_latency() {
     let latency = start.elapsed();
 
     assert!(state.muted);
-    println!("Mute latency: {:?}", latency);
+    println!("Mute latency: {latency:?}");
     assert!(latency < Duration::from_millis(50));
 
     // Test unmute
@@ -417,7 +412,7 @@ fn test_mute_latency() {
     let latency = start.elapsed();
 
     assert!(!state.muted);
-    println!("Unmute latency: {:?}", latency);
+    println!("Unmute latency: {latency:?}");
     assert!(latency < Duration::from_millis(50));
 }
 

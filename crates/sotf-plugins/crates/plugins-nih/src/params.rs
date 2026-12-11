@@ -1,4 +1,4 @@
-//! Dynamic parameter bridge between ParamSpec and nih-plug's Params trait.
+//! Dynamic parameter bridge between `ParamSpec` and nih-plug's Params trait.
 
 use nih_plug::prelude::*;
 use nih_plug::wrapper::state::{ParamValue as NativeParamValue, PluginState};
@@ -86,7 +86,7 @@ mod aae_solo_tests;
 #[path = "params_ordered_pair_tests.rs"]
 mod ordered_pair_tests;
 
-/// Dynamic nih-plug Params implementation built from ParamSpec metadata.
+/// Dynamic nih-plug Params implementation built from `ParamSpec` metadata.
 pub struct DynamicParams {
     float_params: Vec<FloatParam>,
     bool_params: Vec<BoolParam>,
@@ -113,7 +113,7 @@ pub struct DynamicParams {
     /// Ambisonics custom-geometry carrier with staged restore.
     /// Pending geometry commits only after a candidate DSP initializes.
     ambisonics_custom_state: Option<Mutex<ambisonics_custom::AmbisonicsCustomRestoreState>>,
-    /// Set during state migration when a saved BandSplit count must agree with
+    /// Set during state migration when a saved `BandSplit` count must agree with
     /// the selected CLAP output layout before constructing the DSP instance.
     band_split_layout_restore_pending: AtomicBool,
     /// Crossover has a fixed native schema whose dormant controls do not all
@@ -137,7 +137,7 @@ pub struct DynamicParams {
     convolution_scalar_revisions: HashMap<usize, Arc<AtomicU64>>,
     /// Hiss captured-profile schema flag.
     hiss_schema: bool,
-    /// True for the SpeechDenoiser schema; gates Speech restore preflight.
+    /// True for the `SpeechDenoiser` schema; gates Speech restore preflight.
     speech_schema: bool,
     /// Native upmixer state loads stage active snapshots until host reactivation.
     upmixer_schema: bool,
@@ -579,7 +579,7 @@ fn native_eq_choice_labels(id: &str) -> Option<&'static [&'static str]> {
 
 /// Canonical Speech model labels from the DSP choice spec.
 ///
-/// Queries the facade `speech_denoiser` ParamSpec for the `model`
+/// Queries the facade `speech_denoiser` `ParamSpec` for the `model`
 /// choice labels so NIH display text tracks the single DSP source of
 /// truth without a second hardcoded table.
 fn speech_model_choice_labels() -> Option<&'static [&'static str]> {
@@ -646,6 +646,7 @@ fn native_eq_pair_parameter_info(
 /// Pair edits remain a draft until `stereo_pairs_apply` requests a candidate
 /// rebuild on the control thread.
 #[doc(hidden)]
+#[must_use]
 pub fn native_eq_pair_route_param_infos() -> Vec<BridgedParamInfo> {
     use BridgedParamKind::{Bool, Int};
 
@@ -787,7 +788,7 @@ fn eq_pair_state_values(route: &EqPairRoute) -> BTreeMap<String, NativeParamValu
             .pairs
             .get(slot)
             .copied()
-            .unwrap_or([0, if slot == 0 { 1 } else { 0 }]);
+            .unwrap_or([0, usize::from(slot == 0)]);
         values.insert(
             format!("stereo_pair_{slot}_first"),
             NativeParamValue::I32(pair[0] as i32),
@@ -871,6 +872,7 @@ pub fn migrate_eq_native_state(state: &mut PluginState) {
 /// `filter_state` runs and the host must retry on a control thread. The
 /// check itself performs no allocation, locking, or mutation.
 #[doc(hidden)]
+#[must_use]
 pub fn eq_state_restore_allows_audio_thread(state: &PluginState) -> bool {
     let _ = state;
     false
@@ -885,6 +887,7 @@ pub fn eq_state_restore_allows_audio_thread(state: &PluginState) -> bool {
 /// guard. The check itself performs no allocation, locking, or
 /// mutation.
 #[doc(hidden)]
+#[must_use]
 pub fn speech_state_restore_allows_audio_thread(state: &PluginState) -> bool {
     let _ = state;
     false
@@ -920,6 +923,7 @@ pub fn migrate_linear_phase_eq_state(state: &mut PluginState) {
 
 /// Refuse legacy migration or invalid mode types before audio-thread mutation.
 #[doc(hidden)]
+#[must_use]
 pub fn linear_phase_eq_state_restore_allows_audio_thread(state: &PluginState) -> bool {
     matches!(
         state.params.get("accuracy_mode"),
@@ -928,6 +932,7 @@ pub fn linear_phase_eq_state_restore_allows_audio_thread(state: &PluginState) ->
 }
 
 impl DynamicParams {
+    #[must_use]
     pub fn from_infos(infos: &[BridgedParamInfo]) -> Arc<Self> {
         Self::from_infos_for_plugin("", infos)
     }
@@ -937,6 +942,7 @@ impl DynamicParams {
     /// DynamicEQ's shelf shape and slope are visible manual controls, but they are only applied
     /// when the host reinitializes its prepared DSP instance.
     #[doc(hidden)]
+    #[must_use]
     pub fn from_infos_for_plugin(plugin_type: &str, infos: &[BridgedParamInfo]) -> Arc<Self> {
         Self::build_from_infos(plugin_type, infos, false)
     }
@@ -948,6 +954,7 @@ impl DynamicParams {
     /// or effective solo value enables a control. This preserves event order,
     /// echoed writes, host-visible state, and effective DSP exclusivity.
     #[doc(hidden)]
+    #[must_use]
     pub fn from_infos_for_native_plugin(
         plugin_type: &str,
         infos: &[BridgedParamInfo],
@@ -1877,22 +1884,19 @@ impl DynamicParams {
         // the user's correction and must be allowed to replace that pending
         // restore instead of being shadowed by it forever.
         let (route, publish_draft) = if apply_requested {
-            match self.eq_pair_draft_route() {
-                Ok(route) => (route, true),
-                Err(_) => {
-                    // An unusable draft (duplicate channels, empty enabled
-                    // route) consumes the Apply command and defers to the
-                    // committed route instead of failing activation.
-                    self.reset_eq_pair_apply_command();
-                    let fallback = committed
-                        .clone()
-                        .filter(|route| route_fits(route))
-                        .unwrap_or(EqPairRoute {
-                            enabled: false,
-                            pairs: Vec::new(),
-                        });
-                    return Ok((fallback, false, false));
-                }
+            if let Ok(route) = self.eq_pair_draft_route() { (route, true) } else {
+                // An unusable draft (duplicate channels, empty enabled
+                // route) consumes the Apply command and defers to the
+                // committed route instead of failing activation.
+                self.reset_eq_pair_apply_command();
+                let fallback = committed
+                    .clone()
+                    .filter(|route| route_fits(route))
+                    .unwrap_or(EqPairRoute {
+                        enabled: false,
+                        pairs: Vec::new(),
+                    });
+                return Ok((fallback, false, false));
             }
         } else if let Some(route) = restored {
             (route, true)
@@ -2024,7 +2028,7 @@ impl DynamicParams {
                 .pairs
                 .get(slot)
                 .copied()
-                .unwrap_or([0, if slot == 0 { 1 } else { 0 }]);
+                .unwrap_or([0, usize::from(slot == 0)]);
             set_int(&format!("stereo_pair_{slot}_first"), pair[0] as i32);
             set_int(&format!("stereo_pair_{slot}_second"), pair[1] as i32);
         }
@@ -2333,11 +2337,9 @@ impl DynamicParams {
                                 scalar.float_index == float_index
                                     && scalar.published_revision == Some(current_revision)
                             })
-                        })
-                        .map(|scalar| scalar.previous_value)
-                        .unwrap_or_else(|| {
+                        }).map_or_else(|| {
                             self.float_params[float_index].unmodulated_plain_value()
-                        });
+                        }, |scalar| scalar.previous_value);
                     ConvolutionScalarRollback {
                         float_index,
                         previous_value,
@@ -2621,8 +2623,7 @@ impl DynamicParams {
             Ok(None) => {
                 let generation = snapshot
                     .try_status()
-                    .map(|status| status.generation)
-                    .unwrap_or(0);
+                    .map_or(0, |status| status.generation);
                 if let Some(state) = &self.hiss_profile_state
                     && let Ok(mut state) = state.lock()
                     && state.pending_restore.is_none()
@@ -2662,9 +2663,9 @@ impl DynamicParams {
             !entry.realtime && !entry.requires_restart
         }) {
             let bits = match entry.kind {
-                ParamKind::Float => self.float_params[entry.index].value().to_bits() as u64,
+                ParamKind::Float => u64::from(self.float_params[entry.index].value().to_bits()),
                 ParamKind::Bool => u64::from(self.bool_params[entry.index].value()),
-                ParamKind::Int => self.int_params[entry.index].value() as u32 as u64,
+                ParamKind::Int => u64::from(self.int_params[entry.index].value() as u32),
             };
             fingerprint ^= bits;
             fingerprint = fingerprint.wrapping_mul(0x100_0000_01b3);
@@ -3415,9 +3416,9 @@ impl DynamicParams {
                 continue;
             }
             let bits = match entry.kind {
-                ParamKind::Float => self.float_params[entry.index].value().to_bits() as u64,
+                ParamKind::Float => u64::from(self.float_params[entry.index].value().to_bits()),
                 ParamKind::Bool => u64::from(self.bool_params[entry.index].value()),
-                ParamKind::Int => self.int_params[entry.index].value() as u32 as u64,
+                ParamKind::Int => u64::from(self.int_params[entry.index].value() as u32),
             };
             fingerprint ^= bits;
             fingerprint = fingerprint.wrapping_mul(0x100_0000_01b3);
@@ -3428,7 +3429,7 @@ impl DynamicParams {
             // native controls are realtime for smoothed IIR families.
             for id in ["frequency", "frequency_2", "frequency_3"] {
                 if let Some(ParameterValue::Float(value)) = self.value(id) {
-                    fingerprint ^= value.to_bits() as u64;
+                    fingerprint ^= u64::from(value.to_bits());
                     fingerprint = fingerprint.wrapping_mul(0x100_0000_01b3);
                 }
             }
@@ -3547,7 +3548,7 @@ impl DynamicParams {
         matches!(entry.kind, ParamKind::Bool).then(|| &self.bool_params[entry.index])
     }
 
-    /// Build the construction-sized LinearPhaseEQ configuration represented by
+    /// Build the construction-sized `LinearPhaseEQ` configuration represented by
     /// NIH's non-automatable parameters, including per-band stereo placement.
     /// Placement indices follow the public plugin schema
     /// (`BAND_PLACEMENT_OPTIONS`): 0 inherits the legacy route and serializes
@@ -3864,8 +3865,7 @@ unsafe impl Params for DynamicParams {
         let path = state
             .pending
             .as_ref()
-            .map(|pending| pending.ir_path.as_deref())
-            .unwrap_or(state.committed_ir_path.as_deref())
+            .map_or(state.committed_ir_path.as_deref(), |pending| pending.ir_path.as_deref())
             .and_then(Path::to_str)
             .unwrap_or_default();
         let resource = serde_json::json!({ "version": 1, "path": path });
@@ -3933,17 +3933,14 @@ unsafe impl Params for DynamicParams {
                 && let Some(state) = &self.hiss_profile_state
                 && let Ok(mut state) = state.lock()
             {
-                match hiss_profile::decode_hiss_field(encoded, hiss_profile::HISS_NATIVE_CHANNELS) {
-                    Ok((generation, profile)) => {
-                        state.pending_restore = Some(profile);
-                        state.pending_generation = Some(generation);
-                        state.invalid_restore = false;
-                    }
-                    Err(_) => {
-                        state.pending_restore = None;
-                        state.pending_generation = None;
-                        state.invalid_restore = true;
-                    }
+                if let Ok((generation, profile)) = hiss_profile::decode_hiss_field(encoded, hiss_profile::HISS_NATIVE_CHANNELS) {
+                    state.pending_restore = Some(profile);
+                    state.pending_generation = Some(generation);
+                    state.invalid_restore = false;
+                } else {
+                    state.pending_restore = None;
+                    state.pending_generation = None;
+                    state.invalid_restore = true;
                 }
             }
         }
@@ -3955,17 +3952,14 @@ unsafe impl Params for DynamicParams {
             {
                 match serialized.get(ambisonics_custom::ambisonics_custom_state_field()) {
                     Some(encoded) => {
-                        match ambisonics_custom::decode_ambisonics_custom_field(encoded) {
-                            Ok(geometry) => {
-                                state.pending_restore = Some(geometry);
-                                state.invalid_restore = false;
-                                state.missing_field = false;
-                            }
-                            Err(_) => {
-                                state.pending_restore = None;
-                                state.invalid_restore = true;
-                                state.missing_field = false;
-                            }
+                        if let Ok(geometry) = ambisonics_custom::decode_ambisonics_custom_field(encoded) {
+                            state.pending_restore = Some(geometry);
+                            state.invalid_restore = false;
+                            state.missing_field = false;
+                        } else {
+                            state.pending_restore = None;
+                            state.invalid_restore = true;
+                            state.missing_field = false;
                         }
                     }
                     // A fieldless Ambisonics state is explicit absence,

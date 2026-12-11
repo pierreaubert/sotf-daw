@@ -54,6 +54,7 @@ pub const REFERENCE_LEVEL_DBFS: f32 = DEFAULT_REFERENCE_LEVEL_DBFS;
 /// Shared `model` parameter spec for the analog family.
 ///
 /// `default` is a model id (0..5); unknown defaults fall back to Harmonics.
+#[must_use]
 pub const fn model_param_spec(default: u32, group: &'static str) -> ParamSpec {
     let max = MODEL_NAMES.len() as u32 - 1;
     let safe = if default > max { 0 } else { default } as usize;
@@ -63,6 +64,7 @@ pub const fn model_param_spec(default: u32, group: &'static str) -> ParamSpec {
 }
 
 /// Shared `drive` parameter spec (dB, −60..+36).
+#[must_use]
 pub const fn drive_param_spec(group: &'static str) -> ParamSpec {
     ParamSpec::float(
         "Analog Drive",
@@ -78,6 +80,7 @@ pub const fn drive_param_spec(group: &'static str) -> ParamSpec {
 }
 
 /// Shared `color` (amount) parameter spec (0..1, displayed as %).
+#[must_use]
 pub const fn color_param_spec(group: &'static str) -> ParamSpec {
     ParamSpec::float(
         "Analog Color",
@@ -94,6 +97,7 @@ pub const fn color_param_spec(group: &'static str) -> ParamSpec {
 }
 
 /// Shared `character` parameter spec (0..1, displayed as %).
+#[must_use]
 pub const fn character_param_spec(group: &'static str) -> ParamSpec {
     ParamSpec::float(
         "Analog Character",
@@ -110,6 +114,7 @@ pub const fn character_param_spec(group: &'static str) -> ParamSpec {
 }
 
 /// Shared output-trim parameter spec (dB, −24..+24).
+#[must_use]
 pub const fn output_trim_param_spec(group: &'static str) -> ParamSpec {
     ParamSpec::float(
         "Analog Trim",
@@ -148,6 +153,7 @@ pub struct AnalogColorStage {
 
 impl AnalogColorStage {
     /// Build a Harmonics stage; call [`prepare`](Self::prepare) before use.
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         let channels = channels.max(1);
         Self {
@@ -260,11 +266,13 @@ impl AnalogColorStage {
     }
 
     /// Currently selected model id.
+    #[must_use]
     pub fn model_id(&self) -> u32 {
         self.model.model_id()
     }
 
     /// Currently selected model name.
+    #[must_use]
     pub fn model_name(&self) -> &'static str {
         MODEL_NAMES
             .get(self.model_id() as usize)
@@ -406,6 +414,7 @@ impl AnalogColorStage {
     }
 
     /// Additional latency introduced by the prepared model, in samples.
+    #[must_use]
     pub fn latency_samples(&self) -> usize {
         self.model.latency_samples()
     }

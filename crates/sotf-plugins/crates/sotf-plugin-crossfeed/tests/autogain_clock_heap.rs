@@ -76,7 +76,7 @@ fn cold_meter_intervals_controls_and_reset_have_no_heap_activity() {
             plugin.initialize(f64::from(rate)).unwrap();
             let mut buffer: Vec<_> = (0..8193)
                 .flat_map(|frame| {
-                    let sample = (std::f64::consts::TAU * 997.0 * frame as f64 / f64::from(rate))
+                    let sample = (std::f64::consts::TAU * 997.0 * f64::from(frame) / f64::from(rate))
                         .sin() as f32
                         * 0.1;
                     [sample, -0.5 * sample]

@@ -23,6 +23,7 @@ pub struct DriverConfig {
 
 impl DriverConfig {
     /// A request that leaves every driver setting unchanged.
+    #[must_use]
     pub const fn keep_current() -> Self {
         Self {
             sample_rate: 0,
@@ -32,6 +33,7 @@ impl DriverConfig {
     }
 
     /// Create a complete configuration request.
+    #[must_use]
     pub const fn new(sample_rate: u32, buffer_frames: u32, channel_count: u32) -> Self {
         Self {
             sample_rate,
@@ -41,6 +43,7 @@ impl DriverConfig {
     }
 
     /// Request a specific sample rate while preserving all other settings.
+    #[must_use]
     pub const fn with_sample_rate(sample_rate: u32) -> Self {
         Self {
             sample_rate,
@@ -49,6 +52,7 @@ impl DriverConfig {
     }
 
     /// Request a specific buffer size while preserving all other settings.
+    #[must_use]
     pub const fn with_buffer_frames(buffer_frames: u32) -> Self {
         Self {
             buffer_frames,
@@ -57,6 +61,7 @@ impl DriverConfig {
     }
 
     /// Request a specific channel count while preserving all other settings.
+    #[must_use]
     pub const fn with_channel_count(channel_count: u32) -> Self {
         Self {
             channel_count,
@@ -65,6 +70,7 @@ impl DriverConfig {
     }
 
     /// Resolve the sample-rate request against the current value.
+    #[must_use]
     pub const fn sample_rate_or(self, current: u32) -> u32 {
         if self.sample_rate == 0 {
             current
@@ -74,6 +80,7 @@ impl DriverConfig {
     }
 
     /// Resolve the buffer-size request against the current value.
+    #[must_use]
     pub const fn buffer_frames_or(self, current: u32) -> u32 {
         if self.buffer_frames == 0 {
             current
@@ -83,6 +90,7 @@ impl DriverConfig {
     }
 
     /// Resolve the channel-count request against the current value.
+    #[must_use]
     pub const fn channel_count_or(self, current: u32) -> u32 {
         if self.channel_count == 0 {
             current

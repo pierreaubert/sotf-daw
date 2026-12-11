@@ -70,7 +70,7 @@ fn small_surround_first_process_and_reset_have_no_heap_activity() {
                 let input = vec![0.003; 8_193 * 2];
                 let mut output = vec![0.0; 8_193 * plugin.output_channels()];
                 let (plugin, input, output) = std::thread::spawn(move || {
-                    let (_, counts) = measure_heap(|| {
+                    let ((), counts) = measure_heap(|| {
                         for _ in 0..2 {
                             assert_eq!(
                                 plugin
@@ -119,7 +119,7 @@ fn oversized_cold_process_after_control_updates_and_reset_has_no_heap_activity()
             let smoothing_id = ParameterId::from("auto_gain_smoothing_ms");
             let (plugin, setter_counts) = std::thread::spawn(move || {
                 let context = ProcessContext::new(rate, frames);
-                let (_, heap) = measure_heap(|| {
+                let ((), heap) = measure_heap(|| {
                     for _ in 0..4 {
                         assert_eq!(
                             plugin.process(&input, &mut output, &context).unwrap(),
@@ -130,34 +130,34 @@ fn oversized_cold_process_after_control_updates_and_reset_has_no_heap_activity()
                 assert_eq!(heap, (0, 0), "cold enabled={enabled}, rate={rate}");
                 // Public setter cache work is deliberately measured separately;
                 // only the immediately following audio process has a zero-heap gate.
-                let (_, enabled_counts) = measure_heap(|| {
+                let ((), enabled_counts) = measure_heap(|| {
                     plugin
                         .set_parameter(enabled_id.clone(), ParameterValue::Bool(true))
-                        .unwrap()
+                        .unwrap();
                 });
-                let (_, heap) = measure_heap(|| {
+                let ((), heap) = measure_heap(|| {
                     for _ in 0..4 {
                         plugin.process(&input, &mut output, &context).unwrap();
                     }
                 });
                 assert_eq!(heap, (0, 0), "immediately after prepared enable");
-                let (_, max_counts) = measure_heap(|| {
+                let ((), max_counts) = measure_heap(|| {
                     plugin
                         .set_parameter(max_id.clone(), ParameterValue::Float(9.0))
-                        .unwrap()
+                        .unwrap();
                 });
-                let (_, smoothing_counts) = measure_heap(|| {
+                let ((), smoothing_counts) = measure_heap(|| {
                     plugin
                         .set_parameter(smoothing_id.clone(), ParameterValue::Float(250.0))
-                        .unwrap()
+                        .unwrap();
                 });
-                let (_, heap) = measure_heap(|| {
+                let ((), heap) = measure_heap(|| {
                     for _ in 0..4 {
                         plugin.process(&input, &mut output, &context).unwrap();
                     }
                 });
                 assert_eq!(heap, (0, 0), "after max/smoothing update");
-                let (_, heap) = measure_heap(|| {
+                let ((), heap) = measure_heap(|| {
                     loop {
                         let result = plugin
                             .drain(&mut tail, &ProcessContext::new(rate, 0))
@@ -168,7 +168,7 @@ fn oversized_cold_process_after_control_updates_and_reset_has_no_heap_activity()
                     }
                 });
                 assert_eq!(heap, (0, 0), "drain after meter refresh");
-                let (_, heap) = measure_heap(|| {
+                let ((), heap) = measure_heap(|| {
                     plugin.reset();
                     for _ in 0..4 {
                         plugin.process(&input, &mut output, &context).unwrap();

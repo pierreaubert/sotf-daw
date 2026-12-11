@@ -212,7 +212,7 @@ fn native_drain_matches_direct_convolution_including_final_tap() {
                 let correct_audio = output.iter().enumerate().all(|(i, &actual)| {
                     let expected = i.checked_sub(latency * 3).map_or(0.0, |index| {
                         let wet = direct.get(index).copied().unwrap_or(0.0);
-                        let dry = input.get(index).copied().map(f64::from).unwrap_or(0.0);
+                        let dry = input.get(index).copied().map_or(0.0, f64::from);
                         wet * f64::from(mix) * 10.0_f64.powf(f64::from(gain_db) / 20.0)
                             + dry * f64::from(1.0 - mix)
                     });
@@ -328,7 +328,7 @@ fn cold_process_and_continuation_do_not_allocate_or_free() {
     let mut input = [0.0; 17];
     let mut destination = [0.0; 257];
     let counts = std::thread::spawn(move || {
-        let (_, counts) = heap_counts(|| {
+        let ((), counts) = heap_counts(|| {
             plugin
                 .process_in_place(&mut input, &ProcessContext::new(48_000, 17))
                 .unwrap();
@@ -495,7 +495,7 @@ fn active_backends_drain_and_reset_without_cold_heap_operations() {
                     .unwrap();
             }
             let counts = std::thread::spawn(move || {
-                let (_, counts) = heap_counts(|| {
+                let ((), counts) = heap_counts(|| {
                     if !first_drain {
                         plugin
                             .process_in_place(&mut input, &ProcessContext::new(48_000, 17))

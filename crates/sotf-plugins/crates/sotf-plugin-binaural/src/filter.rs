@@ -29,11 +29,10 @@ pub fn ir_to_freq(
 
     if max_val > 0.9 {
         log::warn!(
-            "[BinauralDecoder] HRTF IR peak is very high: {:.4} (near 0dBFS). This might cause clipping.",
-            max_val
+            "[BinauralDecoder] HRTF IR peak is very high: {max_val:.4} (near 0dBFS). This might cause clipping."
         );
     } else {
-        log::debug!("[BinauralDecoder] HRTF IR peak: {:.4}", max_val);
+        log::debug!("[BinauralDecoder] HRTF IR peak: {max_val:.4}");
     }
 
     // Real FFT: N real -> N/2+1 complex

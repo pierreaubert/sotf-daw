@@ -99,7 +99,7 @@ fn main() {
         }
     };
     let total_frames = samples.len() / in_channels;
-    let duration_s = total_frames as f64 / sample_rate as f64;
+    let duration_s = total_frames as f64 / f64::from(sample_rate);
     println!("  Duration:    {duration_s:.2} s ({total_frames} frames)");
 
     // ── Load config ─────────────────────────────────────────────────────
@@ -147,7 +147,7 @@ fn main() {
     let latency = plugin.latency_samples();
     println!(
         "  Latency: {latency} samples ({:.2} ms)",
-        latency as f64 * 1000.0 / sample_rate as f64
+        latency as f64 * 1000.0 / f64::from(sample_rate)
     );
     println!("  Output channels: {out_channels}");
 
@@ -165,7 +165,7 @@ fn main() {
     // ── Write output WAV ────────────────────────────────────────────────
     let output_path = cli.output.unwrap_or_else(|| {
         let stem = cli.input.file_stem().unwrap_or_default().to_string_lossy();
-        cli.input.with_file_name(format!("{}_upmixed.wav", stem))
+        cli.input.with_file_name(format!("{stem}_upmixed.wav"))
     });
 
     let out_spec = hound::WavSpec {

@@ -44,7 +44,7 @@ pub struct BiquadFilterConfig {
     pub filter_type: String,
     pub freq: f64,
     pub q: f64,
-    /// Gain in dB for Biquad and WarpedBiquad. For the legacy Kautz fallback
+    /// Gain in dB for Biquad and `WarpedBiquad`. For the legacy Kautz fallback
     /// (empty `kautz_sections`), this serialized field is used as a linear
     /// modal weight. Its historical name and value are retained for preset
     /// compatibility; it is not converted from dB on that path.
@@ -90,9 +90,9 @@ pub struct EqPluginParams {
 /// Stores per-stage old and new coefficients so all biquad stages transition
 /// smoothly, not just the first one (fixes glitch for order > 2 bands).
 pub(super) struct BandTransition {
-    /// Old coefficients for each stage (len = num_stages for this band).
+    /// Old coefficients for each stage (len = `num_stages` for this band).
     pub(super) old_coeffs_per_channel: Vec<Vec<BiquadCoefficients>>,
-    /// New coefficients for each stage (len = num_stages for this band).
+    /// New coefficients for each stage (len = `num_stages` for this band).
     pub(super) new_coeffs_per_channel: Vec<Vec<BiquadCoefficients>>,
     pub(super) samples_remaining: usize,
     pub(super) total_samples: usize,

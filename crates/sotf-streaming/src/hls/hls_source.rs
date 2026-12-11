@@ -70,6 +70,7 @@ impl HlsSource {
     }
 
     /// Best-effort format hint for the media segments.
+    #[must_use]
     pub fn format_hint(&self) -> Option<String> {
         self.format_hint.clone()
     }

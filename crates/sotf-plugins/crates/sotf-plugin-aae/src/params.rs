@@ -4,9 +4,9 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Choice label constants
-//! - Serializable state (AaePluginParams struct with serde defaults)
+//! - Serializable state (`AaePluginParams` struct with serde defaults)
 //!
-//! Adding a parameter: add to PARAMS, add field to AaePluginParams, add match arms.
+//! Adding a parameter: add to PARAMS, add field to `AaePluginParams`, add match arms.
 //! Nothing else needs to change.
 
 sotf_host::serde_param_default! {

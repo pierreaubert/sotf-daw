@@ -136,7 +136,7 @@ fn spectral_drain_matches_independent_windowed_circular_convolution_and_freezes_
                                 let source_frame = start + k as isize;
                                 if source_frame >= 0 && (source_frame as usize) < source.len() {
                                     sample +=
-                                        gain * source[source_frame as usize] as f64 * window[k];
+                                        gain * f64::from(source[source_frame as usize]) * window[k];
                                 }
                             }
                             expected[(start + N as isize + j as isize) as usize] +=
@@ -145,7 +145,7 @@ fn spectral_drain_matches_independent_windowed_circular_convolution_and_freezes_
                     }
                     for (frame, (&actual, &expected)) in output.iter().zip(&expected).enumerate() {
                         assert!(
-                            (actual as f64 - expected).abs() < 2e-6,
+                            (f64::from(actual) - expected).abs() < 2e-6,
                             "algorithm={algorithm},rate={rate},length={length},callback={callback},capacity={capacity},frame={frame}: {actual} != {expected}"
                         );
                     }
@@ -204,16 +204,16 @@ fn gsc_drain_matches_fractional_delay_and_nonzero_last_learned_tap() {
                     let aligned = |n: usize| -> f64 {
                         let whole = delay.floor() as usize;
                         let fraction = f64::from(delay.fract());
-                        let a = n
+                        let a = f64::from(n
                             .checked_sub(whole)
                             .and_then(|j| source.get(j))
                             .copied()
-                            .unwrap_or(0.0) as f64;
-                        let b = n
+                            .unwrap_or(0.0));
+                        let b = f64::from(n
                             .checked_sub(whole + 1)
                             .and_then(|j| source.get(j))
                             .copied()
-                            .unwrap_or(0.0) as f64;
+                            .unwrap_or(0.0));
                         (1.0 - fraction) * a + fraction * b
                     };
                     for (frame, &actual) in output.iter().enumerate().skip(length) {
@@ -222,7 +222,7 @@ fn gsc_drain_matches_fractional_delay_and_nonzero_last_learned_tap() {
                         let expected = 0.5 * aligned(frame)
                             - detector[2] * (0.25 * blocked - 0.125 * previous);
                         assert!(
-                            (actual as f64 - expected).abs() < 2e-6,
+                            (f64::from(actual) - expected).abs() < 2e-6,
                             "rate={rate},delay={delay},length={length},capacity={capacity},frame={frame}: {actual} != {expected}"
                         );
                     }

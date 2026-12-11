@@ -905,7 +905,7 @@ fn test_smoothed_output_bounded_between_old_and_new() {
 
     // All output samples should be finite
     for (i, &s) in buf.iter().enumerate() {
-        assert!(s.is_finite(), "sample {} not finite: {}", i, s);
+        assert!(s.is_finite(), "sample {i} not finite: {s}");
     }
 }
 
@@ -994,7 +994,7 @@ fn test_oversampling_2x_processes_audio() {
 
     // All output samples must be finite
     for (i, &s) in signal.iter().enumerate() {
-        assert!(s.is_finite(), "sample {} not finite: {}", i, s);
+        assert!(s.is_finite(), "sample {i} not finite: {s}");
     }
     assert!(
         p.oversampler.is_some(),
@@ -1033,7 +1033,7 @@ fn test_oversampling_4x_processes_audio() {
     }
 
     for (i, &s) in signal.iter().enumerate() {
-        assert!(s.is_finite(), "sample {} not finite: {}", i, s);
+        assert!(s.is_finite(), "sample {i} not finite: {s}");
     }
 }
 
@@ -1103,7 +1103,7 @@ fn test_oversampling_reset_clears_state() {
         );
     }
     for (i, &s) in silence.iter().enumerate() {
-        assert!(s.abs() < 1e-6, "sample {} not silent after reset: {}", i, s);
+        assert!(s.abs() < 1e-6, "sample {i} not silent after reset: {s}");
     }
 }
 
@@ -1167,8 +1167,7 @@ fn test_allpass_in_band_template() {
     if let ParamType::Choice { labels, .. } = filter_type_spec.param_type {
         assert!(
             labels.contains(&"AllPass"),
-            "AllPass must be in BAND_TEMPLATE filter type choices; found: {:?}",
-            labels
+            "AllPass must be in BAND_TEMPLATE filter type choices; found: {labels:?}"
         );
     } else {
         panic!("filter_type param should be a Choice type");
@@ -1306,9 +1305,7 @@ fn test_multi_stage_transition_output_is_finite() {
     for (i, &s) in buf.iter().enumerate() {
         assert!(
             s.is_finite(),
-            "sample {} not finite during 4th-order transition: {}",
-            i,
-            s
+            "sample {i} not finite during 4th-order transition: {s}"
         );
     }
 }
@@ -1560,8 +1557,7 @@ fn test_set_parameter_out_of_range_band_index_does_not_panic() {
     );
     assert!(
         result.is_ok(),
-        "out-of-range band should not panic/error: {:?}",
-        result
+        "out-of-range band should not panic/error: {result:?}"
     );
 }
 
@@ -2006,12 +2002,7 @@ fn high_order_bandwidth_and_phase_types_preserve_user_q() {
             let probe_hz = 1_500.0;
             let low_response: f64 = low_q.iter().map(|stage| stage.log_result(probe_hz)).sum();
             let high_response: f64 = high_q.iter().map(|stage| stage.log_result(probe_hz)).sum();
-            if filter_type != BiquadFilterType::AllPass {
-                assert!(
-                    (low_response - high_response).abs() > 0.05,
-                    "{filter_type:?} order {order} Q must change off-center magnitude"
-                );
-            } else {
+            if filter_type == BiquadFilterType::AllPass {
                 let mut low_q = low_q;
                 let mut high_q = high_q;
                 let mut impulse_low = vec![0.0; 64];
@@ -2040,6 +2031,11 @@ fn high_order_bandwidth_and_phase_types_preserve_user_q() {
                 assert!(
                     phase_impulse_delta > 0.01,
                     "all-pass Q must change phase response"
+                );
+            } else {
+                assert!(
+                    (low_response - high_response).abs() > 0.05,
+                    "{filter_type:?} order {order} Q must change off-center magnitude"
                 );
             }
         }
@@ -2683,8 +2679,7 @@ fn test_parametric_adapter_parameter_roundtrip() {
     let got = plugin.get_parameter(&ParameterId::from("band_0_gain"));
     assert!(
         matches!(got, Some(ParameterValue::Float(v)) if (v - (-6.0)).abs() < 0.01),
-        "band gain round-trip drift: {:?}",
-        got
+        "band gain round-trip drift: {got:?}"
     );
 }
 
@@ -2731,8 +2726,7 @@ fn test_parametric_adapter_filter_update_changes_output() {
         .sum();
     assert!(
         diff > 0.1,
-        "Changing filter parameters should produce different output: diff={}",
-        diff
+        "Changing filter parameters should produce different output: diff={diff}"
     );
 }
 

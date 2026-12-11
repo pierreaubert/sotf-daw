@@ -1,6 +1,6 @@
 //! AUD145 public Warped-family and Kautz impulse captures.
 //!
-//! These invoke EqPlugin directly and write complete single-channel output
+//! These invoke `EqPlugin` directly and write complete single-channel output
 //! vectors for the independent analog/polynomial references.
 
 // Rust guideline compliant 2026-02-21
@@ -221,7 +221,7 @@ fn omitted_kautz_sections_preserve_legacy_linear_weight_across_json_restore() {
     let saved = serde_json::to_string(&legacy_params).expect("serialize legacy Kautz settings");
     let restored: EqPluginParams = serde_json::from_str(&saved).expect("restore legacy settings");
     assert_eq!(restored.filters[0].db_gain, -2.0);
-    assert!(restored.filters[0].kautz_sections.is_empty());
+    assert_eq!(restored.filters[0].kautz_sections, [] as [sotf_plugin_eq::KautzSectionConfig; 0]);
 
     let mut fallback = public_plugin(sample_rate, restored.filters[0].clone());
     let mut explicit_weight = public_plugin(

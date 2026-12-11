@@ -263,8 +263,7 @@ fn build_segments(
 
         let next_event_frame = events
             .get(event_index)
-            .map(|event| start_frame + event.relative_frame)
-            .unwrap_or(end_frame);
+            .map_or(end_frame, |event| start_frame + event.relative_frame);
         let frames = max_block_frames
             .min(end_frame - current_frame)
             .min(next_event_frame.saturating_sub(current_frame));

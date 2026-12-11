@@ -1,19 +1,19 @@
 //! Mackie Control Universal (MCU) protocol: first-class surface support.
 //!
-//! Wire map verified against the TouchMCU protocol writeup (reverse
+//! Wire map verified against the `TouchMCU` protocol writeup (reverse
 //! engineered against MCU Pro firmware, cross-checked with the Logic
 //! Control lineage) and a hardware-mapped MCU MIDI table:
 //! - Buttons and button LEDs: Note On (velocity 127)/Note Off on channel 0.
 //! - Faders (8 strips + master): Pitch Bend on channels 0-8, full 14-bit.
-//! - VPot rotation: CC 16-23, sign-magnitude relative (+1 CW .. -1 CCW,
+//! - `VPot` rotation: CC 16-23, sign-magnitude relative (+1 CW .. -1 CCW,
 //!   wider magnitudes likely encode acceleration but are untested).
-//! - VPot LED rings: CC 48-55, `0LMMVVVV` (center LED, mode, position).
-//! - Jog wheel: CC 60, same relative encoding as VPots.
+//! - `VPot` LED rings: CC 48-55, `0LMMVVVV` (center LED, mode, position).
+//! - Jog wheel: CC 60, same relative encoding as `VPots`.
 //! - Time display: CC 64-73 (10 digits, right-to-left) plus assignment
 //!   CC 74-75, using the 6-bit special-ASCII table with bit 6 as the
 //!   decimal-point flag.
 //! - Meters: Channel Pressure on channel 0, value `(strip << 4) | level`.
-//! - LCD: SysEx `F0 00 00 66 14 12 <offset> <text> F7`, 2 rows x 56 chars.
+//! - LCD: `SysEx` `F0 00 00 66 14 12 <offset> <text> F7`, 2 rows x 56 chars.
 //! - Host commands: handshake (0x00-0x03), backlight (0x0B), touchless
 //!   faders (0x0C), touch sensitivity (0x0E), meter modes (0x20-0x21),
 //!   all-LEDs-off (0x62), reset (0x63), faders-to-minimum (0x61).
@@ -28,9 +28,9 @@ use serde::{Deserialize, Serialize};
 
 /// MIDI channel (0-based) carrying all MCU traffic.
 pub const CHANNEL: u8 = 0;
-/// First VPot rotation CC (strips 0-7 map to CC 16-23).
+/// First `VPot` rotation CC (strips 0-7 map to CC 16-23).
 pub const VPOT_CC_START: u8 = 16;
-/// First VPot LED-ring CC (strips 0-7 map to CC 48-55).
+/// First `VPot` LED-ring CC (strips 0-7 map to CC 48-55).
 pub const RING_CC_START: u8 = 48;
 /// Jog/scrub wheel CC.
 pub const JOG_CC: u8 = 60;
@@ -38,14 +38,14 @@ pub const JOG_CC: u8 = 60;
 pub const TIME_CC_START: u8 = 64;
 /// First assignment-display digit CC (2 digits on CC 74-75).
 pub const ASSIGN_CC_START: u8 = 74;
-/// Mackie SysEx manufacturer id + MCU device id header.
+/// Mackie `SysEx` manufacturer id + MCU device id header.
 pub const SYSEX_HEADER: [u8; 4] = [0x00, 0x00, 0x66, 0x14];
 /// LCD text rows of 56 characters; offsets 0x00-0x37 (top) / 0x38-0x6F.
 pub const LCD_ROW_CHARS: usize = 56;
 /// Maximum LCD payload bytes per message.
 pub const LCD_MAX_BYTES: usize = 112;
 
-/// VPot assign modes (the ASSIGN button block, notes 40-45).
+/// `VPot` assign modes (the ASSIGN button block, notes 40-45).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MackieAssign {
     /// Note 40.
@@ -111,7 +111,7 @@ pub enum MackieCursor {
     Right,
 }
 
-/// VPot LED-ring display modes (value bits 5-4 of CC 48-55).
+/// `VPot` LED-ring display modes (value bits 5-4 of CC 48-55).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MackieRingMode {
     /// 00: single dot.
@@ -126,6 +126,7 @@ pub enum MackieRingMode {
 
 impl MackieRingMode {
     /// Decode the mode bits.
+    #[must_use]
     pub fn from_bits(bits: u8) -> Self {
         match bits & 0x03 {
             0 => Self::SingleDot,
@@ -177,6 +178,7 @@ pub enum MackieMeterLevel {
 
 impl MackieMeterLevel {
     /// Decode the level nibble.
+    #[must_use]
     pub fn from_nibble(nibble: u8) -> Option<Self> {
         match nibble & 0x0F {
             0 => Some(Self::Off),
@@ -210,9 +212,9 @@ pub enum MackieButton {
     Mute(u8),
     /// Notes 24-31: select per strip.
     Select(u8),
-    /// Notes 32-39: VPot push per strip.
+    /// Notes 32-39: `VPot` push per strip.
     VPotSwitch(u8),
-    /// Notes 40-45: VPot assign block.
+    /// Notes 40-45: `VPot` assign block.
     Assign(MackieAssign),
     /// Note 46.
     BankLeft,
@@ -302,6 +304,7 @@ pub enum MackieButton {
 
 impl MackieButton {
     /// The MIDI note number for this button.
+    #[must_use]
     pub fn note(&self) -> u8 {
         match self {
             Self::Rec(strip) => strip & 0x07,
@@ -384,6 +387,7 @@ impl MackieButton {
 
     /// Decode a note number into a button. Notes 116, 117, 119+ are
     /// unassigned and return `None`.
+    #[must_use]
     pub fn from_note(note: u8) -> Option<Self> {
         match note {
             0..=7 => Some(Self::Rec(note)),
@@ -457,12 +461,14 @@ impl MackieButton {
         }
     }
 
-    /// Build a momentary press (NoteOn 127 then NoteOff) on the MCU channel.
+    /// Build a momentary press (`NoteOn` 127 then `NoteOff`) on the MCU channel.
+    #[must_use]
     pub fn press(&self) -> [MidiMessage; 2] {
         button_press(CHANNEL, self.note())
     }
 
-    /// Drive the button LED: NoteOn lights it, NoteOff clears it.
+    /// Drive the button LED: `NoteOn` lights it, `NoteOff` clears it.
+    #[must_use]
     pub fn set_led(&self, on: bool) -> MidiMessage {
         if on {
             MidiMessage::NoteOn {
@@ -480,7 +486,8 @@ impl MackieButton {
     }
 
     /// Decode a channel-0 note message into `(button, pressed)`.
-    /// NoteOn velocity 0 counts as released, matching the MIDI convention.
+    /// `NoteOn` velocity 0 counts as released, matching the MIDI convention.
+    #[must_use]
     pub fn decode(message: &MidiMessage) -> Option<(Self, bool)> {
         match message {
             MidiMessage::NoteOn {
@@ -496,9 +503,10 @@ impl MackieButton {
     }
 }
 
-/// Build a momentary button press on any channel (NoteOn 127 + NoteOff).
+/// Build a momentary button press on any channel (`NoteOn` 127 + `NoteOff`).
 /// Hardware profiles with Mackie-flavored notes on other channels route
 /// through here; pure MCU traffic uses channel 0.
+#[must_use]
 pub fn button_press(channel: u8, note: u8) -> [MidiMessage; 2] {
     [
         MidiMessage::NoteOn {
@@ -529,6 +537,7 @@ pub fn fader_position(strip: u8, value: u16) -> Result<MidiMessage> {
 }
 
 /// Decode a fader position update into `(strip, value)`.
+#[must_use]
 pub fn decode_fader(message: &MidiMessage) -> Option<(u8, u16)> {
     match message {
         MidiMessage::PitchBend { channel, value } if *channel <= 8 => {
@@ -538,10 +547,11 @@ pub fn decode_fader(message: &MidiMessage) -> Option<(u8, u16)> {
     }
 }
 
-/// Decode a VPot rotation (CC 16-23) into `(strip, delta)`.
+/// Decode a `VPot` rotation (CC 16-23) into `(strip, delta)`.
 /// Encoding is sign-magnitude: bit 6 is the CCW sign, the low 6 bits the
 /// click count (+1 CW .. -1 CCW nominal; wider magnitudes likely encode
 /// acceleration but are untested on hardware).
+#[must_use]
 pub fn decode_vpot(message: &MidiMessage) -> Option<(u8, i8)> {
     match message {
         MidiMessage::ControlChange {
@@ -562,7 +572,8 @@ pub fn decode_vpot(message: &MidiMessage) -> Option<(u8, i8)> {
 }
 
 /// Decode jog/scrub wheel motion (CC 60) into a signed delta, using the
-/// same sign-magnitude encoding as VPot rotation.
+/// same sign-magnitude encoding as `VPot` rotation.
+#[must_use]
 pub fn decode_jog(message: &MidiMessage) -> Option<i8> {
     match message {
         MidiMessage::ControlChange {
@@ -581,7 +592,7 @@ pub fn decode_jog(message: &MidiMessage) -> Option<i8> {
     }
 }
 
-/// Drive a VPot LED ring (CC 48-55): `0LMMVVVV` — center LED flag, mode,
+/// Drive a `VPot` LED ring (CC 48-55): `0LMMVVVV` — center LED flag, mode,
 /// and position 0-11 (positions above 11 saturate, matching hardware).
 pub fn vpot_ring(
     strip: u8,
@@ -594,7 +605,7 @@ pub fn vpot_ring(
             "MCU VPot strip out of range: {strip}"
         )));
     }
-    let value = ((center_led as u8) << 6) | ((mode as u8) << 4) | position.min(11);
+    let value = (u8::from(center_led) << 6) | ((mode as u8) << 4) | position.min(11);
     Ok(MidiMessage::ControlChange {
         channel: CHANNEL,
         controller: RING_CC_START + strip,
@@ -602,7 +613,8 @@ pub fn vpot_ring(
     })
 }
 
-/// Decode a VPot LED-ring update into `(strip, mode, position, center_led)`.
+/// Decode a `VPot` LED-ring update into `(strip, mode, position, center_led)`.
+#[must_use]
 pub fn decode_ring(message: &MidiMessage) -> Option<(u8, MackieRingMode, u8, bool)> {
     match message {
         MidiMessage::ControlChange {
@@ -660,6 +672,7 @@ pub fn lcd_write(offset: u8, text: &str) -> Result<Vec<MidiMessage>> {
 }
 
 /// Blank both LCD rows (two 56-space writes).
+#[must_use]
 pub fn lcd_clear() -> Vec<MidiMessage> {
     let mut messages = lcd_write(0x00, &" ".repeat(LCD_ROW_CHARS)).unwrap_or_default();
     messages.extend(lcd_write(0x38, &" ".repeat(LCD_ROW_CHARS)).unwrap_or_default());
@@ -670,6 +683,7 @@ pub fn lcd_clear() -> Vec<MidiMessage> {
 /// table (letters map to 1-26, space to 0, other 7-bit codes pass through
 /// below 64); bit 6 adds the decimal point. Returns `None` for characters
 /// with no mapping.
+#[must_use]
 pub fn time_digit_code(point: bool, digit: char) -> Option<u8> {
     let code = match digit {
         'A'..='Z' => digit as u8 - b'A' + 1,
@@ -689,6 +703,7 @@ pub fn time_digit_code(point: bool, digit: char) -> Option<u8> {
 /// Drive the 10-digit time display (CC 64-73, right-to-left): the text is
 /// right-aligned into 10 cells; each cell is one `(code, dot)` pair.
 /// Dots attach with a `.` suffix per cell, e.g. `"12.34"`.
+#[must_use]
 pub fn time_display(text: &str) -> Vec<MidiMessage> {
     const CELLS: usize = 10;
     let mut cells: Vec<(char, bool)> = Vec::new();
@@ -718,6 +733,7 @@ pub fn time_display(text: &str) -> Vec<MidiMessage> {
 }
 
 /// Drive the 2-digit assignment display (CC 74-75, right-to-left).
+#[must_use]
 pub fn assignment_display(text: &str) -> Vec<MidiMessage> {
     const CELLS: usize = 2;
     let mut cells: Vec<char> = text.chars().collect();
@@ -752,6 +768,7 @@ pub fn meter(strip: u8, level: MackieMeterLevel) -> Result<MidiMessage> {
 }
 
 /// Decode a channel meter update into `(strip, level)`.
+#[must_use]
 pub fn decode_meter(message: &MidiMessage) -> Option<(u8, MackieMeterLevel)> {
     match message {
         MidiMessage::ChannelAftertouch { channel, pressure } if *channel == CHANNEL => {
@@ -761,7 +778,7 @@ pub fn decode_meter(message: &MidiMessage) -> Option<(u8, MackieMeterLevel)> {
     }
 }
 
-/// Build a host-to-device SysEx command frame (`F0 00 00 66 14 <cmd> ... F7`).
+/// Build a host-to-device `SysEx` command frame (`F0 00 00 66 14 <cmd> ... F7`).
 fn host_command(command: u8, params: &[u8]) -> MidiMessage {
     let mut bytes = Vec::with_capacity(6 + params.len());
     bytes.push(0xF0);
@@ -773,11 +790,13 @@ fn host_command(command: u8, params: &[u8]) -> MidiMessage {
 }
 
 /// Device query handshake starter (command 0x00).
+#[must_use]
 pub fn device_query() -> MidiMessage {
     host_command(0x00, &[])
 }
 
 /// Connection confirmation with the 7-byte ASCII serial (command 0x03).
+#[must_use]
 pub fn host_connection_confirm(serial: &[u8; 7]) -> MidiMessage {
     host_command(0x03, serial)
 }
@@ -785,6 +804,7 @@ pub fn host_connection_confirm(serial: &[u8; 7]) -> MidiMessage {
 /// Raw connection reply carrying a precomputed 4-byte response code
 /// (command 0x02). The challenge-response algorithm is proprietary, so the
 /// caller supplies the response bytes.
+#[must_use]
 pub fn host_connection_reply(serial: &[u8; 7], response: &[u8; 4]) -> MidiMessage {
     let mut params = Vec::with_capacity(11);
     params.extend_from_slice(serial);
@@ -793,11 +813,13 @@ pub fn host_connection_reply(serial: &[u8; 7], response: &[u8; 4]) -> MidiMessag
 }
 
 /// Firmware version request (command 0x13).
+#[must_use]
 pub fn version_request() -> MidiMessage {
     host_command(0x13, &[0x00])
 }
 
 /// Transport button click feedback (command 0x0A).
+#[must_use]
 pub fn transport_click(on: bool) -> MidiMessage {
     host_command(0x0A, &[u8::from(on)])
 }
@@ -815,6 +837,7 @@ pub fn backlight(minutes: u8) -> Result<MidiMessage> {
 
 /// Touchless fader mode (command 0x0C): when true, fader motion transmits
 /// even without a recognized touch.
+#[must_use]
 pub fn touchless_faders(on: bool) -> MidiMessage {
     host_command(0x0C, &[u8::from(on)])
 }
@@ -852,21 +875,25 @@ pub fn channel_meter_mode(
 }
 
 /// Global LCD meter orientation (command 0x21).
+#[must_use]
 pub fn global_meter_mode(vertical: bool) -> MidiMessage {
     host_command(0x21, &[u8::from(vertical)])
 }
 
 /// Switch all button LEDs off (command 0x62).
+#[must_use]
 pub fn all_leds_off() -> MidiMessage {
     host_command(0x62, &[])
 }
 
 /// Reset the surface (command 0x63).
+#[must_use]
 pub fn reset_surface() -> MidiMessage {
     host_command(0x63, &[])
 }
 
 /// Drive all faders to minimum (command 0x61).
+#[must_use]
 pub fn faders_to_minimum() -> MidiMessage {
     host_command(0x61, &[])
 }

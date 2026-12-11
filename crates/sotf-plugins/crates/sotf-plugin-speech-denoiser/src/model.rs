@@ -1,7 +1,7 @@
 //! Speech-denoiser model registry and selection type.
 //!
 //! This module names the inference models the plugin may use: the bundled
-//! full-quality RNNoise voice model plus two staged legacy alternates whose
+//! full-quality `RNNoise` voice model plus two staged legacy alternates whose
 //! weights are parsed and validated by the checked `.rnnn` loader. The
 //! registry is append-only so future models add labels without renumbering
 //! index 0. Selection validates against these labels off the audio
@@ -17,7 +17,7 @@ use sotf_host::define_choice_string_deserializer;
 /// Stable model identities in parameter-choice order.
 ///
 /// Append-only: never rename, remove, or reorder entries. Index 0 is the
-/// bundled full-quality RNNoise voice model (48 kHz, 22 suppression bands)
+/// bundled full-quality `RNNoise` voice model (48 kHz, 22 suppression bands)
 /// served by the shared `RnnoiseBackend`.
 ///
 /// Indices 1-2 are real staged weights from
@@ -39,7 +39,7 @@ define_choice_string_deserializer!(deserialize_model_label, MODEL_LABELS);
 /// Selects the inference model for denoising.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum SpeechDenoiserModel {
-    /// Bundled full-quality RNNoise voice model at 48 kHz.
+    /// Bundled full-quality `RNNoise` voice model at 48 kHz.
     #[default]
     RnnoiseFull,
     /// Staged legacy `lq.rnnn` weights (2018-08-31 suite).
@@ -50,6 +50,7 @@ pub enum SpeechDenoiserModel {
 
 impl SpeechDenoiserModel {
     /// Returns the stable parameter-choice index.
+    #[must_use]
     pub const fn index(self) -> usize {
         match self {
             Self::RnnoiseFull => 0,
@@ -59,11 +60,13 @@ impl SpeechDenoiserModel {
     }
 
     /// Returns the stable persisted label.
+    #[must_use]
     pub fn label(self) -> &'static str {
         MODEL_LABELS[self.index()]
     }
 
     /// Returns the backend weight identity for this selection.
+    #[must_use]
     pub fn backend_id(self) -> RnnoiseModelId {
         match self {
             Self::RnnoiseFull => RnnoiseModelId::BundledFull,
@@ -73,6 +76,7 @@ impl SpeechDenoiserModel {
     }
 
     /// Returns a model for valid choice indices, or `None` otherwise.
+    #[must_use]
     pub const fn from_index(index: usize) -> Option<Self> {
         match index {
             0 => Some(Self::RnnoiseFull),

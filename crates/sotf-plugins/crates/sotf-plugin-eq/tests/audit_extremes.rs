@@ -156,7 +156,7 @@ fn render(p: &mut dyn Plugin, input: &[f32], rate: u32) -> Vec<f32> {
                 )
                 .unwrap(),
                 frames
-            )
+            );
         });
         assert_eq!(heap, (0, 0));
         offset += frames;
@@ -317,7 +317,7 @@ fn host_render(host: &mut sotf_host::host::DawHost, input: &[f32], factor: usize
             assert_eq!(
                 host.process(source, destination).unwrap(),
                 source.len() * factor
-            )
+            );
         });
         assert_eq!(heap, (0, 0));
     }
@@ -713,14 +713,14 @@ fn optimized_coefficients(d: Design, rate: u32) -> Vec<[f64; 5]> {
             let a = [1.0, -2.0 * radius * w.cos(), radius * radius];
             let dc = (1.0 - radius).powi(2) + 4.0 * radius * (w / 2.0).sin().powi(2);
             let nyquist = (1.0 - radius).powi(2) + 4.0 * radius * (w / 2.0).cos().powi(2);
-            let p = (dc + nyquist) / 2.0;
+            let p = f64::midpoint(dc, nyquist);
             let b1 = (dc - nyquist) / 2.0;
             let re = a[0] + a[1] * w.cos() + a[2] * (2.0 * w).cos();
             let im = -a[1] * w.sin() - a[2] * (2.0 * w).sin();
             let real_b = p * w.cos() + b1;
             let difference =
                 (gain * gain * (re * re + im * im) - real_b * real_b).sqrt() / w.sin().abs();
-            let b = [(p + difference) / 2.0, b1, (p - difference) / 2.0];
+            let b = [f64::midpoint(p, difference), b1, (p - difference) / 2.0];
             let (num, den) = if d.gain < 0.0 { (a, b) } else { (b, a) };
             assert!(den.iter().chain(num.iter()).all(|x| x.is_finite()));
             assert!(
@@ -1189,14 +1189,14 @@ fn warped_matched_coefficients(d: Design, rate: u32, lambda: f64) -> [f64; 5] {
     let a = [1.0, -2.0 * pole_re, pole_re * pole_re + pole_im * pole_im];
     let dc = a[0] + a[1] + a[2];
     let nyquist = a[0] - a[1] + a[2];
-    let p = (dc + nyquist) / 2.0;
+    let p = f64::midpoint(dc, nyquist);
     let b1 = (dc - nyquist) / 2.0;
     let gain = 10.0_f64.powf(d.gain.abs() / 20.0);
     let ar = a[0] + a[1] * w.cos() + a[2] * (2.0 * w).cos();
     let ai = -a[1] * w.sin() - a[2] * (2.0 * w).sin();
     let br = p * w.cos() + b1;
     let split = (gain * gain * (ar * ar + ai * ai) - br * br).sqrt() / w.sin().abs();
-    let b = [(p + split) / 2.0, b1, (p - split) / 2.0];
+    let b = [f64::midpoint(p, split), b1, (p - split) / 2.0];
     let (num, den) = if d.gain < 0.0 { (a, b) } else { (b, a) };
     assert!(num.iter().chain(den.iter()).all(|x| x.is_finite()));
     [

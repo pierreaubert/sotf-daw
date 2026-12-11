@@ -108,8 +108,8 @@ impl UpmixerPlugin {
         self.decorrelation.decor_lfo_phase = 0.0;
     }
 
-    /// Precompute per-bin LFO depth table (depends on sample_rate, fft_size, bandpass_hz, lfe_cutoff_hz).
-    /// Call in initialize() and when bandpass_hz or lfe_cutoff_hz changes.
+    /// Precompute per-bin LFO depth table (depends on `sample_rate`, `fft_size`, `bandpass_hz`, `lfe_cutoff_hz`).
+    /// Call in `initialize()` and when `bandpass_hz` or `lfe_cutoff_hz` changes.
     pub(super) fn precompute_lfo_depth_table(&mut self) {
         let half = self.core.fft_size / 2;
         let freq_per_bin = self.core.sample_rate as f32 / self.core.fft_size as f32;
@@ -289,7 +289,7 @@ impl UpmixerPlugin {
                 {
                     let t = (i - fade_start) as f32 / fade_len as f32;
                     // Hann fade-out: cos^2 taper for smooth transition
-                    let fade = 0.5 * (1.0 + (std::f32::consts::PI * t).cos());
+                    let fade = f32::midpoint(1.0, (std::f32::consts::PI * t).cos());
                     *sample *= fade;
                 }
             }
@@ -305,7 +305,7 @@ impl UpmixerPlugin {
                 .unwrap();
 
             // Normalize Magnitude to 1.0 (All-Pass)
-            for val in output_fft.iter_mut() {
+            for val in &mut output_fft {
                 let norm = val.norm();
                 if norm > 1e-9 {
                     *val /= norm;
@@ -411,7 +411,7 @@ impl UpmixerPlugin {
                 .skip(fade_start)
             {
                 let t = (i - fade_start) as f32 / fade_len as f32;
-                let fade = 0.5 * (1.0 + (std::f32::consts::PI * t).cos());
+                let fade = f32::midpoint(1.0, (std::f32::consts::PI * t).cos());
                 *sample *= fade;
             }
         }
@@ -426,7 +426,7 @@ impl UpmixerPlugin {
             .unwrap();
 
         // Normalize to all-pass
-        for val in output_fft.iter_mut() {
+        for val in &mut output_fft {
             let norm = val.norm();
             if norm > 1e-9 {
                 *val /= norm;

@@ -4,7 +4,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index<->field mapping (PluginParamDef impl)
+//! - Index<->field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -31,6 +31,7 @@ pub enum DynEqShape {
 impl DynEqShape {
     pub const CHOICE_LABELS: [&'static str; 4] = ["Peak", "Low Shelf", "High Shelf", "Tilt"];
 
+    #[must_use]
     pub const fn choice_index(self) -> i32 {
         match self {
             Self::Peak => 0,
@@ -40,6 +41,7 @@ impl DynEqShape {
         }
     }
 
+    #[must_use]
     pub const fn from_choice_index(index: i32) -> Option<Self> {
         match index {
             0 => Some(Self::Peak),
@@ -71,6 +73,7 @@ pub enum DynEqPlacement {
 impl DynEqPlacement {
     pub const CHOICE_LABELS: [&'static str; 5] = ["Stereo", "Left", "Right", "Mid", "Side"];
 
+    #[must_use]
     pub const fn choice_index(self) -> i32 {
         match self {
             Self::Stereo => 0,
@@ -81,6 +84,7 @@ impl DynEqPlacement {
         }
     }
 
+    #[must_use]
     pub const fn from_choice_index(index: i32) -> Option<Self> {
         match index {
             0 => Some(Self::Stereo),
@@ -93,6 +97,7 @@ impl DynEqPlacement {
     }
 
     /// Whether this selection needs configured stereo pair geometry.
+    #[must_use]
     pub const fn requires_stereo_pair(self) -> bool {
         !matches!(self, Self::Stereo)
     }
@@ -233,8 +238,8 @@ pub const ROUTING_PARAMS: &[ParamSpec] = &[ParamSpec::choice(
 // ============================================================================
 
 /// Dynamic EQ layout:
-/// idx 0=num_bands, 1=threshold, 2=ratio, 3=attack, 4=release, 5=knee,
-/// 6=link_channels, 7=mix
+/// idx `0=num_bands`, 1=threshold, 2=ratio, 3=attack, 4=release, 5=knee,
+/// `6=link_channels`, 7=mix
 ///
 /// ui.md Phase 4 rollout: the detector group is pinned visible; bands render
 /// through the shared EQ graph view and GR/mix stay in the output slot.
@@ -403,30 +408,39 @@ fn d_bands() -> Vec<BandParams> {
 // ============================================================================
 
 /// Defaults for `DynamicEqPluginParams`.
+#[must_use]
 pub fn default_num_bands() -> usize {
     d_num_bands() as usize
 }
+#[must_use]
 pub fn default_threshold() -> f32 {
     d_threshold() as f32
 }
+#[must_use]
 pub fn default_ratio() -> f32 {
     d_ratio() as f32
 }
+#[must_use]
 pub fn default_attack_ms() -> f32 {
     d_attack() as f32
 }
+#[must_use]
 pub fn default_release_ms() -> f32 {
     d_release() as f32
 }
+#[must_use]
 pub fn default_knee() -> f32 {
     d_knee() as f32
 }
+#[must_use]
 pub fn default_link_channels() -> bool {
     d_link_channels()
 }
+#[must_use]
 pub fn default_mix() -> f32 {
     d_mix() as f32
 }
+#[must_use]
 pub fn default_bands() -> Vec<crate::dyn_eq_band_params::DynEqBandParams> {
     let n = default_num_bands();
     (0..n)
@@ -435,27 +449,35 @@ pub fn default_bands() -> Vec<crate::dyn_eq_band_params::DynEqBandParams> {
 }
 
 /// Defaults for `DynEqBandParams`.
+#[must_use]
 pub fn default_frequency() -> f32 {
     d_frequency() as f32
 }
+#[must_use]
 pub fn default_q() -> f32 {
     d_q() as f32
 }
+#[must_use]
 pub fn default_gain() -> f32 {
     d_gain() as f32
 }
+#[must_use]
 pub fn default_band_threshold() -> f32 {
     d_band_threshold() as f32
 }
+#[must_use]
 pub fn default_band_ratio() -> f32 {
     d_band_ratio() as f32
 }
+#[must_use]
 pub fn default_active() -> bool {
     d_active()
 }
+#[must_use]
 pub fn default_solo() -> bool {
     d_solo()
 }
+#[must_use]
 pub fn default_shelf_slope() -> f32 {
     d_shelf_slope() as f32
 }
@@ -530,8 +552,7 @@ mod tests {
         for i in 0..PARAMS.len() {
             assert!(
                 p.param_value(i).is_some(),
-                "param_value({}) returned None",
-                i
+                "param_value({i}) returned None"
             );
         }
         assert!(

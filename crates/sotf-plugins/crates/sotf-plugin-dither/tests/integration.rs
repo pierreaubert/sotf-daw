@@ -243,9 +243,7 @@ fn changing_bit_depth_changes_output_scale() {
     let err_24 = (buf_24[0] - dc).abs();
     assert!(
         err_24 < err_16,
-        "24-bit error {} should be smaller than 16-bit error {}",
-        err_24,
-        err_16
+        "24-bit error {err_24} should be smaller than 16-bit error {err_16}"
     );
 }
 

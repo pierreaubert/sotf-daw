@@ -203,6 +203,7 @@ pub static AMBISONICS_CLAP_LAYOUTS: [AudioIOLayout; 42] =
     make_ambisonics_layouts::<42, 6>(&CLAP_AMBISONICS_LAYOUT_NAMES);
 
 #[doc(hidden)]
+#[must_use]
 pub fn ambisonics_layout_index(layout: &AudioIOLayout, api: PluginApi) -> Option<usize> {
     let layouts: &[AudioIOLayout] = match api {
         PluginApi::Vst3 => &AMBISONICS_VST3_LAYOUTS,
@@ -213,6 +214,7 @@ pub fn ambisonics_layout_index(layout: &AudioIOLayout, api: PluginApi) -> Option
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn ambisonics_io_channels(order: usize, target_layout: usize) -> Option<(usize, usize)> {
     let target_channels = usize::try_from(*AMBISONICS_OUTPUT_WIDTHS.get(target_layout)?).ok()?;
     let components = order.checked_add(1)?.checked_mul(order.checked_add(1)?)?;
@@ -222,6 +224,7 @@ pub fn ambisonics_io_channels(order: usize, target_layout: usize) -> Option<(usi
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn ambisonics_vst3_output_to_sotf(target_layout: usize, channel: usize) -> Option<usize> {
     let map: &[usize] = match target_layout {
         0 => &[0, 1, 2, 3, 4, 5],
@@ -245,6 +248,7 @@ pub fn ambisonics_vst3_output_to_sotf(target_layout: usize, channel: usize) -> O
 /// custom permutation installed during initialization. Returns `None`
 /// for unmapped channels; the process callback silences and reports.
 #[doc(hidden)]
+#[must_use]
 pub fn ambisonics_vst3_output_to_sotf_custom(
     target_layout: usize,
     custom_channels: usize,
@@ -328,6 +332,7 @@ const CROSSOVER_CLAP_MAP_916_WIDE: [u8; 16] =
     [0, 1, 2, 3, 9, 10, 4, 5, 6, 7, 12, 14, 13, 16, 15, 17];
 
 #[doc(hidden)]
+#[must_use]
 pub fn crossover_clap_channel_map(
     input_layout_index: usize,
     is_input: bool,
@@ -352,6 +357,7 @@ pub fn crossover_clap_channel_map(
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn crossover_clap_channel_mask_supported(channel_mask: u64) -> bool {
     (0..CROSSOVER_INPUT_LAYOUTS.len()).any(|layout_index| {
         crossover_clap_channel_map(layout_index, true, 0).is_some_and(|channel_map| {
@@ -364,6 +370,7 @@ pub fn crossover_clap_channel_mask_supported(channel_mask: u64) -> bool {
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn ambisonics_clap_channel_map(target_layout: usize) -> Option<&'static [u8]> {
     Some(match target_layout {
         0 => &CLAP_MAP_51,
@@ -377,6 +384,7 @@ pub fn ambisonics_clap_channel_map(target_layout: usize) -> Option<&'static [u8]
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn ambisonics_clap_channel_mask_supported(channel_mask: u64) -> bool {
     (0..6).any(|target_layout| {
         ambisonics_clap_channel_map(target_layout).is_some_and(|channel_map| {
@@ -389,6 +397,7 @@ pub fn ambisonics_clap_channel_mask_supported(channel_mask: u64) -> bool {
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn ambisonics_vst3_arrangement(layout_index: usize, is_input: bool) -> Option<u64> {
     let order = layout_index / 8 + 1;
     let target_layout = layout_index % 8;
@@ -495,6 +504,7 @@ macro_rules! sotf_nih_io_channels {
 }
 
 /// Default DSP input/output counts for the packaged plugin layouts.
+#[must_use]
 pub fn plugin_io_channels(plugin_type: &str) -> (usize, usize) {
     match plugin_type {
         "MonoToStereo" => (1, 2),
@@ -703,6 +713,7 @@ pub static EQ_NATIVE_LAYOUTS: [AudioIOLayout; 11] = make_eq_native_layouts();
 
 /// Return the EQ layout index selected by a host API's native layout.
 #[doc(hidden)]
+#[must_use]
 pub fn eq_native_layout_index(layout: &AudioIOLayout, api: PluginApi) -> Option<usize> {
     let _ = api;
     EQ_NATIVE_LAYOUTS
@@ -712,6 +723,7 @@ pub fn eq_native_layout_index(layout: &AudioIOLayout, api: PluginApi) -> Option<
 
 /// Map a host EQ channel index to the canonical SOTF speaker order.
 #[doc(hidden)]
+#[must_use]
 pub fn eq_native_channel_to_sotf(
     layout_index: usize,
     api: PluginApi,
@@ -867,6 +879,7 @@ pub static CROSSOVER_VST3_LAYOUTS: [AudioIOLayout; 11] = [
 ];
 
 #[doc(hidden)]
+#[must_use]
 pub fn crossover_clap_output_channels(layout: &AudioIOLayout) -> Option<usize> {
     CROSSOVER_CLAP_LAYOUTS
         .iter()
@@ -879,6 +892,7 @@ pub fn crossover_clap_output_channels(layout: &AudioIOLayout) -> Option<usize> {
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn crossover_input_layout_index(layout: &AudioIOLayout, api: PluginApi) -> Option<usize> {
     match api {
         PluginApi::Clap => CROSSOVER_CLAP_LAYOUTS
@@ -892,11 +906,13 @@ pub fn crossover_input_layout_index(layout: &AudioIOLayout, api: PluginApi) -> O
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn crossover_input_layout(index: usize) -> Option<CrossoverInputLayout> {
     CROSSOVER_INPUT_LAYOUTS.get(index).copied()
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn crossover_channel_to_sotf(
     input_layout_index: usize,
     api: PluginApi,
@@ -910,6 +926,7 @@ pub fn crossover_channel_to_sotf(
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn crossover_input_layout_count() -> usize {
     CROSSOVER_INPUT_LAYOUTS.len()
 }
@@ -923,6 +940,7 @@ pub fn crossover_configured_output_bands(params: &crate::params::DynamicParams) 
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn crossover_output_band_count(
     mode_index: i32,
     topology_index: i32,
@@ -942,6 +960,7 @@ pub fn crossover_output_band_count(
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn crossover_vst3_active_bus_mask(output_bands: usize) -> Option<u64> {
     (1..=4)
         .contains(&output_bands)
@@ -981,11 +1000,13 @@ pub fn crossover_vst3_active_buses_match_params(
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn crossover_vst3_both_band_count(active_buses: u64) -> Option<usize> {
     (2..=4).find(|bands| active_buses == (1_u64 << bands) - 1)
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn crossover_vst3_bus_arrangement(
     layout_index: usize,
     is_input: bool,
@@ -1010,6 +1031,7 @@ pub fn crossover_vst3_bus_arrangement(
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn band_split_num_bands_for_clap_layout(layout: &AudioIOLayout) -> Option<usize> {
     BAND_SPLIT_CLAP_LAYOUTS
         .iter()
@@ -1018,21 +1040,25 @@ pub fn band_split_num_bands_for_clap_layout(layout: &AudioIOLayout) -> Option<us
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn band_split_num_bands_for_vst3_layout(layout: &AudioIOLayout) -> Option<usize> {
     (layout == &BAND_SPLIT_VST3_LEGACY_PACKED).then_some(2)
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn band_split_vst3_is_max_bus_layout(layout: &AudioIOLayout) -> bool {
     layout == &BAND_SPLIT_VST3_MAX_BUSES
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn band_split_vst3_is_legacy_packed_layout(layout: &AudioIOLayout) -> bool {
     layout == &BAND_SPLIT_VST3_LEGACY_PACKED
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn band_split_vst3_num_bands_from_active_buses(
     layout: &AudioIOLayout,
     active_buses: u64,
@@ -1057,6 +1083,7 @@ pub fn band_split_vst3_num_bands_from_active_buses(
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn band_split_vst3_active_buses_support_band_count(
     layout: &AudioIOLayout,
     active_buses: u64,
@@ -1079,11 +1106,13 @@ pub fn band_split_vst3_active_buses_support_band_count(
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn band_split_vst3_is_legacy_reserved_bus(bus_index: usize) -> bool {
     bus_index == 3
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn band_split_vst3_output_channel_offset(
     legacy_packed: bool,
     bus_index: usize,
@@ -1102,25 +1131,28 @@ pub fn band_split_vst3_output_channel_offset(
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn band_split_vst3_stereo_arrangement() -> u64 {
     // VST3 speaker bits: front-left bit 0, front-right bit 1.
     0b11
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn band_split_vst3_legacy_packed_arrangement() -> u64 {
     // The historical main bus carried Band 1 and Band 2 as four indexed channels.
     0b1111
 }
 
 #[doc(hidden)]
+#[must_use]
 pub fn band_split_vst3_bus_arrangement(
     layout_index: usize,
     is_input: bool,
     bus_index: usize,
 ) -> Option<u64> {
     match (layout_index, is_input, bus_index) {
-        (0, true, 0) | (1, true, 0) => Some(band_split_vst3_stereo_arrangement()),
+        (0 | 1, true, 0) => Some(band_split_vst3_stereo_arrangement()),
         (0, false, 0) => Some(band_split_vst3_legacy_packed_arrangement()),
         (0, false, 1..=3) | (1, false, 0..=3) => Some(band_split_vst3_stereo_arrangement()),
         _ => None,
@@ -1301,7 +1333,8 @@ macro_rules! sotf_nih_supports_surround {
     };
 }
 
-/// Factory channel argument. BandMerge historically takes the output width.
+/// Factory channel argument. `BandMerge` historically takes the output width.
+#[must_use]
 pub fn plugin_constructor_channels(plugin_type: &str) -> usize {
     match plugin_type {
         "MonoToStereo" => 1,
@@ -3136,6 +3169,7 @@ mod convolution_reactivation_tests {
 
 /// Convert an output-clock tail bound to the common native representation.
 #[doc(hidden)]
+#[must_use]
 pub fn native_tail_samples(tail: sotf_host::TailLength) -> u32 {
     match tail {
         sotf_host::TailLength::Finite(frames) if frames < i32::MAX as u64 => frames as u32,
@@ -3145,6 +3179,7 @@ pub fn native_tail_samples(tail: sotf_host::TailLength) -> u32 {
 
 /// Keep processing until the declared zero-input response can be emitted.
 #[doc(hidden)]
+#[must_use]
 pub fn process_status_for_tail(tail: sotf_host::TailLength) -> nih_plug::prelude::ProcessStatus {
     match native_tail_samples(tail) {
         0 => nih_plug::prelude::ProcessStatus::Normal,
@@ -3158,6 +3193,7 @@ pub fn process_status_for_tail(tail: sotf_host::TailLength) -> nih_plug::prelude
 pub const NIH_EQ_BANDS: usize = 20;
 
 /// Default construction used for parameter discovery and host initialization.
+#[must_use]
 pub fn default_plugin_config(plugin_type: &str) -> String {
     match plugin_type {
         "EQ" => eq_config_json(|_| None),
@@ -3325,6 +3361,7 @@ pub(crate) fn apply_eq_structural(
 
 /// Convert runtime plugin metadata to NIH's format without erasing integer,
 /// boolean, or structural/realtime semantics.
+#[must_use]
 pub fn bridged_info_from_parameter(
     parameter: &sotf_host::parameters::Parameter,
 ) -> Option<plugins_bridge::param_bridge::BridgedParamInfo> {
@@ -3341,15 +3378,15 @@ pub fn bridged_info_from_parameter(
             Some(ParameterValue::Float(min)),
             Some(ParameterValue::Float(max)),
             ParameterValue::Float(default),
-        ) => (*min as f64, *max as f64, *default as f64, 0),
+        ) => (f64::from(*min), f64::from(*max), f64::from(*default), 0),
         (
             Some(ParameterValue::Int(min)),
             Some(ParameterValue::Int(max)),
             ParameterValue::Int(default),
         ) => (
-            *min as f64,
-            *max as f64,
-            *default as f64,
+            f64::from(*min),
+            f64::from(*max),
+            f64::from(*default),
             u32::try_from(i64::from(*max) - i64::from(*min) + 1).ok()?,
         ),
         (None, None, ParameterValue::Bool(default)) => {
@@ -3385,6 +3422,7 @@ pub fn bridged_info_from_parameter(
 /// count overflow). Callers must fill the host buffer with silence and return
 /// `ProcessStatus::Error` on `None`, mirroring the FFI crate's
 /// `BufferTooSmall` behavior.
+#[must_use]
 pub fn check_host_block(
     num_frames: usize,
     num_channels: usize,
@@ -3421,6 +3459,7 @@ pub fn silence_host_outputs(
 /// building host-visible state (see `linear_phase_eq_config_json`).
 /// Scoped per plugin type so untouched plugins sharing a name (e.g. the
 /// upmixer's own `fft_size`) are unaffected.
+#[must_use]
 pub fn legacy_external_param_id<'a>(
     plugin_type: &str,
     canonical: &'a str,
@@ -3441,7 +3480,8 @@ pub fn legacy_external_param_id<'a>(
     }
 }
 
-/// Get ParamSpec array for a plugin type.
+/// Get `ParamSpec` array for a plugin type.
+#[must_use]
 pub fn get_param_specs(plugin_type: &str) -> &'static [sotf_host::param_specs::ParamSpec] {
     use sotf_plugins::param_specs::*;
 

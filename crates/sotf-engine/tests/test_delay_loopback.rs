@@ -14,7 +14,7 @@ fn test_delay_loopback_verification() {
     else {
         return;
     };
-    let sample_rate = out_config.sample_rate() as f64;
+    let sample_rate = f64::from(out_config.sample_rate());
 
     // Parameters
     let delay_ms = 100.0; // 100ms delay
@@ -53,7 +53,7 @@ fn test_delay_loopback_verification() {
     let engine = match AudioEngine::new(config) {
         Ok(e) => e,
         Err(e) => {
-            common::loopback_unavailable(format_args!("Engine init failed: {}", e));
+            common::loopback_unavailable(format_args!("Engine init failed: {e}"));
             return;
         }
     };
@@ -68,7 +68,7 @@ fn test_delay_loopback_verification() {
     let temp_file = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
     let mut writer = hound::WavWriter::create(temp_file.path(), spec).unwrap();
     for &sample in &source_signal {
-        let amp = (sample * i16::MAX as f64) as i16;
+        let amp = (sample * f64::from(i16::MAX)) as i16;
         writer.write_sample(amp).unwrap();
         writer.write_sample(amp).unwrap();
     }
@@ -84,7 +84,7 @@ fn test_delay_loopback_verification() {
             move |data: &[f32], _: &_| {
                 capture_clone.lock().unwrap().extend_from_slice(data);
             },
-            move |err| eprintln!("Error: {}", err),
+            move |err| eprintln!("Error: {err}"),
             None,
         )
         .expect("Stream failed");
@@ -92,7 +92,7 @@ fn test_delay_loopback_verification() {
 
     // Playback
     if let Err(e) = engine.play(temp_file.path().to_path_buf()) {
-        common::loopback_unavailable(format_args!("Playback failed: {}", e));
+        common::loopback_unavailable(format_args!("Playback failed: {e}"));
         return;
     }
     std::thread::sleep(Duration::from_secs_f64(duration_secs + 0.5));
@@ -104,7 +104,7 @@ fn test_delay_loopback_verification() {
         common::loopback_unavailable(format_args!("No audio captured from loopback device."));
         return;
     }
-    let captured_ch0: Vec<f32> = buffer.iter().step_by(channels).cloned().collect();
+    let captured_ch0: Vec<f32> = buffer.iter().step_by(channels).copied().collect();
 
     // Find the peak in the captured signal
     // With 100ms delay and 100% wet, the impulse should appear ~100ms later
@@ -145,7 +145,7 @@ fn test_delay_loopback_verification() {
     );
 
     // Verify we got a significant signal
-    assert!(max_val > 0.1, "Peak amplitude too low: {:.4}", max_val);
+    assert!(max_val > 0.1, "Peak amplitude too low: {max_val:.4}");
 
     println!("Test PASSED: Delay plugin verified.");
 }

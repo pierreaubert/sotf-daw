@@ -83,11 +83,13 @@ impl EarlyReflections {
     }
 
     /// Number of active taps.
+    #[must_use]
     pub fn num_taps(&self) -> usize {
         self.num_taps
     }
 
     /// Get tap info (for VBAP panning in the routing stage).
+    #[must_use]
     pub fn tap_info(&self, index: usize) -> Option<&ReflectionTap> {
         (index < self.num_taps).then(|| &self.taps[index])
     }
@@ -95,7 +97,7 @@ impl EarlyReflections {
     /// Process one input sample, returning per-tap outputs.
     ///
     /// The caller routes each tap to speakers using the tap's azimuth/elevation.
-    /// Returns a slice of (tap_index, sample_value) for non-zero taps.
+    /// Returns a slice of (`tap_index`, `sample_value`) for non-zero taps.
     pub fn process(&mut self, input: f32, output: &mut [f32]) {
         self.delay_line.push(input);
 
@@ -298,9 +300,8 @@ fn max_tap_delay_samples(sample_rate: f32) -> usize {
         debug_assert!(
             hardcoded >= computed_max,
             "MAX_PRESET_DELAY_MS ({MAX_PRESET_DELAY_MS} ms) is too small: \
-             computed max is {} samples, hardcoded is {hardcoded} samples. \
-             Update MAX_PRESET_DELAY_MS.",
-            computed_max
+             computed max is {computed_max} samples, hardcoded is {hardcoded} samples. \
+             Update MAX_PRESET_DELAY_MS."
         );
     }
 
@@ -425,9 +426,9 @@ mod tests {
         let mut count = 0usize;
         for _ in 0..measure {
             er_mod.process(0.5, &mut output);
-            for &v in output[..num_taps].iter() {
+            for &v in &output[..num_taps] {
                 if v.is_finite() {
-                    energy_sum += (v * v) as f64;
+                    energy_sum += f64::from(v * v);
                     count += 1;
                 }
             }

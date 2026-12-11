@@ -10,7 +10,7 @@ pub(super) struct Args {
     pub(super) file: PathBuf,
 
     /// Plugin to test (gain, eq, compressor, limiter, gate, delay, loudness, crossover, upmixer,
-    /// expander, multiband_compressor/mbcomp, multiband_expander/mbexp, matrix, mutesolo, denoiser)
+    /// expander, `multiband_compressor/mbcomp`, `multiband_expander/mbexp`, matrix, mutesolo, denoiser)
     #[arg(short, long)]
     pub(super) plugin: String,
 

@@ -12,7 +12,7 @@ impl InitContext<LimiterOversamplingWrapper> for Context {
     fn plugin_api(&self) -> PluginApi {
         PluginApi::Clap
     }
-    fn execute(&self, _: ()) {}
+    fn execute(&self, (): ()) {}
     fn set_latency_samples(&self, samples: u32) {
         self.0.set(samples);
     }
@@ -82,7 +82,7 @@ fn callback(wrapper: &mut LimiterOversamplingWrapper, input: &[f32]) -> (Process
     // outlive the buffer and its processing call; no pointer escapes this scope.
     unsafe {
         buffer.set_slices(frames, |slices| {
-            slices.extend(planar.iter_mut().map(Vec::as_mut_slice))
+            slices.extend(planar.iter_mut().map(Vec::as_mut_slice));
         });
     }
     let status = wrapper.process_with_transport(

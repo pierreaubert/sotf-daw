@@ -1,4 +1,4 @@
-//! AutoGain settings must affect real EQ audio in both public processing routes.
+//! `AutoGain` settings must affect real EQ audio in both public processing routes.
 // Rust guideline compliant 2026-02-21
 use sotf_host::plugin::PluginCompiledOp;
 use sotf_host::{ParametricPlugin, ProcessContext};

@@ -46,13 +46,12 @@ fn test_upmixer_voice_leakage() {
     }
 
     let leakage_ratio = energy_sl / energy_c;
-    println!("Voice leakage ratio (SL/C): {:.4}", leakage_ratio);
+    println!("Voice leakage ratio (SL/C): {leakage_ratio:.4}");
 
     // If leakage is more than 5%, it's likely audible and problematic for voices.
     assert!(
         leakage_ratio < 0.05,
-        "Excessive voice leakage in surrounds: {:.4}",
-        leakage_ratio
+        "Excessive voice leakage in surrounds: {leakage_ratio:.4}"
     );
 }
 
@@ -101,14 +100,12 @@ fn test_upmixer_phase_alignment_extraction() {
 
     let residual_ratio = energy_residual / energy_total;
     println!(
-        "Phase-aligned residual ratio (L+R)/Total: {:.4}",
-        residual_ratio
+        "Phase-aligned residual ratio (L+R)/Total: {residual_ratio:.4}"
     );
 
     // Threshold adjusted for smoothing settling time and FFT window leakage
     assert!(
         residual_ratio < 0.05,
-        "Phase alignment extraction failed: residual ratio {:.4}",
-        residual_ratio
+        "Phase alignment extraction failed: residual ratio {residual_ratio:.4}"
     );
 }

@@ -75,8 +75,8 @@ fn main() {
     let energy_ratio = output_energy / input_energy;
 
     println!("Processing Results (stereo signal):");
-    println!("  Input energy:  {:.2}", input_energy);
-    println!("  Output energy: {:.2}", output_energy);
+    println!("  Input energy:  {input_energy:.2}");
+    println!("  Output energy: {output_energy:.2}");
     println!(
         "  Energy ratio:  {:.3} ({:.1} dB)",
         energy_ratio,

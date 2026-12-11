@@ -22,6 +22,7 @@ pub struct MidiMappingEngine {
 }
 
 impl MidiMappingEngine {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             layout: None,
@@ -37,6 +38,7 @@ impl MidiMappingEngine {
     }
 
     /// Get current layout
+    #[must_use]
     pub fn layout(&self) -> Option<&ControllerLayout> {
         self.layout.as_ref()
     }
@@ -47,6 +49,7 @@ impl MidiMappingEngine {
     }
 
     /// Get current mapping
+    #[must_use]
     pub fn mapping(&self) -> Option<&MidiMapping> {
         self.mapping.as_ref()
     }
@@ -176,8 +179,7 @@ impl MidiMappingEngine {
 
             let scaling = params
                 .get(learn.param_index)
-                .map(auto_map::scaling_for_param)
-                .unwrap_or(ValueScaling::Linear);
+                .map_or(ValueScaling::Linear, auto_map::scaling_for_param);
 
             mapping.bindings.push(ControlBinding {
                 control_id: control.id.clone(),
@@ -249,11 +251,13 @@ impl MidiMappingEngine {
     }
 
     /// Whether MIDI learn is active
+    #[must_use]
     pub fn is_learning(&self) -> bool {
         self.learn_state.is_some()
     }
 
-    /// Build a MidiOverlay for UI display
+    /// Build a `MidiOverlay` for UI display
+    #[must_use]
     pub fn build_overlay(&self, _params: &[ParamSpec]) -> MidiOverlay {
         let mut overlay = MidiOverlay::empty();
 
@@ -288,6 +292,7 @@ impl MidiMappingEngine {
     /// Calculate the MIDI value to send for LED feedback given a parameter's
     /// current value. The `plugin_index` argument disambiguates chains containing
     /// multiple instances of the same plugin type.
+    #[must_use]
     pub fn feedback_value(
         &self,
         plugin_index: usize,

@@ -45,6 +45,7 @@ pub fn is_hiss(plugin: &dyn Plugin) -> bool {
 }
 
 /// Returns true for momentary Hiss command identifiers.
+#[must_use]
 pub fn is_momentary_id(id: &str) -> bool {
     matches!(id, "learn_noise" | "clear_profile")
 }
@@ -54,6 +55,7 @@ pub fn is_momentary_id(id: &str) -> bool {
 /// Momentary commands and the profile carrier never route through scalar
 /// setters. Unknown keys keep the generic loader ignore behavior; this
 /// helper only names the Hiss savings explicitly.
+#[must_use]
 pub fn should_skip_hiss_load_key(is_hiss_plugin: bool, key: &str) -> bool {
     is_hiss_plugin && (key == CAPTURED_PROFILE_KEY || is_momentary_id(key))
 }

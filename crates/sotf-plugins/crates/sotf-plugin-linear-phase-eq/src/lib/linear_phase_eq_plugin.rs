@@ -30,6 +30,7 @@ use crate::params::{FIR_LENGTH_OPTIONS, MAX_FILTERS, PARAMS as LP_PARAMS, PHASE_
 
 /// The streaming latency contract shared by the DSP and its editor summary.
 /// Each ordered band occupies one NUPC convolver stage, even while bypassed.
+#[must_use]
 pub fn linear_phase_eq_latency_samples(
     fir_length_index: usize,
     phase_mode_index: usize,
@@ -174,6 +175,7 @@ impl LinearPhaseEqPlugin {
     /// engine must keep at least this much input-rate audio ahead of hardware
     /// consumption. This does not extend a direct AU/NIH callback deadline;
     /// QA reports those physical-callback misses separately.
+    #[must_use]
     pub fn realtime_quantum_frames(&self) -> usize {
         REALTIME_SCHEDULER_QUANTUM_FRAMES
     }
@@ -223,7 +225,7 @@ impl LinearPhaseEqPlugin {
             .filters
             .iter()
             .take(num_filters)
-            .any(|fc| fc.placement.is_some_and(|p| p.requires_stereo_pair()));
+            .any(|fc| fc.placement.is_some_and(super::types::LinearPhaseEqBandPlacement::requires_stereo_pair));
         let stereo_pairs =
             validate_stereo_pairs(channels, params.stereo_pairs.as_deref(), needs_pairs)?;
         if params.auto_gain && needs_pairs {
@@ -460,7 +462,7 @@ impl LinearPhaseEqPlugin {
         // latency). The route is fixed for the life of the plugin.
         let ordered = plugin.bands[..plugin.num_filters.min(plugin.bands.len())]
             .iter()
-            .any(|band| band.placement.is_some_and(|p| p.requires_stereo_pair()));
+            .any(|band| band.placement.is_some_and(super::types::LinearPhaseEqBandPlacement::requires_stereo_pair));
         debug_assert!(!(ordered && auto_gain));
         if ordered {
             plugin.rebuild_ordered();
@@ -477,6 +479,7 @@ impl LinearPhaseEqPlugin {
     }
 
     /// Return actual FIR support per stage, including automatic selection.
+    #[must_use]
     pub fn selected_fir_taps(&self) -> usize {
         self.fir_length()
     }
@@ -485,6 +488,7 @@ impl LinearPhaseEqPlugin {
     ///
     /// Manual mode returns `None`. During a dynamic blend, the measurement
     /// describes the committed target, as does `channel_complex_response`.
+    #[must_use]
     pub fn accuracy_report(&self) -> Option<FirAccuracyReport> {
         self.accuracy_measurement
             .map(|measurement| FirAccuracyReport {
@@ -524,7 +528,7 @@ impl LinearPhaseEqPlugin {
     ) -> Vec<Vec<f32>> {
         let ordered = bands
             .iter()
-            .any(|b| b.placement.is_some_and(|p| p.requires_stereo_pair()));
+            .any(|b| b.placement.is_some_and(super::types::LinearPhaseEqBandPlacement::requires_stereo_pair));
         let mut frequencies = Vec::new();
         let mut magnitudes = Vec::new();
         if ordered {
@@ -569,7 +573,7 @@ impl LinearPhaseEqPlugin {
     ) -> Result<(usize, Measurement), String> {
         let ordered = bands
             .iter()
-            .any(|b| b.placement.is_some_and(|p| p.requires_stereo_pair()));
+            .any(|b| b.placement.is_some_and(super::types::LinearPhaseEqBandPlacement::requires_stereo_pair));
         let mut last = None;
         for index in 0..FIR_LENGTH_OPTIONS.len() {
             let firs = Self::accuracy_firs(
@@ -594,9 +598,7 @@ impl LinearPhaseEqPlugin {
             }
             last = Some(measurement);
         }
-        let detail = last
-            .map(|m| format!("{} dB at {} Hz", m.maximum_error_db, m.worst_frequency_hz))
-            .unwrap_or_else(|| "no supported FIR lengths".into());
+        let detail = last.map_or_else(|| "no supported FIR lengths".into(), |m| format!("{} dB at {} Hz", m.maximum_error_db, m.worst_frequency_hz));
         Err(format!(
             "accuracy mode cannot meet sampled 0.05 dB criterion at maximum 8192 taps ({detail}); no filter was installed"
         ))
@@ -684,7 +686,7 @@ impl LinearPhaseEqPlugin {
             fir_f64[0] = 0.0;
             for i in 1..fir_length / 2 {
                 let paired = fir_length - i;
-                let value = (fir_f64[i] + fir_f64[paired]) * 0.5;
+                let value = f64::midpoint(fir_f64[i], fir_f64[paired]);
                 fir_f64[i] = value;
                 fir_f64[paired] = value;
             }
@@ -869,7 +871,7 @@ impl LinearPhaseEqPlugin {
             let group = format!("Band {}", i + 1);
             params.push(
                 Parameter::new_int(
-                    &format!("band_{}_type", i),
+                    &format!("band_{i}_type"),
                     "Type",
                     filter_type_to_index(band.filter_type) as i32,
                     0,
@@ -880,7 +882,7 @@ impl LinearPhaseEqPlugin {
             );
             params.push(
                 Parameter::new_float(
-                    &format!("band_{}_freq", i),
+                    &format!("band_{i}_freq"),
                     "Freq",
                     band.frequency as f32,
                     20.0,
@@ -890,13 +892,13 @@ impl LinearPhaseEqPlugin {
                 .with_update_mode(UpdateMode::Structural),
             );
             params.push(
-                Parameter::new_float(&format!("band_{}_q", i), "Q", band.q as f32, 0.1, 10.0)
+                Parameter::new_float(&format!("band_{i}_q"), "Q", band.q as f32, 0.1, 10.0)
                     .with_group(&group)
                     .with_update_mode(UpdateMode::Structural),
             );
             params.push(
                 Parameter::new_float(
-                    &format!("band_{}_gain", i),
+                    &format!("band_{i}_gain"),
                     "Gain",
                     band.gain_db as f32,
                     -24.0,
@@ -906,13 +908,13 @@ impl LinearPhaseEqPlugin {
                 .with_update_mode(UpdateMode::Structural),
             );
             params.push(
-                Parameter::new_bool(&format!("band_{}_active", i), "Active", band.active)
+                Parameter::new_bool(&format!("band_{i}_active"), "Active", band.active)
                     .with_group(&group)
                     .with_update_mode(UpdateMode::Structural),
             );
             params.push(
                 Parameter::new_int(
-                    &format!("band_{}_placement", i),
+                    &format!("band_{i}_placement"),
                     "Placement",
                     placement_to_index(band.placement) as i32,
                     0,
@@ -1027,27 +1029,27 @@ impl ParametricInPlacePlugin for LinearPhaseEqPlugin {
         );
         for (i, band) in self.bands.iter().take(self.num_filters).enumerate() {
             values.insert(
-                ParameterId::from(format!("band_{}_type", i).as_str()),
+                ParameterId::from(format!("band_{i}_type").as_str()),
                 ParameterValue::Int(filter_type_to_index(band.filter_type) as i32),
             );
             values.insert(
-                ParameterId::from(format!("band_{}_freq", i).as_str()),
+                ParameterId::from(format!("band_{i}_freq").as_str()),
                 ParameterValue::Float(band.frequency as f32),
             );
             values.insert(
-                ParameterId::from(format!("band_{}_q", i).as_str()),
+                ParameterId::from(format!("band_{i}_q").as_str()),
                 ParameterValue::Float(band.q as f32),
             );
             values.insert(
-                ParameterId::from(format!("band_{}_gain", i).as_str()),
+                ParameterId::from(format!("band_{i}_gain").as_str()),
                 ParameterValue::Float(band.gain_db as f32),
             );
             values.insert(
-                ParameterId::from(format!("band_{}_active", i).as_str()),
+                ParameterId::from(format!("band_{i}_active").as_str()),
                 ParameterValue::Bool(band.active),
             );
             values.insert(
-                ParameterId::from(format!("band_{}_placement", i).as_str()),
+                ParameterId::from(format!("band_{i}_placement").as_str()),
                 ParameterValue::Int(placement_to_index(band.placement) as i32),
             );
         }
@@ -1295,6 +1297,7 @@ impl LinearPhaseEqPlugin {
     ///
     /// The route is fixed at construction: any Left/Right/Mid/Side band slot
     /// selects it, otherwise the legacy single-FIR path runs bit-identically.
+    #[must_use]
     pub fn is_ordered_route(&self) -> bool {
         !self.ordered_stages.is_empty()
     }
@@ -1584,11 +1587,13 @@ impl LinearPhaseEqPlugin {
 
 impl LinearPhaseEqPlugin {
     /// Resolved disjoint stereo pairs (two-channel default when unset).
+    #[must_use]
     pub fn stereo_pairs(&self) -> &[[usize; 2]] {
         &self.stereo_pairs
     }
 
     /// Number of cascade stages (1 on the legacy single-FIR path).
+    #[must_use]
     pub fn stage_count(&self) -> usize {
         self.ordered_stage_count()
     }
@@ -1598,6 +1603,7 @@ impl LinearPhaseEqPlugin {
     /// Returns `None` for an out-of-range stage. During an in-flight dynamic
     /// update this reports the committed target design (see
     /// [`Self::try_commit_prepared_update`] for the contract).
+    #[must_use]
     pub fn stage_fir(&self, stage: usize) -> Option<&[f32]> {
         if self.is_ordered_route() {
             self.ordered_stages.get(stage).map(|s| s.fir.as_slice())
@@ -1610,6 +1616,7 @@ impl LinearPhaseEqPlugin {
 
     /// Placement of one band slot: `None` means an invalid band index, and
     /// `Some(None)` the legacy unset routing.
+    #[must_use]
     pub fn band_placement(&self, band: usize) -> Option<Option<LinearPhaseEqBandPlacement>> {
         self.bands.get(band).map(|b| b.placement)
     }
@@ -1629,6 +1636,7 @@ impl LinearPhaseEqPlugin {
     /// reports the committed target design immediately while audio still
     /// morphs old-to-new over the blend (see
     /// [`Self::try_commit_prepared_update`] for the contract).
+    #[must_use]
     pub fn channel_complex_response(
         &self,
         channel: usize,
@@ -1664,6 +1672,7 @@ impl LinearPhaseEqPlugin {
 
     /// Group delay in samples via central phase difference of
     /// [`Self::channel_complex_response`]. Control-thread only.
+    #[must_use]
     pub fn channel_group_delay_samples(&self, channel: usize, frequency_hz: f64) -> Option<f64> {
         let sr = self.sample_rate;
         if sr <= 0.0 {
@@ -1692,6 +1701,7 @@ impl LinearPhaseEqPlugin {
     ///
     /// Allocates; call on a control thread and hand the snapshot to
     /// [`Self::prepare_band_update`].
+    #[must_use]
     pub fn snapshot_config(&self) -> LiveFilterSnapshot {
         LiveFilterSnapshot {
             revision: FilterRevision::new(Arc::clone(&self.history_token), self.filter_revision),
@@ -1828,7 +1838,7 @@ impl LinearPhaseEqPlugin {
         }
         let ordered = design_bands
             .iter()
-            .any(|band| band.placement.is_some_and(|p| p.requires_stereo_pair()));
+            .any(|band| band.placement.is_some_and(super::types::LinearPhaseEqBandPlacement::requires_stereo_pair));
         let mut scratch_freqs = Vec::new();
         let mut scratch_mags = Vec::new();
         let mut firs = Vec::with_capacity(design_bands.len().max(1));
@@ -2200,6 +2210,7 @@ impl LinearPhaseEqPlugin {
     /// While this returns true, controls and the chart-facing response APIs
     /// already report the committed target design; only the audio output is
     /// still morphing old-to-new (see [`Self::try_commit_prepared_update`]).
+    #[must_use]
     pub fn update_in_progress(&self) -> bool {
         self.xfade_target.is_some()
     }

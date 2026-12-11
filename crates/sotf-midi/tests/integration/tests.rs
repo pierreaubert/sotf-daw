@@ -42,7 +42,7 @@ fn channel_voice_messages_roundtrip_through_bytes() {
     for msg in messages {
         let bytes = msg.to_bytes();
         let decoded = MidiMessage::from_bytes(&bytes).expect("decode should succeed");
-        assert_eq!(decoded, msg, "round-trip failed for {:?}", msg);
+        assert_eq!(decoded, msg, "round-trip failed for {msg:?}");
     }
 }
 
@@ -77,7 +77,7 @@ fn system_messages_roundtrip_through_bytes() {
     for msg in messages {
         let bytes = msg.to_bytes();
         let decoded = MidiMessage::from_bytes(&bytes).expect("decode should succeed");
-        assert_eq!(decoded, msg, "round-trip failed for {:?}", msg);
+        assert_eq!(decoded, msg, "round-trip failed for {msg:?}");
     }
 }
 
@@ -201,7 +201,7 @@ fn description_covers_all_message_variants() {
 
     for msg in messages {
         let desc = msg.description();
-        assert!(!desc.is_empty(), "description empty for {:?}", msg);
+        assert!(!desc.is_empty(), "description empty for {msg:?}");
     }
 }
 
@@ -403,7 +403,7 @@ fn midi_clock_tick_scheduling() {
 
     // Invalid inputs return empty / None.
     assert!(clock_tick_interval_samples(0.0, 48_000, MIDI_CLOCK_PPQ).is_none());
-    assert!(schedule_clock_ticks_for_block(120.0, 48_000, MIDI_CLOCK_PPQ, 0, 0).is_empty());
+    assert_eq!(schedule_clock_ticks_for_block(120.0, 48_000, MIDI_CLOCK_PPQ, 0, 0), [] as [usize; 0]);
 }
 
 #[test]
@@ -441,8 +441,7 @@ fn xone_k2_profile_identifies_controls() {
     let identified = XoneK2Profile::identify_control(&msg);
     assert!(
         matches!(&identified, Some((_, 64))),
-        "expected rotary pot 0 with value 64, got {:?}",
-        identified
+        "expected rotary pot 0 with value 64, got {identified:?}"
     );
 
     let msg = MidiMessage::ControlChange {
@@ -453,8 +452,7 @@ fn xone_k2_profile_identifies_controls() {
     let identified = XoneK2Profile::identify_control(&msg);
     assert!(
         matches!(&identified, Some((_, 127))),
-        "expected fader 0 with value 127, got {:?}",
-        identified
+        "expected fader 0 with value 127, got {identified:?}"
     );
 }
 

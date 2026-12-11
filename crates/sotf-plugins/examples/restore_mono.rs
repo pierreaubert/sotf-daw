@@ -69,7 +69,7 @@ fn main() {
         }
     };
     let total_frames = samples.len() / in_channels;
-    let duration_s = total_frames as f64 / sample_rate as f64;
+    let duration_s = total_frames as f64 / f64::from(sample_rate);
     println!("  Duration:    {duration_s:.2} s ({total_frames} frames)");
     println!();
 
@@ -164,7 +164,7 @@ fn main() {
     let denoiser_latency = denoiser_plugin.latency_samples();
     println!(
         "  Latency: {denoiser_latency} samples ({:.2} ms)",
-        denoiser_latency as f64 * 1000.0 / sample_rate as f64
+        denoiser_latency as f64 * 1000.0 / f64::from(sample_rate)
     );
 
     let denoiser_frames = dehissed.len();
@@ -202,7 +202,7 @@ fn main() {
     let pnd_latency = pnd_plugin.latency_samples();
     println!(
         "  Latency: {pnd_latency} samples ({:.2} ms)",
-        pnd_latency as f64 * 1000.0 / sample_rate as f64
+        pnd_latency as f64 * 1000.0 / f64::from(sample_rate)
     );
 
     let pnd_frames = denoised.len();
@@ -236,7 +236,7 @@ fn main() {
     let out_channels = m2s_plugin.output_channels();
     println!(
         "  Latency: {m2s_latency} samples ({:.2} ms)",
-        m2s_latency as f64 * 1000.0 / sample_rate as f64
+        m2s_latency as f64 * 1000.0 / f64::from(sample_rate)
     );
     println!("  Output channels: {out_channels}");
 
@@ -260,12 +260,12 @@ fn main() {
     println!("\n--- Summary ---");
     println!(
         "  Total pipeline latency: {total_latency} samples ({:.2} ms)",
-        total_latency as f64 * 1000.0 / sample_rate as f64
+        total_latency as f64 * 1000.0 / f64::from(sample_rate)
     );
     println!("  Input:  {total_frames} frames mono ({duration_s:.2} s)");
     println!(
         "  Output: {output_frames} frames stereo ({:.2} s)",
-        output_frames as f64 / sample_rate as f64
+        output_frames as f64 / f64::from(sample_rate)
     );
 
     // ── Write output WAV ────────────────────────────────────────────────

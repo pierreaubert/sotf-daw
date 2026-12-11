@@ -38,7 +38,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     // Connect to the device
-    println!("\nConnecting to device {}...", device_index);
+    println!("\nConnecting to device {device_index}...");
     println!("Listening for MIDI messages (press Ctrl+C to stop)...\n");
 
     manager.connect_input(device_index, |message| {

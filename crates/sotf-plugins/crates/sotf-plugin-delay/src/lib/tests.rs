@@ -35,8 +35,7 @@ fn test_lagrange4_linear_signal() {
     let result = DelayPlugin::lagrange4(1.0, 2.0, 3.0, 4.0, 0.5);
     assert!(
         (result - 2.5).abs() < 1e-6,
-        "Linear signal interpolation should be exact, got {}",
-        result
+        "Linear signal interpolation should be exact, got {result}"
     );
 }
 
@@ -47,8 +46,7 @@ fn test_lagrange4_quadratic_signal() {
     let result = DelayPlugin::lagrange4(1.0, 0.0, 1.0, 4.0, 0.5);
     assert!(
         (result - 0.25).abs() < 1e-5,
-        "Quadratic signal interpolation should be exact, got {}",
-        result
+        "Quadratic signal interpolation should be exact, got {result}"
     );
 }
 
@@ -792,11 +790,11 @@ fn test_allpass_state() {
 
     // First-order allpass with coeff=0.5:
     // y[0] = 0.5*1 + 0 - 0.5*0 = 0.5
-    assert!((y0 - 0.5).abs() < 1e-6, "y0={}", y0);
+    assert!((y0 - 0.5).abs() < 1e-6, "y0={y0}");
     // y[1] = 0.5*0 + 1 - 0.5*0.5 = 0.75
-    assert!((y1 - 0.75).abs() < 1e-6, "y1={}", y1);
+    assert!((y1 - 0.75).abs() < 1e-6, "y1={y1}");
     // y[2] = 0.5*0 + 0 - 0.5*0.75 = -0.375
-    assert!((y2 - (-0.375)).abs() < 1e-6, "y2={}", y2);
+    assert!((y2 - (-0.375)).abs() < 1e-6, "y2={y2}");
 }
 
 #[test]
@@ -990,10 +988,7 @@ fn test_mix_zero_equals_dry() {
     for (i, (&out, &inp)) in buffer.iter().zip(original.iter()).enumerate() {
         assert!(
             (out - inp).abs() < 1e-6,
-            "mix=0 should equal dry input at frame {}: out={}, in={}",
-            i,
-            out,
-            inp
+            "mix=0 should equal dry input at frame {i}: out={out}, in={inp}"
         );
     }
 }
@@ -1034,9 +1029,7 @@ fn test_mix_one_equals_delayed() {
         .0;
     assert!(
         (peak_idx as i32 - delay_samples as i32).unsigned_abs() <= 1,
-        "mix=1 peak should be at delay offset {}, found at {}",
-        delay_samples,
-        peak_idx
+        "mix=1 peak should be at delay offset {delay_samples}, found at {peak_idx}"
     );
 }
 
@@ -1184,8 +1177,7 @@ fn test_allpass_coeff_parameter_exists_and_affects_response() {
     let diff: f32 = b1.iter().zip(b2.iter()).map(|(a, b)| (a - b).abs()).sum();
     assert!(
         diff > 1e-6,
-        "different allpass coefficients should produce different outputs, diff={}",
-        diff
+        "different allpass coefficients should produce different outputs, diff={diff}"
     );
 }
 
@@ -1222,7 +1214,7 @@ fn test_parameter_validation() {
     );
 }
 
-/// process_in_place smoke test with a known impulse and no feedback.
+/// `process_in_place` smoke test with a known impulse and no feedback.
 #[test]
 fn test_process_in_place_impulse_known_delay() {
     let sr = 48000u32;
@@ -1262,7 +1254,7 @@ fn test_process_in_place_impulse_known_delay() {
     );
 }
 
-/// set_parameter smoke tests for the primary scalar parameters.
+/// `set_parameter` smoke tests for the primary scalar parameters.
 #[test]
 fn test_set_parameter_smoke_known_values() {
     let mut p = DelayPlugin::new(1, 20.0, 0.0, 0.0);
@@ -1306,7 +1298,7 @@ fn test_set_parameter_smoke_known_values() {
     assert!((p.allpass_coeff - 0.7).abs() < 1e-6);
 }
 
-/// set_parameter must reject non-finite float values.
+/// `set_parameter` must reject non-finite float values.
 #[test]
 fn test_set_parameter_rejects_non_finite() {
     let mut p = DelayPlugin::new(1, 20.0, 0.0, 0.0);
@@ -1328,7 +1320,7 @@ fn test_set_parameter_rejects_non_finite() {
     );
 }
 
-/// process_in_place with zero frames returns 0 and leaves the buffer untouched.
+/// `process_in_place` with zero frames returns 0 and leaves the buffer untouched.
 #[test]
 fn test_process_in_place_zero_frames() {
     let mut p = DelayPlugin::new(1, 10.0, 0.0, 0.0);
@@ -1338,10 +1330,10 @@ fn test_process_in_place_zero_frames() {
         .process_in_place(&mut buffer, &ProcessContext::new(48000, 0))
         .unwrap();
     assert_eq!(processed, 0);
-    assert!(buffer.is_empty());
+    assert_eq!(buffer, [] as [f32; 0]);
 }
 
-/// get_parameter round-trips values set by set_parameter.
+/// `get_parameter` round-trips values set by `set_parameter`.
 #[test]
 fn test_get_parameter_round_trip() {
     let mut p = DelayPlugin::new(1, 20.0, 0.0, 0.0);
@@ -1369,7 +1361,7 @@ fn test_get_parameter_round_trip() {
     );
 }
 
-/// process_in_place with a DC step produces a known attenuated delayed copy when mix=0.5.
+/// `process_in_place` with a DC step produces a known attenuated delayed copy when mix=0.5.
 #[test]
 fn test_process_in_place_step_known_output() {
     let sr = 48000u32;
@@ -1460,8 +1452,7 @@ fn test_set_parameter_allpass_feedback_false_resets_state() {
     let diff: f32 = b1.iter().zip(b2.iter()).map(|(a, b)| (a - b).abs()).sum();
     assert!(
         diff > 1e-6,
-        "disabling allpass_feedback should reset state and change output, diff={}",
-        diff
+        "disabling allpass_feedback should reset state and change output, diff={diff}"
     );
 }
 
@@ -1546,13 +1537,11 @@ fn test_set_parameter_per_channel_delay_affects_processing() {
 
     assert!(
         (peak_ch0_before as i32 - 240).abs() <= 2,
-        "before: peak should be near 240, got {}",
-        peak_ch0_before
+        "before: peak should be near 240, got {peak_ch0_before}"
     );
     assert!(
         (peak_ch0_after as i32 - 720).abs() <= 2,
-        "after: peak should be near 720, got {}",
-        peak_ch0_after
+        "after: peak should be near 720, got {peak_ch0_after}"
     );
 }
 

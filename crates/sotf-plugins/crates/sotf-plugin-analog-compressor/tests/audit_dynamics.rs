@@ -311,7 +311,7 @@ fn compression_parallel_mix_precedes_color_even_at_zero_mix() {
                 };
                 let input: Vec<f32> = (0..4099)
                     .flat_map(|i| {
-                        let x = (0.3 * (i as f64 * 0.137).sin() + 0.1 * (i as f64 * 0.719).cos())
+                        let x = (0.3 * (f64::from(i) * 0.137).sin() + 0.1 * (f64::from(i) * 0.719).cos())
                             as f32;
                         [x, -x * 0.37]
                     })

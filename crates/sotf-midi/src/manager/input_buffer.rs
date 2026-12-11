@@ -5,11 +5,11 @@ use crate::message::MidiMessage;
 
 pub(super) const MAX_SYSEX_BYTES: usize = 1024 * 1024;
 
-/// Tracks callbacks and assembles fragmented SysEx messages for one input connection.
+/// Tracks callbacks and assembles fragmented `SysEx` messages for one input connection.
 pub(super) struct InputBuffer {
-    /// In-progress multi-packet SysEx payload.
+    /// In-progress multi-packet `SysEx` payload.
     pub(super) sysex: Vec<u8>,
-    /// Ignore the remainder of a rejected SysEx without retaining it.
+    /// Ignore the remainder of a rejected `SysEx` without retaining it.
     discarding_sysex: bool,
     discarded_sysex_count: u64,
     sysex_started_at_micros: Option<u64>,

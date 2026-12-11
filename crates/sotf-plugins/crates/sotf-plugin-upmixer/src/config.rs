@@ -16,198 +16,245 @@ define_choice_string_deserializer!(deserialize_surround_bass_mode_label, SURROUN
 // hard errors instead of silently selecting another layout.
 define_choice_string_deserializer!(deserialize_speaker_config, LEGACY_SPEAKER_CONFIG_IDS);
 
+#[must_use]
 pub fn default_fft_size() -> usize {
     2048
 }
 
+#[must_use]
 pub fn default_gain_front_direct() -> f32 {
     1.0
 }
 
+#[must_use]
 pub fn default_gain_front_ambient() -> f32 {
     0.5
 }
 
+#[must_use]
 pub fn default_gain_rear_ambient() -> f32 {
     1.0 // Normalized from 1.1 to maintain energy balance
 }
 
+#[must_use]
 pub fn default_lfe_cutoff_hz() -> f32 {
     120.0
 }
 
+#[must_use]
 pub fn default_stereo_width() -> f32 {
     0.5
 }
 
+#[must_use]
 pub fn default_bandpass_hz() -> f32 {
     250.0 // Lowered from 300Hz for more mid-range content in surrounds
 }
 
+#[must_use]
 pub fn default_speaker_config() -> String {
     "5.1".to_string()
 }
 
+#[must_use]
 pub fn default_height_gain() -> f32 {
     1.0
 }
 
+#[must_use]
 pub fn default_lfe_gain() -> f32 {
     1.0
 }
 
+#[must_use]
 pub fn default_subharmonic_gain() -> f32 {
     0.5
 }
 
+#[must_use]
 pub fn default_center_spread() -> f32 {
     0.0
 }
 
+#[must_use]
 pub fn default_hr_sharpen() -> f32 {
     1.0
 }
 
+#[must_use]
 pub fn default_safety_cap_db() -> f32 {
     3.0
 }
 
 // Sub-harmonic synthesis defaults
+#[must_use]
 pub fn default_subharmonic_freq_hz() -> f32 {
     40.0
 }
 
+#[must_use]
 pub fn default_subharmonic_attack_ms() -> f32 {
     10.0
 }
 
+#[must_use]
 pub fn default_subharmonic_release_ms() -> f32 {
     50.0
 }
 
 // Decorrelation defaults
+#[must_use]
 pub fn default_decorrelation_lfo_rate_hz() -> f32 {
     0.15
 }
 
+#[must_use]
 pub fn default_velvet_noise_duration_ms() -> f32 {
     30.0
 }
 
+#[must_use]
 pub fn default_velvet_noise_density() -> f32 {
     2000.0
 }
 
 // Height channel defaults
+#[must_use]
 pub fn default_height_hf_cap_hz() -> f32 {
     16000.0
 }
 
+#[must_use]
 pub fn default_height_transient_reduction() -> f32 {
     0.6
 }
 
+#[must_use]
 pub fn default_height_direct_leak() -> f32 {
     0.15
 }
 
 // Surround routing defaults
+#[must_use]
 pub fn default_surround_direct_bleed() -> f32 {
     0.5
 }
 
+#[must_use]
 pub fn default_rear_ambient_boost() -> f32 {
     1.5
 }
 
+#[must_use]
 pub fn default_rear_late_reflection() -> f32 {
     0.10
 }
 
 // Ambient gain boost (sqrt(1-coherence) multiplier)
+#[must_use]
 pub fn default_ambient_boost() -> f32 {
     1.2
 }
 
 // Dialogue detection defaults
+#[must_use]
 pub fn default_dialogue_weight() -> f32 {
     0.4
 }
 
+#[must_use]
 pub fn default_voice_freq_min_hz() -> f32 {
     500.0
 }
 
+#[must_use]
 pub fn default_voice_freq_max_hz() -> f32 {
     3000.0
 }
 
 // ML vocal detection defaults
+#[must_use]
 pub fn default_enable_ml_detection() -> bool {
     false
 }
 
+#[must_use]
 pub fn default_ml_model_path() -> String {
     String::new()
 }
 
 // Diagnostic bypass parameters (for isolating audio artifacts)
+#[must_use]
 pub fn default_bypass_decorrelation() -> bool {
     false
 }
 
+#[must_use]
 pub fn default_bypass_transient_detection() -> bool {
     false
 }
 
+#[must_use]
 pub fn default_bypass_all_processing() -> bool {
     false
 }
 
+#[must_use]
 pub fn default_frequency_resolution() -> String {
     "erb".to_string()
 }
 
+#[must_use]
 pub fn default_enable_hr_direct() -> bool {
     true
 }
 
+#[must_use]
 pub fn default_low_latency() -> bool {
     false
 }
 
+#[must_use]
 pub fn default_dialogue_centroid_weight() -> f32 {
     0.3
 }
 
+#[must_use]
 pub fn default_dialogue_variance_weight() -> f32 {
     0.2
 }
 
+#[must_use]
 pub fn default_dialogue_coherence_weight() -> f32 {
     0.5
 }
 
+#[must_use]
 pub fn default_multi_source_extraction() -> bool {
     false
 }
 
+#[must_use]
 pub fn default_multi_source_threshold() -> f32 {
     0.1
 }
 
+#[must_use]
 pub fn default_binaural_preview() -> bool {
     false
 }
 
+#[must_use]
 pub fn default_auto_gain_enabled() -> bool {
     false
 }
 
+#[must_use]
 pub fn default_auto_gain_max_db() -> f32 {
     12.0
 }
 
+#[must_use]
 pub fn default_auto_gain_smoothing_ms() -> f32 {
     100.0
 }
@@ -235,7 +282,7 @@ pub struct UpmixerPluginCoreParams {
     #[serde(default = "default_lfe_cutoff_hz")]
     pub lfe_cutoff_hz: f32,
 
-    /// Bandpass frequency in Hz (must be > lfe_cutoff_hz)
+    /// Bandpass frequency in Hz (must be > `lfe_cutoff_hz`)
     #[serde(default = "default_bandpass_hz")]
     pub bandpass_hz: f32,
 
@@ -245,8 +292,8 @@ pub struct UpmixerPluginCoreParams {
 
     /// Frequency resolution for ERB band analysis.
     /// "erb" = standard ERB bands (~40-50 bands, default)
-    /// "fine_erb" = half-ERB width bands (~100 bands, finer spatial resolution)
-    /// "per_bin" = one band per FFT bin (~1025 bands at 2048-point FFT, maximum resolution)
+    /// "`fine_erb`" = half-ERB width bands (~100 bands, finer spatial resolution)
+    /// "`per_bin`" = one band per FFT bin (~1025 bands at 2048-point FFT, maximum resolution)
     #[serde(
         default = "default_frequency_resolution",
         deserialize_with = "deserialize_frequency_resolution"
@@ -491,7 +538,7 @@ impl Default for UpmixerPluginDialogueParams {
 /// ML vocal detection parameters for [`UpmixerPluginParams`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpmixerPluginMlParams {
-    /// Enable ML-based vocal detection (requires ml_model_path to be set)
+    /// Enable ML-based vocal detection (requires `ml_model_path` to be set)
     #[serde(default = "default_enable_ml_detection")]
     pub enable_ml_detection: bool,
 
@@ -517,7 +564,7 @@ pub struct UpmixerPluginBypassParams {
     #[serde(default = "default_bypass_decorrelation")]
     pub bypass_decorrelation: bool,
 
-    /// Bypass transient detection (forces hr_transient_env to 0.0)
+    /// Bypass transient detection (forces `hr_transient_env` to 0.0)
     /// Use this to test if transient-adaptive processing is causing artifacts
     #[serde(default = "default_bypass_transient_detection")]
     pub bypass_transient_detection: bool,
@@ -712,6 +759,7 @@ impl Default for UpmixerMultichannelParams {
 
 impl UpmixerMultichannelParams {
     /// Identifies canonical input ordering; four denotes a custom role order.
+    #[must_use]
     pub fn input_format_index(&self) -> usize {
         let Some(layout) = &self.input_layout else {
             return 0;
@@ -759,6 +807,7 @@ impl UpmixerMultichannelParams {
     }
 
     /// Returns the selected role bits; an unspecified selection enables all roles.
+    #[must_use]
     pub fn source_mask(&self) -> u8 {
         if let Some(mask) = self.bass_source_mask {
             return mask;
@@ -785,7 +834,7 @@ impl UpmixerMultichannelParams {
     }
 }
 
-/// Configuration parameters for UpmixerPlugin
+/// Configuration parameters for `UpmixerPlugin`
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UpmixerPluginParams {
     #[serde(flatten)]

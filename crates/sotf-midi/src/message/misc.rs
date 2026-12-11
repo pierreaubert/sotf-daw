@@ -8,7 +8,7 @@ pub(super) fn required_data_bytes<'a>(
     if bytes.len() < 1 + data_len {
         return Err(MidiError::InvalidMessage(format!("{name} too short")));
     }
-    let data = &bytes[1..1 + data_len];
+    let data = &bytes[1..=data_len];
     validate_data_bytes(data, name)?;
     Ok(data)
 }

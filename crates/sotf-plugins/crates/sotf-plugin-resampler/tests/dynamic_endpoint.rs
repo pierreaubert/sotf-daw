@@ -114,7 +114,7 @@ fn overwritten_pending_ratios_match_the_effective_fixed_stream_exactly() {
                 let mut expected = vec![];
                 tested.set_ratio(before, false).unwrap();
                 feed(&mut tested, &source[..900], rate, &mut actual);
-                assert!(actual.is_empty());
+                assert_eq!(actual, [] as [f32; 0]);
                 tested.set_ratio(1.5, true).unwrap();
                 tested.set_ratio(after, false).unwrap();
                 control.set_ratio(after, false).unwrap();
@@ -194,7 +194,7 @@ impl Clock {
         }
         let mut lower = 0;
         while upper - lower > 1 {
-            let middle = (upper + lower) / 2;
+            let middle = usize::midpoint(upper, lower);
             if self.last_anchor(middle) <= boundary {
                 lower = middle;
             } else {
@@ -315,7 +315,7 @@ fn variable_endpoints_match_independent_clock_and_keep_final_marker() {
             (384_000, 8_000),
             (192_000, 8_000),
         ] {
-            let nominal = output_rate as f64 / rate as f64;
+            let nominal = f64::from(output_rate) / f64::from(rate);
             for chunk in [1, 17, 64, 256] {
                 let mut tested = make(rate, output_rate, chunk, quality);
                 let mut control = make(rate, output_rate, chunk, quality);
@@ -489,7 +489,7 @@ fn invalid_drain_retries_and_reset_preserve_the_exact_dynamic_stream() {
         finish(&mut tested, 44_100, &mut actual);
         finish(&mut control, 44_100, &mut expected);
         assert_eq!(actual.len(), expected.len());
-        assert!(actual == expected);
+        assert_eq!(actual, expected);
         assert_eq!(tested.drain_output_frames_max(), 0);
         let completed = tested
             .drain(&mut [], &ProcessContext::new(44_100, 0))
@@ -518,7 +518,7 @@ fn dynamic_process_drain_and_reset_allocate_and_deallocate_nothing_on_a_cold_thr
                     ParameterValue::Bool(true),
                 )
                 .unwrap();
-            let nominal = output_rate as f64 / rate as f64;
+            let nominal = f64::from(output_rate) / f64::from(rate);
             let mut source = vec![0.0; 256 * channels];
             source[255 * channels..].fill(0.5);
             let capacity = plugin
@@ -569,7 +569,7 @@ fn fixed_tiny_low_rate_streams_keep_legacy_counts_across_resets() {
         ResamplerQuality::High,
     ] {
         for (rate, output_rate) in [(384_000, 8_000), (192_000, 8_000)] {
-            let ratio = output_rate as f64 / rate as f64;
+            let ratio = f64::from(output_rate) / f64::from(rate);
             for chunk in [1, 17, 64, 256] {
                 let mut plugin = make(rate, output_rate, chunk, quality);
                 for frames in [1, 2, 3, 17, 63, 64, 65, 123] {

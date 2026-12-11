@@ -119,7 +119,7 @@ where
     D: serde::Deserializer<'de>,
 {
     struct LinkModeVisitor;
-    impl<'de> serde::de::Visitor<'de> for LinkModeVisitor {
+    impl serde::de::Visitor<'_> for LinkModeVisitor {
         type Value = i32;
         fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
             formatter.write_str("a link_mode index or label")
@@ -247,10 +247,12 @@ pub struct HissReducerPlugin {
 }
 
 impl HissReducerPlugin {
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         Self::try_new(channels).expect("HissReducerPlugin requires at least one channel")
     }
 
+    #[must_use]
     pub fn from_params(channels: usize, params: HissReducerPluginParams) -> Self {
         Self::try_from_params(channels, params)
             .expect("HissReducerPlugin requires at least one channel")
@@ -586,10 +588,10 @@ impl HissReducerPlugin {
                 // payload is kept at any rate and gated at use time (only
                 // the capture rate engages per-bin comparison).
                 data.validate()?;
-                if data.channels != channels {
-                    None
-                } else {
+                if data.channels == channels {
                     Some(data)
+                } else {
+                    None
                 }
             }
             None => None,
@@ -606,9 +608,9 @@ impl HissReducerPlugin {
     fn param_value(&self, index: usize) -> Option<f64> {
         match index {
             0 => Some(if self.params.enabled { 1.0 } else { 0.0 }),
-            1 => Some(self.params.threshold_db as f64),
-            2 => Some(self.params.frequency_hz as f64),
-            3 => Some(self.params.strength as f64),
+            1 => Some(f64::from(self.params.threshold_db)),
+            2 => Some(f64::from(self.params.frequency_hz)),
+            3 => Some(f64::from(self.params.strength)),
             4 => Some(if self.params.spectral_mode { 1.0 } else { 0.0 }),
             5 => Some(if self.capture.is_active() { 1.0 } else { 0.0 }),
             6 => Some(if self.params.use_captured_profile {
@@ -617,10 +619,10 @@ impl HissReducerPlugin {
                 0.0
             }),
             7 => Some(0.0),
-            8 => Some(self.params.curve_low as f64),
-            9 => Some(self.params.curve_mid as f64),
-            10 => Some(self.params.curve_high as f64),
-            11 => Some(self.params.link_mode as f64),
+            8 => Some(f64::from(self.params.curve_low)),
+            9 => Some(f64::from(self.params.curve_mid)),
+            10 => Some(f64::from(self.params.curve_high)),
+            11 => Some(f64::from(self.params.link_mode)),
             12 => Some(if self.params.transient_guard {
                 1.0
             } else {
@@ -899,16 +901,19 @@ impl HissReducerPlugin {
     }
 
     /// Returns true while a noise capture is accumulating.
+    #[must_use]
     pub fn is_capturing(&self) -> bool {
         self.capture.is_active()
     }
 
     /// Returns capture progress in 0.0..=1.0 (0.0 while idle).
+    #[must_use]
     pub fn capture_progress(&self) -> f32 {
         self.capture.progress()
     }
 
     /// Returns true when a captured profile is stored.
+    #[must_use]
     pub fn has_captured_profile(&self) -> bool {
         self.has_profile
     }
@@ -927,6 +932,7 @@ impl HissReducerPlugin {
     }
 
     /// Returns stored profile metadata as (sample rate, cutoff, frames).
+    #[must_use]
     pub fn profile_metadata(&self) -> Option<(f64, f32, u64)> {
         if !self.has_profile {
             return None;
@@ -939,6 +945,7 @@ impl HissReducerPlugin {
     }
 
     /// Returns true when a measured per-bin spectrum is stored.
+    #[must_use]
     pub fn has_measured_spectrum(&self) -> bool {
         self.has_profile && self.has_spectral
     }
@@ -947,6 +954,7 @@ impl HissReducerPlugin {
     ///
     /// Layout is `channels * SPECTRAL_HISS_NUM_BINS` raw unnormalized
     /// `|X|^2` means in live units. Valid only alongside [`Self::has_profile`].
+    #[must_use]
     pub fn measured_spectrum(&self) -> Option<&[f32]> {
         if self.has_measured_spectrum() {
             Some(&self.profile_spectrum)
@@ -956,6 +964,7 @@ impl HissReducerPlugin {
     }
 
     /// Returns the stored spectral hop count, if a spectrum is present.
+    #[must_use]
     pub fn profile_spectral_hops(&self) -> Option<u64> {
         if self.has_measured_spectrum() {
             Some(self.profile_spectral_hops)
@@ -969,6 +978,7 @@ impl HissReducerPlugin {
     /// Engagement requires the use flag, a stored spectrum, and a live rate
     /// equal to the capture rate. Otherwise the backend falls back to the
     /// v1 white-spread floors (or stays disengaged without a profile).
+    #[must_use]
     pub fn profile_uses_spectral(&self) -> bool {
         self.params.use_captured_profile
             && self.has_measured_spectrum()
@@ -976,6 +986,7 @@ impl HissReducerPlugin {
     }
 
     /// Returns the current per-frequency reduction curve.
+    #[must_use]
     pub fn reduction_curve(&self) -> ReductionCurve {
         ReductionCurve {
             low: self.params.curve_low,
@@ -1006,16 +1017,19 @@ impl HissReducerPlugin {
     /// `bin * sample_rate / 1024` Hz. The table always has
     /// `SPECTRAL_HISS_NUM_BINS` entries and is rebuilt from the curve
     /// params (all 1.0 by default) whenever settings refresh.
+    #[must_use]
     pub fn curve_gains(&self) -> &[f32] {
         &self.curve_gains
     }
 
     /// Returns the current link mode (`LINK_INDEPENDENT`/`LINK_LINKED`).
+    #[must_use]
     pub fn link_mode(&self) -> i32 {
         self.params.link_mode
     }
 
     /// Returns true when the spectral transient guard is enabled.
+    #[must_use]
     pub fn transient_guard(&self) -> bool {
         self.params.transient_guard
     }
@@ -1024,6 +1038,7 @@ impl HissReducerPlugin {
     ///
     /// This allocates and is intended for preset/save threads, never the
     /// audio path.
+    #[must_use]
     pub fn persisted_params(&self) -> HissReducerPluginParams {
         let mut params = self.params.clone();
         params.captured_profile = self.export_profile();

@@ -74,6 +74,7 @@ impl DenoisingMask {
     }
 
     /// Predict a target Wiener amplitude ratio from normalized causal features.
+    #[must_use]
     pub fn predict(&self, features: &[f64; 6]) -> Option<f32> {
         if features
             .iter()
@@ -106,6 +107,7 @@ impl DenoisingMask {
 /// Magnitudes are the maximum across channels, divided by the Hann window sum
 /// and multiplied by two. Previous evidence is a 30 ms smoothed power history.
 /// Returns no row for silence or malformed/overloaded evidence.
+#[must_use]
 pub fn features(power: &[f64], previous: &[f64], bin: usize) -> Option<[f64; 6]> {
     if power.len() != BINS
         || previous.len() != BINS
@@ -173,6 +175,7 @@ impl std::fmt::Debug for DenoisingState {
 
 impl DenoisingState {
     /// Prepare fixed storage with an optional validated candidate.
+    #[must_use]
     pub fn new(model: Option<DenoisingMask>) -> Self {
         Self {
             model,
@@ -251,6 +254,7 @@ impl DenoisingState {
     }
 
     /// Select a learned gain, retaining classical gain outside selected bins.
+    #[must_use]
     pub fn gain(&self, bin: usize, classical: f32) -> f32 {
         self.selected
             .get(bin)
@@ -265,6 +269,7 @@ impl DenoisingState {
     }
 
     /// Copy linked source-hop/bin counters without allocation.
+    #[must_use]
     pub fn counters(&self) -> DenoisingCounters {
         self.counters
     }

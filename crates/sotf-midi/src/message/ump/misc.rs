@@ -2,6 +2,7 @@
 
 
 /// Words per packet by message type (M2-104-UM Table 2); `None` for 0x6..=0x7.
+#[must_use]
 pub fn packet_words(message_type: u8) -> Option<usize> {
     match message_type & 0x0F {
         0x0..=0x2 => Some(1),

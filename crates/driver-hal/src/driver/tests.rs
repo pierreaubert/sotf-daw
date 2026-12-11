@@ -16,7 +16,7 @@ fn spawn_config_ack(path: std::path::PathBuf, status: u32) -> thread::JoinHandle
             if buffer.config_changed() && buffer.config_source() == 2 {
                 let requested_rate = buffer.requested_sample_rate();
                 let requested_frames = buffer.requested_buffer_frames();
-                let error_code = if status == 3 { 1 } else { 0 };
+                let error_code = u32::from(status == 3);
                 buffer.acknowledge_config_change(
                     requested_rate,
                     requested_frames,

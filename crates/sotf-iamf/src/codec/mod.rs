@@ -34,6 +34,7 @@ pub struct LpcmDecoder {
 
 impl LpcmDecoder {
     /// Construct a decoder for big-endian signed integer samples.
+    #[must_use]
     pub fn new(channels: usize, bit_depth: u16, _sample_rate: u32) -> Self {
         Self {
             channels,
@@ -237,7 +238,7 @@ mod tests {
     fn test_lpcm_empty_payload() {
         let mut decoder = LpcmDecoder::new(1, 16, 48000);
         let samples = decoder.decode_frame(&[]).unwrap();
-        assert!(samples.is_empty());
+        assert_eq!(samples, [] as [f32; 0]);
     }
 
     #[test]

@@ -79,6 +79,7 @@ impl CustomSpeaker {
     /// let vector = front.to_cartesian();
     /// assert!((vector[1] - 1.0).abs() < 1e-6);
     /// ```
+    #[must_use]
     pub fn to_cartesian(&self) -> [f32; 3] {
         let azimuth = self.azimuth_deg.to_radians();
         let elevation = self.elevation_deg.to_radians();
@@ -202,11 +203,13 @@ impl CustomLayout {
     }
 
     /// Counts output channels (one per speaker entry).
+    #[must_use]
     pub fn total_channels(&self) -> usize {
         self.speakers.len()
     }
 
     /// Counts speakers that take part in the directional solve.
+    #[must_use]
     pub fn non_lfe_count(&self) -> usize {
         self.speakers
             .iter()

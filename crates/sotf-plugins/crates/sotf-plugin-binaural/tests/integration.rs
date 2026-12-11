@@ -85,7 +85,7 @@ fn initialize_then_process_silence() {
     let frames = plugin.process(&input, &mut output, &ctx).unwrap();
     assert_eq!(frames, num_frames);
     for s in &output {
-        assert!(s.abs() < 1e-6, "silence should stay near zero, got {}", s);
+        assert!(s.abs() < 1e-6, "silence should stay near zero, got {s}");
     }
 }
 
@@ -255,7 +255,7 @@ fn empty_hrtf_file_clears_path() {
     plugin
         .set_parameter(
             ParameterId::from("hrtf_file"),
-            ParameterValue::String("".into()),
+            ParameterValue::String(String::new()),
         )
         .unwrap();
     assert_eq!(

@@ -123,7 +123,7 @@ pub(super) fn detect_ir_onset<S: Into<f64>>(ir: &[f32], sample_rate: S) -> f32 {
 /// and normalizes all HRTFs to ensure the output stays within [-1, 1].
 ///
 /// `freq_size` is the number of frequency bins (N/2+1 for half-spectrum).
-/// HRTFs are stored as [left_freq_size | right_freq_size] per channel.
+/// HRTFs are stored as [`left_freq_size` | `right_freq_size`] per channel.
 pub fn normalize_hrtf_gains(
     hrtf_filters_freq: &mut [Vec<Complex<f32>>],
     lfe_channels: &[usize],
@@ -202,8 +202,7 @@ pub fn normalize_hrtf_gains(
         }
     } else {
         log::debug!(
-            "[BinauralDecoder] No HRTF normalization needed (worst-case magnitude: {:.2})",
-            max_magnitude
+            "[BinauralDecoder] No HRTF normalization needed (worst-case magnitude: {max_magnitude:.2})"
         );
     }
 }
@@ -214,6 +213,7 @@ pub fn normalize_hrtf_gains(
 /// circular azimuth brackets instead of an out-of-plane triangle projection,
 /// whose third-neighbor ties can cause discontinuities. Uncovered gaps wider
 /// than a hemisphere use the nearest angular measurement.
+#[must_use]
 pub fn find_hrtf_neighbors(
     sofa: &SofaFile,
     target: &SourcePosition,

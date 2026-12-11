@@ -9,7 +9,7 @@ fn main() {
     }
 
     let file_path = &args[1];
-    println!("Testing audio decoder with file: {}", file_path);
+    println!("Testing audio decoder with file: {file_path}");
 
     // Test format detection
     match AudioFormat::from_path(file_path) {
@@ -22,7 +22,7 @@ fn main() {
             println!("  Lossless: {}", format.is_lossless());
         }
         Err(e) => {
-            println!("✗ Format detection failed: {}", e);
+            println!("✗ Format detection failed: {e}");
             std::process::exit(1);
         }
     }
@@ -36,14 +36,14 @@ fn main() {
             println!("  Channels: {}", spec.channels);
             println!("  Bits per Sample: {}", spec.bits_per_sample);
             if let Some(frames) = spec.total_frames {
-                println!("  Total Frames: {}", frames);
+                println!("  Total Frames: {frames}");
                 if let Some(duration) = spec.duration() {
                     println!("  Duration: {:.2} seconds", duration.as_secs_f64());
                 }
             }
         }
         Err(e) => {
-            println!("✗ File probing failed: {}", e);
+            println!("✗ File probing failed: {e}");
             std::process::exit(1);
         }
     }
@@ -59,7 +59,7 @@ fn main() {
             );
         }
         Err(e) => {
-            println!("✗ Decoder creation failed: {}", e);
+            println!("✗ Decoder creation failed: {e}");
             std::process::exit(1);
         }
     }

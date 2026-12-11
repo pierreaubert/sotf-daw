@@ -1,8 +1,8 @@
 //! Multiband Expander plugin parameter definitions — single source of truth for spec arrays.
 //!
 //! This file owns:
-//! - Global parameter specs (GLOBAL_PARAMS)
-//! - Per-band template specs (BAND_TEMPLATE)
+//! - Global parameter specs (`GLOBAL_PARAMS`)
+//! - Per-band template specs (`BAND_TEMPLATE`)
 //! - UI layout (LAYOUT)
 //!
 //! Multiband Expander has dynamic per-band params, so there is no static
@@ -316,10 +316,10 @@ pub const BAND_TEMPLATE: &[ParamSpec] = &[
 // UI Layout
 // ============================================================================
 
-/// Multiband Expander: GLOBAL_PARAMS idx 0=bands, 1=preset, 2-5=crossovers,
+/// Multiband Expander: `GLOBAL_PARAMS` idx 0=bands, 1=preset, 2-5=crossovers,
 /// 6=threshold, 7=ratio, 8=attack, 9=release, 10=range, 11=knee,
-/// 12=hysteresis, 13=hold, 14=mix, 15=link_channels, 16=detection_mode,
-/// 17=lookahead_ms
+/// 12=hysteresis, 13=hold, 14=mix, `15=link_channels`, `16=detection_mode`,
+/// `17=lookahead_ms`
 pub const LAYOUT: PluginLayout = PluginLayout {
     config: &[
         ControlSpec::selector(0),  // num_bands
@@ -383,14 +383,17 @@ pub const LAYOUT: PluginLayout = PluginLayout {
 // Public default helpers for the runtime MultibandExpanderPluginParams
 // ============================================================================
 
+#[must_use]
 pub fn default_num_bands() -> usize {
     pk(GLOBAL_PARAMS, "num_bands").default_f64() as usize
 }
 
+#[must_use]
 pub fn default_crossover_preset() -> i32 {
     pk(GLOBAL_PARAMS, "crossover_preset").default_f64() as i32
 }
 
+#[must_use]
 pub fn default_crossover_frequencies() -> Vec<f32> {
     vec![
         pk(GLOBAL_PARAMS, "crossover_freq_1").default_f64() as f32,
@@ -400,70 +403,87 @@ pub fn default_crossover_frequencies() -> Vec<f32> {
     ]
 }
 
+#[must_use]
 pub fn default_threshold_db() -> f32 {
     pk(PARAMS, "threshold").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_ratio() -> f32 {
     pk(PARAMS, "ratio").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_attack_ms() -> f32 {
     pk(PARAMS, "attack").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_release_ms() -> f32 {
     pk(PARAMS, "release").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_knee_db() -> f32 {
     pk(PARAMS, "knee").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_range_db() -> f32 {
     pk(PARAMS, "range").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_hysteresis_db() -> f32 {
     pk(PARAMS, "hysteresis").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_hold_ms() -> f32 {
     pk(PARAMS, "hold").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_link_channels() -> bool {
     pk(PARAMS, "link_channels").default_bool()
 }
 
+#[must_use]
 pub fn default_mix() -> f32 {
     pk(PARAMS, "mix").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_detection_mode() -> String {
     DETECTION_MODES[0].to_string()
 }
 
+#[must_use]
 pub fn default_lookahead_ms() -> f32 {
     pk(PARAMS, "lookahead_ms").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_processing_mode() -> String {
     "time_domain".to_string()
 }
 
+#[must_use]
 pub fn default_auto_makeup() -> Option<bool> {
     None
 }
 
+#[must_use]
 pub fn default_measured_auto_makeup() -> Option<bool> {
     None
 }
 
+#[must_use]
 pub fn default_sidechain_hpf_hz() -> Option<f32> {
     Some(pk(PARAMS, "sidechain_hpf_hz").default_f64() as f32)
 }
 
+#[must_use]
 pub fn default_active() -> bool {
     pk(BAND_TEMPLATE, "active").default_bool()
 }

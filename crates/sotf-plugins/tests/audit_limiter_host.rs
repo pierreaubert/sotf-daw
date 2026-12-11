@@ -28,8 +28,8 @@ fn render(
     host.build().unwrap();
     let input: Vec<f32> = (0..4099)
         .flat_map(|i| {
-            let a = (0.43 * (TAU * 0.491 * i as f64 + phase).sin()) as f32;
-            let b = (0.27 * (TAU * 0.473 * i as f64 - phase).cos()) as f32;
+            let a = (0.43 * (TAU * 0.491 * f64::from(i) + phase).sin()) as f32;
+            let b = (0.27 * (TAU * 0.473 * f64::from(i) - phase).cos()) as f32;
             [a, b]
         })
         .collect();

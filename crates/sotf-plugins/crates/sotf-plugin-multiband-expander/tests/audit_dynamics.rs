@@ -225,7 +225,7 @@ fn spectral_reference(
     let mut states = vec![Envelope::new(); N / 2 + 1];
     let mut spectra = vec![vec![Complex::new(0.0, 0.0); N]; channels];
     let mut output = vec![0.0; input.len()];
-    for start in (-768..frames as isize - N as isize + 1).step_by(H) {
+    for start in ((-768)..=(frames as isize - N as isize)).step_by(H) {
         for (ch, spectrum) in spectra.iter_mut().enumerate() {
             for i in 0..N {
                 let source = start + i as isize;

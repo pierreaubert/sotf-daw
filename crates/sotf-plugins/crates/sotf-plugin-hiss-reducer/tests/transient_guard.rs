@@ -95,7 +95,7 @@ fn goertzel_power(signal: &[f32], bin: usize) -> f64 {
     let coefficient = 2.0 * (2.0 * std::f64::consts::PI * bin as f64 / n).cos();
     let (mut s1, mut s2) = (0.0, 0.0);
     for &sample in signal {
-        let s0 = sample as f64 + coefficient * s1 - s2;
+        let s0 = f64::from(sample) + coefficient * s1 - s2;
         s2 = s1;
         s1 = s0;
     }
@@ -729,7 +729,7 @@ fn guard_save_reload_round_trips_bit_exactly() {
     let json = serde_json::to_string(&plugin.persisted_params()).unwrap();
     let value: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(
-        value.get("transient_guard").and_then(|v| v.as_bool()),
+        value.get("transient_guard").and_then(serde_json::Value::as_bool),
         Some(true),
         "saved state must carry the guard flag"
     );

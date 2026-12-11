@@ -52,10 +52,12 @@ pub struct ConfusionMatrix {
 }
 
 impl ConfusionMatrix {
+    #[must_use]
     pub fn precision(self) -> f64 {
         self.true_positive as f64 / (self.true_positive + self.false_positive).max(1) as f64
     }
 
+    #[must_use]
     pub fn recall(self) -> f64 {
         self.true_positive as f64 / (self.true_positive + self.false_negative).max(1) as f64
     }
@@ -66,6 +68,7 @@ impl ConfusionMatrix {
 /// The regression is performed over `upper_db..lower_db` relative to the peak
 /// integrated energy. A -5..-35 dB interval is a T30 estimate extrapolated to
 /// 60 dB, while -5..-25 dB is the corresponding T20 estimate.
+#[must_use]
 pub fn schroeder_rt60(
     impulse_response: &[f32],
     sample_rate: u32,
@@ -95,7 +98,7 @@ pub fn schroeder_rt60(
     for (index, energy) in integrated.into_iter().enumerate() {
         let db = 10.0 * (energy / reference).max(1e-30).log10();
         if db <= upper_db && db >= lower_db {
-            let time = index as f64 / sample_rate as f64;
+            let time = index as f64 / f64::from(sample_rate);
             count += 1;
             sx += time;
             sy += db;
@@ -131,12 +134,13 @@ pub fn schroeder_rt60(
 }
 
 /// Constant-Q RBJ band-pass used before the Schroeder integration.
+#[must_use]
 pub fn octave_band(signal: &[f32], sample_rate: u32, center_hz: f64) -> Vec<f32> {
     if signal.is_empty() || sample_rate == 0 || center_hz <= 0.0 {
         return Vec::new();
     }
     let q = 1.0 / 2.0_f64.sqrt();
-    let omega = TAU * center_hz / sample_rate as f64;
+    let omega = TAU * center_hz / f64::from(sample_rate);
     let (sin, cos) = omega.sin_cos();
     let alpha = sin / (2.0 * q);
     let a0 = 1.0 + alpha;
@@ -166,6 +170,7 @@ pub fn octave_band(signal: &[f32], sample_rate: u32, center_hz: f64) -> Vec<f32>
 /// Abel-style normalized echo density. A Gaussian sequence has an expected
 /// exceedance probability of 0.3173 above one local standard deviation, hence
 /// a normalized density of one.
+#[must_use]
 pub fn echo_density(
     signal: &[f32],
     sample_rate: u32,
@@ -204,7 +209,7 @@ pub fn echo_density(
             consecutive += 1;
             if consecutive >= 3 && mixing_time.is_none() {
                 let first = start.saturating_sub(2 * hop_samples);
-                mixing_time = Some(first as f64 / sample_rate.max(1) as f64);
+                mixing_time = Some(first as f64 / f64::from(sample_rate.max(1)));
             }
         } else {
             consecutive = 0;
@@ -218,6 +223,7 @@ pub fn echo_density(
 
 /// Multichannel spatial statistics. `directions` are unit vectors in channel
 /// order. Pass `None` for channels such as LFE that must be excluded.
+#[must_use]
 pub fn spatial_metrics(
     interleaved: &[f32],
     channels: usize,
@@ -291,7 +297,7 @@ fn complex_projection(signal: &[f32], sample_rate: u32, frequency_hz: f64) -> (f
     let mut real = 0.0;
     let mut imaginary = 0.0;
     for (index, sample) in signal.iter().enumerate() {
-        let phase = TAU * frequency_hz * index as f64 / sample_rate as f64;
+        let phase = TAU * frequency_hz * index as f64 / f64::from(sample_rate);
         real += f64::from(*sample) * phase.cos();
         imaginary -= f64::from(*sample) * phase.sin();
     }
@@ -304,10 +310,12 @@ fn complex_projection(signal: &[f32], sample_rate: u32, frequency_hz: f64) -> (f
 
 /// Peak sinusoidal amplitude at an exact frequency using a rectangular-window
 /// complex projection. QA fixtures use integer-cycle observation intervals.
+#[must_use]
 pub fn tone_amplitude(signal: &[f32], sample_rate: u32, frequency_hz: f64) -> f64 {
     complex_projection(signal, sample_rate, frequency_hz).0
 }
 
+#[must_use]
 pub fn transfer_at_frequency(
     input: &[f32],
     output: &[f32],
@@ -354,6 +362,7 @@ pub fn modulation_sideband_db(
     Some(20.0 * (sideband / carrier).max(1e-15).log10())
 }
 
+#[must_use]
 pub fn distortion_metrics(
     signal: &[f32],
     sample_rate: u32,
@@ -366,7 +375,7 @@ pub fn distortion_metrics(
     }
     let harmonic_power = (2..=5)
         .map(|harmonic| {
-            complex_projection(signal, sample_rate, fundamental_hz * harmonic as f64)
+            complex_projection(signal, sample_rate, fundamental_hz * f64::from(harmonic))
                 .0
                 .powi(2)
         })
@@ -401,6 +410,7 @@ pub fn distortion_metrics(
     })
 }
 
+#[must_use]
 pub fn confusion_matrix(expected: &[bool], observed: &[bool]) -> Option<ConfusionMatrix> {
     if expected.len() != observed.len() || expected.is_empty() {
         return None;
@@ -424,6 +434,7 @@ pub fn confusion_matrix(expected: &[bool], observed: &[bool]) -> Option<Confusio
 
 /// Total variation and maximum step of a sampled gain trajectory. Values are
 /// reported in dB so they remain comparable across absolute wet levels.
+#[must_use]
 pub fn gain_pumping(gains: &[f32]) -> (f64, f64) {
     let db: Vec<f64> = gains
         .iter()
@@ -445,8 +456,8 @@ mod tests {
         let expected = 1.2;
         let signal: Vec<f32> = (0..sample_rate * 2)
             .map(|index| {
-                let time = index as f64 / sample_rate as f64;
-                let noise = ((index as f64 * 12.9898).sin() * 43_758.545_3).fract() * 2.0 - 1.0;
+                let time = f64::from(index) / f64::from(sample_rate);
+                let noise = ((f64::from(index) * 12.9898).sin() * 43_758.545_3).fract() * 2.0 - 1.0;
                 (noise * (-6.907_755 * time / expected).exp()) as f32
             })
             .collect();
@@ -475,15 +486,15 @@ mod tests {
         let directions = [Some([1.0, 0.0, 0.0]), Some([-1.0, 0.0, 0.0])];
         let coherent: Vec<f32> = (0..4096)
             .flat_map(|index| {
-                let value = (TAU * 17.0 * index as f64 / 4096.0).sin() as f32;
+                let value = (TAU * 17.0 * f64::from(index) / 4096.0).sin() as f32;
                 [value, value]
             })
             .collect();
         let diffuse: Vec<f32> = (0..4096)
             .flat_map(|index| {
                 [
-                    (TAU * 17.0 * index as f64 / 4096.0).sin() as f32,
-                    (TAU * 31.0 * index as f64 / 4096.0).sin() as f32,
+                    (TAU * 17.0 * f64::from(index) / 4096.0).sin() as f32,
+                    (TAU * 31.0 * f64::from(index) / 4096.0).sin() as f32,
                 ]
             })
             .collect();
@@ -499,12 +510,12 @@ mod tests {
         let sample_rate = 48_000;
         let frequency = 1_000.0;
         let input: Vec<f32> = (0..48_000)
-            .map(|index| (TAU * frequency * index as f64 / sample_rate as f64).cos() as f32)
+            .map(|index| (TAU * frequency * f64::from(index) / f64::from(sample_rate)).cos() as f32)
             .collect();
         let output: Vec<f32> = (0..48_000)
             .map(|index| {
                 (0.25
-                    * (TAU * frequency * index as f64 / sample_rate as f64
+                    * (TAU * frequency * f64::from(index) / f64::from(sample_rate)
                         + std::f64::consts::PI / 3.0)
                         .cos()) as f32
             })
@@ -519,7 +530,7 @@ mod tests {
         let sample_rate = 48_000;
         let signal: Vec<f32> = (0..48_000)
             .map(|index| {
-                let phase = TAU * 1_000.0 * index as f64 / sample_rate as f64;
+                let phase = TAU * 1_000.0 * f64::from(index) / f64::from(sample_rate);
                 (phase.sin() + 0.01 * (2.0 * phase).sin()) as f32
             })
             .collect();
@@ -528,7 +539,7 @@ mod tests {
 
         let two_tone: Vec<f32> = (0..sample_rate)
             .map(|index| {
-                let time = index as f64 / sample_rate as f64;
+                let time = f64::from(index) / f64::from(sample_rate);
                 ((TAU * 700.0 * time).sin() + (TAU * 1_200.0 * time).sin()) as f32
             })
             .collect();

@@ -37,7 +37,7 @@ impl DenoiserPlugin {
     }
 
     /// Precompute Bark mapping and per-bin spreading ranges for all FFT bins.
-    /// Called during initialize() when sample_rate is known.
+    /// Called during `initialize()` when `sample_rate` is known.
     pub(super) fn precompute_bark_mapping(&mut self) {
         let bin_hz = self.config.sample_rate as f32 / self.config.fft_size as f32;
         for k in 0..self.config.spectrum_size {
@@ -61,7 +61,7 @@ impl DenoiserPlugin {
     /// Uses signal power and the Bark-scale spreading function.
     /// Prunes dominated maskers while preserving rounded threshold comparisons.
     ///
-    /// Thresholds are stored in dB domain to avoid expensive powf() conversion.
+    /// Thresholds are stored in dB domain to avoid expensive `powf()` conversion.
     /// Comparison in `is_noise_masked` also works in dB.
     pub(super) fn compute_masking_thresholds(&mut self, channel: usize) {
         let n = self.config.spectrum_size;

@@ -450,7 +450,7 @@ impl AaePlugin {
             return 1.0;
         }
 
-        let center = ((l + r) * 0.5).abs();
+        let center = f32::midpoint(l, r).abs();
         let side = ((l - r) * 0.5).abs();
         self.dialogue_window_center_sum += center;
         self.dialogue_window_side_sum += side;
@@ -1035,7 +1035,7 @@ impl Plugin for AaePlugin {
             }
 
             // ── Reverb feed: mono downmix ────────────────────────────
-            let mono = (l + r) * 0.5;
+            let mono = f32::midpoint(l, r);
 
             // Pre-delay
             self.pre_delay.push(mono);
@@ -1232,8 +1232,7 @@ impl Plugin for AaePlugin {
             auto_gain: self
                 .auto_gain
                 .as_ref()
-                .map(MultichannelAutoGain::data)
-                .unwrap_or_default(),
+                .map_or_default(MultichannelAutoGain::data),
             dialogue_duck_gain: self.dialogue_duck_gain,
             dialogue_active: self.dialogue_voiced_center && self.dialogue_hold_remaining > 0,
             output_limiter_gain: self.final_limiter_gain,

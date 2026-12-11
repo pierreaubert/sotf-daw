@@ -47,19 +47,19 @@ pub struct BandSplitPlugin {
     pub(super) coefficient_update_countdown: usize,
     #[cfg(test)]
     pub(super) coefficient_update_count: usize,
-    /// Per-band gain in dB (one per band, up to MAX_BANDS). Default 0.0 dB.
+    /// Per-band gain in dB (one per band, up to `MAX_BANDS`). Default 0.0 dB.
     pub(super) band_gains_db: [f32; MAX_BANDS],
-    /// Pre-computed linear multipliers from band_gains_db (target, for reference).
+    /// Pre-computed linear multipliers from `band_gains_db` (target, for reference).
     pub(super) band_gains_linear: [f32; MAX_BANDS],
     /// One-pole smoothers for per-band linear gains. Prevents zipper noise when gains change.
     pub(super) band_gain_smoothers: [LinearSmoother; MAX_BANDS],
-    /// Crossover type string for param_bridge (Choice index <-> string)
+    /// Crossover type string for `param_bridge` (Choice index <-> string)
     pub(super) crossover_type_index: usize,
     pub(super) cached_parameters: Vec<sotf_host::parameters::Parameter>,
     /// Pre-built parameter IDs and display names for per-band gain parameters,
     /// so `rebuild_cached_parameters` does not format them repeatedly.
     pub(super) band_gain_param_keys: Vec<(ParameterId, String)>,
-    /// Pre-allocated flat scratch buffer: [num_bands * input_channels] for per-frame band output.
+    /// Pre-allocated flat scratch buffer: [`num_bands` * `input_channels`] for per-frame band output.
     pub(super) band_flat: Vec<f32>,
     pub(super) initialized: bool,
 }
@@ -228,7 +228,7 @@ impl BandSplitPlugin {
     fn build_param_keys(num_bands: usize) -> Vec<(ParameterId, String)> {
         let band_gain_param_keys: Vec<_> = (0..num_bands)
             .map(|i| {
-                let id = format!("band_{}_gain_db", i);
+                let id = format!("band_{i}_gain_db");
                 let name = format!("Band {} Gain (dB)", i + 1);
                 (ParameterId::from(id.as_str()), name)
             })
@@ -261,7 +261,7 @@ impl BandSplitPlugin {
                     let f3 = params.frequency_3.unwrap_or((f2 * 4.0).min(20000.0));
                     vec![f1, f2, f3]
                 }
-                n => return Err(format!("Unsupported num_bands: {} (must be 2-4)", n)),
+                n => return Err(format!("Unsupported num_bands: {n} (must be 2-4)")),
             }
         };
         let mut plugin = Self::new_multiband_with_mode(
@@ -289,21 +289,21 @@ impl BandSplitPlugin {
     }
 
     /// Get the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
+    /// Order must match `params::PARAMS` exactly.
     pub(super) fn param_value(&self, index: usize) -> Option<f64> {
         match index {
-            0 => Some(self.frequency_targets[0] as f64),
+            0 => Some(f64::from(self.frequency_targets[0])),
             1 => Some(self.crossover_type_index as f64),
             2 => Some(self.recombination_mode.index() as f64),
             3 => Some(self.num_bands.saturating_sub(2).min(2) as f64),
-            4 => Some(self.frequency_targets[1] as f64),
-            5 => Some(self.frequency_targets[2] as f64),
+            4 => Some(f64::from(self.frequency_targets[1])),
+            5 => Some(f64::from(self.frequency_targets[2])),
             _ => None,
         }
     }
 
     /// Set the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
+    /// Order must match `params::PARAMS` exactly.
     pub(super) fn set_param_value(&mut self, index: usize, value: f64) {
         match index {
             0 => {
@@ -489,7 +489,7 @@ impl Plugin for BandSplitPlugin {
             if idx == 0 {
                 // frequency was already set via set_param_value -> smoother.set_target
             } else if idx == 1 && self.crossover_type_index != previous_crossover_type {
-                let freqs: Vec<f32> = self.freq_smoothers.iter().map(|s| s.target()).collect();
+                let freqs: Vec<f32> = self.freq_smoothers.iter().map(sotf_host::smoothing::LogSmoother::target).collect();
                 self.crossover.reinit(
                     &freqs,
                     self.sample_rate,
@@ -498,7 +498,7 @@ impl Plugin for BandSplitPlugin {
                     self.recombination_mode,
                 );
             } else if idx == 2 && self.recombination_mode != previous_recombination_mode {
-                let freqs: Vec<f32> = self.freq_smoothers.iter().map(|s| s.target()).collect();
+                let freqs: Vec<f32> = self.freq_smoothers.iter().map(sotf_host::smoothing::LogSmoother::target).collect();
                 self.crossover.reinit(
                     &freqs,
                     self.sample_rate,
@@ -536,7 +536,7 @@ impl Plugin for BandSplitPlugin {
             return Ok(());
         }
 
-        Err(format!("Unknown parameter: {}", id))
+        Err(format!("Unknown parameter: {id}"))
     }
     fn get_parameter(&self, id: &ParameterId) -> Option<ParameterValue> {
         // Try static PARAMS first
@@ -561,11 +561,11 @@ impl Plugin for BandSplitPlugin {
         let frequencies: Vec<f64> = self
             .freq_smoothers
             .iter()
-            .map(|s| s.target() as f64)
+            .map(|s| f64::from(s.target()))
             .collect();
         Self::validate_frequencies(&frequencies, sample_rate)?;
         self.sample_rate = sample_rate;
-        let freqs: Vec<f32> = self.freq_smoothers.iter().map(|s| s.target()).collect();
+        let freqs: Vec<f32> = self.freq_smoothers.iter().map(sotf_host::smoothing::LogSmoother::target).collect();
         for s in &mut self.freq_smoothers {
             *s = LogSmoother::new(s.target(), 20.0, sample_rate);
         }

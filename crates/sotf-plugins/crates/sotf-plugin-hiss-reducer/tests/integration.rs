@@ -17,7 +17,7 @@ fn info_is_reported() {
     let info = plugin.info();
     assert_eq!(info.name, "Hiss Reducer");
     assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
-    assert!(!info.description.is_empty());
+    assert_ne!(info.description, "");
 }
 
 #[test]
@@ -222,19 +222,19 @@ fn persisted_parameters_are_canonicalized() {
     assert_eq!(
         values
             .get(&ParameterId::from("threshold_db"))
-            .and_then(|v| v.as_float()),
+            .and_then(sotf_host::ParameterValue::as_float),
         Some(-30.0)
     );
     assert_eq!(
         values
             .get(&ParameterId::from("frequency_hz"))
-            .and_then(|v| v.as_float()),
+            .and_then(sotf_host::ParameterValue::as_float),
         Some(4_000.0)
     );
     assert_eq!(
         values
             .get(&ParameterId::from("strength"))
-            .and_then(|v| v.as_float()),
+            .and_then(sotf_host::ParameterValue::as_float),
         Some(0.0)
     );
 }
@@ -506,9 +506,9 @@ fn spectral_mode_improves_stationary_high_band_noise_snr_and_preserves_low_tone(
     let mut output_error = 0.0_f64;
     let mut clean_power = 0.0_f64;
     for i in start..frames {
-        let reference = clean[i - 1024] as f64;
-        input_error += (noisy[i - 1024] as f64 - reference).powi(2);
-        output_error += (output[i] as f64 - reference).powi(2);
+        let reference = f64::from(clean[i - 1024]);
+        input_error += (f64::from(noisy[i - 1024]) - reference).powi(2);
+        output_error += (f64::from(output[i]) - reference).powi(2);
         clean_power += reference.powi(2);
     }
     let input_snr = 10.0 * (clean_power / input_error).log10();

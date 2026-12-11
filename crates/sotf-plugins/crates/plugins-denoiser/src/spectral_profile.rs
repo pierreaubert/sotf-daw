@@ -137,6 +137,7 @@ impl SpectralCapture {
     /// Allocates FFT plans (forward-only), the periodic Hann window, the
     /// framing rings, and the per-bin accumulators. Construction is the
     /// only allocating method; all later calls reuse this storage.
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         Self {
             active: false,
@@ -208,16 +209,19 @@ impl SpectralCapture {
     }
 
     /// Returns true while a capture is accumulating.
+    #[must_use]
     pub fn is_active(&self) -> bool {
         self.active
     }
 
     /// Returns true once the capture target has been reached.
+    #[must_use]
     pub fn is_complete(&self) -> bool {
         self.active && self.target_frames > 0 && self.frames_seen >= self.target_frames
     }
 
     /// Returns capture progress in 0.0..=1.0 (0.0 while idle).
+    #[must_use]
     pub fn progress(&self) -> f32 {
         if !self.active || self.target_frames == 0 {
             return 0.0;
@@ -226,11 +230,13 @@ impl SpectralCapture {
     }
 
     /// Returns the frames accumulated toward the current target.
+    #[must_use]
     pub fn frames_accumulated(&self) -> u64 {
         self.frames_seen
     }
 
     /// Returns the full windows analyzed so far.
+    #[must_use]
     pub fn hops_analyzed(&self) -> u64 {
         self.hops
     }

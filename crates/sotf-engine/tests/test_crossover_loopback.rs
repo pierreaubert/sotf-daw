@@ -14,7 +14,7 @@ fn test_crossover_lowpass_loopback_verification() {
     else {
         return;
     };
-    let sample_rate = out_config.sample_rate() as f64;
+    let sample_rate = f64::from(out_config.sample_rate());
 
     // Parameters - Lowpass crossover at 500Hz
     let crossover_freq = 500.0;
@@ -51,7 +51,7 @@ fn test_crossover_lowpass_loopback_verification() {
     let engine = match AudioEngine::new(config) {
         Ok(e) => e,
         Err(e) => {
-            common::loopback_unavailable(format_args!("Engine init failed: {}", e));
+            common::loopback_unavailable(format_args!("Engine init failed: {e}"));
             return;
         }
     };
@@ -66,7 +66,7 @@ fn test_crossover_lowpass_loopback_verification() {
     let temp_file = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
     let mut writer = hound::WavWriter::create(temp_file.path(), spec).unwrap();
     for &sample in &source_signal {
-        let amp = (sample * i16::MAX as f64) as i16;
+        let amp = (sample * f64::from(i16::MAX)) as i16;
         writer.write_sample(amp).unwrap();
         writer.write_sample(amp).unwrap();
     }
@@ -82,7 +82,7 @@ fn test_crossover_lowpass_loopback_verification() {
             move |data: &[f32], _: &_| {
                 capture_clone.lock().unwrap().extend_from_slice(data);
             },
-            move |err| eprintln!("Error: {}", err),
+            move |err| eprintln!("Error: {err}"),
             None,
         )
         .expect("Stream failed");
@@ -90,7 +90,7 @@ fn test_crossover_lowpass_loopback_verification() {
 
     // Playback
     if let Err(e) = engine.play(temp_file.path().to_path_buf()) {
-        common::loopback_unavailable(format_args!("Playback failed: {}", e));
+        common::loopback_unavailable(format_args!("Playback failed: {e}"));
         return;
     }
     std::thread::sleep(Duration::from_secs_f64(duration_secs + 0.5));
@@ -106,7 +106,7 @@ fn test_crossover_lowpass_loopback_verification() {
         }
         panic!("No audio captured despite {callback_count} output callbacks");
     }
-    let captured_ch0: Vec<f32> = buffer.iter().step_by(channels).cloned().collect();
+    let captured_ch0: Vec<f32> = buffer.iter().step_by(channels).copied().collect();
 
     // Analyze frequency content using simple energy measurement
     // Skip first 0.5s for settling, analyze 1s
@@ -130,7 +130,7 @@ fn test_crossover_lowpass_loopback_verification() {
     let rms = (sum_sq / (end_idx - start_idx) as f32).sqrt();
     let db_fs = 20.0 * rms.log10();
 
-    println!("Captured RMS: {:.4} ({:.2} dBFS)", rms, db_fs);
+    println!("Captured RMS: {rms:.4} ({db_fs:.2} dBFS)");
 
     if rms < 0.001 {
         common::loopback_unavailable(format_args!(
@@ -147,9 +147,7 @@ fn test_crossover_lowpass_loopback_verification() {
     // Allow reasonable tolerance
     assert!(
         (rms - expected_rms).abs() < 0.15,
-        "RMS mismatch. Expected ~{:.4} (low freq only), got {:.4}",
-        expected_rms,
-        rms
+        "RMS mismatch. Expected ~{expected_rms:.4} (low freq only), got {rms:.4}"
     );
 
     println!("Test PASSED: Crossover lowpass verified.");
@@ -162,7 +160,7 @@ fn test_crossover_highpass_loopback_verification() {
     else {
         return;
     };
-    let sample_rate = out_config.sample_rate() as f64;
+    let sample_rate = f64::from(out_config.sample_rate());
 
     // Parameters - Highpass crossover at 500Hz
     let crossover_freq = 500.0;
@@ -199,7 +197,7 @@ fn test_crossover_highpass_loopback_verification() {
     let engine = match AudioEngine::new(config) {
         Ok(e) => e,
         Err(e) => {
-            common::loopback_unavailable(format_args!("Engine init failed: {}", e));
+            common::loopback_unavailable(format_args!("Engine init failed: {e}"));
             return;
         }
     };
@@ -214,7 +212,7 @@ fn test_crossover_highpass_loopback_verification() {
     let temp_file = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
     let mut writer = hound::WavWriter::create(temp_file.path(), spec).unwrap();
     for &sample in &source_signal {
-        let amp = (sample * i16::MAX as f64) as i16;
+        let amp = (sample * f64::from(i16::MAX)) as i16;
         writer.write_sample(amp).unwrap();
         writer.write_sample(amp).unwrap();
     }
@@ -230,7 +228,7 @@ fn test_crossover_highpass_loopback_verification() {
             move |data: &[f32], _: &_| {
                 capture_clone.lock().unwrap().extend_from_slice(data);
             },
-            move |err| eprintln!("Error: {}", err),
+            move |err| eprintln!("Error: {err}"),
             None,
         )
         .expect("Stream failed");
@@ -238,7 +236,7 @@ fn test_crossover_highpass_loopback_verification() {
 
     // Playback
     if let Err(e) = engine.play(temp_file.path().to_path_buf()) {
-        common::loopback_unavailable(format_args!("Playback failed: {}", e));
+        common::loopback_unavailable(format_args!("Playback failed: {e}"));
         return;
     }
     std::thread::sleep(Duration::from_secs_f64(duration_secs + 0.5));
@@ -254,15 +252,13 @@ fn test_crossover_highpass_loopback_verification() {
         }
         panic!("No audio captured despite {callback_count} output callbacks");
     }
-    let captured_ch0: Vec<f32> = buffer.iter().step_by(channels).cloned().collect();
+    let captured_ch0: Vec<f32> = buffer.iter().step_by(channels).copied().collect();
 
     // Analyze frequency content
     let start_idx = (0.5 * sample_rate) as usize;
     let end_idx = start_idx + (1.0 * sample_rate) as usize;
 
-    if captured_ch0.len() < end_idx {
-        panic!("Recording too short");
-    }
+    assert!(captured_ch0.len() >= end_idx, "Recording too short");
 
     let mut sum_sq = 0.0f32;
     for &sample in &captured_ch0[start_idx..end_idx] {
@@ -271,7 +267,7 @@ fn test_crossover_highpass_loopback_verification() {
     let rms = (sum_sq / (end_idx - start_idx) as f32).sqrt();
     let db_fs = 20.0 * rms.log10();
 
-    println!("Captured RMS: {:.4} ({:.2} dBFS)", rms, db_fs);
+    println!("Captured RMS: {rms:.4} ({db_fs:.2} dBFS)");
 
     if rms < 0.001 {
         common::loopback_unavailable(format_args!(
@@ -285,9 +281,7 @@ fn test_crossover_highpass_loopback_verification() {
 
     assert!(
         (rms - expected_rms).abs() < 0.15,
-        "RMS mismatch. Expected ~{:.4} (high freq only), got {:.4}",
-        expected_rms,
-        rms
+        "RMS mismatch. Expected ~{expected_rms:.4} (high freq only), got {rms:.4}"
     );
 
     println!("Test PASSED: Crossover highpass verified.");

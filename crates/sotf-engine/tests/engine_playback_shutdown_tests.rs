@@ -78,8 +78,7 @@ fn audio_engine_play_shutdown_race_repeated() {
         return;
     };
     eprintln!(
-        "Running playback shutdown race test on default output device: {}",
-        device_name
+        "Running playback shutdown race test on default output device: {device_name}"
     );
 
     let config = playback_shutdown_config();
@@ -89,11 +88,11 @@ fn audio_engine_play_shutdown_race_repeated() {
 
     for i in 0..ITERATIONS {
         let engine = AudioEngine::new(config.clone())
-            .unwrap_or_else(|e| panic!("iteration {}: failed to create AudioEngine: {}", i, e));
+            .unwrap_or_else(|e| panic!("iteration {i}: failed to create AudioEngine: {e}"));
 
         engine
             .play(wav_path.clone())
-            .unwrap_or_else(|e| panic!("iteration {}: play failed: {}", i, e));
+            .unwrap_or_else(|e| panic!("iteration {i}: play failed: {e}"));
 
         // Give playback a moment to start before tearing it down.
         std::thread::sleep(Duration::from_millis(50));
@@ -101,19 +100,16 @@ fn audio_engine_play_shutdown_race_repeated() {
         let start = Instant::now();
         engine
             .shutdown()
-            .unwrap_or_else(|e| panic!("iteration {}: shutdown command failed: {}", i, e));
+            .unwrap_or_else(|e| panic!("iteration {i}: shutdown command failed: {e}"));
         // Dropping the engine joins the manager thread handle.
         drop(engine);
         let elapsed = start.elapsed();
 
         assert!(
             elapsed < SHUTDOWN_TIMEOUT,
-            "iteration {}: shutdown took {:?}, expected < {:?}",
-            i,
-            elapsed,
-            SHUTDOWN_TIMEOUT
+            "iteration {i}: shutdown took {elapsed:?}, expected < {SHUTDOWN_TIMEOUT:?}"
         );
     }
 
-    eprintln!("Successfully completed {} play→shutdown cycles", ITERATIONS);
+    eprintln!("Successfully completed {ITERATIONS} play→shutdown cycles");
 }

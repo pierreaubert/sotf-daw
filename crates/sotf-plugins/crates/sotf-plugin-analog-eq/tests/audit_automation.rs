@@ -37,15 +37,15 @@ fn valid_live_scalar_and_bulk_updates_reuse_prepared_filters_and_metadata() {
         .collect();
         for (id, value) in &updates {
             assert_no_allocs_or_deallocs("Analog EQ live scalar validation", || {
-                p.parametric_validate_parameter(id, value).unwrap()
+                p.parametric_validate_parameter(id, value).unwrap();
             });
             assert_no_allocs_or_deallocs("Analog EQ live scalar setter", || {
-                p.set_parameter(id.clone(), value.clone()).unwrap()
+                p.set_parameter(id.clone(), value.clone()).unwrap();
             });
         }
         let batch = updates.iter().cloned().collect();
         assert_no_allocs("Analog EQ live bulk setter", || {
-            p.apply_values(batch).unwrap()
+            p.apply_values(batch).unwrap();
         });
         let schema = p.parameter_schema();
         for (id, value) in &updates {
@@ -120,7 +120,7 @@ fn malformed_batches_preserve_current_values_metadata_and_populated_audio_histor
                 p.initialize(f64::from(rate)).unwrap();
                 baseline.initialize(f64::from(rate)).unwrap();
                 let source: Vec<f32> = (0..1026)
-                    .map(|i| 0.3 * (i as f64 * 0.137).sin() as f32)
+                    .map(|i| 0.3 * (f64::from(i) * 0.137).sin() as f32)
                     .collect();
                 for plugin in [&mut p, &mut baseline] {
                     let mut warm = source.clone();
@@ -165,7 +165,7 @@ fn full_live_snapshot_with_same_model_requires_no_new_allocation() {
         p.initialize(48_000.0).unwrap();
         let values = p.current_values();
         assert_no_allocs("Analog EQ unchanged live snapshot", || {
-            p.apply_values(values).unwrap()
+            p.apply_values(values).unwrap();
         });
     }
 }

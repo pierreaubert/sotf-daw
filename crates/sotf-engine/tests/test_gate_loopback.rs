@@ -14,7 +14,7 @@ fn test_gate_loopback_verification() {
     else {
         return;
     };
-    let sample_rate = out_config.sample_rate() as f64;
+    let sample_rate = f64::from(out_config.sample_rate());
 
     // Parameters - Gate with high threshold to silence quiet parts
     let threshold_db = -20.0; // Gate opens above -20dB
@@ -65,7 +65,7 @@ fn test_gate_loopback_verification() {
     let engine = match AudioEngine::new(config) {
         Ok(e) => e,
         Err(e) => {
-            common::loopback_unavailable(format_args!("Engine init failed: {}", e));
+            common::loopback_unavailable(format_args!("Engine init failed: {e}"));
             return;
         }
     };
@@ -80,7 +80,7 @@ fn test_gate_loopback_verification() {
     let temp_file = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
     let mut writer = hound::WavWriter::create(temp_file.path(), spec).unwrap();
     for &sample in &source_signal {
-        let amp = (sample * i16::MAX as f64) as i16;
+        let amp = (sample * f64::from(i16::MAX)) as i16;
         writer.write_sample(amp).unwrap();
         writer.write_sample(amp).unwrap();
     }
@@ -96,7 +96,7 @@ fn test_gate_loopback_verification() {
             move |data: &[f32], _: &_| {
                 capture_clone.lock().unwrap().extend_from_slice(data);
             },
-            move |err| eprintln!("Error: {}", err),
+            move |err| eprintln!("Error: {err}"),
             None,
         )
         .expect("Stream failed");
@@ -104,7 +104,7 @@ fn test_gate_loopback_verification() {
 
     // Playback
     if let Err(e) = engine.play(temp_file.path().to_path_buf()) {
-        common::loopback_unavailable(format_args!("Playback failed: {}", e));
+        common::loopback_unavailable(format_args!("Playback failed: {e}"));
         return;
     }
     std::thread::sleep(Duration::from_secs_f64(duration_secs + 0.5));
@@ -116,7 +116,7 @@ fn test_gate_loopback_verification() {
         common::loopback_unavailable(format_args!("No audio captured from loopback device."));
         return;
     }
-    let captured_ch0: Vec<f32> = buffer.iter().step_by(channels).cloned().collect();
+    let captured_ch0: Vec<f32> = buffer.iter().step_by(channels).copied().collect();
 
     println!(
         "Captured {} frames at {} channels",
@@ -151,8 +151,7 @@ fn test_gate_loopback_verification() {
     }
     let latency_offset = latency_samples as f64 / sample_rate;
     println!(
-        "Detected latency: {:.3}s ({} samples)",
-        latency_offset, latency_samples
+        "Detected latency: {latency_offset:.3}s ({latency_samples} samples)"
     );
 
     // Calculate RMS for first half (should be loud - gate open)
@@ -190,19 +189,17 @@ fn test_gate_loopback_verification() {
     let second_half_db = 20.0 * second_half_rms.log10();
 
     println!(
-        "First half RMS: {:.4} ({:.2} dB), Second half RMS: {:.4} ({:.2} dB)",
-        first_half_rms, first_half_db, second_half_rms, second_half_db
+        "First half RMS: {first_half_rms:.4} ({first_half_db:.2} dB), Second half RMS: {second_half_rms:.4} ({second_half_db:.2} dB)"
     );
 
     // The second half should be significantly quieter due to gating
     let reduction_db = first_half_db - second_half_db;
-    println!("Reduction: {:.2} dB", reduction_db);
+    println!("Reduction: {reduction_db:.2} dB");
 
     // Expect at least 10dB reduction from gating
     assert!(
         reduction_db > 10.0,
-        "Gate should reduce quiet signal by at least 10dB, got {:.2}dB reduction",
-        reduction_db
+        "Gate should reduce quiet signal by at least 10dB, got {reduction_db:.2}dB reduction"
     );
 
     println!("Test PASSED: Gate plugin verified.");

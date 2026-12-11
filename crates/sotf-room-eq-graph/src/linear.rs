@@ -11,7 +11,7 @@ pub(super) fn linear_room_eq_initial_channels(
     if let Some(input_channels) = plugin
         .parameters
         .get("input_channels")
-        .and_then(|value| value.as_u64())
+        .and_then(serde_json::Value::as_u64)
         .map(|value| value as usize)
     {
         return input_channels.max(1);

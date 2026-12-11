@@ -136,7 +136,7 @@ fn thread_cpu_nanos() -> Option<u64> {
         tv_nsec: 0,
     };
     // SAFETY: `timestamp` is valid writable storage and the clock ID requests the current thread.
-    let result = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut timestamp) };
+    let result = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &raw mut timestamp) };
     if result != 0 {
         return None;
     }

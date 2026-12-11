@@ -1,4 +1,4 @@
-//! XTC's sample-clock AutoGain must honor its smoothing control on real wet audio.
+//! XTC's sample-clock `AutoGain` must honor its smoothing control on real wet audio.
 // Rust guideline compliant 2026-02-21
 use sotf_host::{ParameterId, ParameterValue, Plugin, ProcessContext};
 use sotf_plugin_xtc::{XtcPlugin, XtcPluginParams};

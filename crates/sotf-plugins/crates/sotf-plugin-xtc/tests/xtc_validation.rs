@@ -6,7 +6,7 @@
 //! the report-structure/stability tests do not certify those failed metrics.
 //!
 //! Run with:
-//!   cargo test -p sotf-plugin-xtc --features qa --test xtc_validation -- --nocapture
+//!   cargo test -p sotf-plugin-xtc --features qa --test `xtc_validation` -- --nocapture
 
 use sotf_plugin_xtc::XtcPluginParams;
 use sotf_plugin_xtc::validation::{
@@ -37,16 +37,13 @@ fn itd_matches_woodworth_at_30_degrees() {
     // Expected: ~0.255ms for 30° with 8.75cm head
     assert!(
         (expected - 0.255).abs() < 0.01,
-        "Reference ITD formula error: {} != 0.255ms",
-        expected
+        "Reference ITD formula error: {expected} != 0.255ms"
     );
 
     let computed = reference_itd_ms(params.speaker_angle_deg, params.head_radius_m);
     assert!(
         (computed - expected).abs() < 0.001,
-        "ITD computation mismatch: {} vs {}",
-        computed,
-        expected
+        "ITD computation mismatch: {computed} vs {expected}"
     );
 }
 
@@ -58,10 +55,7 @@ fn itd_matches_woodworth_at_multiple_angles() {
 
         assert!(
             (computed - expected).abs() < 0.001,
-            "ITD at {}°: expected {}ms, got {}ms",
-            angle,
-            expected,
-            computed
+            "ITD at {angle}°: expected {expected}ms, got {computed}ms"
         );
     }
 }
@@ -82,9 +76,7 @@ fn itd_scales_with_head_radius() {
 
     assert!(
         (ratio - expected_ratio).abs() < 0.05,
-        "ITD scaling error: large/small = {:.3}, expected {:.3}",
-        ratio,
-        expected_ratio
+        "ITD scaling error: large/small = {ratio:.3}, expected {expected_ratio:.3}"
     );
 }
 
@@ -93,8 +85,7 @@ fn itd_zero_at_frontal_incidence() {
     let itd_frontal = reference_itd_ms(0.0, 0.0875);
     assert!(
         itd_frontal.abs() < 0.001,
-        "ITD at 0° should be ~0, got {}ms",
-        itd_frontal
+        "ITD at 0° should be ~0, got {itd_frontal}ms"
     );
 }
 
@@ -112,10 +103,7 @@ fn ild_increases_with_frequency() {
         let ild = reference_ild_db(freq, angle, head_radius);
         assert!(
             ild >= prev_ild - 0.5,
-            "ILD should generally increase with freq: {}Hz gave {}dB, previous was {}dB",
-            freq,
-            ild,
-            prev_ild
+            "ILD should generally increase with freq: {freq}Hz gave {ild}dB, previous was {prev_ild}dB"
         );
         prev_ild = ild;
     }
@@ -126,8 +114,7 @@ fn ild_low_frequency_minimal() {
     let ild_250hz = reference_ild_db(250.0, 30.0, 0.0875);
     assert!(
         ild_250hz < 2.0,
-        "ILD at 250Hz should be minimal (<2dB), got {}dB",
-        ild_250hz
+        "ILD at 250Hz should be minimal (<2dB), got {ild_250hz}dB"
     );
 }
 
@@ -136,8 +123,7 @@ fn ild_high_frequency_significant() {
     let ild_8khz = reference_ild_db(8000.0, 90.0, 0.0875);
     assert!(
         ild_8khz > 8.0,
-        "ILD at 8kHz/90° should be significant (>8dB), got {}dB",
-        ild_8khz
+        "ILD at 8kHz/90° should be significant (>8dB), got {ild_8khz}dB"
     );
 }
 
@@ -155,15 +141,11 @@ fn cancellation_depth_at_mid_frequencies() {
         let depth = measure_cancellation_depth_db(&params, sample_rate, freq);
         assert!(
             depth > 0.0,
-            "Cancellation at {}Hz should be positive, got {}dB",
-            freq,
-            depth
+            "Cancellation at {freq}Hz should be positive, got {depth}dB"
         );
         assert!(
             depth.is_finite(),
-            "Analytical prediction at {}Hz should be finite, got {}dB",
-            freq,
-            depth
+            "Analytical prediction at {freq}Hz should be finite, got {depth}dB"
         );
     }
 }
@@ -180,7 +162,7 @@ fn cancellation_depth_varies_with_frequency() {
 
     // At minimum, depths should be finite and reasonable
     for (freq, depth) in &depths {
-        assert!(depth.is_finite(), "Depth at {}Hz should be finite", freq);
+        assert!(depth.is_finite(), "Depth at {freq}Hz should be finite");
     }
 }
 
@@ -195,7 +177,7 @@ fn default_report_stability_and_symmetry() {
 
     println!("\n=== XTC Validation Report (Default Params) ===");
     for result in &report.results {
-        println!("{}", result);
+        println!("{result}");
     }
     println!(
         "\nSummary: {}/{} tests passed",
@@ -208,8 +190,7 @@ fn default_report_stability_and_symmetry() {
         .results
         .iter()
         .find(|r| r.metric_name.contains("Symmetry"))
-        .map(|r| r.passed)
-        .unwrap_or(false);
+        .is_some_and(|r| r.passed);
     assert!(symmetry_passed, "Filter symmetry should pass for zero yaw");
 
     // Filter stability should always pass (filters are below max gain)
@@ -217,8 +198,7 @@ fn default_report_stability_and_symmetry() {
         .results
         .iter()
         .find(|r| r.metric_name.contains("Stability"))
-        .map(|r| r.passed)
-        .unwrap_or(false);
+        .is_some_and(|r| r.passed);
     assert!(stability_passed, "Filter stability should pass");
 }
 
@@ -232,7 +212,7 @@ fn full_validation_custom_geometry() {
 
     println!("\n=== XTC Validation Report (45° speakers, 1.5m) ===");
     for result in &report.results {
-        println!("{}", result);
+        println!("{result}");
     }
 
     // ITD geometry check should pass
@@ -240,8 +220,7 @@ fn full_validation_custom_geometry() {
         .results
         .iter()
         .find(|r| r.metric_name.starts_with("ITD"))
-        .map(|r| r.passed)
-        .unwrap_or(false);
+        .is_some_and(|r| r.passed);
     assert!(itd_passed, "ITD geometry check should pass");
 }
 
@@ -254,7 +233,7 @@ fn full_validation_small_head() {
 
     println!("\n=== XTC Validation Report (7cm head radius) ===");
     for result in &report.results {
-        println!("{}", result);
+        println!("{result}");
     }
 
     // All geometry-derived checks should pass

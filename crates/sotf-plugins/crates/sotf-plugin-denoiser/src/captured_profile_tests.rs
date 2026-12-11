@@ -31,7 +31,7 @@ fn noise(seed: &mut u32) -> f32 {
     *seed ^= *seed << 13;
     *seed ^= *seed >> 17;
     *seed ^= *seed << 5;
-    (*seed as f64 / f64::from(u32::MAX) * 2.0 - 1.0) as f32
+    (f64::from(*seed) / f64::from(u32::MAX) * 2.0 - 1.0) as f32
 }
 
 fn render(p: &mut DenoiserPlugin, source: &[f32], rate: u32, block: usize) -> Vec<f32> {

@@ -1,4 +1,4 @@
-//! Convert AutoEQ RoomEQ output into native SOTF plugin graphs.
+//! Convert `AutoEQ` `RoomEQ` output into native SOTF plugin graphs.
 
 mod build;
 mod identity;

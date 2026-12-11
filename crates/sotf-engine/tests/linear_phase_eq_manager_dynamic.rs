@@ -67,7 +67,7 @@ fn require_device_visible(name: &str) {
     use cpal::traits::{DeviceTrait, HostTrait};
     let found: Vec<String> = cpal::default_host()
         .output_devices()
-        .map(|devices| {
+        .map_or_default(|devices| {
             devices
                 .filter_map(|device| {
                     device
@@ -76,8 +76,7 @@ fn require_device_visible(name: &str) {
                         .map(|description| description.name().to_string())
                 })
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     assert!(
         found.iter().any(|device| device == name),
         "AEQ_E2E_DEVICE='{name}' is not CPAL-visible; found devices: {found:?}"
@@ -156,7 +155,7 @@ fn write_source_wav(path: &std::path::Path, frames: usize) {
             + (time * 1000.0 * std::f32::consts::TAU).sin() * 0.15
             - dither;
         for sample in [left, right] {
-            let quantized = (sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16;
+            let quantized = (sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16;
             writer
                 .write_sample(quantized)
                 .expect("wav sample must write");
@@ -509,7 +508,7 @@ fn manager_request_commits_during_playback_and_reaches_eof() {
     );
     if let Some(duration) = final_state.duration {
         assert!(
-            (duration - FILE_SECONDS as f64).abs() < 0.5,
+            (duration - f64::from(FILE_SECONDS)).abs() < 0.5,
             "duration: {duration}"
         );
     }

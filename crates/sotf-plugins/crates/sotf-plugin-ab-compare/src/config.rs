@@ -10,7 +10,7 @@ where
     D: Deserializer<'de>,
 {
     struct Visitor;
-    impl<'de> serde::de::Visitor<'de> for Visitor {
+    impl serde::de::Visitor<'_> for Visitor {
         type Value = MixMode;
         fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
             f.write_str("mix mode index (0/1) or label (\"Pot\"/\"Binary\")")
@@ -55,7 +55,7 @@ where
     D: Deserializer<'de>,
 {
     struct Visitor;
-    impl<'de> serde::de::Visitor<'de> for Visitor {
+    impl serde::de::Visitor<'_> for Visitor {
         type Value = i32;
         fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
             f.write_str("selected path 0/1 or \"A\"/\"B\"")
@@ -96,13 +96,13 @@ where
 }
 
 /// Deserialize `LoudnessType` from the toolbar's integer index (`0` =
-/// Momentary, `1` = ShortTerm) or the enum spelling.
+/// Momentary, `1` = `ShortTerm`) or the enum spelling.
 fn deserialize_loudness_type<'de, D>(deserializer: D) -> Result<LoudnessType, D::Error>
 where
     D: Deserializer<'de>,
 {
     struct Visitor;
-    impl<'de> serde::de::Visitor<'de> for Visitor {
+    impl serde::de::Visitor<'_> for Visitor {
         type Value = LoudnessType;
         fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
             f.write_str("loudness type index (0/1) or label")
@@ -208,10 +208,10 @@ pub enum MixMode {
 }
 
 /// Loudness measurement type for auto-gain
-/// Re-exported from auto_gain module for API compatibility
+/// Re-exported from `auto_gain` module for API compatibility
 pub type LoudnessType = AutoGainLoudnessType;
 
-/// Configuration parameters for ABComparePlugin
+/// Configuration parameters for `ABComparePlugin`
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ABComparePluginParams {
     /// Configuration for path A

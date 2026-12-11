@@ -214,14 +214,14 @@ fn detector_dc_gain(rate: u32) -> f64 {
                     if j > 48 {
                         return None;
                     }
-                    let offset = j as f64 - 24.0;
-                    let angle = std::f64::consts::PI * offset / factor as f64;
+                    let offset = f64::from(j) - 24.0;
+                    let angle = std::f64::consts::PI * offset / f64::from(factor);
                     let sinc = if offset == 0.0 {
                         1.0
                     } else {
                         angle.sin() / angle
                     };
-                    Some(sinc * 0.5 * (1.0 - (TAU * j as f64 / 48.0).cos()))
+                    Some(sinc * 0.5 * (1.0 - (TAU * f64::from(j) / 48.0).cos()))
                 })
                 .sum::<f64>()
         })

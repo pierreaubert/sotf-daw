@@ -24,7 +24,7 @@ fn test_xtc_bypass_fidelity() {
     plugin.initialize(f64::from(sample_rate)).unwrap();
 
     let num_frames = 16384;
-    let mut signal_gen = SignalGen::new_sine(sample_rate as f64, 1000.0, 0.5);
+    let mut signal_gen = SignalGen::new_sine(f64::from(sample_rate), 1000.0, 0.5);
     let mono_input = signal_gen.generate(num_frames);
 
     // Stereo input
@@ -52,14 +52,13 @@ fn test_xtc_bypass_fidelity() {
     }
 
     let ser = calculate_ser(signal_segment, &error);
-    println!("XTC Bypass SER: {:.2} dB", ser);
+    println!("XTC Bypass SER: {ser:.2} dB");
 
     // For f32, bit-perfect-ish OLA should be > 80 dB.
     // Double-windowing error dropped this to ~30-40 dB.
     assert!(
         ser > 70.0,
-        "XTC Bypass fidelity too low: {:.2} dB. Possible double-windowing or OLA error.",
-        ser
+        "XTC Bypass fidelity too low: {ser:.2} dB. Possible double-windowing or OLA error."
     );
 }
 
@@ -99,7 +98,7 @@ fn test_downmix_bypass_fidelity() {
     plugin.initialize(f64::from(sample_rate)).unwrap();
 
     let num_frames = 16384;
-    let mut signal_gen = SignalGen::new_sine(sample_rate as f64, 1000.0, 0.5);
+    let mut signal_gen = SignalGen::new_sine(f64::from(sample_rate), 1000.0, 0.5);
     let mono_input = signal_gen.generate(num_frames);
 
     let mut input = vec![0.0; num_frames * 2];
@@ -123,7 +122,7 @@ fn test_downmix_bypass_fidelity() {
     }
 
     let ser = calculate_ser(&input, &error);
-    println!("Downmix Bypass SER: {:.2} dB", ser);
+    println!("Downmix Bypass SER: {ser:.2} dB");
 
-    assert!(ser > 70.0, "Downmix Bypass fidelity too low: {:.2} dB", ser);
+    assert!(ser > 70.0, "Downmix Bypass fidelity too low: {ser:.2} dB");
 }

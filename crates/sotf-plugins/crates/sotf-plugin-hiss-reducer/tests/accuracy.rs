@@ -77,7 +77,7 @@ fn oracle_band_power(input: &[f32], cutoff_hz: f64, sample_rate: f64, high: bool
     let mut low = 0.0;
     let mut sum = 0.0;
     for &sample in input {
-        let dry = sample as f64;
+        let dry = f64::from(sample);
         low = alpha * dry + (1.0 - alpha) * low;
         let component = if high { dry - low } else { low };
         sum += component * component;

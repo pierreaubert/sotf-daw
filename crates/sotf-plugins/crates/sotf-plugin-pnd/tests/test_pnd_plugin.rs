@@ -155,15 +155,13 @@ fn test_pnd_known_drift_correction() {
     let energy: f32 = measure_region.iter().map(|x| x * x).sum();
     assert!(
         energy > 0.01,
-        "Output should have signal energy, got {}",
-        energy
+        "Output should have signal energy, got {energy}"
     );
 
     // Output frequency should be measurable (in a reasonable range)
     assert!(
         measured_freq > 400.0 && measured_freq < 500.0,
-        "Measured frequency {} should be near 440Hz",
-        measured_freq
+        "Measured frequency {measured_freq} should be near 440Hz"
     );
 
     // The PND must at minimum not make the frequency error worse.

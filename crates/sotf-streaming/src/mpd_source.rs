@@ -229,7 +229,7 @@ fn send_mpd(reader: &mut BufReader<TcpStream>, cmd: &str) -> Result<(), String> 
     }
 }
 
-/// A MediaSource that streams audio from an MPD server's httpd output.
+/// A `MediaSource` that streams audio from an MPD server's httpd output.
 ///
 /// On creation, it tells MPD to play the requested track, then connects
 /// to the httpd stream and forwards audio data to Symphonia.
@@ -245,7 +245,7 @@ impl MpdStreamSource {
     ///
     /// 1. Parses the URL to extract host, ports, file path, password
     /// 2. Connects to MPD control port and starts playback of the track
-    /// 3. Connects to the httpd stream and wraps it as a MediaSource
+    /// 3. Connects to the httpd stream and wraps it as a `MediaSource`
     pub fn open(url: &str) -> Result<(Self, mpsc::Receiver<StreamMetadata>), String> {
         let parsed = MpdStreamUrl::parse(url)?;
 
@@ -260,6 +260,7 @@ impl MpdStreamSource {
     }
 
     /// Hint for Symphonia format probing.
+    #[must_use]
     pub fn format_hint(&self) -> Option<String> {
         self.inner.format_hint()
     }
@@ -283,9 +284,7 @@ fn open_httpd_stream_with_retry(
 
     Err(format!(
         "httpd stream: {}",
-        last_err
-            .map(|err| err.to_string())
-            .unwrap_or_else(|| "not ready".to_string())
+        last_err.map_or_else(|| "not ready".to_string(), |err| err.to_string())
     ))
 }
 

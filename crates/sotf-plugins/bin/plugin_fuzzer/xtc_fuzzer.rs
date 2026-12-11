@@ -43,16 +43,7 @@ impl PluginFuzzer for XtcFuzzer {
         let plugin = XtcPlugin::new(params, self.sample_rate).expect("Failed to create XtcPlugin");
 
         let desc = format!(
-            "angle={:.1} dist={:.2}m head_r={:.3}m beta={:.4} max_g={:.1}dB fft={} x={:.2} z={:.2} yaw={:.1}",
-            speaker_angle_deg,
-            distance_m,
-            head_radius_m,
-            beta_base,
-            max_gain_db,
-            fft_size,
-            head_offset_x,
-            head_offset_z,
-            head_yaw_deg
+            "angle={speaker_angle_deg:.1} dist={distance_m:.2}m head_r={head_radius_m:.3}m beta={beta_base:.4} max_g={max_gain_db:.1}dB fft={fft_size} x={head_offset_x:.2} z={head_offset_z:.2} yaw={head_yaw_deg:.1}"
         );
 
         (Box::new(plugin), desc)

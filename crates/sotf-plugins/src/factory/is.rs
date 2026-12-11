@@ -2,6 +2,7 @@ use super::catalog::catalog_entry;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 use crate::ExternalPluginTrust;
 
+#[must_use]
 pub fn is_supported_plugin_type(plugin_type: &str) -> bool {
     catalog_entry(plugin_type).is_some()
 }

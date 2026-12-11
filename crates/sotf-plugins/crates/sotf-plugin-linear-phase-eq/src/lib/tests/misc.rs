@@ -142,7 +142,7 @@ fn test_linear_phase_eq_boost() {
         // Measure input RMS (after latency region)
         if block * num_frames > latency + num_frames {
             for &s in &buffer {
-                input_rms += (s as f64) * (s as f64);
+                input_rms += f64::from(s) * f64::from(s);
             }
             samples_counted += num_frames;
         }
@@ -153,7 +153,7 @@ fn test_linear_phase_eq_boost() {
         // Measure output RMS (same region)
         if block * num_frames > latency + num_frames {
             for &s in &buffer {
-                output_rms += (s as f64) * (s as f64);
+                output_rms += f64::from(s) * f64::from(s);
             }
         }
     }
@@ -266,7 +266,7 @@ fn rms_after_latency(
         plugin.process_in_place(&mut buf, &ctx).unwrap();
         if block >= measure_from && block * num_frames > latency + num_frames {
             for &s in &buf {
-                sum_sq += (s as f64) * (s as f64);
+                sum_sq += f64::from(s) * f64::from(s);
                 n += 1;
             }
         }
@@ -280,7 +280,7 @@ fn rms_after_latency(
 
 /// Bug #2 (🔴): Highpass filter at 200 Hz should attenuate 50 Hz content.
 ///
-/// Before the fix, lowpass/highpass bands were skipped entirely (gain_db==0
+/// Before the fix, lowpass/highpass bands were skipped entirely (`gain_db==0`
 /// satisfied the `gain_db.abs() > 1e-6` guard), making the plugin all-pass.
 #[test]
 fn test_highpass_attenuates_below_cutoff() {
@@ -424,7 +424,7 @@ fn test_lowpass_zero_gain_not_skipped() {
 
         if block * num_frames > latency + num_frames {
             for &s in &buffer {
-                input_rms += (s as f64) * (s as f64);
+                input_rms += f64::from(s) * f64::from(s);
             }
             samples_counted += num_frames;
         }
@@ -434,7 +434,7 @@ fn test_lowpass_zero_gain_not_skipped() {
 
         if block * num_frames > latency + num_frames {
             for &s in &buffer {
-                output_rms += (s as f64) * (s as f64);
+                output_rms += f64::from(s) * f64::from(s);
             }
         }
     }

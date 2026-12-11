@@ -13,6 +13,7 @@ pub struct PcmStreamHandle {
 }
 
 impl PcmStreamHandle {
+    #[must_use]
     pub fn publish(
         &self,
         samples: &[f32],
@@ -37,7 +38,7 @@ impl PcmStreamHandle {
         let chunk = match PcmStreamChunk::new(samples.to_vec(), num_frames, channels, sample_rate) {
             Ok(chunk) => chunk,
             Err(e) => {
-                log::warn!("[PCM Stream] Dropping invalid chunk: {}", e);
+                log::warn!("[PCM Stream] Dropping invalid chunk: {e}");
                 self.stats.dropped_chunks.fetch_add(1, Ordering::Relaxed);
                 return false;
             }
@@ -54,17 +55,19 @@ impl PcmStreamHandle {
                     .fetch_add(std::mem::size_of_val(samples) as u64, Ordering::Relaxed);
                 true
             }
-            Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => {
+            Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => {
                 self.stats.dropped_chunks.fetch_add(1, Ordering::Relaxed);
                 false
             }
         }
     }
 
+    #[must_use]
     pub fn local_addr(&self) -> SocketAddr {
         self.stats.local_addr
     }
 
+    #[must_use]
     pub fn stats(&self) -> PcmStreamStats {
         self.stats.snapshot()
     }

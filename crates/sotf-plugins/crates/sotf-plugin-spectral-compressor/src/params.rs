@@ -4,7 +4,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index<->field mapping (PluginParamDef impl)
+//! - Index<->field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -109,9 +109,9 @@ pub const PARAMS: &[ParamSpec] = &[
 // UI Layout
 // ============================================================================
 
-/// Spectral Compressor: idx 0=fft_size, 1=threshold, 2=ratio, 3=attack,
-/// 4=release, 5=knee, 6=spectral_smoothing, 7=mix, 8=target_mode,
-/// 9=delta_listen, 10=adaptive_threshold, 11=adaptive_offset_db, 12=channel_link
+/// Spectral Compressor: idx `0=fft_size`, 1=threshold, 2=ratio, 3=attack,
+/// 4=release, 5=knee, `6=spectral_smoothing`, 7=mix, `8=target_mode`,
+/// `9=delta_listen`, `10=adaptive_threshold`, `11=adaptive_offset_db`, `12=channel_link`
 pub const LAYOUT: PluginLayout = PluginLayout {
     config: &[
         ControlSpec::button_set(0, FFT_SIZES),
@@ -217,27 +217,35 @@ fn d_mix() -> f64 {
 }
 
 // Public default helpers for the runtime parameter struct.
+#[must_use]
 pub fn default_fft_size_index() -> usize {
     d_fft_size()
 }
+#[must_use]
 pub fn default_threshold_db() -> f32 {
     d_threshold() as f32
 }
+#[must_use]
 pub fn default_ratio() -> f32 {
     d_ratio() as f32
 }
+#[must_use]
 pub fn default_attack_ms() -> f32 {
     d_attack() as f32
 }
+#[must_use]
 pub fn default_release_ms() -> f32 {
     d_release() as f32
 }
+#[must_use]
 pub fn default_knee_db() -> f32 {
     d_knee() as f32
 }
+#[must_use]
 pub fn default_spectral_smoothing() -> f32 {
     d_spectral_smoothing() as f32
 }
+#[must_use]
 pub fn default_mix() -> f32 {
     d_mix() as f32
 }
@@ -325,8 +333,7 @@ mod tests {
         for i in 0..PARAMS.len() {
             assert!(
                 p.param_value(i).is_some(),
-                "param_value({}) returned None",
-                i
+                "param_value({i}) returned None"
             );
         }
         assert!(

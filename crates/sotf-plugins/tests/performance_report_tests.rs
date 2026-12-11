@@ -38,7 +38,7 @@ mod tests {
             let profiler = PerformanceProfiler::new(&name, sample_rate, 2, 512);
             let cpu = profiler.profile(plugin.as_mut(), 0.5);
             let latency = sotf_plugins::detect_latency(plugin.as_mut(), sample_rate);
-            println!("{:<20} | {:<15.4} | {:<10}", name, cpu, latency);
+            println!("{name:<20} | {cpu:<15.4} | {latency:<10}");
 
             assert!(cpu >= 0.0);
         }

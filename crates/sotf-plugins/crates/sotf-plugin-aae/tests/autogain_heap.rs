@@ -86,7 +86,7 @@ fn oversized_cold_process_after_control_updates_and_reset_has_no_heap_activity()
             let smoothing_id = ParameterId::from("auto_gain_smoothing_ms");
             let (plugin, setter_counts) = std::thread::spawn(move || {
                 let context = ProcessContext::new(rate, frames);
-                let (_, heap) = measure_heap(|| {
+                let ((), heap) = measure_heap(|| {
                     for _ in 0..4 {
                         assert_eq!(
                             plugin.process(&input, &mut output, &context).unwrap(),
@@ -97,35 +97,35 @@ fn oversized_cold_process_after_control_updates_and_reset_has_no_heap_activity()
                 assert_eq!(heap, (0, 0), "cold enabled={enabled}, rate={rate}");
                 // Public setter cache work is deliberately measured separately;
                 // only the immediately following audio process has a zero-heap gate.
-                let (_, enabled_counts) = measure_heap(|| {
+                let ((), enabled_counts) = measure_heap(|| {
                     plugin
                         .set_parameter(enabled_id.clone(), ParameterValue::Bool(true))
-                        .unwrap()
+                        .unwrap();
                 });
-                let (_, heap) = measure_heap(|| {
+                let ((), heap) = measure_heap(|| {
                     for _ in 0..4 {
                         plugin.process(&input, &mut output, &context).unwrap();
                     }
                 });
                 assert_eq!(heap, (0, 0), "immediately after prepared enable");
-                let (_, max_counts) = measure_heap(|| {
+                let ((), max_counts) = measure_heap(|| {
                     plugin
                         .set_parameter(max_id.clone(), ParameterValue::Float(9.0))
-                        .unwrap()
+                        .unwrap();
                 });
-                let (_, smoothing_counts) = measure_heap(|| {
+                let ((), smoothing_counts) = measure_heap(|| {
                     plugin
                         .set_parameter(smoothing_id.clone(), ParameterValue::Float(250.0))
-                        .unwrap()
+                        .unwrap();
                 });
-                let (_, heap) = measure_heap(|| {
+                let ((), heap) = measure_heap(|| {
                     for _ in 0..4 {
                         plugin.process(&input, &mut output, &context).unwrap();
                     }
                 });
                 assert_eq!(heap, (0, 0), "after max/smoothing update");
 
-                let (_, heap) = measure_heap(|| {
+                let ((), heap) = measure_heap(|| {
                     plugin.reset();
                     for _ in 0..4 {
                         plugin.process(&input, &mut output, &context).unwrap();
@@ -184,7 +184,7 @@ fn pending_room_admission_and_reset_have_no_heap_activity() {
     for rate in [44_100, 48_000, 96_000, 192_000] {
         for modulation in [0.0, 1.0] {
             let mut fdn = sotf_plugin_aae::fdn::Fdn::new(rate, 1.0, 2.0, 1.5, 0.5, modulation, 0.0);
-            let (_, heap) = measure_heap(|| {
+            let ((), heap) = measure_heap(|| {
                 fdn.set_room_size(3.0, 2.0, 1.5, 0.5);
                 for _ in 0..rate / 300 {
                     fdn.process(0.001);
@@ -222,7 +222,7 @@ fn pending_predelay_admission_and_reset_have_no_heap_activity() {
         let input = vec![0.001; 1024 * 2];
         let mut output = vec![0.0; 1024 * plugin.output_channels()];
         let context = ProcessContext::new(rate, 1024);
-        let (_, heap) = measure_heap(|| {
+        let ((), heap) = measure_heap(|| {
             plugin
                 .set_parameter(id.clone(), ParameterValue::Float(50.0))
                 .unwrap();
@@ -255,7 +255,7 @@ fn tail_metadata_and_empty_eof_have_no_heap_activity() {
         let mut output = vec![0.0; 128 * p.output_channels()];
         let input = vec![0.001; 128 * 2];
         let context = ProcessContext::new(rate, 128);
-        let (_, heap) = measure_heap(|| {
+        let ((), heap) = measure_heap(|| {
             assert_eq!(p.tail_length(), sotf_host::TailLength::Finite(0));
             assert_eq!(p.tail_support(), None);
             p.begin_drain(&context).unwrap();

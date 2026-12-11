@@ -15,10 +15,10 @@ pub(super) struct StftState {
     /// Per-channel FFT processor (forward + inverse)
     pub(super) fft_processors: Vec<RealFftProcessor>,
 
-    /// Hann analysis window (length = fft_size)
+    /// Hann analysis window (length = `fft_size`)
     pub(super) analysis_window: Vec<f32>,
 
-    /// Combined COLA normalization + 1/fft_size scale factor.
+    /// Combined COLA normalization + `1/fft_size` scale factor.
     /// For 75% overlap dual-windowing periodic Hann: 1/(1.5 * N)
     /// (4 overlapping Hann² windows sum to exactly 1.5 at all positions)
     pub(super) output_scale: f32,
@@ -28,7 +28,7 @@ pub(super) struct StftState {
     pub(super) input_buffers: Vec<Vec<f32>>,
     /// Next frame position to overwrite in each input history.
     pub(super) input_write_pos: usize,
-    /// How many valid samples are in the tail of each input_buffer
+    /// How many valid samples are in the tail of each `input_buffer`
     pub(super) input_fill: usize,
 
     // --- Per-channel, per-bin envelope state ---
@@ -37,7 +37,7 @@ pub(super) struct StftState {
     pub(super) bin_envelopes: Vec<Vec<f32>>,
 
     // --- OLA output accumulator ---
-    /// Flat interleaved ring buffer: [ch0_f0, ch1_f0, ch0_f1, ...]
+    /// Flat interleaved ring buffer: [`ch0_f0`, `ch1_f0`, `ch0_f1`, ...]
     pub(super) output_accumulator: Vec<f32>,
     pub(super) output_accumulator_mask: usize,
     pub(super) output_accumulator_fill: usize,
@@ -54,9 +54,9 @@ pub(super) struct StftState {
     // --- Temporary working buffers ---
     /// Calibrated spectral magnitudes [channels][num_bins].
     pub(super) spectral_magnitudes: Vec<Vec<f32>>,
-    /// Scratch for envelope values after median + smoothing [num_bins]
+    /// Scratch for envelope values after median + smoothing [`num_bins`]
     pub(super) gains_scratch: Vec<f32>,
-    /// Prefix sums for allocation-free symmetric spectral smoothing [num_bins + 1].
+    /// Prefix sums for allocation-free symmetric spectral smoothing [`num_bins` + 1].
     pub(super) smoothing_prefix: Vec<f32>,
     /// Unsmoothed detector gain reduction [channels][num_bins].
     pub(super) detector_gr: Vec<Vec<f32>>,
@@ -64,9 +64,9 @@ pub(super) struct StftState {
     // --- Phase 4A: Tonal/Transient separation ---
     /// Per-channel tonal/transient separator
     pub(super) tonal_transient: Vec<TonalTransientSeparator>,
-    /// Scratch for tonal mask [num_bins]
+    /// Scratch for tonal mask [`num_bins`]
     pub(super) tonal_mask: Vec<Vec<f32>>,
-    /// Scratch for transient mask [num_bins]
+    /// Scratch for transient mask [`num_bins`]
     pub(super) transient_mask: Vec<Vec<f32>>,
     /// Per-channel long-term spectral average for adaptive threshold [channels][num_bins]
     pub(super) adaptive_avg: Vec<Vec<f32>>,

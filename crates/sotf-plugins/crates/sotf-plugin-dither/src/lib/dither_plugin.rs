@@ -46,6 +46,7 @@ pub struct DitherPlugin {
 }
 
 impl DitherPlugin {
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         Self::from_params(
             channels,
@@ -66,13 +67,14 @@ impl DitherPlugin {
     /// # Panics
     /// Panics for zero channels or a seed above 2,147,483,647. Serde rejects
     /// seeds outside the range before reaching this constructor.
+    #[must_use]
     pub fn from_params(channels: usize, params: DitherPluginParams) -> Self {
         assert!(
             channels > 0,
             "Dither requires at least one channel, got {channels}"
         );
         assert!(
-            params.seed <= i32::MAX as u32,
+            i32::try_from(params.seed).is_ok(),
             "Dither seed exceeds 2147483647"
         );
         // Entropy is obtained only during construction, never process/reset.
@@ -140,6 +142,7 @@ impl DitherPlugin {
     }
 
     /// Export construction parameters with the resolved, reproducible seed.
+    #[must_use]
     pub fn export_params(&self) -> DitherPluginParams {
         DitherPluginParams {
             bit_depth: self.bit_depth_index,
@@ -274,7 +277,7 @@ impl DitherPlugin {
                 Err("dither_type must be an int".to_string())
             }
         } else {
-            Err(format!("Invalid or unknown parameter: {}", id))
+            Err(format!("Invalid or unknown parameter: {id}"))
         }
     }
 }
@@ -393,13 +396,13 @@ impl ParametricInPlacePlugin for DitherPlugin {
                 return Err("dither_type must be an int".to_string());
             }
         } else {
-            return Err(format!("Invalid or unknown parameter: {}", id));
+            return Err(format!("Invalid or unknown parameter: {id}"));
         };
         self.cached_parameters[index].default_value = current;
         Ok(())
     }
 
-    /// Preserve original DitherPlugin behavior: clamp out-of-range ints instead of
+    /// Preserve original `DitherPlugin` behavior: clamp out-of-range ints instead of
     /// rejecting them at the schema-validation layer.
     fn set_parameter(&mut self, id: ParameterId, value: ParameterValue) -> PluginResult<()> {
         self.parametric_set_parameter(id, value)

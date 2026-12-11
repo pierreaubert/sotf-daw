@@ -39,7 +39,7 @@ impl<C: InitContext<NativeKeyGate>> InitContext<GateModeWrapper> for InitForward
     fn plugin_api(&self) -> PluginApi {
         self.0.plugin_api()
     }
-    fn execute(&self, _: ()) {}
+    fn execute(&self, (): ()) {}
     fn set_latency_samples(&self, samples: u32) {
         self.0.set_latency_samples(samples);
     }
@@ -117,7 +117,7 @@ fn clap_gate_selects_sidechain_ports_and_processes_separate_key_channels() {
         request_callback: Some(request),
     });
     // SAFETY: stable host storage and its callback functions outlive the wrapper.
-    let wrapper = unsafe { nih_plug::wrapper::clap::Wrapper::<NativeKeyGate>::new(&*host) };
+    let wrapper = unsafe { nih_plug::wrapper::clap::Wrapper::<NativeKeyGate>::new(&raw const *host) };
     let plugin = wrapper.clap_plugin.as_ptr();
     // SAFETY: native extension queries and lifecycle calls use the live wrapper.
     unsafe {
@@ -172,7 +172,7 @@ fn clap_gate_selects_sidechain_ports_and_processes_separate_key_channels() {
         frames_count: 257,
         transport: std::ptr::null(),
         audio_inputs: inputs.as_ptr(),
-        audio_outputs: &mut output,
+        audio_outputs: &raw mut output,
         audio_inputs_count: 2,
         audio_outputs_count: 1,
         in_events: std::ptr::null(),
@@ -182,7 +182,7 @@ fn clap_gate_selects_sidechain_ports_and_processes_separate_key_channels() {
         // SAFETY: all disjoint channel arrays and port tables live through the
         // synchronous call and match the selected, activated 2+2 -> 2 layout.
         let status = assert_no_alloc::assert_no_alloc(|| unsafe {
-            ((*plugin).process.unwrap())(plugin, &process)
+            ((*plugin).process.unwrap())(plugin, &raw const process)
         });
         assert_ne!(status, CLAP_PROCESS_ERROR);
     }
@@ -201,7 +201,7 @@ fn clap_gate_selects_sidechain_ports_and_processes_separate_key_channels() {
     // SAFETY: the live channel arrays have capacity for the shorter callback.
     assert_ne!(
         assert_no_alloc::assert_no_alloc(|| unsafe {
-            ((*plugin).process.unwrap())(plugin, &process)
+            ((*plugin).process.unwrap())(plugin, &raw const process)
         }),
         CLAP_PROCESS_ERROR
     );
@@ -221,7 +221,7 @@ fn clap_gate_selects_sidechain_ports_and_processes_separate_key_channels() {
         // SAFETY: the declared main bus and output are live. The remaining
         // allocated sentinel is outside the declared bus prefix and is ignored.
         let status = assert_no_alloc::assert_no_alloc(|| unsafe {
-            ((*plugin).process.unwrap())(plugin, &process)
+            ((*plugin).process.unwrap())(plugin, &raw const process)
         });
         assert_ne!(status, CLAP_PROCESS_ERROR);
     }
@@ -234,7 +234,7 @@ fn clap_gate_selects_sidechain_ports_and_processes_separate_key_channels() {
     // SAFETY: full supplied port tables and live 257-sample channel arrays.
     assert_ne!(
         assert_no_alloc::assert_no_alloc(|| unsafe {
-            ((*plugin).process.unwrap())(plugin, &process)
+            ((*plugin).process.unwrap())(plugin, &raw const process)
         }),
         CLAP_PROCESS_ERROR
     );
@@ -246,7 +246,7 @@ fn clap_gate_selects_sidechain_ports_and_processes_separate_key_channels() {
         // the native buffer manager supplies prepared silence for the second.
         assert_ne!(
             assert_no_alloc::assert_no_alloc(|| unsafe {
-                ((*plugin).process.unwrap())(plugin, &process)
+                ((*plugin).process.unwrap())(plugin, &raw const process)
             }),
             CLAP_PROCESS_ERROR
         );
@@ -279,7 +279,7 @@ fn vst3_gate_discovers_keys_validates_widths_and_processes_audio() {
     unsafe {
         let mut pointer = std::ptr::null_mut();
         assert_eq!(
-            wrapper.query_interface(&<dyn IAudioProcessor>::IID, &mut pointer),
+            wrapper.query_interface(&<dyn IAudioProcessor>::IID, &raw mut pointer),
             kResultOk
         );
         let processor = VstPtr::<dyn IAudioProcessor>::owned(pointer.cast()).unwrap();
@@ -347,7 +347,7 @@ fn vst3_gate_discovers_keys_validates_widths_and_processes_audio() {
             num_inputs: 2,
             num_outputs: 1,
             inputs: inputs.as_mut_ptr(),
-            outputs: &mut output,
+            outputs: &raw mut output,
             // SAFETY: StaticVstPtr is nullable; these optional event lists are absent.
             input_param_changes: std::mem::zeroed(),
             output_param_changes: std::mem::zeroed(),
@@ -357,7 +357,7 @@ fn vst3_gate_discovers_keys_validates_widths_and_processes_audio() {
         };
         for _ in 0..32 {
             assert_eq!(
-                assert_no_alloc::assert_no_alloc(|| processor.process(&mut data)),
+                assert_no_alloc::assert_no_alloc(|| processor.process(&raw mut data)),
                 kResultOk
             );
         }
@@ -369,7 +369,7 @@ fn vst3_gate_discovers_keys_validates_widths_and_processes_audio() {
         }
         data.num_samples = 17;
         assert_eq!(
-            assert_no_alloc::assert_no_alloc(|| processor.process(&mut data)),
+            assert_no_alloc::assert_no_alloc(|| processor.process(&raw mut data)),
             kResultOk
         );
         assert_eq!(processor.set_processing(0), kResultOk);
@@ -380,7 +380,7 @@ fn vst3_gate_discovers_keys_validates_widths_and_processes_audio() {
         data.num_samples = 257;
         for _ in 0..32 {
             assert_eq!(
-                assert_no_alloc::assert_no_alloc(|| processor.process(&mut data)),
+                assert_no_alloc::assert_no_alloc(|| processor.process(&raw mut data)),
                 kResultOk
             );
         }

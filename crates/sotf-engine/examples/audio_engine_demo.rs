@@ -21,7 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let audio_file = &args[1];
 
     println!("=== Audio Engine Demo ===");
-    println!("File: {}", audio_file);
+    println!("File: {audio_file}");
     println!();
 
     // Create engine with custom config
@@ -56,7 +56,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let engine = AudioEngine::new(config)?;
 
     // Play the file
-    println!("Playing: {}", audio_file);
+    println!("Playing: {audio_file}");
     engine.play(std::path::PathBuf::from(audio_file))?;
 
     // Monitor playback

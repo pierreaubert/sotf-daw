@@ -8,17 +8,19 @@ pub const MIDI_CLOCK_CONTINUE: u8 = 0xFB;
 pub const MIDI_CLOCK_STOP: u8 = 0xFC;
 
 /// Return the clock tick interval in samples for `bpm` and `ppq`.
+#[must_use]
 pub fn clock_tick_interval_samples(bpm: f64, sample_rate: u32, ppq: u32) -> Option<f64> {
     if !bpm.is_finite() || bpm <= 0.0 || sample_rate == 0 || ppq == 0 {
         return None;
     }
-    Some((60.0 * sample_rate as f64) / (bpm * ppq as f64))
+    Some((60.0 * f64::from(sample_rate)) / (bpm * f64::from(ppq)))
 }
 
 /// Compute sample offsets in a processing block where MIDI Clock ticks should be emitted.
 ///
 /// `block_start_sample` is absolute transport time in samples; returned offsets are
 /// relative to the start of the block.
+#[must_use]
 pub fn schedule_clock_ticks_for_block(
     bpm: f64,
     sample_rate: u32,

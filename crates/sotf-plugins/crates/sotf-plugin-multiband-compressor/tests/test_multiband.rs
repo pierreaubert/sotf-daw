@@ -27,8 +27,8 @@ fn test_multiband_compressor_processing() {
         let t = i as f32 / 48000.0;
         let low = (2.0 * std::f32::consts::PI * 100.0 * t).sin();
         let high = (2.0 * std::f32::consts::PI * 10000.0 * t).sin();
-        input[i * 2] = (low + high) * 0.5;
-        input[i * 2 + 1] = (low + high) * 0.5;
+        input[i * 2] = f32::midpoint(low, high);
+        input[i * 2 + 1] = f32::midpoint(low, high);
     }
 
     let chunk_size = 1024;

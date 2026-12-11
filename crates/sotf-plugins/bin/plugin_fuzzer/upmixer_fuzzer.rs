@@ -86,24 +86,7 @@ impl PluginFuzzer for UpmixerFuzzer {
         params.output.auto_gain_smoothing_ms = 100.0;
 
         let desc = format!(
-            "config={} fft={} g_fd={:.2} g_fa={:.2} g_ra={:.2} lfe_co={:.0}Hz sw={:.2} bp={:.0}Hz cs={:.2} hg={:.2} lfeg={:.2} subh={}/{:.2} hr={}/{:.2} cap={:.1}dB decor={}",
-            speaker_config,
-            fft_size,
-            gain_front_direct,
-            gain_front_ambient,
-            gain_rear_ambient,
-            lfe_cutoff_hz,
-            stereo_width,
-            bandpass_hz,
-            center_spread,
-            height_gain,
-            lfe_gain,
-            enable_subharmonic_synth,
-            subharmonic_gain,
-            enable_hr_direct,
-            hr_sharpen,
-            safety_cap_db,
-            decorrelation_mode
+            "config={speaker_config} fft={fft_size} g_fd={gain_front_direct:.2} g_fa={gain_front_ambient:.2} g_ra={gain_rear_ambient:.2} lfe_co={lfe_cutoff_hz:.0}Hz sw={stereo_width:.2} bp={bandpass_hz:.0}Hz cs={center_spread:.2} hg={height_gain:.2} lfeg={lfe_gain:.2} subh={enable_subharmonic_synth}/{subharmonic_gain:.2} hr={enable_hr_direct}/{hr_sharpen:.2} cap={safety_cap_db:.1}dB decor={decorrelation_mode}"
         );
 
         (Box::new(UpmixerPlugin::from_params(params)), desc)

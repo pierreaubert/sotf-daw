@@ -1,7 +1,7 @@
 #![allow(clippy::field_reassign_with_default)]
 //! Common test utilities for audio engine tests
 //!
-//! All tests should use a virtual audio device (BlackHole or SotF HAL driver)
+//! All tests should use a virtual audio device (`BlackHole` or `SotF` HAL driver)
 //! to avoid playing sound on real audio devices during testing.
 //! Tests that need a device use `skip_without_device!()` to gracefully skip
 //! when no virtual device is available (e.g. in sandboxed CI environments).
@@ -93,12 +93,12 @@ pub fn require_blackhole_device() -> String {
     require_virtual_device()
 }
 
-/// Find an available BlackHole device (legacy alias).
+/// Find an available `BlackHole` device (legacy alias).
 pub fn find_blackhole_device() -> Option<String> {
     find_virtual_device()
 }
 
-/// Get the virtual device name as an Option for PlaybackThread tests.
+/// Get the virtual device name as an Option for `PlaybackThread` tests.
 /// Returns `None` if no virtual device is available (skips gracefully).
 pub fn virtual_device_option() -> Option<String> {
     get_virtual_device()
@@ -109,7 +109,7 @@ pub fn blackhole_device_option() -> Option<String> {
     virtual_device_option()
 }
 
-/// Create an EngineConfig configured for testing with a virtual audio device.
+/// Create an `EngineConfig` configured for testing with a virtual audio device.
 ///
 /// Returns `None` if no virtual device is available.
 pub fn try_test_engine_config() -> Option<EngineConfig> {
@@ -136,7 +136,7 @@ pub fn create_test_wav(duration_secs: f32, sample_rate: u32, channels: u16) -> N
     for i in 0..num_samples {
         let t = i as f32 / sample_rate as f32;
         let sample = (t * 440.0 * 2.0 * std::f32::consts::PI).sin();
-        let amplitude = (sample * i16::MAX as f32 * 0.3) as i16;
+        let amplitude = (sample * f32::from(i16::MAX) * 0.3) as i16;
 
         for _ in 0..channels {
             writer.write_sample(amplitude).unwrap();
@@ -172,9 +172,9 @@ pub fn create_multichannel_test_wav(
 
         for ch in 0..channels {
             // Each channel gets a different frequency (440Hz, 550Hz, 660Hz, etc.)
-            let freq = base_freq + (ch as f32 * 110.0);
+            let freq = base_freq + (f32::from(ch) * 110.0);
             let sample = (t * freq * 2.0 * std::f32::consts::PI).sin();
-            let amplitude = (sample * i16::MAX as f32 * 0.3) as i16;
+            let amplitude = (sample * f32::from(i16::MAX) * 0.3) as i16;
             writer.write_sample(amplitude).unwrap();
         }
     }

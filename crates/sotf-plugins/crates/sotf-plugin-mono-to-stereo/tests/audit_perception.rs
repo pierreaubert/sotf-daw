@@ -26,7 +26,7 @@ fn transfer(rate: u32, width: f64, shaped: bool, haas: usize, omega: f64) -> Com
     if width != 0.0 {
         let radius = 0.9999 + width * (if shaped { 0.998 } else { 0.68 } - 0.9999);
         for index in 0..3 {
-            let frequency = 300.0 * (2000.0_f64 / 300.0).powf(index as f64 / 2.0);
+            let frequency = 300.0 * (2000.0_f64 / 300.0).powf(f64::from(index) / 2.0);
             let a1 = -2.0 * radius * (std::f64::consts::TAU * frequency / f64::from(rate)).cos();
             let a2 = radius * radius;
             response *= (a2 + a1 * z + z * z) / (1.0 + a1 * z + a2 * z * z);
@@ -104,7 +104,7 @@ fn mono_fold_correlation_and_first_transient_match_independent_allpass_delay_equ
                         .as_chunks::<2>()
                         .0
                         .iter()
-                        .map(|x| ((f64::from(x[0]) + f64::from(x[1])) * 0.5).powi(2))
+                        .map(|x| f64::midpoint(f64::from(x[0]), f64::from(x[1])).powi(2))
                         .sum::<f64>();
                     let radius =
                         0.9999 + f64::from(width) * (if shaped { 0.998 } else { 0.68 } - 0.9999);
@@ -127,7 +127,7 @@ fn mono_fold_correlation_and_first_transient_match_independent_allpass_delay_equ
                         -coefficient * radius.powi(6)
                     };
                     assert!((correlation - predicted_correlation).abs() < 0.02);
-                    assert!((fold_energy - (1.0 + predicted_correlation) * 0.5).abs() < 0.01);
+                    assert!((fold_energy - f64::midpoint(1.0, predicted_correlation)).abs() < 0.01);
                     let mut spectrum: Vec<_> =
                         right.into_iter().map(|x| Complex64::new(x, 0.0)).collect();
                     fft.process(&mut spectrum);

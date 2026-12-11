@@ -94,7 +94,7 @@ fn oracle_band_power(signal: &[f32], cutoff_hz: f64, rate: f64, high: bool) -> f
     let mut low = 0.0;
     let mut sum = 0.0;
     for &sample in signal {
-        let dry = sample as f64;
+        let dry = f64::from(sample);
         low = alpha * dry + (1.0 - alpha) * low;
         let component = if high { dry - low } else { low };
         sum += component * component;
@@ -108,7 +108,7 @@ fn goertzel_power(signal: &[f32], bin: usize) -> f64 {
     let coefficient = 2.0 * (2.0 * std::f64::consts::PI * bin as f64 / n).cos();
     let (mut s1, mut s2) = (0.0, 0.0);
     for &sample in signal {
-        let s0 = sample as f64 + coefficient * s1 - s2;
+        let s0 = f64::from(sample) + coefficient * s1 - s2;
         s2 = s1;
         s1 = s0;
     }

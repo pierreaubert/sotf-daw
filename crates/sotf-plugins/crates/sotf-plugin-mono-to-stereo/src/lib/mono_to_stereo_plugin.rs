@@ -81,6 +81,7 @@ impl Default for MonoToStereoPlugin {
 }
 
 impl MonoToStereoPlugin {
+    #[must_use]
     pub fn new() -> Self {
         let mut plugin = Self {
             sample_rate: 44_100.0,
@@ -121,10 +122,10 @@ impl MonoToStereoPlugin {
 
     pub(super) fn param_value(&self, index: usize) -> Option<f64> {
         match index {
-            0 => Some(self.stereo_width.target() as f64),
-            1 => Some(self.haas_delay_ms as f64),
-            2 => Some(self.decor_low_hz as f64),
-            3 => Some(self.decor_high_hz as f64),
+            0 => Some(f64::from(self.stereo_width.target())),
+            1 => Some(f64::from(self.haas_delay_ms)),
+            2 => Some(f64::from(self.decor_low_hz)),
+            3 => Some(f64::from(self.decor_high_hz)),
             4 => Some(if self.freq_dependent { 1.0 } else { 0.0 }),
             _ => None,
         }
@@ -209,6 +210,7 @@ impl MonoToStereoPlugin {
         Ok(plugin)
     }
 
+    #[must_use]
     pub fn from_params(channels: usize, params: MonoToStereoPluginParams) -> Self {
         Self::try_from_params(channels, params)
             .expect("MonoToStereoPlugin::from_params received invalid parameters")

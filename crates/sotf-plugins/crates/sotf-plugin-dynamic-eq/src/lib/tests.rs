@@ -326,7 +326,7 @@ fn test_dynamic_eq_data_update() {
     let mut data = DynamicEqData::new(4);
     assert_eq!(data.gain_reduction_db.len(), 4);
     data.update(&[-1.0, -2.0, -3.0, -4.0]);
-    let gr: Vec<f32> = (*data.gain_reduction_db).to_vec();
+    let gr: Vec<f32> = (*data.gain_reduction_db).clone();
     assert_eq!(gr, vec![-1.0, -2.0, -3.0, -4.0]);
     // Mismatched lengths are ignored silently
     data.update(&[-5.0, -6.0]);

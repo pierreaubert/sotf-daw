@@ -180,8 +180,7 @@ fn dry_mix_passthrough() {
         .fold(0.0_f32, f32::max);
     assert!(
         max_error < 1e-5,
-        "mix=0 should pass the dry signal through: max_error={}",
-        max_error
+        "mix=0 should pass the dry signal through: max_error={max_error}"
     );
 }
 

@@ -26,6 +26,7 @@ pub fn try_generate_key() -> std::io::Result<[u8; 32]> {
 }
 
 /// Compute the fingerprint (first 8 bytes of SHA256) for a key
+#[must_use]
 pub fn compute_fingerprint(key: &[u8; 32]) -> [u8; 8] {
     let mut hasher = Sha256::new();
     hasher.update(key);
@@ -36,11 +37,13 @@ pub fn compute_fingerprint(key: &[u8; 32]) -> [u8; 8] {
 }
 
 /// Format a fingerprint as a hex string
+#[must_use]
 pub fn fingerprint_to_hex(fingerprint: &[u8; 8]) -> String {
     hex::encode(fingerprint)
 }
 
 /// Get the path to the session encryption key.
+#[must_use]
 pub fn get_session_key_path() -> std::path::PathBuf {
     let explicit_path = std::env::var_os("SOTF_HAL_SESSION_KEY_PATH");
     let runtime_dir = std::env::var_os("SOTF_SYSTEMWIDE_RUNTIME_DIR");
@@ -50,7 +53,7 @@ pub fn get_session_key_path() -> std::path::PathBuf {
     {
         // SAFETY: getuid() has no preconditions and does not dereference memory.
         let uid = unsafe { libc::getuid() };
-        let hal_key_path = std::path::PathBuf::from(format!("/tmp/sotf-{}/session.key", uid));
+        let hal_key_path = std::path::PathBuf::from(format!("/tmp/sotf-{uid}/session.key"));
         session_key_path_from_env(explicit_path, runtime_dir, home, uid, hal_key_path.exists())
     }
 

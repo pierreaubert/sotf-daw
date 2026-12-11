@@ -1,4 +1,4 @@
-//! Loaded CLAP/VST3 tests for the native DeEsser sidechain route.
+//! Loaded CLAP/VST3 tests for the native `DeEsser` sidechain route.
 //!
 //! UNEXECUTED: requires fresh de-esser binaries plus
 //! `SOTF_TEST_DEESSER_CLAP_PLUGIN` / `SOTF_TEST_DEESSER_VST3_PLUGIN`.

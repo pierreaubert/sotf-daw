@@ -39,7 +39,7 @@ fn test_fft_chain_arbitrary_frame_sizes() {
     chain.update_channel_dependent_plugins();
 
     let sample_rate = 48000;
-    let configs = chain.to_plugin_configs(sample_rate as f64);
+    let configs = chain.to_plugin_configs(f64::from(sample_rate));
 
     // 2. Create Engine with a specific non-power-of-two frame size
     // This often happens in practice due to resampling or hardware constraints.
@@ -104,8 +104,7 @@ fn test_fft_chain_arbitrary_frame_sizes() {
     let peak_freq = spectrum_data.frequencies[peak_bin_idx];
     assert!(
         (peak_freq - 1000.0).abs() < 200.0,
-        "Peak frequency mismatch: {}Hz (expected ~1000Hz)",
-        peak_freq
+        "Peak frequency mismatch: {peak_freq}Hz (expected ~1000Hz)"
     );
 }
 
@@ -121,12 +120,12 @@ fn create_test_sine_wav(path: &std::path::Path, sample_rate: u32, duration_secs:
     for i in 0..num_samples {
         let t = i as f32 / sample_rate as f32;
         let sample = (2.0 * std::f32::consts::PI * freq * t).sin();
-        let amplitude = (i16::MAX as f32 * 0.5) as i16;
+        let amplitude = (f32::from(i16::MAX) * 0.5) as i16;
         writer
-            .write_sample((sample * amplitude as f32) as i16)
+            .write_sample((sample * f32::from(amplitude)) as i16)
             .unwrap();
         writer
-            .write_sample((sample * amplitude as f32) as i16)
+            .write_sample((sample * f32::from(amplitude)) as i16)
             .unwrap();
     }
     writer.finalize().unwrap();

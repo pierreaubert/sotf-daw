@@ -28,7 +28,7 @@ pub fn prepare_standalone_plugin(
         .checked_mul(factor as usize)
         .and_then(|frames| frames.checked_mul(plugin.input_channels()))
         .and_then(|samples| samples.checked_mul(std::mem::size_of::<f32>()))
-        .filter(|bytes| *bytes <= isize::MAX as usize)
+        .filter(|bytes| isize::try_from(*bytes).is_ok())
         .ok_or_else(|| "Native oversampling storage size overflow".to_string())?;
     Ok(Box::new(AutoOversampledPlugin::new_with_max_frames(
         plugin, factor, max_frames,

@@ -67,7 +67,7 @@ pub struct MultibandExpanderPlugin {
     /// When lookahead is active the wet path is delayed; this buffer delays
     /// the dry signal by the same amount to keep them time-aligned.
     pub(super) dry_lookahead_buffers: Vec<LookaheadBuffer>,
-    /// Processing mode: "time_domain" or "spectral"
+    /// Processing mode: "`time_domain`" or "spectral"
     pub(super) processing_mode: String,
     pub(super) band_params: Vec<BandExpanderParams>,
     // Double precision avoids low-cutoff coefficient quantization at high sample rates.
@@ -98,7 +98,7 @@ pub struct MultibandExpanderPlugin {
     pub(super) cache_update_counter: usize,
     pub(super) cached_parameters: Vec<Parameter>,
 
-    /// State for spectral processing mode (None when in time_domain mode)
+    /// State for spectral processing mode (None when in `time_domain` mode)
     pub(super) spectral: Option<SpectralState>,
     #[cfg(feature = "qa")]
     denoising: Option<Box<crate::denoising::DenoisingState>>,
@@ -159,9 +159,11 @@ impl MultibandExpanderPlugin {
             .map(|ss| ss.bin_states.iter().flatten().map(|s| s.envelope_db))
     }
 
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         Self::with_params(channels, Default::default())
     }
+    #[must_use]
     pub fn with_params(channels: usize, params: MultibandExpanderPluginParams) -> Self {
         let nb = if params.num_bands == 1 {
             1
@@ -328,38 +330,38 @@ impl MultibandExpanderPlugin {
         p
     }
 
-    /// Get the f64 value of parameter at GLOBAL_PARAMS index.
-    /// Order must match params::GLOBAL_PARAMS exactly.
+    /// Get the f64 value of parameter at `GLOBAL_PARAMS` index.
+    /// Order must match `params::GLOBAL_PARAMS` exactly.
     pub(super) fn param_value(&self, index: usize) -> Option<f64> {
         match index {
             0 => Some(self.num_bands as f64),                       // num_bands
-            1 => Some(self._crossover_preset as f64),               // crossover_preset
-            2 => Some(self.crossover_frequencies[0] as f64),        // crossover_freq_1
-            3 => Some(self.crossover_frequencies[1] as f64),        // crossover_freq_2
-            4 => Some(self.crossover_frequencies[2] as f64),        // crossover_freq_3
-            5 => Some(self.crossover_frequencies[3] as f64),        // crossover_freq_4
-            6 => Some(self.threshold_db as f64),                    // threshold
-            7 => Some(self.ratio as f64),                           // ratio
-            8 => Some(self.attack_ms as f64),                       // attack
-            9 => Some(self.release_ms as f64),                      // release
-            10 => Some(self.range_db as f64),                       // range
-            11 => Some(self.knee_db as f64),                        // knee
-            12 => Some(self.hysteresis_db as f64),                  // hysteresis
-            13 => Some(self.hold_ms as f64),                        // hold
-            14 => Some(self.mix as f64),                            // mix
+            1 => Some(f64::from(self._crossover_preset)),               // crossover_preset
+            2 => Some(f64::from(self.crossover_frequencies[0])),        // crossover_freq_1
+            3 => Some(f64::from(self.crossover_frequencies[1])),        // crossover_freq_2
+            4 => Some(f64::from(self.crossover_frequencies[2])),        // crossover_freq_3
+            5 => Some(f64::from(self.crossover_frequencies[3])),        // crossover_freq_4
+            6 => Some(f64::from(self.threshold_db)),                    // threshold
+            7 => Some(f64::from(self.ratio)),                           // ratio
+            8 => Some(f64::from(self.attack_ms)),                       // attack
+            9 => Some(f64::from(self.release_ms)),                      // release
+            10 => Some(f64::from(self.range_db)),                       // range
+            11 => Some(f64::from(self.knee_db)),                        // knee
+            12 => Some(f64::from(self.hysteresis_db)),                  // hysteresis
+            13 => Some(f64::from(self.hold_ms)),                        // hold
+            14 => Some(f64::from(self.mix)),                            // mix
             15 => Some(if self.link_channels { 1.0 } else { 0.0 }), // link_channels
             16 => {
                 // detection_mode
-                let idx = if self.detection_mode == "rms" { 1 } else { 0 };
-                Some(idx as f64)
+                let idx = i32::from(self.detection_mode == "rms");
+                Some(f64::from(idx))
             }
-            17 => Some(self.lookahead_ms as f64), // lookahead_ms
+            17 => Some(f64::from(self.lookahead_ms)), // lookahead_ms
             _ => None,
         }
     }
 
-    /// Set the f64 value of parameter at GLOBAL_PARAMS index.
-    /// Order must match params::GLOBAL_PARAMS exactly.
+    /// Set the f64 value of parameter at `GLOBAL_PARAMS` index.
+    /// Order must match `params::GLOBAL_PARAMS` exactly.
     pub(super) fn set_param_value(&mut self, index: usize, value: f64) {
         match index {
             0 => self.num_bands = ME[0].clamp_f64(value) as usize, // num_bands
@@ -396,21 +398,21 @@ impl MultibandExpanderPlugin {
             self.cached_parameters = param_bridge::build_parameters(SINGLE_PARAMS, |index| {
                 let bp = self.band_params.first();
                 match index {
-                    0 => Some(self.threshold_db as f64),
-                    1 => Some(self.ratio as f64),
-                    2 => Some(self.attack_ms as f64),
-                    3 => Some(self.release_ms as f64),
-                    4 => Some(self.range_db as f64),
-                    5 => Some(self.knee_db as f64),
-                    6 => Some(self.hysteresis_db as f64),
-                    7 => Some(self.hold_ms as f64),
-                    8 => Some(self.mix as f64),
-                    9 => Some(bp.is_some_and(|p| p.auto_makeup) as u8 as f64),
-                    10 => Some(self.link_channels as u8 as f64),
-                    11 => Some(self.sidechain_hpf_hz as f64),
-                    12 => Some(self.lookahead_ms as f64),
-                    13 => Some((self.detection_mode.eq_ignore_ascii_case("rms")) as u8 as f64),
-                    14 => Some(bp.is_some_and(|p| p.measured_auto_makeup) as u8 as f64),
+                    0 => Some(f64::from(self.threshold_db)),
+                    1 => Some(f64::from(self.ratio)),
+                    2 => Some(f64::from(self.attack_ms)),
+                    3 => Some(f64::from(self.release_ms)),
+                    4 => Some(f64::from(self.range_db)),
+                    5 => Some(f64::from(self.knee_db)),
+                    6 => Some(f64::from(self.hysteresis_db)),
+                    7 => Some(f64::from(self.hold_ms)),
+                    8 => Some(f64::from(self.mix)),
+                    9 => Some(f64::from(u8::from(bp.is_some_and(|p| p.auto_makeup)))),
+                    10 => Some(f64::from(u8::from(self.link_channels))),
+                    11 => Some(f64::from(self.sidechain_hpf_hz)),
+                    12 => Some(f64::from(self.lookahead_ms)),
+                    13 => Some(f64::from(u8::from(self.detection_mode.eq_ignore_ascii_case("rms")))),
+                    14 => Some(f64::from(u8::from(bp.is_some_and(|p| p.measured_auto_makeup)))),
                     _ => None,
                 }
             });
@@ -422,11 +424,7 @@ impl MultibandExpanderPlugin {
         }
 
         // processing_mode is not in GLOBAL_PARAMS, add manually
-        let proc_mode_idx = if self.processing_mode == "spectral" {
-            1
-        } else {
-            0
-        };
+        let proc_mode_idx = i32::from(self.processing_mode == "spectral");
         params.push(
             Parameter::new_int("processing_mode", "Processing Mode", proc_mode_idx, 0, 1)
                 .with_group("General")
@@ -469,7 +467,7 @@ impl MultibandExpanderPlugin {
 
             params.push(
                 Parameter::new_float(
-                    &format!("band_{}_threshold", i),
+                    &format!("band_{i}_threshold"),
                     "Threshold",
                     bp.threshold_db.unwrap_or(self.threshold_db),
                     pk(MEB, "threshold").min_f64() as f32,
@@ -479,7 +477,7 @@ impl MultibandExpanderPlugin {
             );
             params.push(
                 Parameter::new_float(
-                    &format!("band_{}_ratio", i),
+                    &format!("band_{i}_ratio"),
                     "Ratio",
                     bp.ratio.unwrap_or(self.ratio),
                     pk(MEB, "ratio").min_f64() as f32,
@@ -489,7 +487,7 @@ impl MultibandExpanderPlugin {
             );
             params.push(
                 Parameter::new_float(
-                    &format!("band_{}_attack", i),
+                    &format!("band_{i}_attack"),
                     "Attack",
                     bp.attack_ms.unwrap_or(self.attack_ms),
                     pk(MEB, "attack").min_f64() as f32,
@@ -499,7 +497,7 @@ impl MultibandExpanderPlugin {
             );
             params.push(
                 Parameter::new_float(
-                    &format!("band_{}_release", i),
+                    &format!("band_{i}_release"),
                     "Release",
                     bp.release_ms.unwrap_or(self.release_ms),
                     pk(MEB, "release").min_f64() as f32,
@@ -509,7 +507,7 @@ impl MultibandExpanderPlugin {
             );
             params.push(
                 Parameter::new_float(
-                    &format!("band_{}_knee", i),
+                    &format!("band_{i}_knee"),
                     "Knee",
                     bp.knee_db.unwrap_or(self.knee_db),
                     pk(MEB, "knee").min_f64() as f32,
@@ -519,7 +517,7 @@ impl MultibandExpanderPlugin {
             );
             params.push(
                 Parameter::new_float(
-                    &format!("band_{}_range", i),
+                    &format!("band_{i}_range"),
                     "Range",
                     bp.range_db.unwrap_or(self.range_db),
                     pk(MEB, "range").min_f64() as f32,
@@ -529,7 +527,7 @@ impl MultibandExpanderPlugin {
             );
             params.push(
                 Parameter::new_float(
-                    &format!("band_{}_hysteresis", i),
+                    &format!("band_{i}_hysteresis"),
                     "Hysteresis",
                     bp.hysteresis_db.unwrap_or(self.hysteresis_db),
                     pk(MEB, "hysteresis").min_f64() as f32,
@@ -539,7 +537,7 @@ impl MultibandExpanderPlugin {
             );
             params.push(
                 Parameter::new_float(
-                    &format!("band_{}_hold", i),
+                    &format!("band_{i}_hold"),
                     "Hold",
                     bp.hold_ms.unwrap_or(self.hold_ms),
                     pk(MEB, "hold").min_f64() as f32,
@@ -549,7 +547,7 @@ impl MultibandExpanderPlugin {
             );
             params.push(
                 Parameter::new_bool(
-                    &format!("band_{}_auto_makeup", i),
+                    &format!("band_{i}_auto_makeup"),
                     "Auto Makeup",
                     bp.auto_makeup,
                 )
@@ -557,28 +555,29 @@ impl MultibandExpanderPlugin {
             );
             params.push(
                 Parameter::new_bool(
-                    &format!("band_{}_measured_auto_makeup", i),
+                    &format!("band_{i}_measured_auto_makeup"),
                     "Measured Auto Makeup",
                     bp.measured_auto_makeup,
                 )
                 .with_group(&group),
             );
             params.push(
-                Parameter::new_bool(&format!("band_{}_active", i), "Active", bp.active)
+                Parameter::new_bool(&format!("band_{i}_active"), "Active", bp.active)
                     .with_group(&group),
             );
             params.push(
-                Parameter::new_bool(&format!("band_{}_solo", i), "Solo", bp.solo)
+                Parameter::new_bool(&format!("band_{i}_solo"), "Solo", bp.solo)
                     .with_group(&group),
             );
             params.push(
-                Parameter::new_bool(&format!("band_{}_bypass", i), "Bypass", bp.bypass)
+                Parameter::new_bool(&format!("band_{i}_bypass"), "Bypass", bp.bypass)
                     .with_group(&group),
             );
         }
 
         self.cached_parameters = params;
     }
+    #[must_use]
     pub fn from_params(channels: usize, params: MultibandExpanderPluginParams) -> Self {
         Self::with_params(channels, params)
     }
@@ -826,9 +825,9 @@ impl MultibandExpanderPlugin {
                     .and_then(|p| p.hysteresis_db)
                     .unwrap_or(self.hysteresis_db),
                 hold_hops: (hold_ms * 0.001 * hop_rate).round() as usize,
-                bypass: bp.map(|p| p.bypass).unwrap_or(false),
-                active: bp.map(|p| p.active).unwrap_or(true),
-                solo: bp.map(|p| p.solo).unwrap_or(false),
+                bypass: bp.is_some_and(|p| p.bypass),
+                active: bp.is_none_or(|p| p.active),
+                solo: bp.is_some_and(|p| p.solo),
             };
         }
 
@@ -1034,7 +1033,7 @@ impl MultibandExpanderPlugin {
         let channels = self.channels;
 
         let any_solo =
-            (0..self.num_bands).any(|b| self.band_params.get(b).map(|p| p.solo).unwrap_or(false));
+            (0..self.num_bands).any(|b| self.band_params.get(b).is_some_and(|p| p.solo));
 
         if self.dry_buffer.len() < buffer.len() {
             return Err("spectral expander block exceeds preallocated capacity".into());
@@ -1211,6 +1210,7 @@ impl MultibandExpanderPlugin {
 
 impl MultibandExpanderPlugin {
     /// Backward-compatible parameter list accessor.
+    #[must_use]
     pub fn parameters(&self) -> Vec<Parameter> {
         self.cached_parameters.clone()
     }
@@ -1400,14 +1400,14 @@ impl MultibandExpanderPlugin {
             if let (Some(index), Some(field)) = (parts.next(), parts.next()) {
                 let b_idx = index
                     .parse::<usize>()
-                    .map_err(|e| format!("Invalid band index: {}", e))?;
+                    .map_err(|e| format!("Invalid band index: {e}"))?;
                 if b_idx < self.num_bands {
                     let bp = &mut self.band_params[b_idx];
                     match field {
                         "threshold" => {
                             let v = value
                                 .as_float()
-                                .ok_or_else(|| format!("{} must be a float", name))?;
+                                .ok_or_else(|| format!("{name} must be a float"))?;
                             if v.is_finite() {
                                 bp.threshold_db = Some(v);
                             }
@@ -1415,7 +1415,7 @@ impl MultibandExpanderPlugin {
                         "ratio" => {
                             let v = value
                                 .as_float()
-                                .ok_or_else(|| format!("{} must be a float", name))?;
+                                .ok_or_else(|| format!("{name} must be a float"))?;
                             if v.is_finite() {
                                 bp.ratio = Some(v);
                             }
@@ -1423,7 +1423,7 @@ impl MultibandExpanderPlugin {
                         "attack" => {
                             let v = value
                                 .as_float()
-                                .ok_or_else(|| format!("{} must be a float", name))?;
+                                .ok_or_else(|| format!("{name} must be a float"))?;
                             if v.is_finite() {
                                 bp.attack_ms = Some(v);
                                 self.update_coefficients();
@@ -1432,7 +1432,7 @@ impl MultibandExpanderPlugin {
                         "release" => {
                             let v = value
                                 .as_float()
-                                .ok_or_else(|| format!("{} must be a float", name))?;
+                                .ok_or_else(|| format!("{name} must be a float"))?;
                             if v.is_finite() {
                                 bp.release_ms = Some(v);
                                 self.update_coefficients();
@@ -1441,7 +1441,7 @@ impl MultibandExpanderPlugin {
                         "knee" => {
                             let v = value
                                 .as_float()
-                                .ok_or_else(|| format!("{} must be a float", name))?;
+                                .ok_or_else(|| format!("{name} must be a float"))?;
                             if v.is_finite() {
                                 bp.knee_db = Some(v);
                             }
@@ -1449,7 +1449,7 @@ impl MultibandExpanderPlugin {
                         "range" => {
                             let v = value
                                 .as_float()
-                                .ok_or_else(|| format!("{} must be a float", name))?;
+                                .ok_or_else(|| format!("{name} must be a float"))?;
                             if v.is_finite() {
                                 bp.range_db = Some(v);
                             }
@@ -1457,7 +1457,7 @@ impl MultibandExpanderPlugin {
                         "hysteresis" => {
                             let v = value
                                 .as_float()
-                                .ok_or_else(|| format!("{} must be a float", name))?;
+                                .ok_or_else(|| format!("{name} must be a float"))?;
                             if v.is_finite() {
                                 bp.hysteresis_db = Some(v);
                             }
@@ -1465,7 +1465,7 @@ impl MultibandExpanderPlugin {
                         "hold" => {
                             let v = value
                                 .as_float()
-                                .ok_or_else(|| format!("{} must be a float", name))?;
+                                .ok_or_else(|| format!("{name} must be a float"))?;
                             if v.is_finite() {
                                 bp.hold_ms = Some(v);
                             }
@@ -1473,48 +1473,45 @@ impl MultibandExpanderPlugin {
                         "auto" => {
                             bp.auto_makeup = value
                                 .as_bool()
-                                .ok_or_else(|| format!("{} must be a boolean", name))?
+                                .ok_or_else(|| format!("{name} must be a boolean"))?;
                         }
                         "measured" => {
                             bp.measured_auto_makeup = value
                                 .as_bool()
-                                .ok_or_else(|| format!("{} must be a boolean", name))?
+                                .ok_or_else(|| format!("{name} must be a boolean"))?;
                         }
                         "active" => {
                             bp.active = value
                                 .as_bool()
-                                .ok_or_else(|| format!("{} must be a boolean", name))?
+                                .ok_or_else(|| format!("{name} must be a boolean"))?;
                         }
                         "solo" => {
                             bp.solo = value
                                 .as_bool()
-                                .ok_or_else(|| format!("{} must be a boolean", name))?
+                                .ok_or_else(|| format!("{name} must be a boolean"))?;
                         }
                         "bypass" => {
                             bp.bypass = value
                                 .as_bool()
-                                .ok_or_else(|| format!("{} must be a boolean", name))?
+                                .ok_or_else(|| format!("{name} must be a boolean"))?;
                         }
-                        _ => return Err(format!("Unknown band field: {}", field)),
+                        _ => return Err(format!("Unknown band field: {field}")),
                     }
                 } else {
-                    return Err(format!("Band index {} out of range", b_idx));
+                    return Err(format!("Band index {b_idx} out of range"));
                 }
             }
         } else {
-            return Err(format!("Unknown parameter: {}", id));
+            return Err(format!("Unknown parameter: {id}"));
         }
         Ok(())
     }
 
+    #[must_use]
     pub fn get_parameter(&self, id: &ParameterId) -> Option<ParameterValue> {
         // Handle processing_mode separately (not in GLOBAL_PARAMS)
         if id.as_str() == "processing_mode" {
-            let idx = if self.processing_mode == "spectral" {
-                1
-            } else {
-                0
-            };
+            let idx = i32::from(self.processing_mode == "spectral");
             return Some(ParameterValue::Int(idx));
         }
         // Try global params first
@@ -1750,9 +1747,9 @@ impl MultibandExpanderPlugin {
         // 3. Dynamic Processing per Band
         for b in 0..self.num_bands {
             let bp = self.band_params.get(b);
-            let is_bypassed = bp.map(|p| p.bypass).unwrap_or(false);
-            let is_passive = !bp.map(|p| p.active).unwrap_or(true);
-            let is_muted = any_solo && !bp.map(|p| p.solo).unwrap_or(false);
+            let is_bypassed = bp.is_some_and(|p| p.bypass);
+            let is_passive = !bp.is_none_or(|p| p.active);
+            let is_muted = any_solo && !bp.is_some_and(|p| p.solo);
 
             if is_muted {
                 let off = b * stride;
@@ -1791,11 +1788,11 @@ impl MultibandExpanderPlugin {
                 * 0.001
                 * self.sample_rate as f32)
                 .round() as usize;
-            let use_measured_makeup = bp.map(|p| p.measured_auto_makeup).unwrap_or(false);
+            let use_measured_makeup = bp.is_some_and(|p| p.measured_auto_makeup);
             let auto_makeup_gain = if use_measured_makeup {
                 // Measured makeup: will be computed per-frame below
                 1.0
-            } else if bp.map(|p| p.auto_makeup).unwrap_or(false) {
+            } else if bp.is_some_and(|p| p.auto_makeup) {
                 // Preserve the bounded static-makeup heuristic for existing
                 // presets. This is not the downward-expansion transfer slope;
                 // it estimates compensation without assuming an input level.

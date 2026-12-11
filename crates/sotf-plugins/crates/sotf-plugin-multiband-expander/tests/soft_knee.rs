@@ -308,7 +308,7 @@ fn band_overrides_and_live_threshold_knee_changes_keep_the_input_clock() {
                     let mut baseline = None;
                     for pattern in [&[1][..], &[137, 1, 511][..], &[8193][..]] {
                         let mut settings = params(spectral);
-                        let band = if spectral && overrides { 1 } else { 0 };
+                        let band = usize::from(spectral && overrides);
                         if overrides {
                             settings.num_bands = if spectral { 3 } else { 1 };
                             // Keep bin37 and both Hann neighbors in band1 at both rates.

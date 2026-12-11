@@ -1,4 +1,4 @@
-//! Optional DeepFilterNet2 host framing, actual serving, failure and heap checks.
+//! Optional `DeepFilterNet2` host framing, actual serving, failure and heap checks.
 #![cfg(feature = "deep-filter")]
 
 use sotf_host::{CountingAlloc, ParametricInPlacePlugin, ProcessContext};

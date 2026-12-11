@@ -838,9 +838,9 @@ fn every_exposed_structural_control_restores_or_rejects_unsupported_layout() {
                     info.id
                 )),
                 (Err(error), false) => {
-                    failures.push(format!("{name}.{}={value}: {error}", info.id))
+                    failures.push(format!("{name}.{}={value}: {error}", info.id));
                 }
-                (Err(error), true) => assert!(!error.is_empty()),
+                (Err(error), true) => assert_ne!(error, ""),
                 (Ok(()), false) => {}
             }
         }

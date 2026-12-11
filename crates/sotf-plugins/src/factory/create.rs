@@ -833,7 +833,7 @@ fn create_plugin_inner(
 }
 
 /// The Studio toolbar emits choice parameters as their visible labels or as
-/// numeric indices. BandSplit's serialized constructor state uses enum strings
+/// numeric indices. `BandSplit`'s serialized constructor state uses enum strings
 /// and an actual band count, so translate only those unambiguous toolbar forms
 /// before deserializing. Numeric `num_bands` values retain their constructor
 /// meaning (2, 3, or 4 bands).

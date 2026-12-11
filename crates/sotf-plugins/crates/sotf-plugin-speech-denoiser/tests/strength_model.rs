@@ -717,6 +717,6 @@ fn schema_metadata_names_ranges_and_update_modes() {
     assert_eq!(schema[0].update_mode, UpdateMode::Realtime);
     assert_eq!(schema[1].update_mode, UpdateMode::Realtime);
     assert_eq!(schema[2].update_mode, UpdateMode::Structural);
-    assert!(LAYOUT.validate(PARAMS.len(), "speech_denoiser").is_empty());
+    assert_eq!(LAYOUT.validate(PARAMS.len(), "speech_denoiser"), [] as [std::string::String; 0]);
     assert_eq!(LAYOUT.referenced_indices(), vec![0, 1, 2]);
 }

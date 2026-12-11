@@ -180,11 +180,11 @@ pub const PARAMS: &[ParamSpec] = &[
 ];
 
 /// Crossfeed: idx 0=mode, 1=preset, 2=enabled, 3=mix,
-/// 4=bauer_fcut, 5=bauer_feed, 6=meier_level,
-/// 7=mb_low_freq, 8=mb_mid_high_freq, 9=mb_low_feed, 10=mb_mid_feed, 11=mb_high_feed,
-/// 12=itd_delay_ms,
-/// 13=autogain_enabled, 14=target_lufs, 15=max_gain, 16=smoothing,
-/// 17=head_yaw_deg (appended; earlier indices are frozen)
+/// `4=bauer_fcut`, `5=bauer_feed`, `6=meier_level`,
+/// `7=mb_low_freq`, `8=mb_mid_high_freq`, `9=mb_low_feed`, `10=mb_mid_feed`, `11=mb_high_feed`,
+/// `12=itd_delay_ms`,
+/// `13=autogain_enabled`, `14=target_lufs`, `15=max_gain`, 16=smoothing,
+/// `17=head_yaw_deg` (appended; earlier indices are frozen)
 pub const LAYOUT: PluginLayout = PluginLayout {
     config: &[
         ControlSpec::selector(1), // crossfeed_preset

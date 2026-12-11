@@ -198,7 +198,7 @@ fn all_plugins_with_specs() -> Vec<PluginWithSpec> {
     ]
 }
 
-/// Create a default `ParameterValue` suitable for testing set_parameter.
+/// Create a default `ParameterValue` suitable for testing `set_parameter`.
 fn default_test_value(spec: &ParamSpec) -> ParameterValue {
     match spec.param_type {
         ParamType::Float { default, .. } => ParameterValue::Float(default as f32),
@@ -209,8 +209,8 @@ fn default_test_value(spec: &ParamSpec) -> ParameterValue {
     }
 }
 
-/// Verify that every key in PARAMS is present in parameters(), accepted by
-/// set_parameter(), and returned by get_parameter().
+/// Verify that every key in PARAMS is present in `parameters()`, accepted by
+/// `set_parameter()`, and returned by `get_parameter()`.
 #[test]
 fn all_params_spec_keys_are_registered_in_dsp_plugin() {
     let mut all_errors: Vec<String> = Vec::new();
@@ -274,11 +274,9 @@ fn all_params_spec_keys_are_registered_in_dsp_plugin() {
         }
     }
 
-    if !all_errors.is_empty() {
-        panic!(
-            "\n=== PARAMS / DSP parameter parity failures ({} total) ===\n  {}\n",
-            all_errors.len(),
-            all_errors.join("\n  "),
-        );
-    }
+    assert!(all_errors.is_empty(), 
+        "\n=== PARAMS / DSP parameter parity failures ({} total) ===\n  {}\n",
+        all_errors.len(),
+        all_errors.join("\n  "),
+    );
 }

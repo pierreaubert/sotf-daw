@@ -41,6 +41,7 @@ impl LinearPhaseEqBandPlacement {
     ///
     /// `Stereo` applies to every channel and needs no pairs; all other
     /// placements require resolved disjoint `stereo_pairs`.
+    #[must_use]
     pub fn requires_stereo_pair(self) -> bool {
         !matches!(self, Self::Stereo)
     }
@@ -122,6 +123,7 @@ pub struct FilterRevision {
 
 impl FilterRevision {
     /// Accepted configuration generation within this plugin instance.
+    #[must_use]
     pub fn generation(&self) -> u64 {
         self.generation
     }
@@ -304,6 +306,7 @@ impl CommitRefusal {
     ///
     /// For [`Self::BandIndexOutOfRange`] this is the generic template without
     /// the dynamic indices; `Display` renders the full indexed message.
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::NoPreparedUpdate => "no prepared band update supplied",

@@ -42,7 +42,7 @@ struct DeferredFft {
 pub(super) struct UpmixerCore {
     /// FFT size (must be power of 2)
     pub(super) fft_size: usize,
-    /// Hop size for overlap-add (fft_size / 2 for 50% overlap)
+    /// Hop size for overlap-add (`fft_size` / 2 for 50% overlap)
     pub(super) hop_size: usize,
     /// Sample rate
     pub(super) sample_rate: f64,
@@ -55,7 +55,7 @@ pub(super) struct UpmixerCore {
     pub(super) defer_surround_analysis: bool,
     /// Initial latency counter to ensure OLA buffer is primed before output
     pub(super) latency_filled: usize,
-    /// Remaining leading silence frames needed to align output with latency_samples().
+    /// Remaining leading silence frames needed to align output with `latency_samples()`.
     pub(super) startup_padding_remaining: usize,
     pub(super) cached_parameters: Vec<sotf_host::parameters::Parameter>,
 }
@@ -69,7 +69,7 @@ pub(super) struct UpmixerFft {
     pub(super) fft_inverse: Arc<dyn ComplexToReal<f32>>,
     /// High-resolution FFT size for direct-path enhancement
     pub(super) hr_fft_size: usize,
-    /// High-resolution hop size (hr_fft_size / 2)
+    /// High-resolution hop size (`hr_fft_size` / 2)
     pub(super) hr_fft_forward: Arc<dyn RealToComplex<f32>>,
     /// Inverse FFT planner (high-resolution path)
     pub(super) hr_fft_inverse: Arc<dyn ComplexToReal<f32>>,
@@ -112,7 +112,7 @@ pub(super) struct UpmixerGains {
 pub(super) struct UpmixerParams {
     /// LFE cutoff frequency in Hz
     pub(super) lfe_cutoff_hz: f32,
-    /// Bandpass frequency in Hz (must be > lfe_cutoff_hz)
+    /// Bandpass frequency in Hz (must be > `lfe_cutoff_hz`)
     pub(super) bandpass_hz: f32,
     /// High-resolution direct-path enhancement (multires)
     pub(super) enable_hr_direct: bool,
@@ -134,13 +134,13 @@ pub(super) struct UpmixerParamSmoothers {
     pub(super) table_pending_frames: usize,
     /// Accepted source frames not yet committed to the per-FFT safety-cap control.
     pub(super) safety_pending_frames: usize,
-    /// Smoother for lfe_cutoff_hz to prevent clicks when changing crossover frequency
+    /// Smoother for `lfe_cutoff_hz` to prevent clicks when changing crossover frequency
     pub(super) lfe_cutoff_hz_smoother: Smoother,
-    /// Smoother for bandpass_hz to prevent clicks when changing upmix crossover
+    /// Smoother for `bandpass_hz` to prevent clicks when changing upmix crossover
     pub(super) bandpass_hz_smoother: Smoother,
-    /// Smoother for height_hf_cap_hz to prevent clicks when changing height HF cap
+    /// Smoother for `height_hf_cap_hz` to prevent clicks when changing height HF cap
     pub(super) height_hf_cap_hz_smoother: Smoother,
-    /// Smoother for safety_cap_db to prevent clicks when changing safety cap
+    /// Smoother for `safety_cap_db` to prevent clicks when changing safety cap
     pub(super) safety_cap_db_smoother: Smoother,
 }
 
@@ -194,7 +194,7 @@ pub(super) struct UpmixerSubharmonic {
     pub(super) subharmonic_release_ms: f32,
     // Cached sub-harmonic envelope coefficients (recomputed in initialize() and when
     // subharmonic_freq_hz, subharmonic_attack_ms, subharmonic_release_ms change).
-    /// Phase increment per sample: 2π * subharmonic_freq_hz / sample_rate
+    /// Phase increment per sample: 2π * `subharmonic_freq_hz` / `sample_rate`
     pub(super) cached_subharmonic_phase_inc: f32,
     /// One-pole attack coefficient for envelope follower
     pub(super) cached_subharmonic_attack_coeff: f32,
@@ -219,7 +219,7 @@ pub(super) struct UpmixerDecorrelation {
     pub(super) decor_base_phases_left: Vec<f32>,
     pub(super) decor_base_phases_right: Vec<f32>,
     pub(super) decor_lfo_phase: f32,
-    /// Precomputed per-bin LFO depth table (depends on sample_rate, fft_size, bandpass_hz, lfe_cutoff_hz)
+    /// Precomputed per-bin LFO depth table (depends on `sample_rate`, `fft_size`, `bandpass_hz`, `lfe_cutoff_hz`)
     pub(super) cached_lfo_depth_table: Vec<f32>,
     /// Current adaptive decorrelation strength (0.0 to 1.0)
     pub(super) decorrelation_strength: f32,
@@ -248,7 +248,7 @@ pub(super) struct UpmixerSteering {
     pub(super) coherence_history: Vec<[f32; 5]>,
     /// Whether this band has observed a reliable non-silent coherence value.
     pub(super) coherence_initialized: Vec<bool>,
-    /// Current write index in coherence_history ring buffer
+    /// Current write index in `coherence_history` ring buffer
     pub(super) coherence_history_idx: usize,
     // --- Intensity-vector DOA state (per ERB band) ---
     /// Smoothed DOA angle per ERB band (radians, from atan2 of active intensity)
@@ -264,11 +264,11 @@ pub(super) struct UpmixerDialogue {
     pub(super) dialogue_centroid_weight: f32,
     pub(super) dialogue_variance_weight: f32,
     pub(super) dialogue_coherence_weight: f32,
-    /// Normalized dialogue centroid weight (w_c in the weighted sum)
+    /// Normalized dialogue centroid weight (`w_c` in the weighted sum)
     pub(super) cached_dialogue_w_c: f32,
-    /// Normalized dialogue variance weight (w_v in the weighted sum)
+    /// Normalized dialogue variance weight (`w_v` in the weighted sum)
     pub(super) cached_dialogue_w_v: f32,
-    /// Normalized dialogue coherence weight (w_coh in the weighted sum)
+    /// Normalized dialogue coherence weight (`w_coh` in the weighted sum)
     pub(super) cached_dialogue_w_coh: f32,
     // Dialogue Detection State
     /// Smoothed spectral centroid (Hz) for dialogue detection
@@ -313,7 +313,7 @@ pub(super) struct UpmixerSpectral {
     /// Range: 0.05-0.5, default 0.1.
     pub(super) multi_source_threshold: f32,
     /// Per-bin frequency-domain buffer for the secondary source (2nd eigenvector projection).
-    /// Only populated when multi_source_extraction is enabled.
+    /// Only populated when `multi_source_extraction` is enabled.
     pub(super) direct2: Vec<rustfft::num_complex::Complex<f32>>,
     /// Per-bin DOA angle (radians) for the secondary source.
     /// Copied from the ERB band's DOA angle during frequency domain processing.
@@ -380,7 +380,7 @@ pub(super) struct UpmixerPanning {
 pub(super) struct UpmixerCache {
     // Cached bin indices for ERB-band and dialogue processing (recomputed in initialize()
     // and when lfe_cutoff_hz, bandpass_hz, voice_freq_min/max_hz, or sample_rate changes).
-    /// Hz per FFT bin: sample_rate / fft_size
+    /// Hz per FFT bin: `sample_rate` / `fft_size`
     pub(super) cached_freq_per_bin: f32,
     /// Bin index of the LFE crossover cutoff
     pub(super) cached_lfe_cutoff_bin: usize,
@@ -422,7 +422,7 @@ pub(super) struct UpmixerMainBuffers {
     pub(super) temp_freq_out: Vec<Complex<f32>>,
     /// Periodic sqrt-Hann window for WOLA analysis/synthesis (pre-computed)
     pub(super) window: Vec<f32>,
-    /// Pre-computed raised-cosine edge taper table for height channels (avoids cos() in hot path)
+    /// Pre-computed raised-cosine edge taper table for height channels (avoids `cos()` in hot path)
     pub(super) edge_taper_table: Vec<f32>,
 }
 
@@ -440,10 +440,10 @@ pub(super) struct UpmixerOutput {
     #[cfg(test)]
     pub(super) hr_use_pre_correction_mixer_for_test: bool,
     /// Output accumulator for overlap-add (flat interleaved ring buffer)
-    /// Layout: [ch0_f0, ch1_f0, ..., ch0_f1, ch1_f1, ...]
-    /// Buffer size in frames is always power-of-2 (4 * fft_size) for efficient masking
+    /// Layout: [`ch0_f0`, `ch1_f0`, ..., `ch0_f1`, `ch1_f1`, ...]
+    /// Buffer size in frames is always power-of-2 (4 * `fft_size`) for efficient masking
     pub(super) output_accumulator: Vec<f32>,
-    /// Bitmask for ring buffer frame index (buffer_frames - 1), replaces % operator
+    /// Bitmask for ring buffer frame index (`buffer_frames` - 1), replaces % operator
     pub(super) output_accumulator_mask: usize,
     /// Number of valid frames in output accumulator
     pub(super) output_accumulator_fill: usize,
@@ -513,7 +513,7 @@ pub(super) struct UpmixerHrBuffers {
 }
 
 pub(super) struct UpmixerHrState {
-    /// Smooth envelope for enable_hr_direct toggle (0.0=off, 1.0=on)
+    /// Smooth envelope for `enable_hr_direct` toggle (0.0=off, 1.0=on)
     pub(super) hr_direct_envelope: f32,
     pub(super) hr_transient_env: f32,
     pub(super) hr_energy_smooth: f32,
@@ -576,6 +576,7 @@ pub enum UpmixerSurroundControlError {
 
 impl UpmixerSurroundControlError {
     /// Describe the rejection using the plugin's existing error wording.
+    #[must_use]
     pub fn message(self) -> &'static str {
         match self {
             Self::Draining => "Upmixer: reset before changing parameters after drain",
@@ -601,6 +602,7 @@ impl UpmixerPlugin {
     ///
     /// # Errors
     /// Returns a typed reason if the stream is draining or the change is unsupported.
+    #[must_use]
     pub fn preflight_surround_parameter(
         &self,
         id: &str,
@@ -656,6 +658,7 @@ impl UpmixerPlugin {
     }
 
     /// Return a snapshot of internal control signals for offline diagnostics.
+    #[must_use]
     pub fn diagnostics(&self) -> UpmixerDiagnostics {
         UpmixerDiagnostics {
             sample_rate: self.core.sample_rate,
@@ -695,6 +698,7 @@ impl UpmixerPlugin {
     /// * `height_gain` - Gain for height channels (default: 1.0)
     /// * `lfe_gain` - Gain for LFE/subwoofer channel (default: 1.0)
     #[allow(clippy::too_many_arguments)]
+    #[must_use]
     pub fn new(
         fft_size: usize,
         speaker_config_id: &str,
@@ -763,8 +767,7 @@ impl UpmixerPlugin {
         // Get speaker configuration
         let speaker_config = get_speaker_config(speaker_config_id).unwrap_or_else(|| {
             log::info!(
-                "Invalid speaker config '{}', falling back to 5.1",
-                speaker_config_id
+                "Invalid speaker config '{speaker_config_id}', falling back to 5.1"
             );
             get_speaker_config("5.1").unwrap()
         });
@@ -1323,7 +1326,7 @@ impl UpmixerPlugin {
         plugin
     }
 
-    /// Helper: convert speaker_config.id to SPEAKER_CONFIGS index
+    /// Helper: convert `speaker_config.id` to `SPEAKER_CONFIGS` index
     pub(super) fn speaker_config_index(&self) -> usize {
         SPEAKER_CONFIGS
             .iter()
@@ -1582,52 +1585,52 @@ impl UpmixerPlugin {
     }
 
     /// Get the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
+    /// Order must match `params::PARAMS` exactly.
     pub(super) fn param_value(&self, index: usize) -> Option<f64> {
         match index {
             0 => Some(self.speaker_config_index() as f64),
-            1 => Some(self.gains.gain_front_direct.target() as f64),
-            2 => Some(self.gains.gain_front_ambient.target() as f64),
-            3 => Some(self.gains.gain_rear_ambient.target() as f64),
-            4 => Some(self.height.requested_height_gain as f64),
-            5 => Some(self.gains.lfe_gain.target() as f64),
-            6 => Some(self.param_smoothers.lfe_cutoff_hz_smoother.target() as f64),
+            1 => Some(f64::from(self.gains.gain_front_direct.target())),
+            2 => Some(f64::from(self.gains.gain_front_ambient.target())),
+            3 => Some(f64::from(self.gains.gain_rear_ambient.target())),
+            4 => Some(f64::from(self.height.requested_height_gain)),
+            5 => Some(f64::from(self.gains.lfe_gain.target())),
+            6 => Some(f64::from(self.param_smoothers.lfe_cutoff_hz_smoother.target())),
             7 => Some(if self.subharmonic.enable_subharmonic_synth {
                 1.0
             } else {
                 0.0
             }),
-            8 => Some(self.subharmonic.subharmonic_gain.target() as f64),
-            9 => Some(self.subharmonic.subharmonic_freq_hz as f64),
-            10 => Some(self.subharmonic.subharmonic_attack_ms as f64),
-            11 => Some(self.subharmonic.subharmonic_release_ms as f64),
-            12 => Some(self.gains.stereo_width.target() as f64),
-            13 => Some(self.gains.center_spread.target() as f64),
-            14 => Some(self.param_smoothers.bandpass_hz_smoother.target() as f64),
+            8 => Some(f64::from(self.subharmonic.subharmonic_gain.target())),
+            9 => Some(f64::from(self.subharmonic.subharmonic_freq_hz)),
+            10 => Some(f64::from(self.subharmonic.subharmonic_attack_ms)),
+            11 => Some(f64::from(self.subharmonic.subharmonic_release_ms)),
+            12 => Some(f64::from(self.gains.stereo_width.target())),
+            13 => Some(f64::from(self.gains.center_spread.target())),
+            14 => Some(f64::from(self.param_smoothers.bandpass_hz_smoother.target())),
             15 => Some(if self.params.enable_hr_direct {
                 1.0
             } else {
                 0.0
             }),
-            16 => Some(self.gains.hr_sharpen.target() as f64),
-            17 => Some(self.surround.ambient_boost.target() as f64),
+            16 => Some(f64::from(self.gains.hr_sharpen.target())),
+            17 => Some(f64::from(self.surround.ambient_boost.target())),
             18 => Some(self.decorrelation.decorrelation_mode as f64),
-            19 => Some(self.decorrelation.decorrelation_lfo_rate_hz as f64),
-            20 => Some(self.decorrelation.velvet_noise_duration_ms as f64),
-            21 => Some(self.decorrelation.velvet_noise_density as f64),
-            22 => Some(self.param_smoothers.height_hf_cap_hz_smoother.target() as f64),
-            23 => Some(self.height.height_transient_reduction.target() as f64),
-            24 => Some(self.height.height_direct_leak.target() as f64),
-            25 => Some(self.surround.surround_direct_bleed.target() as f64),
-            26 => Some(self.surround.rear_ambient_boost.target() as f64),
-            27 => Some(self.surround.rear_late_reflection.target() as f64),
-            28 => Some(self.dialogue.dialogue_weight.target() as f64),
-            29 => Some(self.dialogue.voice_freq_min_hz as f64),
-            30 => Some(self.dialogue.voice_freq_max_hz as f64),
-            31 => Some(self.dialogue.dialogue_centroid_weight as f64),
-            32 => Some(self.dialogue.dialogue_variance_weight as f64),
-            33 => Some(self.dialogue.dialogue_coherence_weight as f64),
-            34 => Some(self.param_smoothers.safety_cap_db_smoother.target() as f64),
+            19 => Some(f64::from(self.decorrelation.decorrelation_lfo_rate_hz)),
+            20 => Some(f64::from(self.decorrelation.velvet_noise_duration_ms)),
+            21 => Some(f64::from(self.decorrelation.velvet_noise_density)),
+            22 => Some(f64::from(self.param_smoothers.height_hf_cap_hz_smoother.target())),
+            23 => Some(f64::from(self.height.height_transient_reduction.target())),
+            24 => Some(f64::from(self.height.height_direct_leak.target())),
+            25 => Some(f64::from(self.surround.surround_direct_bleed.target())),
+            26 => Some(f64::from(self.surround.rear_ambient_boost.target())),
+            27 => Some(f64::from(self.surround.rear_late_reflection.target())),
+            28 => Some(f64::from(self.dialogue.dialogue_weight.target())),
+            29 => Some(f64::from(self.dialogue.voice_freq_min_hz)),
+            30 => Some(f64::from(self.dialogue.voice_freq_max_hz)),
+            31 => Some(f64::from(self.dialogue.dialogue_centroid_weight)),
+            32 => Some(f64::from(self.dialogue.dialogue_variance_weight)),
+            33 => Some(f64::from(self.dialogue.dialogue_coherence_weight)),
+            34 => Some(f64::from(self.param_smoothers.safety_cap_db_smoother.target())),
             35 => Some(if self.params.low_latency { 1.0 } else { 0.0 }),
             36 => Some(self.frequency_resolution_index() as f64),
             37 => Some(if self.params.bypass_decorrelation {
@@ -1655,15 +1658,15 @@ impl UpmixerPlugin {
             } else {
                 0.0
             }),
-            42 => Some(self.spectral.multi_source_threshold as f64),
+            42 => Some(f64::from(self.spectral.multi_source_threshold)),
             43 => Some(if self.core.binaural_preview { 1.0 } else { 0.0 }),
             44 => Some(if self.safety.auto_gain_enabled {
                 1.0
             } else {
                 0.0
             }),
-            45 => Some(self.safety.auto_gain_max_db as f64),
-            46 => Some(self.safety.auto_gain_smoothing_ms as f64),
+            45 => Some(f64::from(self.safety.auto_gain_max_db)),
+            46 => Some(f64::from(self.safety.auto_gain_smoothing_ms)),
             47 => Some(if self.height.bypass_heights { 1.0 } else { 0.0 }),
             48 => Some(match self.multichannel_params.bass_mode {
                 SurroundBassMode::Off => 0.0,
@@ -1696,8 +1699,8 @@ impl UpmixerPlugin {
     }
 
     /// Set the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
-    /// NOTE: This sets the raw field only -- side effects are handled in set_parameter.
+    /// Order must match `params::PARAMS` exactly.
+    /// NOTE: This sets the raw field only -- side effects are handled in `set_parameter`.
     pub(super) fn set_param_value(&mut self, index: usize, value: f64) {
         if Self::is_gain_clock_parameter(index)
             && self.param_value(index) != Some(f64::from(UP[index].clamp_f64(value) as f32))
@@ -1868,6 +1871,7 @@ impl UpmixerPlugin {
     ///
     /// # Panics
     /// Panics if the surround layout or bass routing is invalid.
+    #[must_use]
     pub fn from_params(params: UpmixerPluginParams) -> Self {
         Self::try_from_params(params).expect("valid upmixer configuration")
     }
@@ -2409,13 +2413,13 @@ impl Plugin for UpmixerPlugin {
                 );
                 let spec_size = self.core.fft_size / 2 + 1;
                 let num_ch = self.core.num_output_channels;
-                if self.decorrelation.blended_decorrelation_filters.len() != num_ch {
-                    self.decorrelation.blended_decorrelation_filters =
-                        vec![vec![Complex::new(1.0, 0.0); spec_size]; num_ch];
-                } else {
+                if self.decorrelation.blended_decorrelation_filters.len() == num_ch {
                     for ch_filters in &mut self.decorrelation.blended_decorrelation_filters {
                         ch_filters.fill(Complex::new(1.0, 0.0));
                     }
+                } else {
+                    self.decorrelation.blended_decorrelation_filters =
+                        vec![vec![Complex::new(1.0, 0.0); spec_size]; num_ch];
                 }
                 self.decorrelation.decorrelation_crossfade_remaining = 25;
                 self.generate_decorrelation_filters();
@@ -2449,13 +2453,13 @@ impl Plugin for UpmixerPlugin {
                 );
                 let spec_size = self.core.fft_size / 2 + 1;
                 let num_ch = self.core.num_output_channels;
-                if self.decorrelation.blended_decorrelation_filters.len() != num_ch {
-                    self.decorrelation.blended_decorrelation_filters =
-                        vec![vec![Complex::new(1.0, 0.0); spec_size]; num_ch];
-                } else {
+                if self.decorrelation.blended_decorrelation_filters.len() == num_ch {
                     for ch_filters in &mut self.decorrelation.blended_decorrelation_filters {
                         ch_filters.fill(Complex::new(1.0, 0.0));
                     }
+                } else {
+                    self.decorrelation.blended_decorrelation_filters =
+                        vec![vec![Complex::new(1.0, 0.0); spec_size]; num_ch];
                 }
                 self.decorrelation.decorrelation_crossfade_remaining = 25;
                 self.generate_decorrelation_filters();
@@ -2712,7 +2716,7 @@ impl Plugin for UpmixerPlugin {
         self.hr_buffers.hr_time_domain_right.fill(0.0);
 
         // Clear complex frequency domain buffers
-        for buf in [
+        for buf in &mut [
             &mut self.main_buffers.freq_domain_left,
             &mut self.main_buffers.freq_domain_right,
             &mut self.main_buffers.direct,
@@ -2724,18 +2728,17 @@ impl Plugin for UpmixerPlugin {
             &mut self.hr_buffers.hr_freq_domain_left,
             &mut self.hr_buffers.hr_freq_domain_right,
         ]
-        .iter_mut()
         {
             buf.fill(zero);
         }
 
         // Clear output channels
-        for channel_buf in self.main_buffers.time_out_channels.iter_mut() {
+        for channel_buf in &mut self.main_buffers.time_out_channels {
             channel_buf.fill(0.0);
         }
 
         // Clear HR output channels
-        for channel_buf in self.hr_buffers.hr_time_out_channels.iter_mut() {
+        for channel_buf in &mut self.hr_buffers.hr_time_out_channels {
             channel_buf.fill(0.0);
         }
 

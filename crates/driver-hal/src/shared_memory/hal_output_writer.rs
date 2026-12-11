@@ -21,6 +21,7 @@ pub struct HalOutputWriter {
 
 impl HalOutputWriter {
     /// Create a new HAL output writer.
+    #[must_use]
     pub fn new() -> Option<Self> {
         match SharedAudioBuffer::open_default() {
             Ok(buffer) => {
@@ -104,16 +105,15 @@ impl HalOutputWriter {
     pub fn is_connected(&self) -> bool {
         self.buffer
             .as_ref()
-            .map(|b| b.driver_ready())
-            .unwrap_or(false)
+            .is_some_and(super::shared_audio_buffer::SharedAudioBuffer::driver_ready)
     }
 
     /// Write audio samples to the HAL.
     pub fn write(&mut self, buffer: &[f32]) -> usize {
-        let is_encrypted = self.buffer.as_ref().is_some_and(|b| b.is_encrypted());
+        let is_encrypted = self.buffer.as_ref().is_some_and(super::shared_audio_buffer::SharedAudioBuffer::is_encrypted);
 
         if is_encrypted {
-            let header_fingerprint = self.buffer.as_ref().map(|b| b.key_fingerprint());
+            let header_fingerprint = self.buffer.as_ref().map(super::shared_audio_buffer::SharedAudioBuffer::key_fingerprint);
             let fingerprint_ok = matches!(
                 (&self.cipher, header_fingerprint),
                 (Some(c), Some(fp)) if fingerprints_equal(c.fingerprint(), &fp)
@@ -188,8 +188,7 @@ impl HalOutputWriter {
     pub fn available_read_frames(&self) -> usize {
         self.buffer
             .as_ref()
-            .map(SharedAudioBuffer::available_read_frames)
-            .unwrap_or(0)
+            .map_or(0, SharedAudioBuffer::available_read_frames)
     }
 
     /// Drop queued audio while the transport is quiesced. This must not be
@@ -215,19 +214,19 @@ impl HalOutputWriter {
     /// Sample rate (returns 0 when disconnected). Prefer
     /// [`HalOutputWriter::current_format`].
     pub fn sample_rate(&self) -> u32 {
-        self.buffer.as_ref().map(|b| b.sample_rate()).unwrap_or(0)
+        self.buffer.as_ref().map_or(0, super::shared_audio_buffer::SharedAudioBuffer::sample_rate)
     }
 
     /// Channel count (returns 0 when disconnected). Prefer
     /// [`HalOutputWriter::current_format`].
     pub fn channel_count(&self) -> u32 {
-        self.buffer.as_ref().map(|b| b.channel_count()).unwrap_or(0)
+        self.buffer.as_ref().map_or(0, super::shared_audio_buffer::SharedAudioBuffer::channel_count)
     }
 
     /// Buffer frame size (returns 0 when disconnected). Prefer
     /// [`HalOutputWriter::current_format`].
     pub fn buffer_frames(&self) -> u32 {
-        self.buffer.as_ref().map(|b| b.buffer_frames()).unwrap_or(0)
+        self.buffer.as_ref().map_or(0, super::shared_audio_buffer::SharedAudioBuffer::buffer_frames)
     }
 
     /// Set sample rate via the quiesced reconfiguration protocol.
@@ -271,8 +270,7 @@ impl HalOutputWriter {
     pub fn config_changed(&self) -> bool {
         self.buffer
             .as_ref()
-            .map(|b| b.config_changed())
-            .unwrap_or(false)
+            .is_some_and(super::shared_audio_buffer::SharedAudioBuffer::config_changed)
     }
 
     /// Clear the configuration changed flag.

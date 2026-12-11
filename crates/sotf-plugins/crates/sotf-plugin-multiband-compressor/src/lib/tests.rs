@@ -217,9 +217,7 @@ fn test_crossover_frequency_change_no_discontinuity() {
     for (i, &s) in b2.iter().enumerate() {
         assert!(
             s.is_finite() && s.abs() < 10.0,
-            "Sample {} after crossover change is non-finite or unbounded: {}",
-            i,
-            s
+            "Sample {i} after crossover change is non-finite or unbounded: {s}"
         );
     }
 
@@ -231,7 +229,7 @@ fn test_crossover_frequency_change_no_discontinuity() {
     );
 }
 
-/// Fix 2.2: num_bands setter should round, not truncate.
+/// Fix 2.2: `num_bands` setter should round, not truncate.
 /// When set to 3 via Int, it should store 3 bands (not clamp or truncate).
 #[test]
 fn test_num_bands_rounds_not_truncates() {
@@ -244,8 +242,7 @@ fn test_num_bands_rounds_not_truncates() {
     assert_eq!(
         got,
         ParameterValue::Int(3),
-        "num_bands set to Int(3) should store 3 bands, got {:?}",
-        got
+        "num_bands set to Int(3) should store 3 bands, got {got:?}"
     );
     // Verify the rounding guard: value arriving as 2 (already-truncated from Float(2.9)
     // via param_bridge) must clamp to the valid range. This is a regression guard.
@@ -255,12 +252,11 @@ fn test_num_bands_rounds_not_truncates() {
     assert_eq!(
         got2,
         ParameterValue::Int(2),
-        "num_bands Int(2) should be accepted, got {:?}",
-        got2
+        "num_bands Int(2) should be accepted, got {got2:?}"
     );
 }
 
-/// Fix 2.3: band_levels_db should be initialized to -120.0 consistently.
+/// Fix 2.3: `band_levels_db` should be initialized to -120.0 consistently.
 #[test]
 fn test_band_levels_db_initial_silence_floor() {
     let p = MultibandCompressorPlugin::new(2);
@@ -302,8 +298,7 @@ fn test_lookahead_clamp_in_setter() {
     assert_eq!(
         got,
         ParameterValue::Float(20.0),
-        "lookahead_ms 50 should be clamped to 20, got {:?}",
-        got
+        "lookahead_ms 50 should be clamped to 20, got {got:?}"
     );
     p.initialize(48000.0).unwrap();
     let before = p.latency_samples();
@@ -317,8 +312,8 @@ fn test_lookahead_clamp_in_setter() {
     assert_eq!(p.latency_samples(), before);
 }
 
-/// Fix 2.6 + 2.7: tilt biquads should be rebuilt when num_bands increases,
-/// and reset() should reinitialize them so no state leaks across transport stops.
+/// Fix 2.6 + 2.7: tilt biquads should be rebuilt when `num_bands` increases,
+/// and `reset()` should reinitialize them so no state leaks across transport stops.
 #[test]
 fn test_tilt_biquad_reset_and_rebuild() {
     let mut p = MultibandCompressorPlugin::new(2);
@@ -358,7 +353,7 @@ fn test_tilt_biquad_reset_and_rebuild() {
     assert_eq!(p.num_bands, num_bands_before);
 }
 
-/// Fix 1.5: per-band knee parameter must be reachable via set_parameter / get_parameter.
+/// Fix 1.5: per-band knee parameter must be reachable via `set_parameter` / `get_parameter`.
 #[test]
 fn test_per_band_knee_param_roundtrip() {
     let mut p = MultibandCompressorPlugin::new(2);
@@ -371,8 +366,7 @@ fn test_per_band_knee_param_roundtrip() {
     assert_eq!(
         got,
         ParameterValue::Float(3.0),
-        "band_0_knee should round-trip to 3.0, got {:?}",
-        got
+        "band_0_knee should round-trip to 3.0, got {got:?}"
     );
 
     // Also verify it appears in the parameters list
@@ -384,7 +378,7 @@ fn test_per_band_knee_param_roundtrip() {
     );
 }
 
-/// Fix 1.3: measured_makeup update must be called once per frame, not once per channel.
+/// Fix 1.3: `measured_makeup` update must be called once per frame, not once per channel.
 /// Verify the effective time constant doesn't collapse on stereo vs. mono.
 #[test]
 fn test_measured_makeup_update_rate() {
@@ -447,9 +441,9 @@ fn test_measured_makeup_update_rate() {
     );
 }
 
-/// Fix 2.1: process_in_place must not call Vec::resize for blocks up to 4096 frames.
-/// After initialize(), the buffers are pre-allocated and a large-but-valid block
-/// must process without any reallocation (verified by asserting no panic/debug_assert).
+/// Fix 2.1: `process_in_place` must not call `Vec::resize` for blocks up to 4096 frames.
+/// After `initialize()`, the buffers are pre-allocated and a large-but-valid block
+/// must process without any reallocation (verified by asserting no `panic/debug_assert`).
 #[test]
 fn test_no_resize_within_prealloc_limit() {
     let mut p = MultibandCompressorPlugin::new(2);
@@ -541,25 +535,22 @@ fn test_sidechain_tilt_is_true_tilt() {
     // should be approximately –3 dB at the low end and +3 dB at the high end.
     assert!(
         gain_20hz < -1.0,
-        "True tilt should cut low frequencies, but 20 Hz gain was {:.2} dB",
-        gain_20hz
+        "True tilt should cut low frequencies, but 20 Hz gain was {gain_20hz:.2} dB"
     );
     assert!(
         gain_10khz > 1.0,
-        "True tilt should boost high frequencies, but 10 kHz gain was {:.2} dB",
-        gain_10khz
+        "True tilt should boost high frequencies, but 10 kHz gain was {gain_10khz:.2} dB"
     );
 
     let span = gain_10khz - gain_20hz;
     assert!(
         span > 4.0 && span < 8.0,
-        "True tilt span should be ~6 dB, got {:.2} dB",
-        span
+        "True tilt span should be ~6 dB, got {span:.2} dB"
     );
 }
 
 /// Regression: stub parameters that have no DSP implementation must not be
-/// exposed in parameters(), to prevent users from toggling controls that
+/// exposed in `parameters()`, to prevent users from toggling controls that
 /// have no audible effect. The implemented detector controls must be exposed.
 #[test]
 fn test_stub_params_not_exposed() {
@@ -576,16 +567,14 @@ fn test_stub_params_not_exposed() {
     ] {
         assert!(
             ids.contains(implemented),
-            "Implemented detector control '{}' must appear in parameters()",
-            implemented
+            "Implemented detector control '{implemented}' must appear in parameters()"
         );
     }
     let stubs = ["program_dependent_release", "sidechain_external"];
     for stub in &stubs {
         assert!(
             !ids.contains(stub),
-            "Stub parameter '{}' must not appear in parameters()",
-            stub
+            "Stub parameter '{stub}' must not appear in parameters()"
         );
     }
 }
@@ -777,8 +766,8 @@ fn test_rebuild_cached_parameters_includes_aliases() {
 fn test_initialize_allocates_buffers() {
     let mut p = MultibandCompressorPlugin::new(2);
     p.initialize(48000.0).unwrap();
-    assert!(!p.dry_buffer.is_empty());
-    assert!(!p.band_buffers.is_empty());
+    assert_ne!(p.dry_buffer, [] as [f32; 0]);
+    assert_ne!(p.band_buffers, [] as [f32; 0]);
     assert_eq!(p.dry_buffer.len(), 4096 * 2);
 }
 
@@ -848,8 +837,7 @@ fn test_set_parameter_global_roundtrips() {
         assert_eq!(
             got,
             ParameterValue::Float(*val),
-            "round-trip failed for {}",
-            name
+            "round-trip failed for {name}"
         );
     }
 
@@ -1892,8 +1880,7 @@ fn test_param_value_all_indices() {
     for i in 0..crate::params::GLOBAL_PARAMS.len() {
         assert!(
             p.param_value(i).is_some(),
-            "param_value({}) should return Some",
-            i
+            "param_value({i}) should return Some"
         );
     }
     assert!(p.param_value(crate::params::GLOBAL_PARAMS.len()).is_none());
@@ -1926,9 +1913,9 @@ fn test_multiband_compressor_data_update() {
 #[test]
 fn test_multiband_compressor_data_default() {
     let d: super::multiband_compressor_data::MultibandCompressorData = Default::default();
-    assert!(d.gain_reduction_db.is_empty());
-    assert!(d.band_levels_db.is_empty());
-    assert!(d.crossover_frequencies.is_empty());
+    assert_eq!(d.gain_reduction_db, [] as [f32; 0]);
+    assert_eq!(d.band_levels_db, [] as [f32; 0]);
+    assert_eq!(d.crossover_frequencies, [] as [f32; 0]);
 }
 
 #[test]
@@ -2060,8 +2047,7 @@ fn test_calculate_gain_reduction_at_threshold() {
     let gr = MultibandCompressorPlugin::calculate_gain_reduction(0.0, 0.0, 4.0, 4.0);
     assert!(
         (gr - 0.375).abs() < 1e-5,
-        "GR at threshold with soft knee should be 0.375, got {}",
-        gr
+        "GR at threshold with soft knee should be 0.375, got {gr}"
     );
 }
 
@@ -2171,8 +2157,7 @@ fn test_makeup_gain_applied() {
     let rms: f32 = (buf.iter().map(|s| s * s).sum::<f32>() / buf.len() as f32).sqrt();
     assert!(
         rms > 0.15,
-        "Makeup gain 6dB should boost signal, rms={}",
-        rms
+        "Makeup gain 6dB should boost signal, rms={rms}"
     );
 }
 
@@ -2198,7 +2183,7 @@ fn test_auto_makeup_boosts_output() {
         .unwrap();
 
     let rms: f32 = (buf.iter().map(|s| s * s).sum::<f32>() / buf.len() as f32).sqrt();
-    assert!(rms > 0.4, "Auto makeup should keep level high, rms={}", rms);
+    assert!(rms > 0.4, "Auto makeup should keep level high, rms={rms}");
 }
 
 #[test]
@@ -2223,10 +2208,7 @@ fn test_mix_dry_only_preserves_input() {
     for (i, (a, b)) in original.iter().zip(buf.iter()).enumerate() {
         assert!(
             (a - b).abs() < 1e-5,
-            "mix=0 should preserve input sample {}, expected {} got {}",
-            i,
-            a,
-            b
+            "mix=0 should preserve input sample {i}, expected {a} got {b}"
         );
     }
 }
@@ -2252,8 +2234,7 @@ fn test_mix_wet_only_affects_signal() {
     let rms: f32 = (buf.iter().map(|s| s * s).sum::<f32>() / buf.len() as f32).sqrt();
     assert!(
         rms < 0.45,
-        "mix=1 with compression should reduce loud signal, rms={}",
-        rms
+        "mix=1 with compression should reduce loud signal, rms={rms}"
     );
 }
 
@@ -2809,9 +2790,9 @@ fn cascaded_lr4_reconstruction_sweep_has_bounded_transfer_and_deep_fitted_null()
             let total = SETTLE + ANALYZE;
             let mut signal: Vec<f32> = (0..total)
                 .map(|frame| {
-                    (AMPLITUDE as f64
-                        * (2.0 * std::f64::consts::PI * frequency as f64 * frame as f64
-                            / SAMPLE_RATE as f64)
+                    (f64::from(AMPLITUDE)
+                        * (2.0 * std::f64::consts::PI * f64::from(frequency) * frame as f64
+                            / f64::from(SAMPLE_RATE))
                             .sin()) as f32
                 })
                 .collect();
@@ -2824,15 +2805,15 @@ fn cascaded_lr4_reconstruction_sweep_has_bounded_transfer_and_deep_fitted_null()
                 (0.0_f64, 0.0_f64),
                 |(sin_sum, cos_sum), (index, &sample)| {
                     let frame = SETTLE + index;
-                    let phase = 2.0 * std::f64::consts::PI * frequency as f64 * frame as f64
-                        / SAMPLE_RATE as f64;
+                    let phase = 2.0 * std::f64::consts::PI * f64::from(frequency) * frame as f64
+                        / f64::from(SAMPLE_RATE);
                     (
-                        sin_sum + sample as f64 * phase.sin(),
-                        cos_sum + sample as f64 * phase.cos(),
+                        sin_sum + f64::from(sample) * phase.sin(),
+                        cos_sum + f64::from(sample) * phase.cos(),
                     )
                 },
             );
-            let scale = 2.0 / ANALYZE as f64 / AMPLITUDE as f64;
+            let scale = 2.0 / ANALYZE as f64 / f64::from(AMPLITUDE);
             let a = sin_component * scale;
             let b = cos_component * scale;
             let magnitude = a.hypot(b);
@@ -2847,12 +2828,12 @@ fn cascaded_lr4_reconstruction_sweep_has_bounded_transfer_and_deep_fitted_null()
                 (0.0_f64, 0.0_f64),
                 |(signal_sum, residual_sum), (index, &sample)| {
                     let frame = SETTLE + index;
-                    let phase = 2.0 * std::f64::consts::PI * frequency as f64 * frame as f64
-                        / SAMPLE_RATE as f64;
-                    let fitted = AMPLITUDE as f64 * (a * phase.sin() + b * phase.cos());
-                    let residual = sample as f64 - fitted;
+                    let phase = 2.0 * std::f64::consts::PI * f64::from(frequency) * frame as f64
+                        / f64::from(SAMPLE_RATE);
+                    let fitted = f64::from(AMPLITUDE) * (a * phase.sin() + b * phase.cos());
+                    let residual = f64::from(sample) - fitted;
                     (
-                        signal_sum + (sample as f64).powi(2),
+                        signal_sum + f64::from(sample).powi(2),
                         residual_sum + residual.powi(2),
                     )
                 },

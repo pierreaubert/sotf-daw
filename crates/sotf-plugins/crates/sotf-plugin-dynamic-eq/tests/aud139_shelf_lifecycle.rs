@@ -167,7 +167,7 @@ fn shelf_process_and_populated_reset_do_not_allocate_or_deallocate() {
         populated
             .process_in_place(&mut warmup, &ProcessContext::new(48_000, 4_096))
             .unwrap();
-        let (_, reset_allocations, reset_deallocations) = measure_heap(|| populated.reset());
+        let ((), reset_allocations, reset_deallocations) = measure_heap(|| populated.reset());
         assert_eq!(
             reset_allocations, 0,
             "linked={linked}: populated reset allocated"

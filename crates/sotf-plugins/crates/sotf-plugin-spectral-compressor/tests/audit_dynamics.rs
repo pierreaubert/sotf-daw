@@ -339,7 +339,7 @@ fn full_link_preserves_channel_ratios_polarity_and_silence_during_transients() {
                 ..Default::default()
             };
             let linked = render(&input, 4, rate, &p, &[1, 43, 509]);
-            for frame in linked.as_chunks::<4>().0.iter() {
+            for frame in linked.as_chunks::<4>().0 {
                 assert!((frame[1] - frame[0] * 0.1).abs() < 2e-6);
                 assert!((frame[2] + frame[0] * 0.3).abs() < 2e-6);
                 assert_eq!(frame[3], 0.0);

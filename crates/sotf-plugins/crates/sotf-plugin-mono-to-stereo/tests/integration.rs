@@ -181,9 +181,7 @@ fn process_dc_input_produces_stereo_output() {
         .fold(0.0f32, f32::max);
     assert!(
         max_left > 0.01 || max_right > 0.01,
-        "stereo output should carry non-zero energy for DC input (max L={}, R={})",
-        max_left,
-        max_right
+        "stereo output should carry non-zero energy for DC input (max L={max_left}, R={max_right})"
     );
 }
 
@@ -215,9 +213,7 @@ fn zero_width_outputs_nearly_identical_channels() {
     let last_right = output[(FRAMES - 1) * 2 + 1];
     assert!(
         (last_left - last_right).abs() < 0.05,
-        "with width=0 and no haas delay left and right should be nearly identical, got L={} R={}",
-        last_left,
-        last_right
+        "with width=0 and no haas delay left and right should be nearly identical, got L={last_left} R={last_right}"
     );
 }
 

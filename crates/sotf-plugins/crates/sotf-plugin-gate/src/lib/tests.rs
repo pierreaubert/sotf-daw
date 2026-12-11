@@ -643,7 +643,7 @@ fn test_set_parameter_all_params_roundtrip() {
         p.parametric_set_parameter(ParameterId::from(id), value.clone())
             .unwrap();
         let got = p.parametric_get_parameter(&ParameterId::from(id));
-        assert_eq!(got, Some(value.clone()), "roundtrip failed for {}", id);
+        assert_eq!(got, Some(value.clone()), "roundtrip failed for {id}");
     }
 }
 
@@ -859,8 +859,7 @@ fn test_process_in_place_rms_detection() {
     let avg_quiet: f32 = quiet.iter().sum::<f32>() / quiet.len() as f32;
     assert!(
         avg_quiet < 0.00001,
-        "RMS detection should gate quiet signal, avg={}",
-        avg_quiet
+        "RMS detection should gate quiet signal, avg={avg_quiet}"
     );
 }
 
@@ -912,9 +911,7 @@ fn test_process_in_place_lookahead_delays_output() {
         .0;
     assert!(
         (peak_idx as i32 - delay_samples as i32).abs() <= 2,
-        "lookahead peak should be at ~{}, got {}",
-        delay_samples,
-        peak_idx
+        "lookahead peak should be at ~{delay_samples}, got {peak_idx}"
     );
 }
 
@@ -1051,8 +1048,7 @@ fn test_process_in_place_external_sidechain() {
     let avg_output: f32 = buffer.iter().step_by(2).sum::<f32>() / num_frames as f32;
     assert!(
         avg_output < 0.05,
-        "external sidechain: quiet SC should close gate on loud audio, avg={}",
-        avg_output
+        "external sidechain: quiet SC should close gate on loud audio, avg={avg_output}"
     );
     assert_eq!(
         buffer
@@ -1112,9 +1108,7 @@ fn test_process_in_place_mix_half() {
     let avg_output: f32 = buffer.iter().sum::<f32>() / num_frames as f32;
     assert!(
         avg_output > input_level * 0.3 && avg_output < input_level * 0.7,
-        "mix=0.5 should blend dry and wet, avg={} (input={})",
-        avg_output,
-        input_level
+        "mix=0.5 should blend dry and wet, avg={avg_output} (input={input_level})"
     );
 }
 
@@ -1155,13 +1149,11 @@ fn test_process_in_place_unlinked_dual_channel() {
 
     assert!(
         avg_ch0 > 0.4,
-        "unlinked ch0 (loud) should pass, avg={}",
-        avg_ch0
+        "unlinked ch0 (loud) should pass, avg={avg_ch0}"
     );
     assert!(
         avg_ch1 < 0.00005,
-        "unlinked ch1 (quiet) should be gated, avg={}",
-        avg_ch1
+        "unlinked ch1 (quiet) should be gated, avg={avg_ch1}"
     );
 }
 
@@ -1207,8 +1199,7 @@ fn test_process_in_place_hold_counter() {
     let avg_during_hold: f32 = quiet.iter().sum::<f32>() / hold_samples as f32;
     assert!(
         avg_during_hold > input_level * 0.9,
-        "output should pass during hold period, avg={}",
-        avg_during_hold
+        "output should pass during hold period, avg={avg_during_hold}"
     );
     assert_eq!(p.hold_counter[0], 0, "hold_counter should be exhausted");
 
@@ -1220,8 +1211,7 @@ fn test_process_in_place_hold_counter() {
     let avg_after_hold: f32 = quiet2[extra / 2..].iter().sum::<f32>() / (extra / 2) as f32;
     assert!(
         avg_after_hold < input_level * 0.1,
-        "output should be attenuated after hold expires, avg={}",
-        avg_after_hold
+        "output should be attenuated after hold expires, avg={avg_after_hold}"
     );
 }
 
@@ -1451,14 +1441,14 @@ fn conventional_ratio_matches_independent_transfer_curve() {
                         plugin.range_db = range;
                         let attenuation = plugin.calculate_gate_attenuation(input, threshold);
                         let expected = conventional_expander_output_db(
-                            input as f64,
-                            threshold as f64,
-                            ratio as f64,
-                            knee as f64,
-                            range as f64,
+                            f64::from(input),
+                            f64::from(threshold),
+                            f64::from(ratio),
+                            f64::from(knee),
+                            f64::from(range),
                         );
                         assert!(
-                            ((input - attenuation) as f64 - expected).abs() < 2.0e-5,
+                            (f64::from(input - attenuation) - expected).abs() < 2.0e-5,
                             "input={input}, threshold={threshold}, ratio={ratio}, knee={knee}, range={range}: output={}, expected={expected}",
                             input - attenuation
                         );
@@ -1492,9 +1482,9 @@ fn conventional_ratio_matches_settled_audio_at_multiple_rates_and_channels() {
                 plugin.initialize(f64::from(rate)).unwrap();
                 let input = 10.0_f64.powf(-30.0 / 20.0) as f32;
                 let expected = conventional_expander_output_db(
-                    20.0 * (input as f64).log10(),
+                    20.0 * f64::from(input).log10(),
                     -20.0,
-                    ratio as f64,
+                    f64::from(ratio),
                     0.0,
                     80.0,
                 );
@@ -1506,7 +1496,7 @@ fn conventional_ratio_matches_settled_audio_at_multiple_rates_and_channels() {
                     )
                     .unwrap();
                 for sample in &buffer[buffer.len() - channels..] {
-                    let actual = 20.0 * (*sample as f64).abs().log10();
+                    let actual = 20.0 * f64::from(*sample).abs().log10();
                     assert!(
                         (actual - expected).abs() < 0.02,
                         "rate={rate}, channels={channels}, ratio={ratio}: {actual} != {expected}"

@@ -14,7 +14,7 @@ use std::io::Write;
 fn write_delta_ir(path: &std::path::Path, sample_rate: u32) -> std::io::Result<()> {
     let channels: u16 = 1;
     let bits_per_sample: u16 = 16;
-    let byte_rate = sample_rate * (channels as u32) * (bits_per_sample as u32) / 8;
+    let byte_rate = sample_rate * u32::from(channels) * u32::from(bits_per_sample) / 8;
     let block_align = channels * bits_per_sample / 8;
     let data: Vec<u8> = {
         let mut v = Vec::with_capacity(4);
@@ -205,8 +205,7 @@ fn convolution_ir_file_not_found_error() {
         err.to_lowercase().contains("no such file")
             || err.to_lowercase().contains("not found")
             || err.to_lowercase().contains("io:"),
-        "unexpected error: {}",
-        err
+        "unexpected error: {err}"
     );
 }
 

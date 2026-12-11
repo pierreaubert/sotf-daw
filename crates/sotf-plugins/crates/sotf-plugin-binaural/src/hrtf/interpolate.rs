@@ -171,7 +171,7 @@ pub fn interpolate_hrtf_prepared<S: Into<f64>>(
 /// Interpolates magnitude (in dB) and phase (unwrapped) separately,
 /// then removes the interpolated ITD to avoid double-application.
 ///
-/// Operates on half-spectrum (freq_size = N/2+1 bins).
+/// Operates on half-spectrum (`freq_size` = N/2+1 bins).
 fn interpolate_hrtf_complex(
     source_hrtfs: &[&[Complex<f32>]],
     gains: &[f32; 3],
@@ -265,7 +265,7 @@ pub fn interpolate_hrtf_frequency_domain(
     let mut left_itds = Vec::with_capacity(3);
     let mut right_itds = Vec::with_capacity(3);
 
-    for (idx, _) in nearest.iter() {
+    for (idx, _) in nearest {
         if let Some((_, left, right)) = sofa.get_hrtf_slices(*idx) {
             // Convert to frequency domain (returns freq_size bins)
             let left_fft = ir_to_freq(left, fft_size, fft_r2c);

@@ -606,6 +606,7 @@ pub fn create_plugin(
 }
 
 /// List all available plugin types.
+#[must_use]
 pub fn available_plugin_types() -> &'static [&'static str] {
     &[
         "EQ",
@@ -714,7 +715,7 @@ mod tests {
         bytes.extend_from_slice(&1_u16.to_le_bytes());
         bytes.extend_from_slice(&channels.to_le_bytes());
         bytes.extend_from_slice(&48_000_u32.to_le_bytes());
-        bytes.extend_from_slice(&(48_000_u32 * channels as u32 * 2).to_le_bytes());
+        bytes.extend_from_slice(&(48_000_u32 * u32::from(channels) * 2).to_le_bytes());
         bytes.extend_from_slice(&(channels * 2).to_le_bytes());
         bytes.extend_from_slice(&16_u16.to_le_bytes());
         bytes.extend_from_slice(b"data");

@@ -1,4 +1,4 @@
-//! Generic parameter normalization bridge using ParamSpec.
+//! Generic parameter normalization bridge using `ParamSpec`.
 //!
 //! Converts between normalized (0.0-1.0) values used by AU/VST3 hosts
 //! and raw plugin parameter values.
@@ -38,7 +38,7 @@ pub enum BridgedParamKind {
 /// Information about a single parameter, suitable for FFI export.
 #[derive(Debug, Clone)]
 pub struct BridgedParamInfo {
-    /// Unique parameter ID (matches ParamSpec.engine_key)
+    /// Unique parameter ID (matches `ParamSpec.engine_key`)
     pub id: String,
     /// Human-readable name
     pub name: String,
@@ -63,7 +63,8 @@ pub struct BridgedParamInfo {
 }
 
 impl ParamBridge {
-    /// Create a ParamBridge from a ParamSpec array.
+    /// Create a `ParamBridge` from a `ParamSpec` array.
+    #[must_use]
     pub fn new(specs: &[ParamSpec]) -> Self {
         Self {
             specs: specs.to_vec(),
@@ -75,11 +76,13 @@ impl ParamBridge {
     }
 
     /// Number of parameters.
+    #[must_use]
     pub fn count(&self) -> usize {
         self.specs.len()
     }
 
     /// Get parameter info by index.
+    #[must_use]
     pub fn info(&self, index: usize) -> Option<BridgedParamInfo> {
         self.specs.get(index).map(|spec| {
             let (min, max, default, steps, logarithmic) = match spec.param_type {
@@ -149,23 +152,27 @@ impl ParamBridge {
         })
     }
 
-    /// Get ParamSpec by index.
+    /// Get `ParamSpec` by index.
+    #[must_use]
     pub fn spec(&self, index: usize) -> Option<&ParamSpec> {
         self.specs.get(index)
     }
 
-    /// Find parameter index by engine_key.
+    /// Find parameter index by `engine_key`.
+    #[must_use]
     pub fn find_index(&self, engine_key: &str) -> Option<usize> {
         self.specs.iter().position(|s| s.engine_key == engine_key)
     }
 
     /// Normalize a raw value to 0.0-1.0 range.
+    #[must_use]
     pub fn normalize(&self, index: usize, raw_value: f64) -> Option<f64> {
         let spec = self.specs.get(index)?;
         Some(normalize_value(spec, raw_value))
     }
 
     /// Denormalize a 0.0-1.0 value to the raw parameter range.
+    #[must_use]
     pub fn denormalize(&self, index: usize, normalized: f64) -> Option<f64> {
         let spec = self.specs.get(index)?;
         Some(denormalize_value(spec, normalized))
@@ -388,7 +395,7 @@ fn denormalize_value(spec: &ParamSpec, normalized: f64) -> f64 {
     }
 }
 
-/// Convert a raw f64 value to a ParameterValue based on the spec type.
+/// Convert a raw f64 value to a `ParameterValue` based on the spec type.
 fn raw_to_parameter_value(spec: &ParamSpec, raw: f64) -> ParameterValue {
     match spec.param_type {
         ParamType::Float { .. } => ParameterValue::Float(raw as f32),
@@ -399,11 +406,11 @@ fn raw_to_parameter_value(spec: &ParamSpec, raw: f64) -> ParameterValue {
     }
 }
 
-/// Extract a raw f64 from a ParameterValue.
+/// Extract a raw f64 from a `ParameterValue`.
 fn parameter_value_to_raw(spec: Option<&ParamSpec>, value: &ParameterValue) -> Option<f64> {
     Some(match value {
-        ParameterValue::Float(f) => *f as f64,
-        ParameterValue::Int(i) => *i as f64,
+        ParameterValue::Float(f) => f64::from(*f),
+        ParameterValue::Int(i) => f64::from(*i),
         ParameterValue::Bool(b) => {
             if *b {
                 1.0
@@ -429,7 +436,7 @@ mod tests {
         ParamSpec::float(
             "Test",
             "test",
-            (min + max) / 2.0,
+            f64::midpoint(min, max),
             min,
             max,
             0.0,

@@ -40,7 +40,7 @@ fn test_signal(num_frames: usize, channels: usize) -> Vec<f32> {
     buf
 }
 
-/// Get ParamSpec for a plugin type (via its PARAMS constant)
+/// Get `ParamSpec` for a plugin type (via its PARAMS constant)
 fn get_param_specs(plugin_type: &str) -> &'static [sotf_host::param_specs::ParamSpec] {
     match plugin_type {
         "Gain" => sotf_plugin_gain::params::PARAMS,
@@ -114,7 +114,7 @@ fn test_param_normalize_denormalize_roundtrip() {
                     0.05
                 } else if info.steps > 0 {
                     // Discrete params may quantize — allow 1 step of error
-                    1.0 / (info.steps as f64).max(1.0) + 1e-6
+                    1.0 / f64::from(info.steps).max(1.0) + 1e-6
                 } else if info.logarithmic {
                     // Log-scale round-trip has inherent precision loss
                     0.02
@@ -133,13 +133,11 @@ fn test_param_normalize_denormalize_roundtrip() {
         }
     }
 
-    if !failures.is_empty() {
-        panic!(
-            "Parameter round-trip failures ({}):\n  {}",
-            failures.len(),
-            failures.join("\n  ")
-        );
-    }
+    assert!(failures.is_empty(), 
+        "Parameter round-trip failures ({}):\n  {}",
+        failures.len(),
+        failures.join("\n  ")
+    );
 }
 
 // ============================================================================
@@ -320,13 +318,11 @@ fn supported_default_factory_configurations_create_successfully() {
         }
     }
 
-    if !failures.is_empty() {
-        panic!(
-            "Factory plugin creation failures ({}):\n  {}",
-            failures.len(),
-            failures.join("\n  ")
-        );
-    }
+    assert!(failures.is_empty(), 
+        "Factory plugin creation failures ({}):\n  {}",
+        failures.len(),
+        failures.join("\n  ")
+    );
 }
 
 #[test]
@@ -410,7 +406,7 @@ fn nondefault_state_restore_preserves_parameters_and_audio() {
         let id = ParameterId::from(key);
         original.set_parameter(id.clone(), value.clone()).unwrap();
         let state = plugins_bridge::state::save_state(&*original);
-        assert!(!state.is_empty());
+        assert_ne!(state, [] as [u8; 0]);
         let mut restored = prepared_plugin(plugin_type);
         plugins_bridge::state::load_state(&mut *restored, &state)
             .unwrap_or_else(|error| panic!("{plugin_type} restore: {error}"));

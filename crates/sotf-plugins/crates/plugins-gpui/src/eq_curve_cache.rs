@@ -28,6 +28,7 @@ impl<P> Default for EqCurveRenderCache<P> {
 }
 
 impl EqCurveRenderCache {
+    #[must_use]
     pub fn empty() -> Self {
         Self::default()
     }

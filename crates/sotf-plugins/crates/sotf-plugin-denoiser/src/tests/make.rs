@@ -67,6 +67,6 @@ fn test_different_sample_rates() {
         plugin.process_in_place(&mut input, &context).unwrap();
 
         let sum: f32 = input.iter().map(|x| x.abs()).sum();
-        assert!(sum > 0.0, "Sample rate {} should produce output", sr);
+        assert!(sum > 0.0, "Sample rate {sr} should produce output");
     }
 }

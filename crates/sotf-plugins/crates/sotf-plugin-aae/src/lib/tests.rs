@@ -240,8 +240,8 @@ fn test_allpass_diffuser_energy_preservation() {
     for i in 1000..n {
         let x = (i as f32 * 0.1).sin();
         let y = ap.process(x);
-        input_energy += (x * x) as f64;
-        output_energy += (y * y) as f64;
+        input_energy += f64::from(x * x);
+        output_energy += f64::from(y * y);
     }
     let ratio = output_energy / input_energy;
     assert!(

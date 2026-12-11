@@ -5,13 +5,13 @@ use super::*;
 fn key_layout() -> AudioIOLayout {
     let layouts = DeEsserWrapper::AUDIO_IO_LAYOUTS;
     assert_eq!(layouts.len(), 2, "stereo and stereo with a key bus");
-    assert!(layouts[0].aux_input_ports.is_empty());
+    assert_eq!(layouts[0].aux_input_ports, []);
     let layout = layouts[1];
     assert_eq!(layout.main_input_channels.unwrap().get(), 2);
     assert_eq!(layout.main_output_channels.unwrap().get(), 2);
     assert_eq!(layout.aux_input_ports.len(), 1);
     assert_eq!(layout.aux_input_ports[0].get(), 2);
-    assert!(layout.aux_output_ports.is_empty());
+    assert_eq!(layout.aux_output_ports, []);
     layout
 }
 
@@ -215,7 +215,7 @@ fn native_deesser_stereo_only_layout_defers_external_key_state() {
     let layout = DeEsserWrapper::AUDIO_IO_LAYOUTS[0];
     assert_eq!(layout.main_input_channels.unwrap().get(), 2);
     assert_eq!(layout.main_output_channels.unwrap().get(), 2);
-    assert!(layout.aux_input_ports.is_empty());
+    assert_eq!(layout.aux_input_ports, []);
     let mut wrapper = DeEsserWrapper {
         params: de_esser_params_with(&[("sidechain_external", 1.0)]),
         ..Default::default()

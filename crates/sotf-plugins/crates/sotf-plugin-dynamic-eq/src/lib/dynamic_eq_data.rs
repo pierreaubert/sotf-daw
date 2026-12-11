@@ -16,6 +16,7 @@ impl Default for DynamicEqData {
 }
 
 impl DynamicEqData {
+    #[must_use]
     pub fn new(num_bands: usize) -> Self {
         Self {
             gain_reduction_db: Arc::new(vec![0.0; num_bands]),

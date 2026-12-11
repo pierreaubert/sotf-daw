@@ -38,14 +38,14 @@ unsafe impl GlobalAlloc for CountingAlloc {
     // and warmed before arming, so the counting path allocates nothing
     // and cannot re-enter the allocator.
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        if COUNTING.with(|flag| flag.get()) {
+        if COUNTING.with(std::cell::Cell::get) {
             THREAD_ALLOCS.with(|count| count.set(count.get() + 1));
         }
         unsafe { System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        if COUNTING.with(|flag| flag.get()) {
+        if COUNTING.with(std::cell::Cell::get) {
             THREAD_FREES.with(|count| count.set(count.get() + 1));
         }
         unsafe { System.dealloc(ptr, layout) }
@@ -70,8 +70,8 @@ fn count_allocs(op: impl FnOnce()) -> (usize, usize) {
     op();
     COUNTING.with(|flag| flag.set(false));
     (
-        THREAD_ALLOCS.with(|count| count.get()),
-        THREAD_FREES.with(|count| count.get()),
+        THREAD_ALLOCS.with(std::cell::Cell::get),
+        THREAD_FREES.with(std::cell::Cell::get),
     )
 }
 
@@ -97,7 +97,7 @@ fn spectral_hiss_fixture(frames: usize, seed: u32) -> Vec<f32> {
 
 fn sine_tone(frames: usize, amplitude: f32, freq_hz: f64) -> Vec<f32> {
     (0..frames)
-        .map(|i| (amplitude as f64 * (2.0 * PI * freq_hz * i as f64 / RATE).sin()) as f32)
+        .map(|i| (f64::from(amplitude) * (2.0 * PI * freq_hz * i as f64 / RATE).sin()) as f32)
         .collect()
 }
 
@@ -177,7 +177,7 @@ fn one_pole_high_power(signal: &[f32], cutoff_hz: f64, rate: f64) -> f64 {
     let mut low = 0.0;
     let mut sum = 0.0;
     for &sample in signal {
-        let dry = sample as f64;
+        let dry = f64::from(sample);
         low = alpha * dry + (1.0 - alpha) * low;
         let high = dry - low;
         sum += high * high;
@@ -191,7 +191,7 @@ fn goertzel_power(signal: &[f32], bin: usize) -> f64 {
     let coefficient = 2.0 * (2.0 * PI * bin as f64 / n).cos();
     let (mut s1, mut s2) = (0.0, 0.0);
     for &sample in signal {
-        let s0 = sample as f64 + coefficient * s1 - s2;
+        let s0 = f64::from(sample) + coefficient * s1 - s2;
         s2 = s1;
         s1 = s0;
     }
@@ -892,18 +892,18 @@ fn spectral_profile_preserves_engaged_transient_peaks() {
     let mut count = 0;
     let mut k = SR as usize;
     while k < frames {
-        let in_peak = input[k].abs() as f64;
+        let in_peak = f64::from(input[k].abs());
         assert!(in_peak > 0.9, "impulse buried in hiss at {k}");
-        let live_peak = peak_near(&live_out, k + LATENCY, 32, 1400) as f64;
-        let prof_peak = peak_near(&profile_out, k + LATENCY, 32, 1400) as f64;
+        let live_peak = f64::from(peak_near(&live_out, k + LATENCY, 32, 1400));
+        let prof_peak = f64::from(peak_near(&profile_out, k + LATENCY, 32, 1400));
         live_sum += amplitude_db(live_peak / in_peak);
         prof_vs_live_sum += amplitude_db(prof_peak / live_peak.max(1e-12));
         count += 1;
         k += 4800;
     }
     assert!(count >= 8, "too few impulses measured: {count}");
-    let live_mean = live_sum / count as f64;
-    let prof_vs_live_mean = prof_vs_live_sum / count as f64;
+    let live_mean = live_sum / f64::from(count);
+    let prof_vs_live_mean = prof_vs_live_sum / f64::from(count);
     assert!(
         live_mean > -3.0,
         "guarded live path lost transient peaks: {live_mean:.2} dB"
@@ -1020,7 +1020,7 @@ fn spectral_link_toggle_converges_without_clicks() {
     toggled.set_params(4_000.0, -30.0, 0.85);
     let (output, at) =
         render_spectral_with_toggle(&mut toggled, 2, &stereo, &PARTITIONS, SR as usize, |r| {
-            r.set_linked(true)
+            r.set_linked(true);
         });
     assert!(output.iter().all(|s| s.is_finite()));
     // No new discontinuity: the inter-sample jump at the toggle frame
@@ -1152,7 +1152,7 @@ fn spectral_guard_toggle_converges_without_clicks() {
     let mut toggled = spectral_reducer((4_000.0, -30.0, 0.85));
     let (output, at) =
         render_spectral_with_toggle(&mut toggled, 1, &input, &PARTITIONS, SR as usize, |r| {
-            r.set_transient_guard(true)
+            r.set_transient_guard(true);
         });
     assert!(output.iter().all(|s| s.is_finite()));
     let jump_here = (output[at] - output[at - 1]).abs();

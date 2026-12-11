@@ -198,9 +198,9 @@ proptest! {
             mix: 1.0,
             filters: vec![BandConfig {
                 filter_type: "Peak".to_string(),
-                frequency: freq as f64,
+                frequency: f64::from(freq),
                 q: 1.0,
-                gain_db: gain_db as f64,
+                gain_db: f64::from(gain_db),
                 active: true,
                 placement: None,
             }],
@@ -226,9 +226,9 @@ proptest! {
             mix: 1.0,
             filters: vec![BandConfig {
                 filter_type: "Peak".to_string(),
-                frequency: freq as f64,
+                frequency: f64::from(freq),
                 q: 1.0,
-                gain_db: gain_db as f64,
+                gain_db: f64::from(gain_db),
                 active: true,
                 placement: None,
             }],

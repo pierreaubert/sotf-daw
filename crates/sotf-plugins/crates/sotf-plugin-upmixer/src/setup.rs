@@ -41,7 +41,7 @@ impl UpmixerPlugin {
     /// Change speaker configuration at runtime
     pub(super) fn change_speaker_config(&mut self, config_id: &str) -> PluginResult<()> {
         let new_config = get_speaker_config(config_id)
-            .ok_or_else(|| format!("Invalid speaker config: {}", config_id))?;
+            .ok_or_else(|| format!("Invalid speaker config: {config_id}"))?;
 
         // Layout identity affects routing and decorrelation even when width is unchanged.
         // Rebuild every channel-dependent buffer and clear queued audio atomically.
@@ -96,7 +96,7 @@ impl UpmixerPlugin {
         self.panning.panning_gains_left.clear();
         self.panning.panning_gains_right.clear();
 
-        for speaker in self.core.speaker_config.speakers.iter() {
+        for speaker in self.core.speaker_config.speakers {
             if speaker.is_lfe {
                 self.panning.panning_gains_left.push(0.5);
                 self.panning.panning_gains_right.push(0.5);
@@ -188,10 +188,10 @@ impl UpmixerPlugin {
         }
     }
 
-    /// Precompute per-bin frequency weights for height mask (hf_ratio^0.7).
+    /// Precompute per-bin frequency weights for height mask (`hf_ratio^0.7`).
     ///
-    /// These depend only on sample_rate, bandpass_hz, height_hf_cap_hz and fft_size,
-    /// all of which are constant between initialize() calls (or parameter changes).
+    /// These depend only on `sample_rate`, `bandpass_hz`, `height_hf_cap_hz` and `fft_size`,
+    /// all of which are constant between `initialize()` calls (or parameter changes).
     pub(super) fn precompute_height_freq_weights(&mut self) {
         let spectrum_size = self.core.fft_size / 2 + 1;
         self.height.height_freq_weights.resize(spectrum_size, 0.0);
@@ -214,7 +214,7 @@ impl UpmixerPlugin {
         }
     }
 
-    /// Update cached safety_cap linear values from safety_cap_db
+    /// Update cached `safety_cap` linear values from `safety_cap_db`
     pub(super) fn update_safety_cap_cache(&mut self) {
         if self.safety.safety_cap_db >= 0.0 {
             self.safety.safety_cap_linear =
@@ -227,14 +227,14 @@ impl UpmixerPlugin {
         }
     }
 
-    /// Calculate ERB bands based on sample rate, FFT size, and frequency_resolution setting.
+    /// Calculate ERB bands based on sample rate, FFT size, and `frequency_resolution` setting.
     ///
     /// Three modes are supported:
     /// - "erb": standard Glasberg & Moore (1990) ERB bands (~40-50 bands)
     ///   `erb_width = 24.7 * (4.37 * f/1000 + 1)` — approximately one critical band wide
-    /// - "fine_erb": half-ERB width bands (~100 bands) for finer spatial resolution
+    /// - "`fine_erb"`: half-ERB width bands (~100 bands) for finer spatial resolution
     ///   Uses `0.5 * erb_width` so each band covers half a critical band
-    /// - "per_bin": each FFT bin is its own band (freq_size bands)
+    /// - "`per_bin"`: each FFT bin is its own band (`freq_size` bands)
     ///   Maximum resolution — each band is exactly 1 bin wide
     pub(super) fn calculate_erb_bands(&mut self) {
         self.steering.erb_bands.clear();
@@ -289,8 +289,8 @@ impl UpmixerPlugin {
         self.steering.doa_angle.resize(num_bands, 0.0);
     }
 
-    /// Recompute all cached bin indices that depend on sample_rate, fft_size,
-    /// lfe_cutoff_hz, bandpass_hz, voice_freq_min_hz, or voice_freq_max_hz.
+    /// Recompute all cached bin indices that depend on `sample_rate`, `fft_size`,
+    /// `lfe_cutoff_hz`, `bandpass_hz`, `voice_freq_min_hz`, or `voice_freq_max_hz`.
     ///
     /// Call this in `initialize()` and whenever any of those parameters change.
     pub(super) fn recache_bin_indices(&mut self) {

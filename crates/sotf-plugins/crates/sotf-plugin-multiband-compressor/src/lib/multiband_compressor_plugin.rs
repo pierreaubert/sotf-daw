@@ -81,7 +81,7 @@ pub struct MultibandCompressorPlugin {
     #[allow(dead_code)]
     pub(super) sidechain_external: bool,
     /// Per-band, per-channel tilt biquad pair (lowshelf + highshelf) for sidechain tilt.
-    /// Layout: [band][channel]. Empty when tilt_db ≈ 0.
+    /// Layout: [band][channel]. Empty when `tilt_db` ≈ 0.
     pub(super) sidechain_tilt_biquads: Vec<Vec<(Biquad, Biquad)>>,
     /// Per-band, per-channel sidechain HPF sections. Layout: [band][channel][section].
     /// Always two preallocated sections; the active prefix (0/1/2) derives from
@@ -342,9 +342,11 @@ impl MultibandCompressorPlugin {
         Ok(())
     }
 
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         Self::with_params(channels, Default::default())
     }
+    #[must_use]
     pub fn with_params(channels: usize, params: MultibandCompressorPluginParams) -> Self {
         // One band is the explicit broadband Compressor mode. The multiband UI
         // still constrains its structural control to 2..=5.
@@ -561,30 +563,30 @@ impl MultibandCompressorPlugin {
         p
     }
 
-    /// Get the f64 value of parameter at GLOBAL_PARAMS index.
-    /// Order must match params::GLOBAL_PARAMS exactly.
+    /// Get the f64 value of parameter at `GLOBAL_PARAMS` index.
+    /// Order must match `params::GLOBAL_PARAMS` exactly.
     pub(super) fn param_value(&self, index: usize) -> Option<f64> {
         match index {
             0 => Some(self.num_bands as f64),                       // num_bands
-            1 => Some(self._crossover_preset as f64),               // crossover_preset
-            2 => Some(self.crossover_frequencies[0] as f64),        // crossover_freq_1
-            3 => Some(self.crossover_frequencies[1] as f64),        // crossover_freq_2
-            4 => Some(self.crossover_frequencies[2] as f64),        // crossover_freq_3
-            5 => Some(self.crossover_frequencies[3] as f64),        // crossover_freq_4
-            6 => Some(self.threshold_db as f64),                    // threshold
-            7 => Some(self.ratio as f64),                           // ratio
-            8 => Some(self.attack_ms as f64),                       // attack
-            9 => Some(self.release_ms as f64),                      // release
-            10 => Some(self.knee_db as f64),                        // knee
-            11 => Some(self.mix as f64),                            // mix
+            1 => Some(f64::from(self._crossover_preset)),               // crossover_preset
+            2 => Some(f64::from(self.crossover_frequencies[0])),        // crossover_freq_1
+            3 => Some(f64::from(self.crossover_frequencies[1])),        // crossover_freq_2
+            4 => Some(f64::from(self.crossover_frequencies[2])),        // crossover_freq_3
+            5 => Some(f64::from(self.crossover_frequencies[3])),        // crossover_freq_4
+            6 => Some(f64::from(self.threshold_db)),                    // threshold
+            7 => Some(f64::from(self.ratio)),                           // ratio
+            8 => Some(f64::from(self.attack_ms)),                       // attack
+            9 => Some(f64::from(self.release_ms)),                      // release
+            10 => Some(f64::from(self.knee_db)),                        // knee
+            11 => Some(f64::from(self.mix)),                            // mix
             12 => Some(if self.link_channels { 1.0 } else { 0.0 }), // link_channels
-            13 => Some(self.per_band_lookahead_ms as f64),          // per_band_lookahead_ms
+            13 => Some(f64::from(self.per_band_lookahead_ms)),          // per_band_lookahead_ms
             14 => Some(if self.ms_mode { 1.0 } else { 0.0 }),       // ms_mode
-            15 => Some(self.sidechain_tilt_db as f64),              // sidechain_tilt_db
-            16 => Some(self.link_amount as f64),                    // link_amount
-            17 => Some(self.range_db as f64),
-            18 => Some(self.hold_ms as f64),
-            19 => Some(self.sidechain_hpf_hz as f64), // sidechain_hpf_hz
+            15 => Some(f64::from(self.sidechain_tilt_db)),              // sidechain_tilt_db
+            16 => Some(f64::from(self.link_amount)),                    // link_amount
+            17 => Some(f64::from(self.range_db)),
+            18 => Some(f64::from(self.hold_ms)),
+            19 => Some(f64::from(self.sidechain_hpf_hz)), // sidechain_hpf_hz
             20 => Some(self.sidechain_hpf_order_index as f64), // sidechain_hpf_order
             21 => Some(self.detection_mode_index as f64), // detection_mode
             22 => Some(if self.sidechain_hpf_enabled { 1.0 } else { 0.0 }), // sidechain_hpf_enabled
@@ -592,8 +594,8 @@ impl MultibandCompressorPlugin {
         }
     }
 
-    /// Set the f64 value of parameter at GLOBAL_PARAMS index.
-    /// Order must match params::GLOBAL_PARAMS exactly.
+    /// Set the f64 value of parameter at `GLOBAL_PARAMS` index.
+    /// Order must match `params::GLOBAL_PARAMS` exactly.
     pub(super) fn set_param_value(&mut self, index: usize, value: f64) {
         match index {
             0 => self.num_bands = MC[0].clamp_f64(value.round()) as usize, // num_bands (round, not truncate)
@@ -676,7 +678,7 @@ impl MultibandCompressorPlugin {
 
             params.push(
                 Parameter::new_float(
-                    &format!("band_{}_threshold", i),
+                    &format!("band_{i}_threshold"),
                     "Threshold",
                     bp.threshold_db.unwrap_or(self.threshold_db),
                     pk(MCB, "threshold").min_f64() as f32,
@@ -686,7 +688,7 @@ impl MultibandCompressorPlugin {
             );
             params.push(
                 Parameter::new_float(
-                    &format!("band_{}_ratio", i),
+                    &format!("band_{i}_ratio"),
                     "Ratio",
                     bp.ratio.unwrap_or(self.ratio),
                     pk(MCB, "ratio").min_f64() as f32,
@@ -696,7 +698,7 @@ impl MultibandCompressorPlugin {
             );
             params.push(
                 Parameter::new_float(
-                    &format!("band_{}_attack", i),
+                    &format!("band_{i}_attack"),
                     "Attack",
                     bp.attack_ms.unwrap_or(self.attack_ms),
                     pk(MCB, "attack").min_f64() as f32,
@@ -706,7 +708,7 @@ impl MultibandCompressorPlugin {
             );
             params.push(
                 Parameter::new_float(
-                    &format!("band_{}_release", i),
+                    &format!("band_{i}_release"),
                     "Release",
                     bp.release_ms.unwrap_or(self.release_ms),
                     pk(MCB, "release").min_f64() as f32,
@@ -716,7 +718,7 @@ impl MultibandCompressorPlugin {
             );
             params.push(
                 Parameter::new_float(
-                    &format!("band_{}_makeup", i),
+                    &format!("band_{i}_makeup"),
                     "Makeup (dB)",
                     bp.makeup_gain_db,
                     -24.0,
@@ -726,7 +728,7 @@ impl MultibandCompressorPlugin {
             );
             params.push(
                 Parameter::new_bool(
-                    &format!("band_{}_auto_makeup", i),
+                    &format!("band_{i}_auto_makeup"),
                     "Auto Makeup",
                     bp.auto_makeup,
                 )
@@ -734,7 +736,7 @@ impl MultibandCompressorPlugin {
             );
             params.push(
                 Parameter::new_bool(
-                    &format!("band_{}_measured_auto_makeup", i),
+                    &format!("band_{i}_measured_auto_makeup"),
                     "Measured Auto Makeup",
                     bp.measured_auto_makeup,
                 )
@@ -742,7 +744,7 @@ impl MultibandCompressorPlugin {
             );
             params.push(
                 Parameter::new_float(
-                    &format!("band_{}_knee", i),
+                    &format!("band_{i}_knee"),
                     "Knee (dB)",
                     bp.knee_db.unwrap_or(self.knee_db),
                     pk(MCB, "knee").min_f64() as f32,
@@ -751,15 +753,15 @@ impl MultibandCompressorPlugin {
                 .with_group(&group),
             );
             params.push(
-                Parameter::new_bool(&format!("band_{}_active", i), "Active", bp.active)
+                Parameter::new_bool(&format!("band_{i}_active"), "Active", bp.active)
                     .with_group(&group),
             );
             params.push(
-                Parameter::new_bool(&format!("band_{}_solo", i), "Solo", bp.solo)
+                Parameter::new_bool(&format!("band_{i}_solo"), "Solo", bp.solo)
                     .with_group(&group),
             );
             params.push(
-                Parameter::new_bool(&format!("band_{}_bypass", i), "Bypass", bp.bypass)
+                Parameter::new_bool(&format!("band_{i}_bypass"), "Bypass", bp.bypass)
                     .with_group(&group),
             );
             for (key, value) in [
@@ -815,6 +817,7 @@ impl MultibandCompressorPlugin {
             self.rebuild_cached_parameters();
         }
     }
+    #[must_use]
     pub fn from_params(channels: usize, params: MultibandCompressorPluginParams) -> Self {
         Self::with_params(channels, params)
     }
@@ -826,7 +829,9 @@ impl MultibandCompressorPlugin {
                 .sidechain_tilt_biquads
                 .iter()
                 .all(|band| band.len() == self.channels);
-        if !dimensions_match {
+        if dimensions_match {
+            self.update_sidechain_tilt_coefficients(tilt);
+        } else {
             self.sidechain_tilt_biquads = (0..self.num_bands)
                 .map(|_| {
                     (0..self.channels)
@@ -834,13 +839,11 @@ impl MultibandCompressorPlugin {
                         .collect()
                 })
                 .collect();
-        } else {
-            self.update_sidechain_tilt_coefficients(tilt);
         }
     }
 
     fn new_tilt_pair(tilt_db: f32, sample_rate: f64) -> (Biquad, Biquad) {
-        let half_tilt = tilt_db as f64 * 0.5;
+        let half_tilt = f64::from(tilt_db) * 0.5;
         (
             Biquad::new(
                 BiquadFilterType::Lowshelf,
@@ -860,7 +863,7 @@ impl MultibandCompressorPlugin {
     }
 
     fn update_sidechain_tilt_coefficients(&mut self, tilt_db: f32) {
-        let half_tilt = tilt_db as f64 * 0.5;
+        let half_tilt = f64::from(tilt_db) * 0.5;
         for band in &mut self.sidechain_tilt_biquads {
             for (low, high) in band {
                 low.update_params(
@@ -1000,7 +1003,7 @@ impl MultibandCompressorPlugin {
             .is_some_and(|label| label.eq_ignore_ascii_case("4th"));
         // Coefficients must stay valid while disabled; sections are skipped
         // when the active prefix is empty, so clamp instead of building at 0 Hz.
-        let fc = hz.max(1.0).min(sample_rate.max(1.0) as f32 * 0.45).max(1.0) as f64;
+        let fc = f64::from(hz.max(1.0).min(sample_rate.max(1.0) as f32 * 0.45).max(1.0));
         (0..Self::MAX_HPF_SECTIONS)
             .map(|section| {
                 Biquad::new(
@@ -1025,7 +1028,9 @@ impl MultibandCompressorPlugin {
                         .iter()
                         .all(|sections| sections.len() == Self::MAX_HPF_SECTIONS)
             });
-        if !dimensions_match {
+        if dimensions_match {
+            self.update_sidechain_hpf_coefficients();
+        } else {
             let hz = self.sidechain_hpf_hz;
             let order_index = self.sidechain_hpf_order_index;
             let sample_rate = self.sample_rate;
@@ -1038,8 +1043,6 @@ impl MultibandCompressorPlugin {
                         .collect()
                 })
                 .collect();
-        } else {
-            self.update_sidechain_hpf_coefficients();
         }
     }
 
@@ -1047,11 +1050,11 @@ impl MultibandCompressorPlugin {
         let order_is_4th = HPF_ORDERS
             .get(self.sidechain_hpf_order_index)
             .is_some_and(|label| label.eq_ignore_ascii_case("4th"));
-        let fc = self
+        let fc = f64::from(self
             .sidechain_hpf_hz
             .max(1.0)
             .min(self.sample_rate.max(1.0) as f32 * 0.45)
-            .max(1.0) as f64;
+            .max(1.0));
         for band in &mut self.sidechain_hpf_biquads {
             for sections in band {
                 for (index, section) in sections.iter_mut().enumerate() {
@@ -1092,7 +1095,13 @@ impl MultibandCompressorPlugin {
                 .level_detectors
                 .iter()
                 .all(|band| band.len() == self.channels);
-        if !dimensions_match {
+        if dimensions_match {
+            for band in &mut self.level_detectors {
+                for detector in band {
+                    detector.set_mode(mode);
+                }
+            }
+        } else {
             let sample_rate = self.sample_rate;
             let bands = self.num_bands;
             let channels = self.channels;
@@ -1103,18 +1112,13 @@ impl MultibandCompressorPlugin {
                         .collect()
                 })
                 .collect();
-        } else {
-            for band in &mut self.level_detectors {
-                for detector in band {
-                    detector.set_mode(mode);
-                }
-            }
         }
     }
 }
 
 impl MultibandCompressorPlugin {
     /// Backward-compatible parameter list accessor.
+    #[must_use]
     pub fn parameters(&self) -> Vec<Parameter> {
         self.cached_parameters.clone()
     }
@@ -1396,7 +1400,7 @@ impl MultibandCompressorPlugin {
             if let Some((index, field)) = rest.split_once('_') {
                 let b_idx = index
                     .parse::<usize>()
-                    .map_err(|e| format!("Invalid band index: {}", e))?;
+                    .map_err(|e| format!("Invalid band index: {e}"))?;
                 if b_idx < self.num_bands {
                     let bp = &mut self.band_params[b_idx];
                     let smoothers = &mut self.band_smoothers[b_idx];
@@ -1423,7 +1427,7 @@ impl MultibandCompressorPlugin {
                         "threshold" => {
                             let v = value
                                 .as_float()
-                                .ok_or_else(|| format!("{} must be a float", name))?;
+                                .ok_or_else(|| format!("{name} must be a float"))?;
                             if v.is_finite() {
                                 bp.threshold_db = Some(v);
                                 smoothers.threshold.set_target(v);
@@ -1432,7 +1436,7 @@ impl MultibandCompressorPlugin {
                         "ratio" => {
                             let v = value
                                 .as_float()
-                                .ok_or_else(|| format!("{} must be a float", name))?;
+                                .ok_or_else(|| format!("{name} must be a float"))?;
                             if v.is_finite() {
                                 bp.ratio = Some(v);
                                 smoothers.ratio.set_target(v);
@@ -1441,7 +1445,7 @@ impl MultibandCompressorPlugin {
                         "attack" => {
                             let v = value
                                 .as_float()
-                                .ok_or_else(|| format!("{} must be a float", name))?;
+                                .ok_or_else(|| format!("{name} must be a float"))?;
                             if v.is_finite() {
                                 bp.attack_ms = Some(v);
                                 smoothers
@@ -1452,7 +1456,7 @@ impl MultibandCompressorPlugin {
                         "release" => {
                             let v = value
                                 .as_float()
-                                .ok_or_else(|| format!("{} must be a float", name))?;
+                                .ok_or_else(|| format!("{name} must be a float"))?;
                             if v.is_finite() {
                                 bp.release_ms = Some(v);
                                 smoothers
@@ -1463,7 +1467,7 @@ impl MultibandCompressorPlugin {
                         "makeup" => {
                             let v = value
                                 .as_float()
-                                .ok_or_else(|| format!("{} must be a float", name))?;
+                                .ok_or_else(|| format!("{name} must be a float"))?;
                             if v.is_finite() {
                                 bp.makeup_gain_db = v;
                                 smoothers.makeup_db.set_target(v);
@@ -1472,50 +1476,51 @@ impl MultibandCompressorPlugin {
                         "auto_makeup" => {
                             bp.auto_makeup = value
                                 .as_bool()
-                                .ok_or_else(|| format!("{} must be a boolean", name))?
+                                .ok_or_else(|| format!("{name} must be a boolean"))?;
                         }
                         "measured_auto_makeup" => {
                             bp.measured_auto_makeup = value
                                 .as_bool()
-                                .ok_or_else(|| format!("{} must be a boolean", name))?
+                                .ok_or_else(|| format!("{name} must be a boolean"))?;
                         }
                         "active" => {
                             bp.active = value
                                 .as_bool()
-                                .ok_or_else(|| format!("{} must be a boolean", name))?
+                                .ok_or_else(|| format!("{name} must be a boolean"))?;
                         }
                         "solo" => {
                             bp.solo = value
                                 .as_bool()
-                                .ok_or_else(|| format!("{} must be a boolean", name))?
+                                .ok_or_else(|| format!("{name} must be a boolean"))?;
                         }
                         "bypass" => {
                             bp.bypass = value
                                 .as_bool()
-                                .ok_or_else(|| format!("{} must be a boolean", name))?
+                                .ok_or_else(|| format!("{name} must be a boolean"))?;
                         }
                         "knee" => {
                             let v = value
                                 .as_float()
-                                .ok_or_else(|| format!("{} must be a float", name))?;
+                                .ok_or_else(|| format!("{name} must be a float"))?;
                             if v.is_finite() {
                                 bp.knee_db = Some(v);
                                 smoothers.knee.set_target(v);
                             }
                         }
-                        _ => return Err(format!("Unknown band field: {}", field)),
+                        _ => return Err(format!("Unknown band field: {field}")),
                     }
                 } else {
-                    return Err(format!("Band index {} out of range", b_idx));
+                    return Err(format!("Band index {b_idx} out of range"));
                 }
             }
         } else {
-            return Err(format!("Unknown parameter: {}", id));
+            return Err(format!("Unknown parameter: {id}"));
         }
         self.refresh_schema_before_initialization();
         Ok(())
     }
 
+    #[must_use]
     pub fn get_parameter(&self, id: &ParameterId) -> Option<ParameterValue> {
         // Try global params first
         if let Some(v) = param_bridge::get_parameter(MC, id, |i| self.param_value(i)) {
@@ -1624,6 +1629,7 @@ impl MultibandCompressorPlugin {
     }
 
     /// Return the configured recursive-tail render cutoff in output frames.
+    #[must_use]
     pub fn recursive_tail_render_frames(&self) -> Option<usize> {
         self.recursive_tail_render_frames
     }
@@ -1716,7 +1722,7 @@ impl MultibandCompressorPlugin {
                 let idx = frame * 2;
                 let l = buffer[idx];
                 let r = buffer[idx + 1];
-                buffer[idx] = (l + r) * 0.5; // Mid
+                buffer[idx] = f32::midpoint(l, r); // Mid
                 buffer[idx + 1] = (l - r) * 0.5; // Side
             }
         }
@@ -1766,9 +1772,9 @@ impl MultibandCompressorPlugin {
 
         for b in 0..self.num_bands {
             let bp = self.band_params.get(b);
-            let is_bypassed = bp.map(|p| p.bypass).unwrap_or(false);
-            let is_passive = !bp.map(|p| p.active).unwrap_or(true);
-            let is_muted = any_solo && !bp.map(|p| p.solo).unwrap_or(false);
+            let is_bypassed = bp.is_some_and(|p| p.bypass);
+            let is_passive = !bp.is_none_or(|p| p.active);
+            let is_muted = any_solo && !bp.is_some_and(|p| p.solo);
 
             if is_muted {
                 let off = b * stride;
@@ -1798,8 +1804,8 @@ impl MultibandCompressorPlugin {
                 continue;
             }
 
-            let use_measured_makeup = bp.map(|p| p.measured_auto_makeup).unwrap_or(false);
-            let use_auto_makeup = bp.map(|p| p.auto_makeup).unwrap_or(false);
+            let use_measured_makeup = bp.is_some_and(|p| p.measured_auto_makeup);
+            let use_auto_makeup = bp.is_some_and(|p| p.auto_makeup);
             let range_db = bp.and_then(|p| p.range_db).unwrap_or(self.range_db);
             // The top setting is an explicit unlimited sentinel, retaining the
             // original response even for floating-point inputs above full scale.
@@ -1816,7 +1822,7 @@ impl MultibandCompressorPlugin {
                 10.0_f32.powf(-range_db / 20.0)
             };
             let hold_ms = bp.and_then(|p| p.hold_ms).unwrap_or(self.hold_ms);
-            let hold_samples = (hold_ms as f64 * self.sample_rate / 1000.0).round() as usize;
+            let hold_samples = (f64::from(hold_ms) * self.sample_rate / 1000.0).round() as usize;
 
             let use_lookahead = self.per_band_lookahead_ms > 0.0;
             // New sidechain stages are global; hoist them out of the frame loop.
@@ -1845,7 +1851,7 @@ impl MultibandCompressorPlugin {
                 let link = self.automation_values[frame][2];
                 let tilt = self.automation_values[frame][3];
                 if (tilt - smoothers.applied_tilt_db).abs() > 1.0e-5 {
-                    let half_tilt = tilt as f64 * 0.5;
+                    let half_tilt = f64::from(tilt) * 0.5;
                     for (low, high) in tilt_filters.iter_mut() {
                         low.update_params(
                             BiquadFilterType::Lowshelf,
@@ -1873,12 +1879,12 @@ impl MultibandCompressorPlugin {
                     if use_ms {
                         let raw = self.band_buffers[off + frame * self.channels];
                         let (low, high) = &mut tilt_filters[0];
-                        let filtered = high.process(low.process(raw as f64)) as f32;
+                        let filtered = high.process(low.process(f64::from(raw))) as f32;
                         max_det = filtered.abs();
                     } else {
                         for (ch, (low, high)) in tilt_filters.iter_mut().enumerate() {
                             let raw = self.band_buffers[off + frame * self.channels + ch];
-                            let filtered = high.process(low.process(raw as f64)) as f32;
+                            let filtered = high.process(low.process(f64::from(raw))) as f32;
                             max_det = max_det.max(filtered.abs());
                         }
                     }
@@ -1915,7 +1921,7 @@ impl MultibandCompressorPlugin {
                         } else {
                             self.band_buffers[idx]
                         };
-                        let mut x = input as f64;
+                        let mut x = f64::from(input);
                         for section in hpf_bank[ch].iter_mut().take(hpf_sections) {
                             x = section.process(x);
                         }
@@ -1982,7 +1988,7 @@ impl MultibandCompressorPlugin {
                 // Update measured makeup once per frame using the max envelope across channels.
                 // Calling update() once per channel would halve the effective time constant on stereo.
                 if use_measured_makeup {
-                    let max_env = bcomp.envelope.iter().cloned().fold(0.0f32, f32::max);
+                    let max_env = bcomp.envelope.iter().copied().fold(0.0f32, f32::max);
                     self.measured_makeups[b].update(max_env);
                     // Hoist makeup_linear() out of the ch loop — it's constant per frame.
                     let makeup = self.measured_makeups[b].makeup_linear();

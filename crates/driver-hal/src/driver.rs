@@ -1,4 +1,4 @@
-//! [`AudioDriver`] implementation wrapping the macOS CoreAudio HAL shared memory interface.
+//! [`AudioDriver`] implementation wrapping the macOS `CoreAudio` HAL shared memory interface.
 //!
 //! This adapter connects the platform-agnostic [`AudioDriver`] trait to the existing
 //! [`HalInputReader`] and [`SharedAudioBuffer`] types.

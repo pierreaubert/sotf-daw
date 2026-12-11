@@ -67,7 +67,7 @@ fn channel_preserving_chain_maintains_count() {
         let filters = vec![math_audio_iir_fir::Biquad::new(
             math_audio_iir_fir::BiquadFilterType::Peak,
             1000.0,
-            SAMPLE_RATE as f64,
+            f64::from(SAMPLE_RATE),
             1.0,
             3.0,
         )];

@@ -54,6 +54,7 @@ pub struct LimiterPlugin {
 }
 
 impl LimiterPlugin {
+    #[must_use]
     pub fn new(
         channels: usize,
         threshold_db: f32,
@@ -202,6 +203,7 @@ impl LimiterPlugin {
         ];
     }
 
+    #[must_use]
     pub fn from_params(channels: usize, params: LimiterPluginParams) -> Self {
         let finite_or = |value: f32, key: &str| {
             if value.is_finite() {
@@ -352,7 +354,7 @@ impl LimiterPlugin {
                 self.link_amount = val.clamp(0.0, 1.0);
             }
         } else {
-            return Err(format!("Unknown parameter: {}", id));
+            return Err(format!("Unknown parameter: {id}"));
         }
         Ok(())
     }

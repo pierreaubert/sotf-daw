@@ -24,8 +24,7 @@ impl PluginFuzzer for DelayFuzzer {
         };
 
         let desc = format!(
-            "delay={:.1}ms feedback={:.2} mix={:.2}",
-            delay_ms, feedback, mix
+            "delay={delay_ms:.1}ms feedback={feedback:.2} mix={mix:.2}"
         );
 
         (

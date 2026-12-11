@@ -2,7 +2,7 @@ use super::super::downmix_plugin::DownmixPlugin;
 use super::super::types::DownmixPluginParams;
 use sotf_host::plugin::{Plugin, ProcessContext};
 
-/// Helper: create a 5.1.4 downmix plugin with all gains at 0dB, phase_coherence off,
+/// Helper: create a 5.1.4 downmix plugin with all gains at 0dB, `phase_coherence` off,
 /// feed DC=1.0 into a single channel, and return the (left, right) output after settling.
 fn probe_514_channel(channel: usize) -> (f32, f32) {
     let input_ch = 10;

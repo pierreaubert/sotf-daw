@@ -27,7 +27,7 @@ fn benchmark_gain_plugin(c: &mut Criterion) {
         let mut output = vec![0.0f32; buffer_size * 2];
         let context = ProcessContext::new(48000, buffer_size);
 
-        group.bench_function(format!("process_{}frames", buffer_size), |b| {
+        group.bench_function(format!("process_{buffer_size}frames"), |b| {
             b.iter(|| {
                 plugin
                     .process(
@@ -36,7 +36,7 @@ fn benchmark_gain_plugin(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -50,7 +50,7 @@ fn benchmark_gain_plugin(c: &mut Criterion) {
         let mut output = vec![0.0f32; buffer_size * 2];
         let context = ProcessContext::new(sample_rate, buffer_size);
 
-        group.bench_function(format!("process_{}hz", sample_rate), |b| {
+        group.bench_function(format!("process_{sample_rate}hz"), |b| {
             b.iter(|| {
                 plugin
                     .process(
@@ -59,7 +59,7 @@ fn benchmark_gain_plugin(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -73,7 +73,7 @@ fn benchmark_gain_plugin(c: &mut Criterion) {
         let mut output = vec![0.0f32; buffer_size * 2];
         let context = ProcessContext::new(48000, buffer_size);
 
-        group.bench_function(format!("process_{}db", gain_db), |b| {
+        group.bench_function(format!("process_{gain_db}db"), |b| {
             b.iter(|| {
                 plugin
                     .process(
@@ -82,7 +82,7 @@ fn benchmark_gain_plugin(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -96,7 +96,7 @@ fn benchmark_gain_plugin(c: &mut Criterion) {
         let mut output = vec![0.0f32; buffer_size * channels];
         let context = ProcessContext::new(48000, buffer_size);
 
-        group.bench_function(format!("process_{}ch", channels), |b| {
+        group.bench_function(format!("process_{channels}ch"), |b| {
             b.iter(|| {
                 plugin
                     .process(
@@ -105,7 +105,7 @@ fn benchmark_gain_plugin(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -133,11 +133,11 @@ fn benchmark_host_chain(c: &mut Criterion) {
         let input = vec![0.5f32; buffer_size * 2];
         let mut output = vec![0.0f32; buffer_size * 2];
 
-        group.bench_function(format!("{}plugins", chain_length), |b| {
+        group.bench_function(format!("{chain_length}plugins"), |b| {
             b.iter(|| {
                 host.process(black_box(&input), black_box(&mut output))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -154,11 +154,11 @@ fn benchmark_host_chain(c: &mut Criterion) {
         let input = vec![0.5f32; buffer_size * 2];
         let mut output = vec![0.0f32; buffer_size * 2];
 
-        group.bench_function(format!("{}frames", buffer_size), |b| {
+        group.bench_function(format!("{buffer_size}frames"), |b| {
             b.iter(|| {
                 host.process(black_box(&input), black_box(&mut output))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -176,11 +176,11 @@ fn benchmark_host_chain(c: &mut Criterion) {
         let input = vec![0.5f32; buffer_size * 2];
         let mut output = vec![0.0f32; buffer_size * 2];
 
-        group.bench_function(format!("{}hz", sample_rate), |b| {
+        group.bench_function(format!("{sample_rate}hz"), |b| {
             b.iter(|| {
                 host.process(black_box(&input), black_box(&mut output))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -204,7 +204,7 @@ fn benchmark_direct_plugin_processing(c: &mut Criterion) {
         let mut output = vec![0.0f32; buffer_size * channels];
         let context = ProcessContext::new(48000, buffer_size);
 
-        group.bench_function(format!("gain_{}ch", channels), |b| {
+        group.bench_function(format!("gain_{channels}ch"), |b| {
             b.iter(|| {
                 plugin
                     .process(
@@ -213,7 +213,7 @@ fn benchmark_direct_plugin_processing(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -254,7 +254,7 @@ fn benchmark_per_sample_cost(c: &mut Criterion) {
                             black_box(&context),
                         )
                         .unwrap();
-                })
+                });
             });
         } else if name.starts_with("host") {
             let mut host = PluginHost::new(channels, 48000);
@@ -278,7 +278,7 @@ fn benchmark_per_sample_cost(c: &mut Criterion) {
                 b.iter(|| {
                     host.process(black_box(&input), black_box(&mut output))
                         .unwrap();
-                })
+                });
             });
         }
     }

@@ -90,9 +90,9 @@ fn source(frequency: f64, phase: f64) -> Vec<f32> {
     (0..2049)
         .flat_map(|i| {
             let edge = if i == 0 || i == 2048 { 0.6 } else { 0.0 };
-            let a = (1.1 * (TAU * frequency * i as f64 + phase).sin()) as f32 + edge;
+            let a = (1.1 * (TAU * frequency * f64::from(i) + phase).sin()) as f32 + edge;
             let b =
-                (0.7 * (TAU * (frequency - 0.017) * i as f64 - phase * 0.7).cos()) as f32 - edge;
+                (0.7 * (TAU * (frequency - 0.017) * f64::from(i) - phase * 0.7).cos()) as f32 - edge;
             [a, b]
         })
         .collect()

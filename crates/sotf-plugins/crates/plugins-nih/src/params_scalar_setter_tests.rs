@@ -45,7 +45,7 @@ fn expected_sample(oracle: Oracle, frame: usize, channel: usize) -> f64 {
             let left = f64::from(input_sample(frame, 0));
             let right = f64::from(input_sample(frame, 1));
             let width = 0.25 + 0.75 * (-((frame + 1) as f64) / 480.0).exp();
-            let mid = (left + right) / 2.0;
+            let mid = f64::midpoint(left, right);
             let side = (left - right) / 2.0 * width;
             if channel == 0 { mid + side } else { mid - side }
         }
@@ -214,7 +214,7 @@ fn check_all_realtime_controls(name: &str) {
             (info.id, value)
         })
         .collect();
-    assert!(!changes.is_empty());
+    assert_ne!(changes, [] as [(std::string::String, sotf_host::ParameterValue); 0]);
     let borrowed: Vec<_> = changes
         .iter()
         .map(|(id, value)| (id.as_str(), value.clone()))

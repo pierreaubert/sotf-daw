@@ -124,17 +124,17 @@ fn test_mono_to_stereo_energy_compensation() {
     let end = FFT_SIZE * 18;
     let input_rms: f64 = (input[start..end]
         .iter()
-        .map(|s| (*s as f64).powi(2))
+        .map(|s| f64::from(*s).powi(2))
         .sum::<f64>()
         / (end - start) as f64)
         .sqrt();
 
     let mut stereo_energy = 0.0_f64;
     for frame in start..end {
-        let l = output[frame * 2] as f64;
-        let r = output[frame * 2 + 1] as f64;
+        let l = f64::from(output[frame * 2]);
+        let r = f64::from(output[frame * 2 + 1]);
         // Average power of L and R
-        stereo_energy += (l * l + r * r) / 2.0;
+        stereo_energy += f64::midpoint(l * l, r * r);
     }
     let output_rms = (stereo_energy / (end - start) as f64).sqrt();
 
@@ -146,7 +146,7 @@ fn test_mono_to_stereo_energy_compensation() {
     );
 }
 
-/// Test that freq_dependent mode produces less decorrelation at low frequencies
+/// Test that `freq_dependent` mode produces less decorrelation at low frequencies
 /// and more at high frequencies. We compare L/R correlation for a bass signal
 /// vs a treble signal: bass should be more correlated (closer to mono).
 #[test]
@@ -180,8 +180,8 @@ fn test_freq_dependent_bass_stays_mono() {
         let mut sum_diff_sq = 0.0_f64;
         let mut sum_energy = 0.0_f64;
         for frame in start..end {
-            let l = output[frame * 2] as f64;
-            let r = output[frame * 2 + 1] as f64;
+            let l = f64::from(output[frame * 2]);
+            let r = f64::from(output[frame * 2 + 1]);
             sum_diff_sq += (l - r).powi(2);
             sum_energy += l.powi(2) + r.powi(2);
         }
@@ -251,8 +251,8 @@ fn test_decor_low_hz_parameter_is_honoured() {
         let mut sum_l2 = 0.0_f64;
         let mut sum_r2 = 0.0_f64;
         for frame in start..end {
-            let l = output[frame * 2] as f64;
-            let r = output[frame * 2 + 1] as f64;
+            let l = f64::from(output[frame * 2]);
+            let r = f64::from(output[frame * 2 + 1]);
             sum_l_r += l * r;
             sum_l2 += l * l;
             sum_r2 += r * r;
@@ -323,8 +323,8 @@ fn test_decor_high_hz_parameter_is_honoured() {
     let mut sum_diff_sq = 0.0_f64;
     let mut sum_energy = 0.0_f64;
     for frame in start..end {
-        let l = output[frame * 2] as f64;
-        let r = output[frame * 2 + 1] as f64;
+        let l = f64::from(output[frame * 2]);
+        let r = f64::from(output[frame * 2 + 1]);
         sum_diff_sq += (l - r).powi(2);
         sum_energy += l.powi(2) + r.powi(2);
     }
@@ -341,7 +341,7 @@ fn test_decor_high_hz_parameter_is_honoured() {
 }
 
 /// Test that the output buffer is never left with stale data when a break
-/// was previously possible (output_pos < nf but no STFT and no drain).
+/// was previously possible (`output_pos` < nf but no STFT and no drain).
 /// We exercise this with a very small block size (nf=1) that forces the path.
 #[test]
 fn test_process_no_stale_output_on_small_blocks() {
@@ -399,8 +399,8 @@ fn test_mono_to_stereo_lr_energy_balance() {
     let mut rms_l = 0.0_f64;
     let mut rms_r = 0.0_f64;
     for frame in start..end {
-        rms_l += (output[frame * 2] as f64).powi(2);
-        rms_r += (output[frame * 2 + 1] as f64).powi(2);
+        rms_l += f64::from(output[frame * 2]).powi(2);
+        rms_r += f64::from(output[frame * 2 + 1]).powi(2);
     }
     let n = (end - start) as f64;
     rms_l = (rms_l / n).sqrt();
@@ -573,7 +573,7 @@ fn test_from_params_honours_arguments() {
     assert!((p.decor_high_hz - 3_000.0).abs() < 1e-6);
 }
 
-/// Happy-path regression: process() must return Ok(num_frames) for normal input.
+/// Happy-path regression: `process()` must return `Ok(num_frames)` for normal input.
 #[test]
 fn test_process_returns_ok_num_frames() {
     let mut p = MonoToStereoPlugin::new();
@@ -650,7 +650,7 @@ fn test_process_rejects_short_buffers_without_mutating_state() {
     let error = plugin
         .process(&input[..7], &mut output, &ProcessContext::new(48_000, 8))
         .unwrap_err();
-    assert!(error.contains("input") && error.contains("8"));
+    assert!(error.contains("input") && error.contains('8'));
     assert_eq!(plugin.last_input, before_last_input);
     assert_eq!(plugin.first_order_y1, before_right_state);
     assert!(output.iter().all(|sample| *sample == 7.0));
@@ -883,13 +883,13 @@ fn rendered_audio_preserves_lr_energy_at_every_width_and_frequency() {
                 .as_chunks::<2>()
                 .0
                 .iter()
-                .map(|frame| (frame[0] as f64).powi(2))
+                .map(|frame| f64::from(frame[0]).powi(2))
                 .sum::<f64>();
             let right = output[skip * 2..]
                 .as_chunks::<2>()
                 .0
                 .iter()
-                .map(|frame| (frame[1] as f64).powi(2))
+                .map(|frame| f64::from(frame[1]).powi(2))
                 .sum::<f64>();
             let ratio = (right / left).sqrt();
             assert!(
@@ -898,13 +898,13 @@ fn rendered_audio_preserves_lr_energy_at_every_width_and_frequency() {
             );
             let input_energy = input[skip..]
                 .iter()
-                .map(|sample| (*sample as f64).powi(2))
+                .map(|sample| f64::from(*sample).powi(2))
                 .sum::<f64>();
             let fold_energy = output[skip * 2..]
                 .as_chunks::<2>()
                 .0
                 .iter()
-                .map(|frame| (((frame[0] + frame[1]) * 0.5) as f64).powi(2))
+                .map(|frame| f64::from(f32::midpoint(frame[0], frame[1])).powi(2))
                 .sum::<f64>();
             assert!(
                 fold_energy <= input_energy * 1.02,

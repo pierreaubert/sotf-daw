@@ -26,8 +26,8 @@ pub(super) fn worker_reports_ready(reports: &[IsolatedExternalPluginWorkerReport
             report.error.is_some()
                 || matches!(
                     report.event,
-                    Some(ExternalPluginProcessEvent::Exited { .. })
-                        | Some(ExternalPluginProcessEvent::NotRunning)
+                    Some(ExternalPluginProcessEvent::Exited { .. } |
+ExternalPluginProcessEvent::NotRunning)
                 )
                 || report.sandbox_status != PluginSandboxStatusCode::Unknown
         })

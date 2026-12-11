@@ -56,8 +56,9 @@ impl MvdrBeamformer {
     /// Create a new MVDR beamformer.
     ///
     /// # Arguments
-    /// * `num_mics` - Number of microphones (max MAX_MICS)
-    /// * `spectrum_size` - Number of frequency bins (fft_size/2 + 1)
+    /// * `num_mics` - Number of microphones (max `MAX_MICS`)
+    /// * `spectrum_size` - Number of frequency bins (`fft_size/2` + 1)
+    #[must_use]
     pub fn new(num_mics: usize, spectrum_size: usize) -> Self {
         assert!(
             num_mics <= MAX_MICS,
@@ -94,7 +95,7 @@ impl MvdrBeamformer {
 
     /// Update noise covariance estimate from input frame.
     ///
-    /// Zero allocations: uses inline math on the flat noise_cov buffer.
+    /// Zero allocations: uses inline math on the flat `noise_cov` buffer.
     pub fn update_noise_covariance(
         &mut self,
         stft_channels: &[Vec<Complex<f32>>],
@@ -313,6 +314,7 @@ impl MvdrBeamformer {
         &self.weights_buf
     }
 
+    #[must_use]
     pub fn weights_dirty(&self) -> bool {
         self.weights_dirty
     }
@@ -358,7 +360,7 @@ impl MvdrBeamformer {
 
     /// Apply beamforming weights to produce single-channel output.
     ///
-    /// Zero allocations: writes directly to pre-allocated output_buf.
+    /// Zero allocations: writes directly to pre-allocated `output_buf`.
     pub fn apply_weights_into(&mut self, stft_channels: &[Vec<Complex<f32>>]) -> &[Complex<f32>] {
         let spectrum_size = self.weights_buf.len().min(self.spectrum_size);
         let num_mics = stft_channels.len();
@@ -378,6 +380,7 @@ impl MvdrBeamformer {
     /// Read-only view of the noise covariance flat buffer.
     /// Exposed for testing only.
     #[cfg(any(test, feature = "qa"))]
+    #[must_use]
     pub fn noise_cov_snapshot(&self) -> &[Complex<f32>] {
         &self.noise_cov
     }

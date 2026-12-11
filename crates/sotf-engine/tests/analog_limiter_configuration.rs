@@ -1,4 +1,4 @@
-//! Persisted engine AnalogLimiter controls reach the DSP and the ceiling.
+//! Persisted engine `AnalogLimiter` controls reach the DSP and the ceiling.
 //!
 //! Every test drives the engine settings route (`PluginSettings::default_for`,
 //! serde persistence, `to_plugin_config`) into the public factory with real

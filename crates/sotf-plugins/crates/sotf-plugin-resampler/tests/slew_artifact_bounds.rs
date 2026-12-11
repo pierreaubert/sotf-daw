@@ -242,8 +242,7 @@ fn fit_tone(samples: &[f32], rate: u32, frequency: f64) -> (f64, f64) {
     // window, which the transition (4 blocks) never produces.
     assert!(
         determinant > 0.0,
-        "least-squares fit is degenerate for {} samples",
-        count
+        "least-squares fit is degenerate for {count} samples"
     );
     let sin_gain = (sum_ys * sum_cc - sum_yc * sum_sc) / determinant;
     let cos_gain = (sum_yc * sum_ss - sum_ys * sum_sc) / determinant;
@@ -340,8 +339,7 @@ fn fit_tone_with_times(samples: &[f32], times: &[f64], frequency: f64) -> (f64, 
     let determinant = sum_ss * sum_cc - sum_sc * sum_sc;
     assert!(
         determinant > 0.0,
-        "clock-ideal fit is degenerate for {} samples",
-        count
+        "clock-ideal fit is degenerate for {count} samples"
     );
     let sin_gain = (sum_ys * sum_cc - sum_yc * sum_sc) / determinant;
     let cos_gain = (sum_yc * sum_ss - sum_ys * sum_sc) / determinant;
@@ -427,7 +425,7 @@ impl SlewClock {
         }
         let mut lower = 0;
         while upper - lower > 1 {
-            let middle = (upper + lower) / 2;
+            let middle = usize::midpoint(upper, lower);
             if self.last_anchor(middle) <= boundary {
                 lower = middle;
             } else {

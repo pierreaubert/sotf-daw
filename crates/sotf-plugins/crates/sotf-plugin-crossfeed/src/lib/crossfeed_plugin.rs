@@ -123,10 +123,10 @@ impl CrossfeedPlugin {
         let cap = params.max_block_frames;
         let bauer_shelf = Biquad::new(
             math_audio_iir_fir::BiquadFilterType::Lowshelf,
-            params.bauer_fcut_hz as f64,
+            f64::from(params.bauer_fcut_hz),
             sr,
             0.707,
-            -(params.bauer_feed_db as f64),
+            -f64::from(params.bauer_feed_db),
         );
         let bauer_coefficients = bauer_shelf.coefficients();
         let mut plugin = Self {
@@ -305,37 +305,37 @@ impl CrossfeedPlugin {
     }
 
     /// Get the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
+    /// Order must match `params::PARAMS` exactly.
     pub(super) fn param_value(&self, index: usize) -> Option<f64> {
         match index {
             0 => Some(self.params.mode as usize as f64),
             1 => Some(self.params.preset as usize as f64),
             2 => Some(if self.params.enabled { 1.0 } else { 0.0 }),
-            3 => Some(self.params.mix as f64),
-            4 => Some(self.params.bauer_fcut_hz as f64),
-            5 => Some(self.params.bauer_feed_db as f64),
-            6 => Some(self.params.meier_level as f64),
-            7 => Some(self.params.mb_low_freq_hz as f64),
-            8 => Some(self.params.mb_mid_high_freq_hz as f64),
-            9 => Some(self.params.mb_low_feed_db as f64),
-            10 => Some(self.params.mb_mid_feed_db as f64),
-            11 => Some(self.params.mb_high_feed_db as f64),
-            12 => Some(self.params.itd_delay_ms as f64),
+            3 => Some(f64::from(self.params.mix)),
+            4 => Some(f64::from(self.params.bauer_fcut_hz)),
+            5 => Some(f64::from(self.params.bauer_feed_db)),
+            6 => Some(f64::from(self.params.meier_level)),
+            7 => Some(f64::from(self.params.mb_low_freq_hz)),
+            8 => Some(f64::from(self.params.mb_mid_high_freq_hz)),
+            9 => Some(f64::from(self.params.mb_low_feed_db)),
+            10 => Some(f64::from(self.params.mb_mid_feed_db)),
+            11 => Some(f64::from(self.params.mb_high_feed_db)),
+            12 => Some(f64::from(self.params.itd_delay_ms)),
             13 => Some(if self.params.autogain_enabled {
                 1.0
             } else {
                 0.0
             }),
-            14 => Some(self.params.autogain_target_lufs as f64),
-            15 => Some(self.params.autogain_max_gain_db as f64),
-            16 => Some(self.params.autogain_smoothing_ms as f64),
-            17 => Some(self.params.head_yaw_deg as f64),
+            14 => Some(f64::from(self.params.autogain_target_lufs)),
+            15 => Some(f64::from(self.params.autogain_max_gain_db)),
+            16 => Some(f64::from(self.params.autogain_smoothing_ms)),
+            17 => Some(f64::from(self.params.head_yaw_deg)),
             _ => None,
         }
     }
 
     /// Set the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
+    /// Order must match `params::PARAMS` exactly.
     fn set_param_value_on(params: &mut CrossfeedPluginParams, index: usize, value: f64) {
         match index {
             0 => {
@@ -415,10 +415,10 @@ impl CrossfeedPlugin {
         let sr = self.sample_rate;
         self.bauer_shelf.update_params(
             math_audio_iir_fir::BiquadFilterType::Lowshelf,
-            self.params.bauer_fcut_hz as f64,
+            f64::from(self.params.bauer_fcut_hz),
             sr,
             0.707,
-            -(self.params.bauer_feed_db as f64),
+            -f64::from(self.params.bauer_feed_db),
         );
         self.bauer_coefficients = self.bauer_shelf.coefficients();
         self.bauer_transition_target = self.bauer_coefficients;
@@ -428,10 +428,10 @@ impl CrossfeedPlugin {
     fn transition_bauer_filter(&mut self) {
         self.bauer_transition_target = Biquad::new(
             math_audio_iir_fir::BiquadFilterType::Lowshelf,
-            self.params.bauer_fcut_hz as f64,
+            f64::from(self.params.bauer_fcut_hz),
             self.sample_rate,
             0.707,
-            -(self.params.bauer_feed_db as f64),
+            -f64::from(self.params.bauer_feed_db),
         )
         .coefficients();
         self.bauer_transition_remaining = BAUER_FILTER_TRANSITION_SAMPLES;
@@ -459,10 +459,10 @@ impl CrossfeedPlugin {
             // preserving the state updated by process_with_coefficients.
             self.bauer_shelf.update_params(
                 math_audio_iir_fir::BiquadFilterType::Lowshelf,
-                self.params.bauer_fcut_hz as f64,
+                f64::from(self.params.bauer_fcut_hz),
                 self.sample_rate,
                 0.707,
-                -(self.params.bauer_feed_db as f64),
+                -f64::from(self.params.bauer_feed_db),
             );
         }
         output
@@ -550,7 +550,7 @@ impl CrossfeedPlugin {
     }
 
     /// Advance head-yaw smoothing and update both fractional ITD paths for one
-    /// audio sample.  DelayLine::set_delay does not resize when the sample rate
+    /// audio sample.  `DelayLine::set_delay` does not resize when the sample rate
     /// is unchanged (the normal realtime case), so this keeps automation
     /// allocation-free while making the delay trajectory independent of the
     /// host callback partition.
@@ -576,7 +576,7 @@ impl CrossfeedPlugin {
             let x_r = self.dry_r[i];
             // Low-shelf cut on the difference signal: reduces stereo width at low frequencies
             let diff = x_l - x_r;
-            let diff_f = self.process_bauer_filter(diff as f64) as f32;
+            let diff_f = self.process_bauer_filter(f64::from(diff)) as f32;
             // Crossfeed is derived from the part of the difference signal that was removed
             let mut cross_r = (diff_f - diff) * 0.5;
             let mut cross_l = (diff - diff_f) * 0.5;
@@ -595,10 +595,10 @@ impl CrossfeedPlugin {
         for i in 0..nf {
             let mut cross_r =
                 self.meier_allpass_r
-                    .process(self.meier_lpf_r.process(self.dry_r[i] as f64)) as f32;
+                    .process(self.meier_lpf_r.process(f64::from(self.dry_r[i]))) as f32;
             let mut cross_l =
                 self.meier_allpass_l
-                    .process(self.meier_lpf_l.process(self.dry_l[i] as f64)) as f32;
+                    .process(self.meier_lpf_l.process(f64::from(self.dry_l[i]))) as f32;
             self.advance_itd();
             cross_r = self.itd_delay_r.process(cross_r);
             cross_l = self.itd_delay_l.process(cross_l);
@@ -640,8 +640,8 @@ impl CrossfeedPlugin {
     #[inline(always)]
     pub(super) fn process_hrtf(&mut self, nf: usize) {
         for i in 0..nf {
-            let mut left_to_right = self.hrtf_shadow_l.process(self.dry_l[i] as f64) as f32;
-            let mut right_to_left = self.hrtf_shadow_r.process(self.dry_r[i] as f64) as f32;
+            let mut left_to_right = self.hrtf_shadow_l.process(f64::from(self.dry_l[i])) as f32;
+            let mut right_to_left = self.hrtf_shadow_r.process(f64::from(self.dry_r[i])) as f32;
             self.advance_itd_with_base(HRTF_BASE_ITD_MS);
             left_to_right = self.itd_delay_l.process(left_to_right) * HRTF_CROSSFEED_GAIN;
             right_to_left = self.itd_delay_r.process(right_to_left) * HRTF_CROSSFEED_GAIN;
@@ -661,7 +661,7 @@ impl ParametricInPlacePlugin for CrossfeedPlugin {
             CrossfeedMode::Hrtf => "HRTF",
         };
         PluginInfo::new("Crossfeed", env!("CARGO_PKG_VERSION"), "SotF")
-            .with_description(format!("Headphone crossfeed ({})", mode_str))
+            .with_description(format!("Headphone crossfeed ({mode_str})"))
     }
 
     fn cost_class(&self) -> PluginCostClass {
@@ -745,7 +745,7 @@ impl ParametricInPlacePlugin for CrossfeedPlugin {
                 return Err("head_yaw_deg must be a float".to_string());
             }
             let idx = param_bridge::set_parameter(CF, &id, &value, |i, v| {
-                Self::set_param_value_on(&mut candidate, i, v)
+                Self::set_param_value_on(&mut candidate, i, v);
             })?;
             match idx {
                 0 => mode_dirty = true,
@@ -812,9 +812,9 @@ impl ParametricInPlacePlugin for CrossfeedPlugin {
             return Ok(());
         }
         if let Some(param) = self.cached_parameters.iter().find(|p| &p.id == id) {
-            param.validate(value).map_err(|e| format!("{}: {}", id, e))
+            param.validate(value).map_err(|e| format!("{id}: {e}"))
         } else {
-            Err(format!("Unknown parameter: {}", id))
+            Err(format!("Unknown parameter: {id}"))
         }
     }
 
@@ -858,7 +858,7 @@ impl ParametricInPlacePlugin for CrossfeedPlugin {
             yaw_dirty = true;
         } else {
             let index = param_bridge::set_parameter(CF, &id, &value, |i, v| {
-                Self::set_param_value_on(&mut candidate, i, v)
+                Self::set_param_value_on(&mut candidate, i, v);
             })?;
             match index {
                 0 => mode_dirty = true,
@@ -917,7 +917,7 @@ impl ParametricInPlacePlugin for CrossfeedPlugin {
         self.itd_delay_r = DelayLine::new(itd_r, sr);
         self.auto_gain
             .set_sample_rate(sr)
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.clone())?;
         self.auto_gain.set_enabled(self.params.autogain_enabled);
         self.auto_gain_frames = 0;
         // Reconfiguration starts from zero state, identical to fresh

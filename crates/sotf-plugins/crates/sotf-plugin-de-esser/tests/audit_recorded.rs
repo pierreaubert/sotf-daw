@@ -103,7 +103,7 @@ fn analysis_band(low: f64, high: f64) -> Vec<f64> {
             (sinc(high, k) - sinc(low, k)) * (0.5 + 0.5 * (std::f64::consts::PI * k / 64.0).cos())
         })
         .collect();
-    let center = if low == 0.0 { 0.0 } else { (low + high) / 2.0 };
+    let center = if low == 0.0 { 0.0 } else { f64::midpoint(low, high) };
     let normalization: f64 = weights
         .iter()
         .enumerate()
@@ -158,7 +158,7 @@ fn independent_measurement_bands_recover_dc_and_coherent_tone_power() {
     assert!((band_power(&dc, 256, 4096, &low) - 1.0).abs() < 1e-12);
     let tone: Vec<_> = (0..8192)
         .flat_map(|i| {
-            let x = (std::f64::consts::TAU * 8000.0 * i as f64 / 48_000.0).sin() as f32;
+            let x = (std::f64::consts::TAU * 8000.0 * f64::from(i) / 48_000.0).sin() as f32;
             [x, x]
         })
         .collect();

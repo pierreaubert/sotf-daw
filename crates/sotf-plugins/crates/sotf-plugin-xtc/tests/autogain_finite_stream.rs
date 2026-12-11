@@ -1,4 +1,4 @@
-//! AutoGain finite streams use the same clock as ordinary zero continuation.
+//! `AutoGain` finite streams use the same clock as ordinary zero continuation.
 // Rust guideline compliant 2026-02-21
 use sotf_host::{ParameterId, ParameterValue, Plugin, ProcessContext, TailLength};
 use sotf_plugin_xtc::{XtcData, XtcPlugin, XtcPluginParams};

@@ -205,8 +205,7 @@ fn test_gain_at_boundary_values() {
         let result = gain.plugin_initialize(48000.0);
         assert!(
             result.is_ok(),
-            "Initialization should succeed for {} dB",
-            gain_db
+            "Initialization should succeed for {gain_db} dB"
         );
 
         let context = sotf_plugins::ProcessContext::new(48000, 64);
@@ -217,13 +216,11 @@ fn test_gain_at_boundary_values() {
 
         assert!(
             result.is_ok(),
-            "Processing should succeed for {} dB",
-            gain_db
+            "Processing should succeed for {gain_db} dB"
         );
         assert!(
             buffer.iter().all(|o| o.is_finite()),
-            "Output should be finite for {} dB",
-            gain_db
+            "Output should be finite for {gain_db} dB"
         );
     }
 }
@@ -237,8 +234,7 @@ fn test_processing_at_different_sample_rates() {
         let result = gain.plugin_initialize(f64::from(sample_rate));
         assert!(
             result.is_ok(),
-            "Initialization should succeed for {} Hz",
-            sample_rate
+            "Initialization should succeed for {sample_rate} Hz"
         );
 
         let context = sotf_plugins::ProcessContext::new(sample_rate, 64);
@@ -249,8 +245,7 @@ fn test_processing_at_different_sample_rates() {
 
         assert!(
             result.is_ok(),
-            "Processing should succeed for {} Hz",
-            sample_rate
+            "Processing should succeed for {sample_rate} Hz"
         );
     }
 }
@@ -266,18 +261,16 @@ fn test_processing_at_different_buffer_sizes() {
         let context = sotf_plugins::ProcessContext::new(48000, buffer_size);
 
         let input = vec![0.5f32; buffer_size * 2];
-        let mut buffer = input.to_vec();
+        let mut buffer = input.clone();
         let result = gain.process(&input, &mut buffer, &context);
 
         assert!(
             result.is_ok(),
-            "Processing should succeed for buffer size {}",
-            buffer_size
+            "Processing should succeed for buffer size {buffer_size}"
         );
         assert!(
             buffer.iter().all(|o| (o - 0.5).abs() < 0.001),
-            "Output should match input for unity gain with buffer size {}",
-            buffer_size
+            "Output should match input for unity gain with buffer size {buffer_size}"
         );
     }
 }

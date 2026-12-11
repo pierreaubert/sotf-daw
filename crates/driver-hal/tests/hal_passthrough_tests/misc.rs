@@ -130,7 +130,7 @@ fn test_eq_zero_gain_filters_passthrough_near_exact() {
     for (i, (input, output)) in input_audio.iter().zip(output_audio.iter()).enumerate() {
         let input_bits = input.to_bits();
         let output_bits = output.to_bits();
-        let ulp_diff = (input_bits as i64 - output_bits as i64).unsigned_abs() as u32;
+        let ulp_diff = (i64::from(input_bits) - i64::from(output_bits)).unsigned_abs() as u32;
 
         if ulp_diff > max_ulp_seen {
             max_ulp_seen = ulp_diff;
@@ -140,8 +140,7 @@ fn test_eq_zero_gain_filters_passthrough_near_exact() {
             large_errors += 1;
             if large_errors <= 5 {
                 eprintln!(
-                    "Sample {}: input={:.10} (bits={:#010x}), output={:.10} (bits={:#010x}), ULP diff={}",
-                    i, input, input_bits, output, output_bits, ulp_diff
+                    "Sample {i}: input={input:.10} (bits={input_bits:#010x}), output={output:.10} (bits={output_bits:#010x}), ULP diff={ulp_diff}"
                 );
             }
         }
@@ -149,14 +148,12 @@ fn test_eq_zero_gain_filters_passthrough_near_exact() {
 
     assert_eq!(
         large_errors, 0,
-        "EQ with zero-gain filters should be near-passthrough (max {} ULP), found {} samples with larger error. Max ULP seen: {}",
-        max_ulp_diff, large_errors, max_ulp_seen
+        "EQ with zero-gain filters should be near-passthrough (max {max_ulp_diff} ULP), found {large_errors} samples with larger error. Max ULP seen: {max_ulp_seen}"
     );
 
     // Log the maximum ULP difference for informational purposes
     eprintln!(
-        "Zero-gain filter test: max ULP difference = {} (threshold = {})",
-        max_ulp_seen, max_ulp_diff
+        "Zero-gain filter test: max ULP difference = {max_ulp_seen} (threshold = {max_ulp_diff})"
     );
 }
 
@@ -196,8 +193,7 @@ fn test_eq_empty_filters_passthrough_bit_exact() {
         assert_eq!(
             input.to_bits(),
             output.to_bits(),
-            "Sample {}: Empty filter chain should be bit-exact passthrough",
-            i
+            "Sample {i}: Empty filter chain should be bit-exact passthrough"
         );
     }
 }

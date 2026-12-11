@@ -189,7 +189,7 @@ pub(super) struct DenoiserUi {
 /// Multi-resolution dual-STFT state.
 pub(super) struct DenoiserMultiRes {
     pub multi_resolution: bool,
-    /// `Some(state)` when multi_resolution is enabled, `None` otherwise.
+    /// `Some(state)` when `multi_resolution` is enabled, `None` otherwise.
     /// Stored as an Option so that when disabled the extra RAM is not held.
     pub multi_res_state: Option<super::multi_resolution::MultiResState>,
 }
@@ -200,7 +200,7 @@ pub(super) struct DenoiserMultiRes {
 /// or sample-rate changes so the realtime path does pure table lookups.
 pub(super) struct DenoiserCurve {
     pub curve: ReductionCurve,
-    /// Interpolated reduction scales for the large FFT [spectrum_size].
+    /// Interpolated reduction scales for the large FFT [`spectrum_size`].
     pub scales: Vec<f32>,
     /// Interpolated reduction scales for the multi-resolution small FFT.
     pub scales_small: Vec<f32>,
@@ -316,6 +316,7 @@ impl DenoiserPlugin {
     }
 
     /// Create a new denoiser plugin
+    #[must_use]
     pub fn new(channels: usize, low_latency: bool) -> Self {
         // Choose FFT size based on latency mode
         let fft_size = if low_latency { 512 } else { 2048 };
@@ -562,31 +563,31 @@ impl DenoiserPlugin {
     }
 
     /// Get the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
+    /// Order must match `params::PARAMS` exactly.
     pub(super) fn param_value(&self, index: usize) -> Option<f64> {
         match index {
-            0 => Some(self.params.reduction_db as f64),
-            1 => Some(self.params.floor_db as f64),
-            2 => Some(self.params.smoothing as f64),
-            3 => Some(self.params.attack_ms as f64),
-            4 => Some(self.params.release_ms as f64),
+            0 => Some(f64::from(self.params.reduction_db)),
+            1 => Some(f64::from(self.params.floor_db)),
+            2 => Some(f64::from(self.params.smoothing)),
+            3 => Some(f64::from(self.params.attack_ms)),
+            4 => Some(f64::from(self.params.release_ms)),
             5 => Some(if self.params.low_latency { 1.0 } else { 0.0 }),
             6 => Some(if self.params.polyphonic_detection {
                 1.0
             } else {
                 0.0
             }),
-            7 => Some(self.mcra.mcra_alpha_s as f64),
-            8 => Some(self.mcra.mcra_alpha_p as f64),
+            7 => Some(f64::from(self.mcra.mcra_alpha_s)),
+            8 => Some(f64::from(self.mcra.mcra_alpha_p)),
             9 => Some(self.mcra.mcra_l as f64),
-            10 => Some(self.mcra.mcra_delta as f64),
-            11 => Some(self.params.transparency as f64),
+            10 => Some(f64::from(self.mcra.mcra_delta)),
+            11 => Some(f64::from(self.params.transparency)),
             12 => Some(if self.decision_directed.dd_enabled {
                 1.0
             } else {
                 0.0
             }),
-            13 => Some(self.decision_directed.dd_alpha as f64),
+            13 => Some(f64::from(self.decision_directed.dd_alpha)),
             14 => Some(if self.params.psychoacoustic_masking {
                 1.0
             } else {
@@ -607,8 +608,8 @@ impl DenoiserPlugin {
             } else {
                 0.0
             }),
-            18 => Some(self.spectral_sub.spectral_sub_alpha as f64),
-            19 => Some(self.spectral_sub.spectral_sub_beta as f64),
+            18 => Some(f64::from(self.spectral_sub.spectral_sub_alpha)),
+            19 => Some(f64::from(self.spectral_sub.spectral_sub_beta)),
             20 => Some(if self.noise_profile.is_learning {
                 1.0
             } else {
@@ -625,7 +626,7 @@ impl DenoiserPlugin {
             } else {
                 0.0
             }),
-            24 => Some(self.auxiliary.formant_preserver.strength as f64),
+            24 => Some(f64::from(self.auxiliary.formant_preserver.strength)),
             25 => Some(if self.multi_res.multi_resolution {
                 1.0
             } else {
@@ -641,10 +642,10 @@ impl DenoiserPlugin {
             } else {
                 0.0
             }),
-            28 => Some(self.params.spatial_strength as f64),
-            29 => Some(self.curve.curve.low as f64),
-            30 => Some(self.curve.curve.mid as f64),
-            31 => Some(self.curve.curve.high as f64),
+            28 => Some(f64::from(self.params.spatial_strength)),
+            29 => Some(f64::from(self.curve.curve.low)),
+            30 => Some(f64::from(self.curve.curve.mid)),
+            31 => Some(f64::from(self.curve.curve.high)),
             32 => Some(if self.audition.enabled { 1.0 } else { 0.0 }),
             _ => None,
         }
@@ -664,8 +665,8 @@ impl DenoiserPlugin {
     }
 
     /// Set the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
-    /// Side effects are dispatched separately after param_bridge::set_parameter.
+    /// Order must match `params::PARAMS` exactly.
+    /// Side effects are dispatched separately after `param_bridge::set_parameter`.
     pub(super) fn set_param_value(&mut self, index: usize, value: f64) {
         match index {
             0 => self.params.reduction_db = DN[0].clamp_f64(value) as f32,
@@ -814,6 +815,7 @@ impl DenoiserPlugin {
     }
 
     /// Create a new denoiser plugin from configuration parameters
+    #[must_use]
     pub fn from_params(channels: usize, params: DenoiserPluginParams) -> Self {
         Self::try_from_params(channels, params).expect("valid denoiser configuration")
     }
@@ -1159,7 +1161,7 @@ impl DenoiserPlugin {
         Ok(())
     }
 
-    /// Update the cached DenoiserData for UI polling.
+    /// Update the cached `DenoiserData` for UI polling.
     /// Writes into pre-allocated buffers to avoid allocations on the audio thread.
     pub(super) fn update_cached_data(&mut self) {
         self.compute_noise_floor_db();
@@ -1303,8 +1305,7 @@ impl DenoiserPlugin {
         let max_in_place_frames = self.max_in_place_frames();
         if num_frames > max_in_place_frames {
             return Err(format!(
-                "Block too large for in-place denoiser: {} frames exceeds prepared safe maximum {}",
-                num_frames, max_in_place_frames
+                "Block too large for in-place denoiser: {num_frames} frames exceeds prepared safe maximum {max_in_place_frames}"
             ));
         }
 
@@ -1422,7 +1423,7 @@ impl ParametricInPlacePlugin for DenoiserPlugin {
         frames
             .checked_mul(self.config.channels)
             .and_then(|samples| samples.checked_mul(std::mem::size_of::<f32>()))
-            .filter(|bytes| *bytes <= isize::MAX as usize)
+            .filter(|bytes| isize::try_from(*bytes).is_ok())
             .ok_or_else(|| "Denoiser block size overflow".to_string())?;
         self.io.max_host_block_frames = frames.max(self.max_in_place_frames());
         Ok(())

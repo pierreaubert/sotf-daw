@@ -1,7 +1,7 @@
 //! MIDI Machine Control: transport and locate commands.
 //!
 //! Wire formats follow the MIDI 1.0 Detailed Specification (MMC): Universal
-//! Real Time SysEx `F0 7F <device> 06 <command> [...] F7`, where device
+//! Real Time `SysEx` `F0 7F <device> 06 <command> [...] F7`, where device
 //! `0x7F` addresses all devices. Simple transport commands carry no
 //! parameters; Write/Locate/Shuttle-family commands carry length-prefixed
 //! parameter blocks. Command numbers 01-0D, 40-44, and 47 are per the
@@ -37,7 +37,7 @@ pub struct MmcShuttleSpeed {
     pub sl: u8,
 }
 
-/// An MMC command (Universal Real Time SysEx Sub-ID#1 `06`).
+/// An MMC command (Universal Real Time `SysEx` Sub-ID#1 `06`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MmcCommand {
     /// 01: stop playback/recording.
@@ -133,6 +133,7 @@ pub enum MmcCommand {
 
 impl MmcCommand {
     /// The Sub-ID#2 command number.
+    #[must_use]
     pub fn number(&self) -> u8 {
         match self {
             Self::Stop => 0x01,
@@ -237,7 +238,8 @@ impl MmcCommand {
 
     /// Decode the parameter bytes following a command number.
     /// Returns `None` when the framing is malformed; callers fall back to
-    /// generic SysEx handling.
+    /// generic `SysEx` handling.
+    #[must_use]
     pub fn decode(command: u8, params: &[u8]) -> Option<Self> {
         if params.iter().any(|b| b & 0x80 != 0) {
             return None;
@@ -335,7 +337,7 @@ impl MmcCommand {
                     return None;
                 }
                 Some(Self::AssignTrackCounter {
-                    counter: ((params[1] as u16) << 8) | params[2] as u16,
+                    counter: (u16::from(params[1]) << 8) | u16::from(params[2]),
                 })
             }
             _ => Some(Self::Other {
@@ -357,7 +359,8 @@ impl MmcCommand {
 
     /// Decode a complete command message, returning device and command.
     /// Returns `None` for anything that is not a well-formed MMC command;
-    /// callers fall back to generic SysEx handling.
+    /// callers fall back to generic `SysEx` handling.
+    #[must_use]
     pub fn from_sysex(bytes: &[u8]) -> Option<(u8, Self)> {
         if bytes.len() < 6
             || bytes[0] != 0xF0
@@ -375,7 +378,7 @@ impl MmcCommand {
     }
 }
 
-/// An MMC response (Universal Real Time SysEx Sub-ID#1 `07`).
+/// An MMC response (Universal Real Time `SysEx` Sub-ID#1 `07`).
 /// Response-state codes vary by manufacturer, so the state byte and any
 /// trailing payload travel untyped while still round-tripping exactly.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -390,6 +393,7 @@ pub struct MmcResponse {
 
 impl MmcResponse {
     /// Encode a complete response message.
+    #[must_use]
     pub fn to_sysex(&self) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(6 + self.data.len());
         bytes.extend_from_slice(&[0xF0, 0x7F, self.device & 0x7F, 0x07, self.state & 0x7F]);
@@ -402,6 +406,7 @@ impl MmcResponse {
 
     /// Decode a complete response message. Returns `None` for anything
     /// that is not a well-formed MMC response.
+    #[must_use]
     pub fn from_sysex(bytes: &[u8]) -> Option<Self> {
         if bytes.len() < 6
             || bytes[0] != 0xF0

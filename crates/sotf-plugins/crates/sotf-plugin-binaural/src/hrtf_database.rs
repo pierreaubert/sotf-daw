@@ -38,6 +38,7 @@ pub struct SofaCandidate {
 /// decreasing match score (best match first).
 ///
 /// Returns an empty `Vec` if the directory cannot be read.
+#[must_use]
 pub fn scan_and_rank(dir: &Path, head_width_cm: f32, ear_height_cm: f32) -> Vec<SofaCandidate> {
     let entries = match std::fs::read_dir(dir) {
         Ok(e) => e,
@@ -52,13 +53,12 @@ pub fn scan_and_rank(dir: &Path, head_width_cm: f32, ear_height_cm: f32) -> Vec<
     };
 
     let mut candidates: Vec<SofaCandidate> = entries
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
         .filter(|e| {
             e.path()
                 .extension()
                 .and_then(|s| s.to_str())
-                .map(|s| s.eq_ignore_ascii_case("sofa"))
-                .unwrap_or(false)
+                .is_some_and(|s| s.eq_ignore_ascii_case("sofa"))
         })
         .map(|e| {
             let path = e.path();
@@ -86,6 +86,7 @@ pub fn scan_and_rank(dir: &Path, head_width_cm: f32, ear_height_cm: f32) -> Vec<
 
 /// Return the best-matching SOFA path from a directory, or `None` if the
 /// directory is empty / unreadable.
+#[must_use]
 pub fn best_match(dir: &Path, head_width_cm: f32, ear_height_cm: f32) -> Option<PathBuf> {
     scan_and_rank(dir, head_width_cm, ear_height_cm)
         .into_iter()
@@ -249,8 +250,7 @@ mod tests {
         for w in scores.windows(2) {
             assert!(
                 w[0] >= w[1],
-                "Scores should be non-increasing: {:?}",
-                scores
+                "Scores should be non-increasing: {scores:?}"
             );
         }
 

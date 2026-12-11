@@ -73,7 +73,7 @@ fn finish_with_bound(plugin: &mut dyn Plugin) -> Vec<f32> {
             assert!(call <= snapshot);
             assert_eq!(bound(plugin), 1, "completed stream has one terminal call");
             let (samples, complete) = drain_once(plugin, capacity);
-            assert!(samples.is_empty());
+            assert_eq!(samples, [] as [f32; 0]);
             assert!(complete);
             return output;
         }
@@ -89,7 +89,7 @@ fn check_case(plugin_type: &str, params: Value, channels: usize, has_tail: bool)
     assert_eq!(bound(plugin.as_ref()), 1, "empty {plugin_type} {params}");
     let capacity = plugin.drain_output_frames_max();
     let (empty, complete) = drain_once(plugin.as_mut(), capacity);
-    assert!(empty.is_empty());
+    assert_eq!(empty, [] as [f32; 0]);
     assert!(complete);
 
     // Empty completion must not prevent the first real input from being accepted.

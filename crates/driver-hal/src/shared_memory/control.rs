@@ -52,6 +52,7 @@ impl SharedAudioBuffer {
     /// Invalidate callbacks retained across a daemon restart.
     ///
     /// Returns false on control-gate contention; callers must not claim readiness.
+    #[must_use]
     pub fn invalidate_config_request(&self) -> bool {
         let h = self.header();
         let Some(_guard) = lock_control(h) else {
@@ -73,6 +74,7 @@ impl SharedAudioBuffer {
     /// Snapshot request and acknowledgement without mixing publications.
     ///
     /// Returns `None` on bounded control-gate contention. Callers retry later.
+    #[must_use]
     pub fn configuration_snapshot(&self) -> Option<ConfigurationSnapshot> {
         let h = self.header();
         let _guard = lock_control(h)?;
@@ -108,6 +110,7 @@ impl SharedAudioBuffer {
     }
 
     /// Publish one identified request or return `None` on gate contention.
+    #[must_use]
     pub fn publish_config_request(&self, config: DriverConfig, source: u32) -> Option<u64> {
         let h = self.header();
         let _guard = lock_control(h)?;
@@ -134,6 +137,7 @@ impl SharedAudioBuffer {
     ///
     /// Returns false for contention, an untracked identity, or a newer request.
     /// A rejected acknowledgement cannot overwrite status or clear notification.
+    #[must_use]
     pub fn acknowledge_config_request(
         &self,
         request_id: u64,
@@ -166,6 +170,7 @@ impl SharedAudioBuffer {
     /// The complete tuple occupies one 64-bit word: scalar bits 0..31,
     /// mute bit 32, and generation bits 33..63. Zero generation is unpublished.
     /// This control-thread operation retries CAS contention without taking a lock.
+    #[must_use]
     pub fn patch_output_volume(
         &self,
         volume: Option<f32>,

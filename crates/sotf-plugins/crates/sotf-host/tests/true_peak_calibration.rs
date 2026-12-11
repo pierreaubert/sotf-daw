@@ -10,7 +10,7 @@ mod reference;
 fn quarter_rate_tone() -> Vec<f32> {
     (0..1024)
         .map(|n| {
-            (0.5 * (std::f64::consts::FRAC_PI_2 * n as f64 + std::f64::consts::FRAC_PI_4).sin())
+            (0.5 * (std::f64::consts::FRAC_PI_2 * f64::from(n) + std::f64::consts::FRAC_PI_4).sin())
                 as f32
         })
         .collect()

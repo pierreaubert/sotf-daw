@@ -256,7 +256,7 @@ fn scheduled_surround_reset_automation_and_drain_do_not_allocate() {
                                     == sotf_host::param_specs::UpdateMode::Realtime)
                     );
                 }
-                let (_, counts) = measure_heap(|| {
+                let ((), counts) = measure_heap(|| {
                     for _ in 0..17 {
                         assert_eq!(
                             reused
@@ -396,7 +396,7 @@ fn every_realtime_surround_control_and_pending_fft_switch_has_no_heap_activity()
                 (parameter.id, changed)
             })
             .collect();
-        assert!(!controls.is_empty());
+        assert_ne!(controls, [] as [(sotf_host::ParameterId, sotf_host::ParameterValue); 0]);
         for (id, changed) in controls {
             for switch in [false, true] {
                 let mut plugin = UpmixerPlugin::try_from_params(params.clone()).unwrap();
@@ -413,7 +413,7 @@ fn every_realtime_surround_control_and_pending_fft_switch_has_no_heap_activity()
                         FRAMES
                     );
                 }
-                let (_, counts) = measure_heap(|| {
+                let ((), counts) = measure_heap(|| {
                     plugin.set_parameter(id.clone(), changed.clone()).unwrap();
                     if switch {
                         assert_eq!(
@@ -741,7 +741,7 @@ fn hot_safety_automation_with_autogain_and_partial_eof_has_no_heap_activity() {
                 let mut output = vec![0.0; 8193 * ch];
                 let mut tail = vec![0.0; p.drain_output_frames_max() * ch];
                 let counts = std::thread::spawn(move || {
-                    let (_, counts) = measure_heap(|| {
+                    let ((), counts) = measure_heap(|| {
                         for _ in 0..2 {
                             assert_eq!(
                                 p.process(&input, &mut output, &ProcessContext::new(rate, 8193))
@@ -799,7 +799,7 @@ fn prepared_host_scalar_queue_and_first_audio_have_no_heap_activity() {
             let input = vec![0.02; 514];
             let mut output = vec![0.0; 514];
             let counts = std::thread::spawn(move || {
-                let (_, counts) = measure_heap(|| {
+                let ((), counts) = measure_heap(|| {
                     host.queue_node_parameter_at(
                         node,
                         owner.clone(),

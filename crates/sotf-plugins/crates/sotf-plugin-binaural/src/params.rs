@@ -4,7 +4,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index↔field mapping (PluginParamDef impl)
+//! - Index↔field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -164,7 +164,7 @@ pub const LAYOUT: PluginLayout = PluginLayout {
 // Serializable Parameter State (PluginParamDef pattern)
 // ============================================================================
 
-/// Binaural plugin parameters for PluginParamDef.
+/// Binaural plugin parameters for `PluginParamDef`.
 ///
 /// All serde defaults are derived from PARAMS — adding a field here with
 /// the correct default function is enough to support old presets that
@@ -330,8 +330,7 @@ mod tests {
             }
             assert!(
                 p.param_value(i).is_some(),
-                "param_value({}) returned None",
-                i
+                "param_value({i}) returned None"
             );
         }
         assert!(

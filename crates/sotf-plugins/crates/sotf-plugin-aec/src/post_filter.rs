@@ -35,7 +35,7 @@ pub struct ResidualEchoSuppressor {
     dtd_echo_power: f32,
     /// Power smoothing factor for DTD (slower than per-bin gain smoothing)
     dtd_alpha: f32,
-    /// DTD threshold: when mic_power > dtd_threshold * echo_power → double-talk
+    /// DTD threshold: when `mic_power` > `dtd_threshold` * `echo_power` → double-talk
     /// 6 dB = power ratio 4.0 gives adequate margin.
     dtd_threshold: f32,
     /// Smoothed fraction of the cancelled echo expected to remain in error.
@@ -89,7 +89,7 @@ impl ResidualEchoSuppressor {
     /// Create a new residual echo suppressor.
     ///
     /// # Arguments
-    /// * `spectrum_size` - Number of frequency bins (fft_size / 2 + 1 or fft_size for complex FFT)
+    /// * `spectrum_size` - Number of frequency bins (`fft_size` / 2 + 1 or `fft_size` for complex FFT)
     /// * `beta` - Over-subtraction factor (default 1.5)
     /// * `g_min` - Spectral floor in linear (default 0.056 ≈ -25 dB)
     #[cfg(test)]
@@ -154,11 +154,11 @@ impl ResidualEchoSuppressor {
         // over-suppress.
         let raw_mic_pwr: f32 = error_spectrum[..self.spectrum_size]
             .iter()
-            .map(|c| c.norm_sqr())
+            .map(realfft::num_complex::Complex::norm_sqr)
             .sum::<f32>();
         let raw_echo_pwr: f32 = echo_estimate_spectrum[..self.spectrum_size]
             .iter()
-            .map(|c| c.norm_sqr())
+            .map(realfft::num_complex::Complex::norm_sqr)
             .sum::<f32>();
         self.dtd_mic_power =
             self.dtd_alpha * self.dtd_mic_power + (1.0 - self.dtd_alpha) * raw_mic_pwr;
@@ -337,7 +337,7 @@ mod tests {
             let error = vec![Complex::new(near + 0.04, 0.0); 33];
             let output = sup.process(&error, &echo);
             let near_in_power = near * near * 33.0;
-            let out_power: f32 = output.iter().map(|x| x.norm_sqr()).sum();
+            let out_power: f32 = output.iter().map(realfft::num_complex::Complex::norm_sqr).sum();
             let loss_db = 10.0 * (near_in_power / out_power.max(1e-20)).log10();
             assert!(
                 loss_db < 3.0,

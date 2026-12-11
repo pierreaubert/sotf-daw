@@ -40,7 +40,7 @@ const FRAME_CANARY_F64: f64 = 12_345_678.75;
 
 fn guarded_f32_channel(samples: &[f32]) -> Vec<f32> {
     let mut guarded = vec![FRAME_CANARY; samples.len() + 2];
-    guarded[1..samples.len() + 1].copy_from_slice(samples);
+    guarded[1..=samples.len()].copy_from_slice(samples);
     guarded
 }
 
@@ -91,7 +91,7 @@ unsafe extern "C" fn param_event_at(
     let events = unsafe { (*list).ctx.cast::<&[clap_event_param_value]>().read() };
     events
         .get(index as usize)
-        .map_or(std::ptr::null(), |event| &event.header)
+        .map_or(std::ptr::null(), |event| &raw const event.header)
 }
 
 fn set_bool_param(plugin: *const clap_plugin, name: &str, value: f64) -> f64 {
@@ -135,17 +135,17 @@ fn set_bool_param(plugin: *const clap_plugin, name: &str, value: f64) -> f64 {
         let events = [event];
         let mut event_slice: &[clap_event_param_value] = &events;
         let event_list = clap_input_events {
-            ctx: (&mut event_slice as *mut &[clap_event_param_value]).cast(),
+            ctx: (&raw mut event_slice).cast(),
             size: Some(param_event_count),
             get: Some(param_event_at),
         };
-        ((*params).flush.unwrap())(plugin, &event_list, std::ptr::null());
+        ((*params).flush.unwrap())(plugin, &raw const event_list, std::ptr::null());
 
         let mut applied = f64::NAN;
         assert!((*params).get_value.unwrap()(
             plugin,
             parameter_id,
-            &mut applied
+            &raw mut applied
         ));
         applied
     }
@@ -160,7 +160,7 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
 
     let host = test_host();
     // SAFETY: the boxed host stays alive for the wrapper and its callbacks.
-    let wrapper = unsafe { nih_plug::wrapper::clap::Wrapper::<AmbisonicsWrapper>::new(&*host) };
+    let wrapper = unsafe { nih_plug::wrapper::clap::Wrapper::<AmbisonicsWrapper>::new(&raw const *host) };
     let plugin = wrapper.clap_plugin.as_ptr();
     // SAFETY: invoke the actual generated CLAP lifecycle callbacks in host order.
     unsafe {
@@ -179,7 +179,7 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
         assert_eq!((*configs).count.unwrap()(plugin) as usize, LAYOUTS);
         for index in 0..LAYOUTS {
             let mut config: clap_audio_ports_config = std::mem::zeroed();
-            assert!((*configs).get.unwrap()(plugin, index as u32, &mut config));
+            assert!((*configs).get.unwrap()(plugin, index as u32, &raw mut config));
             let order = index / 6 + 1;
             let target = index % 6;
             assert_eq!(config.id, index as u32);
@@ -203,8 +203,8 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
 
             let mut input_info: clap_audio_port_info = std::mem::zeroed();
             let mut output_info: clap_audio_port_info = std::mem::zeroed();
-            assert!((*ports).get.unwrap()(plugin, 0, true, &mut input_info));
-            assert!((*ports).get.unwrap()(plugin, 0, false, &mut output_info));
+            assert!((*ports).get.unwrap()(plugin, 0, true, &raw mut input_info));
+            assert!((*ports).get.unwrap()(plugin, 0, false, &raw mut output_info));
             assert_eq!(input_info.channel_count as usize, (order + 1).pow(2));
             assert_eq!(output_info.channel_count, config.main_output_channel_count);
             assert_eq!(
@@ -221,7 +221,7 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
                 plugin,
                 true,
                 0,
-                &mut ambisonic_config
+                &raw mut ambisonic_config
             ));
             assert_eq!(ambisonic_config.ordering, CLAP_AMBISONIC_ORDERING_ACN);
             assert_eq!(
@@ -232,7 +232,7 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
                 plugin,
                 false,
                 0,
-                &mut ambisonic_config
+                &raw mut ambisonic_config
             ));
 
             let mut channel_map = [0_u8; 16];
@@ -278,13 +278,13 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
                 .collect()
         })
         .collect();
-    let mut reference_channels = input.to_vec();
+    let mut reference_channels = input.clone();
     reference_channels.resize_with(input_channels.max(output_channels), || vec![0.0; FRAMES]);
     let mut reference_buffer = Buffer::default();
     // SAFETY: channel vectors are disjoint, equal length, and live through processing.
     unsafe {
         reference_buffer.set_slices(FRAMES, |slices| {
-            slices.extend(reference_channels.iter_mut().map(Vec::as_mut_slice))
+            slices.extend(reference_channels.iter_mut().map(Vec::as_mut_slice));
         });
     }
     let mut auxiliary = AuxiliaryBuffers {
@@ -326,7 +326,7 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
         .collect();
     output
         .iter_mut()
-        .for_each(|channel| channel[1..FRAMES + 1].fill(-0.875));
+        .for_each(|channel| channel[1..=FRAMES].fill(-0.875));
     // Keep extra host storage behind the advertised output width. A callback that writes using a
     // stale or unnegotiated wider layout must leave these channel canaries untouched.
     let mut extra_output_channels = vec![vec![CHANNEL_CANARY; FRAMES + 2]; 4];
@@ -353,15 +353,15 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
         steady_time: -1,
         frames_count: FRAMES as u32,
         transport: std::ptr::null(),
-        audio_inputs: &input_bus,
-        audio_outputs: &mut output_bus,
+        audio_inputs: &raw const input_bus,
+        audio_outputs: &raw mut output_bus,
         audio_inputs_count: 1,
         audio_outputs_count: 1,
         in_events: std::ptr::null(),
         out_events: std::ptr::null(),
     };
     // SAFETY: all channel data and pointer arrays remain live through the synchronous callback.
-    let status = unsafe { ((*plugin).process.unwrap())(plugin, &process) };
+    let status = unsafe { ((*plugin).process.unwrap())(plugin, &raw const process) };
     assert_ne!(status, CLAP_PROCESS_ERROR);
     assert_frame_canaries(&input_storage, FRAMES);
     assert_frame_canaries(&output, FRAMES);
@@ -369,7 +369,7 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
         input_storage
             .iter()
             .zip(&input)
-            .all(|(guarded, source)| guarded[1..FRAMES + 1] == source[..])
+            .all(|(guarded, source)| guarded[1..=FRAMES] == source[..])
     );
     assert!(
         extra_output_channels
@@ -379,7 +379,7 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
     );
     for (channel, samples) in output.iter().take(output_channels).enumerate() {
         assert_eq!(
-            &samples[1..FRAMES + 1],
+            &samples[1..=FRAMES],
             reference_buffer.as_slice_immutable()[channel]
         );
     }
@@ -390,16 +390,16 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
     input_bus.data32 = short_ptrs.as_mut_ptr();
     input_bus.channel_count = (input_channels - 1) as u32;
     for channel in &mut output {
-        channel[1..FRAMES + 1].fill(-0.75);
+        channel[1..=FRAMES].fill(-0.75);
     }
     assert_eq!(
-        unsafe { ((*plugin).process.unwrap())(plugin, &process) },
+        unsafe { ((*plugin).process.unwrap())(plugin, &raw const process) },
         CLAP_PROCESS_ERROR
     );
     assert!(
         output
             .iter()
-            .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == 0.0))
+            .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == 0.0))
     );
     assert_frame_canaries(&output, FRAMES);
     assert!(
@@ -416,16 +416,16 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
     input_bus.data32 = surplus_input_ptrs.as_mut_ptr();
     input_bus.channel_count = 65;
     for channel in &mut output {
-        channel[1..FRAMES + 1].fill(-0.625);
+        channel[1..=FRAMES].fill(-0.625);
     }
     assert_eq!(
-        unsafe { ((*plugin).process.unwrap())(plugin, &process) },
+        unsafe { ((*plugin).process.unwrap())(plugin, &raw const process) },
         CLAP_PROCESS_ERROR
     );
     assert!(
         output
             .iter()
-            .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == 0.0))
+            .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == 0.0))
     );
     assert_frame_canaries(&output, FRAMES);
     input_bus.data32 = input_ptrs.as_mut_ptr();
@@ -435,18 +435,18 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
     process.audio_inputs = std::ptr::null();
     process.audio_inputs_count = 0;
     for channel in &mut output {
-        channel[1..FRAMES + 1].fill(-0.5);
+        channel[1..=FRAMES].fill(-0.5);
     }
     assert_eq!(
-        unsafe { ((*plugin).process.unwrap())(plugin, &process) },
+        unsafe { ((*plugin).process.unwrap())(plugin, &raw const process) },
         CLAP_PROCESS_ERROR
     );
     assert!(
         output
             .iter()
-            .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == 0.0))
+            .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == 0.0))
     );
-    process.audio_inputs = &input_bus;
+    process.audio_inputs = &raw const input_bus;
     process.audio_inputs_count = 1;
 
     // An extra host bus is a geometry error even when the primary bus itself is complete.
@@ -461,18 +461,18 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
     process.audio_inputs = two_input_buses.as_ptr();
     process.audio_inputs_count = 2;
     for channel in &mut output {
-        channel[1..FRAMES + 1].fill(-0.4375);
+        channel[1..=FRAMES].fill(-0.4375);
     }
     assert_eq!(
-        unsafe { ((*plugin).process.unwrap())(plugin, &process) },
+        unsafe { ((*plugin).process.unwrap())(plugin, &raw const process) },
         CLAP_PROCESS_ERROR
     );
     assert!(
         output
             .iter()
-            .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == 0.0))
+            .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == 0.0))
     );
-    process.audio_inputs = &input_bus;
+    process.audio_inputs = &raw const input_bus;
     process.audio_inputs_count = 1;
 
     let extra_output_bus = clap_audio_buffer {
@@ -486,37 +486,37 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
     process.audio_outputs = two_output_buses.as_mut_ptr();
     process.audio_outputs_count = 2;
     for channel in &mut output {
-        channel[1..FRAMES + 1].fill(-0.40625);
+        channel[1..=FRAMES].fill(-0.40625);
     }
     assert_eq!(
-        unsafe { ((*plugin).process.unwrap())(plugin, &process) },
+        unsafe { ((*plugin).process.unwrap())(plugin, &raw const process) },
         CLAP_PROCESS_ERROR
     );
     assert!(
         output
             .iter()
-            .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == 0.0))
+            .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == 0.0))
     );
-    process.audio_outputs = &mut output_bus;
+    process.audio_outputs = &raw mut output_bus;
     process.audio_outputs_count = 1;
 
     // Short and surplus output vectors are rejected. Only the declared intersection is silenced;
     // a surplus host channel and frame guard remain unchanged.
     output_bus.channel_count = 11;
     for channel in &mut output {
-        channel[1..FRAMES + 1].fill(-0.375);
+        channel[1..=FRAMES].fill(-0.375);
     }
     assert_eq!(
-        unsafe { ((*plugin).process.unwrap())(plugin, &process) },
+        unsafe { ((*plugin).process.unwrap())(plugin, &raw const process) },
         CLAP_PROCESS_ERROR
     );
     assert!(
         output[..11]
             .iter()
-            .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == 0.0))
+            .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == 0.0))
     );
     assert!(
-        output[11][1..FRAMES + 1]
+        output[11][1..=FRAMES]
             .iter()
             .all(|sample| *sample == -0.375)
     );
@@ -524,16 +524,16 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
 
     output_bus.channel_count = 13;
     for channel in &mut output {
-        channel[1..FRAMES + 1].fill(-0.25);
+        channel[1..=FRAMES].fill(-0.25);
     }
     assert_eq!(
-        unsafe { ((*plugin).process.unwrap())(plugin, &process) },
+        unsafe { ((*plugin).process.unwrap())(plugin, &raw const process) },
         CLAP_PROCESS_ERROR
     );
     assert!(
         output
             .iter()
-            .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == 0.0))
+            .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == 0.0))
     );
     assert!(
         extra_output_channels
@@ -546,33 +546,33 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
     // A missing output bus has nowhere to receive the safe-silence response, but is still rejected
     // without touching the host's retained output storage.
     for channel in &mut output {
-        channel[1..FRAMES + 1].fill(-0.125);
+        channel[1..=FRAMES].fill(-0.125);
     }
     process.audio_outputs = std::ptr::null_mut();
     process.audio_outputs_count = 0;
     assert_eq!(
-        unsafe { ((*plugin).process.unwrap())(plugin, &process) },
+        unsafe { ((*plugin).process.unwrap())(plugin, &raw const process) },
         CLAP_PROCESS_ERROR
     );
     assert!(output.iter().all(|channel| {
-        channel[1..FRAMES + 1]
+        channel[1..=FRAMES]
             .iter()
             .all(|sample| *sample == -0.125)
     }));
-    process.audio_outputs = &mut output_bus;
+    process.audio_outputs = &raw mut output_bus;
     process.audio_outputs_count = 1;
 
     // Oversized frames are rejected without reading or writing past the negotiated capacity.
     process.frames_count = (FRAMES + 1) as u32;
     for channel in &mut output {
-        channel[1..FRAMES + 1].fill(-0.0625);
+        channel[1..=FRAMES].fill(-0.0625);
     }
     assert_eq!(
-        unsafe { ((*plugin).process.unwrap())(plugin, &process) },
+        unsafe { ((*plugin).process.unwrap())(plugin, &raw const process) },
         CLAP_PROCESS_ERROR
     );
     assert!(output.iter().all(|channel| {
-        channel[1..FRAMES + 1]
+        channel[1..=FRAMES]
             .iter()
             .all(|sample| *sample == -0.0625)
             && channel[FRAMES + 1] == FRAME_CANARY
@@ -585,10 +585,10 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
     let mut output64: Vec<Vec<f64>> = vec![vec![FRAME_CANARY_F64; FRAMES + 2]; output_channels];
     input64
         .iter_mut()
-        .for_each(|channel| channel[1..FRAMES + 1].fill(0.125));
+        .for_each(|channel| channel[1..=FRAMES].fill(0.125));
     output64
         .iter_mut()
-        .for_each(|channel| channel[1..FRAMES + 1].fill(-9.25));
+        .for_each(|channel| channel[1..=FRAMES].fill(-9.25));
     let mut input64_ptrs: Vec<*mut f64> = input64
         .iter_mut()
         .map(|channel| unsafe { channel.as_mut_ptr().add(1) })
@@ -614,30 +614,30 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
     input_bus.data32 = input_ptrs.as_mut_ptr();
     input_bus.channel_count = input_channels as u32;
     for channel in &mut output {
-        channel[1..FRAMES + 1].fill(-0.625);
+        channel[1..=FRAMES].fill(-0.625);
     }
-    process.audio_inputs = &f64_input_bus;
-    process.audio_outputs = &mut output_bus;
+    process.audio_inputs = &raw const f64_input_bus;
+    process.audio_outputs = &raw mut output_bus;
     assert_eq!(
-        unsafe { ((*plugin).process.unwrap())(plugin, &process) },
+        unsafe { ((*plugin).process.unwrap())(plugin, &raw const process) },
         CLAP_PROCESS_ERROR
     );
     assert!(output.iter().all(|channel| {
-        channel[1..FRAMES + 1]
+        channel[1..=FRAMES]
             .iter()
             .all(|sample| *sample == -0.625)
     }));
     assert_frame_canaries(&output, FRAMES);
-    process.audio_inputs = &input_bus;
-    process.audio_outputs = &mut f64_output_bus;
+    process.audio_inputs = &raw const input_bus;
+    process.audio_outputs = &raw mut f64_output_bus;
     assert_eq!(
-        unsafe { ((*plugin).process.unwrap())(plugin, &process) },
+        unsafe { ((*plugin).process.unwrap())(plugin, &raw const process) },
         CLAP_PROCESS_ERROR
     );
     assert!(
         output64
             .iter()
-            .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == -9.25))
+            .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == -9.25))
     );
     assert!(
         input64
@@ -663,7 +663,7 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
 fn clap_unequal_width_primary_ports_do_not_advertise_in_place_pairing() {
     let host = test_host();
     // SAFETY: the boxed host stays alive for the wrapper and its callbacks.
-    let wrapper = unsafe { nih_plug::wrapper::clap::Wrapper::<AmbisonicsWrapper>::new(&*host) };
+    let wrapper = unsafe { nih_plug::wrapper::clap::Wrapper::<AmbisonicsWrapper>::new(&raw const *host) };
     let plugin = wrapper.clap_plugin.as_ptr();
 
     // SAFETY: initialization and extension queries use the live wrapper.
@@ -698,7 +698,7 @@ fn clap_layout_selection_is_rejected_until_deactivated() {
 
     let host = test_host();
     // SAFETY: the boxed host stays alive for the wrapper and its callbacks.
-    let wrapper = unsafe { nih_plug::wrapper::clap::Wrapper::<AmbisonicsWrapper>::new(&*host) };
+    let wrapper = unsafe { nih_plug::wrapper::clap::Wrapper::<AmbisonicsWrapper>::new(&raw const *host) };
     let plugin = wrapper.clap_plugin.as_ptr();
 
     // SAFETY: lifecycle and extension callbacks follow CLAP's host call order.
@@ -715,8 +715,8 @@ fn clap_layout_selection_is_rejected_until_deactivated() {
         ));
         let mut input: clap_audio_port_info = std::mem::zeroed();
         let mut output: clap_audio_port_info = std::mem::zeroed();
-        assert!((*ports).get.unwrap()(plugin, 0, true, &mut input));
-        assert!((*ports).get.unwrap()(plugin, 0, false, &mut output));
+        assert!((*ports).get.unwrap()(plugin, 0, true, &raw mut input));
+        assert!((*ports).get.unwrap()(plugin, 0, false, &raw mut output));
         assert_eq!(input.channel_count, 64);
         assert_eq!(output.channel_count, 12);
 
@@ -732,8 +732,8 @@ fn clap_layout_selection_is_rejected_until_deactivated() {
         // newly selected configuration must be able to activate again.
         ((*plugin).deactivate.unwrap())(plugin);
         assert!((*configs).select.unwrap()(plugin, ORDER_ONE_51));
-        assert!((*ports).get.unwrap()(plugin, 0, true, &mut input));
-        assert!((*ports).get.unwrap()(plugin, 0, false, &mut output));
+        assert!((*ports).get.unwrap()(plugin, 0, true, &raw mut input));
+        assert!((*ports).get.unwrap()(plugin, 0, false, &raw mut output));
         assert_eq!(input.channel_count, 4);
         assert_eq!(output.channel_count, 6);
         assert!(((*plugin).activate.unwrap())(
@@ -754,9 +754,9 @@ fn malformed_clap_callback_does_not_advance_ambisonics_state() {
     let control_host = test_host();
     // SAFETY: each boxed host stays alive for its wrapper and every callback below.
     let subject =
-        unsafe { nih_plug::wrapper::clap::Wrapper::<AmbisonicsWrapper>::new(&*subject_host) };
+        unsafe { nih_plug::wrapper::clap::Wrapper::<AmbisonicsWrapper>::new(&raw const *subject_host) };
     let control =
-        unsafe { nih_plug::wrapper::clap::Wrapper::<AmbisonicsWrapper>::new(&*control_host) };
+        unsafe { nih_plug::wrapper::clap::Wrapper::<AmbisonicsWrapper>::new(&raw const *control_host) };
     let subject_plugin = subject.clap_plugin.as_ptr();
     let control_plugin = control.clap_plugin.as_ptr();
 
@@ -848,8 +848,8 @@ fn malformed_clap_callback_does_not_advance_ambisonics_state() {
         steady_time: -1,
         frames_count: FRAMES as u32,
         transport: std::ptr::null(),
-        audio_inputs: &subject_input_bus,
-        audio_outputs: &mut subject_output_bus,
+        audio_inputs: &raw const subject_input_bus,
+        audio_outputs: &raw mut subject_output_bus,
         audio_inputs_count: 1,
         audio_outputs_count: 1,
         in_events: std::ptr::null(),
@@ -859,8 +859,8 @@ fn malformed_clap_callback_does_not_advance_ambisonics_state() {
         steady_time: -1,
         frames_count: FRAMES as u32,
         transport: std::ptr::null(),
-        audio_inputs: &control_input_bus,
-        audio_outputs: &mut control_output_bus,
+        audio_inputs: &raw const control_input_bus,
+        audio_outputs: &raw mut control_output_bus,
         audio_inputs_count: 1,
         audio_outputs_count: 1,
         in_events: std::ptr::null(),
@@ -870,11 +870,11 @@ fn malformed_clap_callback_does_not_advance_ambisonics_state() {
     // SAFETY: all channel arrays and pointer tables remain alive across synchronous callbacks.
     unsafe {
         assert_ne!(
-            ((*subject_plugin).process.unwrap())(subject_plugin, &subject_process),
+            ((*subject_plugin).process.unwrap())(subject_plugin, &raw const subject_process),
             CLAP_PROCESS_ERROR
         );
         assert_ne!(
-            ((*control_plugin).process.unwrap())(control_plugin, &control_process),
+            ((*control_plugin).process.unwrap())(control_plugin, &raw const control_process),
             CLAP_PROCESS_ERROR
         );
 
@@ -882,28 +882,28 @@ fn malformed_clap_callback_does_not_advance_ambisonics_state() {
             channel_count: (INPUT_CHANNELS - 1) as u32,
             ..subject_input_bus
         };
-        subject_process.audio_inputs = &short_input_bus;
+        subject_process.audio_inputs = &raw const short_input_bus;
         for channel in &mut subject_output {
-            channel[1..FRAMES + 1].fill(-0.5);
+            channel[1..=FRAMES].fill(-0.5);
         }
         assert_eq!(
-            ((*subject_plugin).process.unwrap())(subject_plugin, &subject_process),
+            ((*subject_plugin).process.unwrap())(subject_plugin, &raw const subject_process),
             CLAP_PROCESS_ERROR
         );
         assert!(
             subject_output
                 .iter()
-                .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == 0.0))
+                .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == 0.0))
         );
         assert_frame_canaries(&subject_output, FRAMES);
-        subject_process.audio_inputs = &subject_input_bus;
+        subject_process.audio_inputs = &raw const subject_input_bus;
 
         assert_ne!(
-            ((*subject_plugin).process.unwrap())(subject_plugin, &subject_process),
+            ((*subject_plugin).process.unwrap())(subject_plugin, &raw const subject_process),
             CLAP_PROCESS_ERROR
         );
         assert_ne!(
-            ((*control_plugin).process.unwrap())(control_plugin, &control_process),
+            ((*control_plugin).process.unwrap())(control_plugin, &raw const control_process),
             CLAP_PROCESS_ERROR
         );
     }
@@ -911,21 +911,21 @@ fn malformed_clap_callback_does_not_advance_ambisonics_state() {
         subject_output
             .iter()
             .zip(&control_output)
-            .all(|(subject, control)| subject[1..FRAMES + 1] == control[1..FRAMES + 1])
+            .all(|(subject, control)| subject[1..=FRAMES] == control[1..=FRAMES])
     );
 
     let previous_output: Vec<Vec<f32>> = control_output
         .iter()
-        .map(|channel| channel[1..FRAMES + 1].to_vec())
+        .map(|channel| channel[1..=FRAMES].to_vec())
         .collect();
     for channel in &mut control_output {
-        channel[1..FRAMES + 1].fill(-0.5);
+        channel[1..=FRAMES].fill(-0.5);
     }
     // A valid extra block is a positive sensitivity control: dual-band crossover history must
     // affect the following output, proving this fixture can observe processing-state advances.
     unsafe {
         assert_ne!(
-            ((*control_plugin).process.unwrap())(control_plugin, &control_process),
+            ((*control_plugin).process.unwrap())(control_plugin, &raw const control_process),
             CLAP_PROCESS_ERROR
         );
     }
@@ -933,7 +933,7 @@ fn malformed_clap_callback_does_not_advance_ambisonics_state() {
         control_output
             .iter()
             .zip(&previous_output)
-            .any(|(actual, previous)| actual[1..FRAMES + 1] != previous[..])
+            .any(|(actual, previous)| actual[1..=FRAMES] != previous[..])
     );
 
     // SAFETY: stop/deactivate follow the successful start/activate lifecycle.
@@ -966,7 +966,7 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
     unsafe {
         let mut pointer = std::ptr::null_mut();
         assert_eq!(
-            wrapper.query_interface(&<dyn IAudioProcessor>::IID, &mut pointer),
+            wrapper.query_interface(&<dyn IAudioProcessor>::IID, &raw mut pointer),
             kResultOk
         );
         let processor = VstPtr::<dyn IAudioProcessor>::owned(pointer.cast()).unwrap();
@@ -975,17 +975,17 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
         let mut input_arrangement = INPUT_MASK;
         let mut output_arrangement = OUTPUT_MASK;
         assert_eq!(
-            processor.set_bus_arrangements(&mut input_arrangement, 1, &mut output_arrangement, 1,),
+            processor.set_bus_arrangements(&raw mut input_arrangement, 1, &raw mut output_arrangement, 1,),
             kResultOk
         );
         let mut negotiated = 0;
         assert_eq!(
-            processor.get_bus_arrangement(BusDirections::kInput as i32, 0, &mut negotiated,),
+            processor.get_bus_arrangement(BusDirections::kInput as i32, 0, &raw mut negotiated,),
             kResultOk
         );
         assert_eq!(negotiated, INPUT_MASK);
         assert_eq!(
-            processor.get_bus_arrangement(BusDirections::kOutput as i32, 0, &mut negotiated,),
+            processor.get_bus_arrangement(BusDirections::kOutput as i32, 0, &raw mut negotiated,),
             kResultOk
         );
         assert_eq!(negotiated, OUTPUT_MASK);
@@ -1005,7 +1005,7 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
             sample_rate: 48_000.0,
         };
         assert_eq!(
-            processor.setup_processing(&rejected_f64_setup),
+            processor.setup_processing(&raw const rejected_f64_setup),
             kResultFalse
         );
 
@@ -1015,7 +1015,7 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
             max_samples_per_block: FRAMES as i32,
             sample_rate: 48_000.0,
         };
-        assert_eq!(processor.setup_processing(&setup), kResultOk);
+        assert_eq!(processor.setup_processing(&raw const setup), kResultOk);
         assert_eq!(component.set_active(1), kResultOk);
         assert_eq!(processor.set_processing(1), kResultOk);
 
@@ -1039,7 +1039,7 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
         let mut reference_buffer = Buffer::default();
         // SAFETY: channel vectors are disjoint, equal length, and live through processing.
         reference_buffer.set_slices(FRAMES, |slices| {
-            slices.extend(reference_channels.iter_mut().map(Vec::as_mut_slice))
+            slices.extend(reference_channels.iter_mut().map(Vec::as_mut_slice));
         });
         let mut auxiliary = AuxiliaryBuffers {
             inputs: &mut [],
@@ -1069,7 +1069,7 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
             .collect();
         output
             .iter_mut()
-            .for_each(|channel| channel[1..FRAMES + 1].fill(-0.8125));
+            .for_each(|channel| channel[1..=FRAMES].fill(-0.8125));
         let mut overflow_output = vec![vec![CHANNEL_CANARY; FRAMES + 2]; 1];
         let mut output_ptrs: Vec<*mut c_void> = output
             .iter_mut()
@@ -1092,22 +1092,22 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
             num_samples: FRAMES as i32,
             num_inputs: 1,
             num_outputs: 1,
-            inputs: &mut input_bus,
-            outputs: &mut output_bus,
+            inputs: &raw mut input_bus,
+            outputs: &raw mut output_bus,
             input_param_changes: std::mem::zeroed(),
             output_param_changes: std::mem::zeroed(),
             input_events: std::mem::zeroed(),
             output_events: std::mem::zeroed(),
             context: std::ptr::null_mut(),
         };
-        assert_eq!(processor.process(&mut data), kResultOk);
+        assert_eq!(processor.process(&raw mut data), kResultOk);
         assert_frame_canaries(&input_storage, FRAMES);
         assert_frame_canaries(&output, FRAMES);
         assert!(
             input_storage
                 .iter()
                 .zip(&input)
-                .all(|(guarded, source)| guarded[1..FRAMES + 1] == source[..])
+                .all(|(guarded, source)| guarded[1..=FRAMES] == source[..])
         );
         assert!(
             overflow_output
@@ -1118,7 +1118,7 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
         for (bus_channel, samples) in output.iter().take(output_channels).enumerate() {
             // `process_with_api(Vst3)` already writes bus order into the reference buffer.
             assert_eq!(
-                &samples[1..FRAMES + 1],
+                &samples[1..=FRAMES],
                 reference_buffer.as_slice_immutable()[bus_channel]
             );
         }
@@ -1127,13 +1127,13 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
         // or non-negotiated ACN vector. Supplied f32 outputs are safely silenced.
         input_bus.num_channels = (input_channels - 1) as i32;
         for channel in &mut output {
-            channel[1..FRAMES + 1].fill(-0.625);
+            channel[1..=FRAMES].fill(-0.625);
         }
-        assert_eq!(processor.process(&mut data), kResultFalse);
+        assert_eq!(processor.process(&raw mut data), kResultFalse);
         assert!(
             output
                 .iter()
-                .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == 0.0))
+                .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == 0.0))
         );
         assert_frame_canaries(&output, FRAMES);
 
@@ -1142,13 +1142,13 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
         input_bus.buffers = surplus_input_ptrs.as_mut_ptr();
         input_bus.num_channels = (input_channels + 1) as i32;
         for channel in &mut output {
-            channel[1..FRAMES + 1].fill(-0.5);
+            channel[1..=FRAMES].fill(-0.5);
         }
-        assert_eq!(processor.process(&mut data), kResultFalse);
+        assert_eq!(processor.process(&raw mut data), kResultFalse);
         assert!(
             output
                 .iter()
-                .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == 0.0))
+                .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == 0.0))
         );
         assert!(
             overflow_output
@@ -1164,15 +1164,15 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
         data.inputs = std::ptr::null_mut();
         data.num_inputs = 0;
         for channel in &mut output {
-            channel[1..FRAMES + 1].fill(-0.375);
+            channel[1..=FRAMES].fill(-0.375);
         }
-        assert_eq!(processor.process(&mut data), kResultFalse);
+        assert_eq!(processor.process(&raw mut data), kResultFalse);
         assert!(
             output
                 .iter()
-                .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == 0.0))
+                .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == 0.0))
         );
-        data.inputs = &mut input_bus;
+        data.inputs = &raw mut input_bus;
         data.num_inputs = 1;
 
         // Extra input/output bus entries are rejected by count before a pointer from either extra
@@ -1192,15 +1192,15 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
         data.inputs = two_input_buses.as_mut_ptr();
         data.num_inputs = 2;
         for channel in &mut output {
-            channel[1..FRAMES + 1].fill(-0.4375);
+            channel[1..=FRAMES].fill(-0.4375);
         }
-        assert_eq!(processor.process(&mut data), kResultFalse);
+        assert_eq!(processor.process(&raw mut data), kResultFalse);
         assert!(
             output
                 .iter()
-                .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == 0.0))
+                .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == 0.0))
         );
-        data.inputs = &mut input_bus;
+        data.inputs = &raw mut input_bus;
         data.num_inputs = 1;
 
         let mut two_output_buses = [
@@ -1218,29 +1218,29 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
         data.outputs = two_output_buses.as_mut_ptr();
         data.num_outputs = 2;
         for channel in &mut output {
-            channel[1..FRAMES + 1].fill(-0.40625);
+            channel[1..=FRAMES].fill(-0.40625);
         }
-        assert_eq!(processor.process(&mut data), kResultFalse);
+        assert_eq!(processor.process(&raw mut data), kResultFalse);
         assert!(
             output
                 .iter()
-                .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == 0.0))
+                .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == 0.0))
         );
-        data.outputs = &mut output_bus;
+        data.outputs = &raw mut output_bus;
         data.num_outputs = 1;
 
         data.outputs = std::ptr::null_mut();
         data.num_outputs = 0;
         for channel in &mut output {
-            channel[1..FRAMES + 1].fill(-0.25);
+            channel[1..=FRAMES].fill(-0.25);
         }
-        assert_eq!(processor.process(&mut data), kResultFalse);
+        assert_eq!(processor.process(&raw mut data), kResultFalse);
         assert!(
             output
                 .iter()
-                .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == -0.25))
+                .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == -0.25))
         );
-        data.outputs = &mut output_bus;
+        data.outputs = &raw mut output_bus;
         data.num_outputs = 1;
 
         // Short output widths are rejected and only the delivered negotiated intersection is
@@ -1248,16 +1248,16 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
         output_bus.num_channels = (output_channels - 1) as i32;
         assert_eq!(std::hint::black_box(output_bus.num_channels), 15);
         for channel in &mut output {
-            channel[1..FRAMES + 1].fill(-0.125);
+            channel[1..=FRAMES].fill(-0.125);
         }
-        assert_eq!(processor.process(&mut data), kResultFalse);
+        assert_eq!(processor.process(&raw mut data), kResultFalse);
         assert!(
             output[..output_channels - 1]
                 .iter()
-                .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == 0.0))
+                .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == 0.0))
         );
         assert!(
-            output[output_channels - 1][1..FRAMES + 1]
+            output[output_channels - 1][1..=FRAMES]
                 .iter()
                 .all(|sample| *sample == -0.125)
         );
@@ -1266,13 +1266,13 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
         output_bus.num_channels = (output_channels + 1) as i32;
         assert_eq!(std::hint::black_box(output_bus.num_channels), 17);
         for channel in &mut output {
-            channel[1..FRAMES + 1].fill(-0.0625);
+            channel[1..=FRAMES].fill(-0.0625);
         }
-        assert_eq!(processor.process(&mut data), kResultFalse);
+        assert_eq!(processor.process(&raw mut data), kResultFalse);
         assert!(
             output
                 .iter()
-                .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == 0.0))
+                .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == 0.0))
         );
         assert!(
             overflow_output
@@ -1287,11 +1287,11 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
         // write reaches the trailing canary, even though that storage follows the sample array.
         data.num_samples = (FRAMES + 1) as i32;
         for channel in &mut output {
-            channel[1..FRAMES + 1].fill(0.03125);
+            channel[1..=FRAMES].fill(0.03125);
         }
-        assert_eq!(processor.process(&mut data), kResultFalse);
+        assert_eq!(processor.process(&raw mut data), kResultFalse);
         assert!(output.iter().all(|channel| {
-            channel[1..FRAMES + 1]
+            channel[1..=FRAMES]
                 .iter()
                 .all(|sample| *sample == 0.03125)
                 && channel[FRAMES + 1] == FRAME_CANARY
@@ -1302,10 +1302,10 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
         let mut output64 = vec![vec![FRAME_CANARY_F64; FRAMES + 2]; output_channels];
         input64
             .iter_mut()
-            .for_each(|channel| channel[1..FRAMES + 1].fill(0.125));
+            .for_each(|channel| channel[1..=FRAMES].fill(0.125));
         output64
             .iter_mut()
-            .for_each(|channel| channel[1..FRAMES + 1].fill(-9.5));
+            .for_each(|channel| channel[1..=FRAMES].fill(-9.5));
         let mut input64_ptrs: Vec<*mut c_void> = input64
             .iter_mut()
             .map(|channel| channel.as_mut_ptr().add(1).cast())
@@ -1330,19 +1330,19 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
             num_samples: FRAMES as i32,
             num_inputs: 1,
             num_outputs: 1,
-            inputs: &mut f64_input_bus,
-            outputs: &mut f64_output_bus,
+            inputs: &raw mut f64_input_bus,
+            outputs: &raw mut f64_output_bus,
             input_param_changes: std::mem::zeroed(),
             output_param_changes: std::mem::zeroed(),
             input_events: std::mem::zeroed(),
             output_events: std::mem::zeroed(),
             context: std::ptr::null_mut(),
         };
-        assert_eq!(processor.process(&mut f64_data), kResultFalse);
+        assert_eq!(processor.process(&raw mut f64_data), kResultFalse);
         assert!(
             output64
                 .iter()
-                .all(|channel| channel[1..FRAMES + 1].iter().all(|sample| *sample == -9.5))
+                .all(|channel| channel[1..=FRAMES].iter().all(|sample| *sample == -9.5))
         );
         assert!(
             input64

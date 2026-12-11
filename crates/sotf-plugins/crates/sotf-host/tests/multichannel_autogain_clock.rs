@@ -93,14 +93,14 @@ fn fold(output: &[f32], channels: usize, config: &SpeakerConfig) -> Vec<f32> {
     if uncorr_l > 1e-24 {
         if raw_l > uncorr_l * 1e-6 {
             let scale = (uncorr_l / raw_l).sqrt() as f32;
-            for frame in buf.chunks_exact_mut(2) {
+            for frame in buf.as_chunks_mut::<2>().0 {
                 frame[0] *= scale;
             }
         } else if dom_l.is_some() {
             let dp = dom_power(dom_l);
             if dp > 1e-24 {
                 let scale = (uncorr_l / dp).sqrt() as f32;
-                for (f, frame) in buf.chunks_exact_mut(2).enumerate() {
+                for (f, frame) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {
                     frame[0] = output[f * channels + dom_l.unwrap()] * scale;
                 }
             }
@@ -109,14 +109,14 @@ fn fold(output: &[f32], channels: usize, config: &SpeakerConfig) -> Vec<f32> {
     if uncorr_r > 1e-24 {
         if raw_r > uncorr_r * 1e-6 {
             let scale = (uncorr_r / raw_r).sqrt() as f32;
-            for frame in buf.chunks_exact_mut(2) {
+            for frame in buf.as_chunks_mut::<2>().0 {
                 frame[1] *= scale;
             }
         } else if dom_r.is_some() {
             let dp = dom_power(dom_r);
             if dp > 1e-24 {
                 let scale = (uncorr_r / dp).sqrt() as f32;
-                for (f, frame) in buf.chunks_exact_mut(2).enumerate() {
+                for (f, frame) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {
                     frame[1] = output[f * channels + dom_r.unwrap()] * scale;
                 }
             }

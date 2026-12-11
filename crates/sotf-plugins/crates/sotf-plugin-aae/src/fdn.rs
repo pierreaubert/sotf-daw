@@ -23,7 +23,7 @@ use lfo::Modulator;
 /// Number of delay lines in the FDN.
 pub const FDN_SIZE: usize = 8;
 
-/// Base delay lengths in samples at 48 kHz, room_size=1.0.
+/// Base delay lengths in samples at 48 kHz, `room_size=1.0`.
 /// All prime to maximize echo density and minimize repetition patterns.
 const BASE_DELAYS_48K: [usize; FDN_SIZE] = [1553, 1907, 2311, 2719, 3187, 3557, 4001, 4507];
 const MAX_ROOM_SIZE: f32 = 3.0;
@@ -59,7 +59,7 @@ const MOD_FREQUENCIES: [f64; FDN_SIZE] = [0.07, 0.11, 0.13, 0.17, 0.19, 0.23, 0.
 pub struct Fdn {
     delay_lines: [DelayLine; FDN_SIZE],
     tone_filters: [ToneFilter; FDN_SIZE],
-    /// Current delay lengths in samples (scaled by room_size and sample_rate)
+    /// Current delay lengths in samples (scaled by `room_size` and `sample_rate`)
     delay_lengths: [usize; FDN_SIZE],
     previous_delay_lengths: [usize; FDN_SIZE],
     /// Latest room target waits for the active two-head fade to finish.
@@ -90,8 +90,8 @@ impl Fdn {
     /// - `sample_rate`: audio sample rate
     /// - `room_size`: scales delay lengths (0.2–3.0, default 1.0)
     /// - `rt60`: mid-frequency reverberation time in seconds
-    /// - `bass_ratio`: RT60_bass / RT60_mid (e.g., 1.2)
-    /// - `treble_ratio`: RT60_treble / RT60_mid (e.g., 0.5)
+    /// - `bass_ratio`: `RT60_bass` / `RT60_mid` (e.g., 1.2)
+    /// - `treble_ratio`: `RT60_treble` / `RT60_mid` (e.g., 0.5)
     /// - `mod_depth`: modulation depth 0.0–1.0 (maps to 0–8 samples)
     /// - `safety_limit_db`: limiter threshold below 0 dBFS
     pub fn new(
@@ -305,6 +305,7 @@ impl Fdn {
         self.delay_transition_remaining = self.delay_transition_samples;
     }
 
+    #[must_use]
     pub fn delay_transition_active(&self) -> bool {
         self.delay_transition_remaining > 0
     }

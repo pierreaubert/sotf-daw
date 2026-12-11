@@ -230,10 +230,7 @@ fn dc_reconstructs_approximately() {
     let sum = low + high;
     assert!(
         (sum - dc).abs() < 0.05,
-        "split bands should reconstruct DC: got {} (low={}, high={})",
-        sum,
-        low,
-        high
+        "split bands should reconstruct DC: got {sum} (low={low}, high={high})"
     );
 }
 
@@ -255,9 +252,7 @@ fn multiband_dc_reconstructs_approximately() {
     }
     assert!(
         (sum - dc).abs() < 0.05,
-        "3-band split should reconstruct DC: got {} expected {}",
-        sum,
-        dc
+        "3-band split should reconstruct DC: got {sum} expected {dc}"
     );
 }
 
@@ -290,9 +285,7 @@ fn band_gain_attenuates_band() {
     let low_gain = output_gain[(frames - 1) * 2].abs();
     assert!(
         low_gain < low_ref * 0.1,
-        "band 0 should be strongly attenuated: ref={} gained={}",
-        low_ref,
-        low_gain
+        "band 0 should be strongly attenuated: ref={low_ref} gained={low_gain}"
     );
 }
 

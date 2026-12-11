@@ -107,8 +107,8 @@ fn adaptive_gsc_matches_direct_f64_equations_across_scales_and_delays() {
                 let mut input: Vec<f32> = (0..2048)
                     .flat_map(|n| {
                         (0..mics).map(move |mic| {
-                            let target = (n as f64 * 0.13).sin() * 0.4;
-                            let interference = (n as f64 * 0.071 + mic as f64 * 1.4).cos() * 0.5;
+                            let target = (f64::from(n) * 0.13).sin() * 0.4;
+                            let interference = (f64::from(n) * 0.071 + mic as f64 * 1.4).cos() * 0.5;
                             ((target + interference) * f64::from(amplitude)) as f32
                         })
                     })

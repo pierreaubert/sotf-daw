@@ -84,7 +84,7 @@ fn main() {
     let args = Args::parse();
 
     if let Err(e) = run_fuzzer(args) {
-        eprintln!("Error: {}", e);
+        eprintln!("Error: {e}");
         std::process::exit(1);
     }
 }

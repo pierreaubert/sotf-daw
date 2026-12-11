@@ -4,7 +4,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index<->field mapping (PluginParamDef impl)
+//! - Index<->field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -59,7 +59,7 @@ pub const PARAMS: &[ParamSpec] = &[
 // UI Layout
 // ============================================================================
 
-/// TransientShaper: idx 0=attack, 1=sustain, 2=sensitivity, 3=output_gain, 4=mix
+/// `TransientShaper`: idx 0=attack, 1=sustain, 2=sensitivity, `3=output_gain`, 4=mix
 ///
 /// Shape, detection sensitivity, output gain, and mix remain directly visible.
 pub const LAYOUT: PluginLayout = PluginLayout {
@@ -124,18 +124,23 @@ fn d_mix() -> f64 {
 
 /// Public default helpers used by `TransientShaperPluginParams` so its serde
 /// defaults come from the same `PARAMS` array used by `PluginParamDef`.
+#[must_use]
 pub fn default_attack() -> f32 {
     d_attack() as f32
 }
+#[must_use]
 pub fn default_sustain() -> f32 {
     d_sustain() as f32
 }
+#[must_use]
 pub fn default_sensitivity_db() -> f32 {
     d_sensitivity() as f32
 }
+#[must_use]
 pub fn default_output_gain_db() -> f32 {
     d_output_gain() as f32
 }
+#[must_use]
 pub fn default_mix() -> f32 {
     d_mix() as f32
 }
@@ -199,8 +204,7 @@ mod tests {
         for i in 0..PARAMS.len() {
             assert!(
                 p.param_value(i).is_some(),
-                "param_value({}) returned None",
-                i
+                "param_value({i}) returned None"
             );
         }
         assert!(

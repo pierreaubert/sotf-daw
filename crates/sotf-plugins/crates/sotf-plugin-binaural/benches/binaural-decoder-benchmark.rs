@@ -38,7 +38,7 @@ fn bench_process_channels(c: &mut Criterion) {
         group.throughput(Throughput::Elements((block_size * channels) as u64));
 
         group.bench_with_input(
-            BenchmarkId::from_parameter(format!("{}ch", channels)),
+            BenchmarkId::from_parameter(format!("{channels}ch")),
             &channels,
             |b, &channels| {
                 let mut decoder = create_decoder(channels, fft_size);
@@ -115,7 +115,7 @@ fn bench_externalization(c: &mut Criterion) {
 
     for &ext_level in &[0.0, 0.5, 1.0] {
         group.bench_with_input(
-            BenchmarkId::from_parameter(format!("{:.1}", ext_level)),
+            BenchmarkId::from_parameter(format!("{ext_level:.1}")),
             &ext_level,
             |b, &ext_level| {
                 let mut decoder = BinauralDecoderPlugin::new(
@@ -167,7 +167,7 @@ fn bench_large_blocks(c: &mut Criterion) {
         group.throughput(Throughput::Elements((block_size * channels) as u64));
 
         group.bench_with_input(
-            BenchmarkId::from_parameter(format!("{}frames", block_size)),
+            BenchmarkId::from_parameter(format!("{block_size}frames")),
             &block_size,
             |b, &block_size| {
                 let mut decoder = create_decoder(channels, fft_size);
@@ -213,8 +213,7 @@ fn bench_head_tracking(c: &mut Criterion) {
     let sofa_path = manifest_dir
         .ancestors()
         .nth(4)
-        .map(|p| p.join("data_cached/org.sofacoustics/mit/kemar_large.sofa"))
-        .unwrap_or_default();
+        .map_or_default(|p| p.join("data_cached/org.sofacoustics/mit/kemar_large.sofa"));
     if !sofa_path.exists() {
         eprintln!(
             "Skipping binaural_head_tracking benchmark: SOFA file not found at {}",
@@ -283,7 +282,7 @@ fn bench_passthrough(c: &mut Criterion) {
         group.throughput(Throughput::Elements((block_size * channels) as u64));
 
         group.bench_with_input(
-            BenchmarkId::from_parameter(format!("{}ch", channels)),
+            BenchmarkId::from_parameter(format!("{channels}ch")),
             &channels,
             |b, &channels| {
                 let mut decoder = create_decoder(channels, fft_size);

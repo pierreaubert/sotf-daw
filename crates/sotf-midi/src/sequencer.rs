@@ -15,6 +15,7 @@ pub struct MidiEvent {
 }
 
 impl MidiEvent {
+    #[must_use]
     pub fn note_on(time_samples: u64, channel: u8, note: u8, velocity: u8) -> Self {
         Self {
             time_samples,
@@ -26,6 +27,7 @@ impl MidiEvent {
         }
     }
 
+    #[must_use]
     pub fn note_off(time_samples: u64, channel: u8, note: u8) -> Self {
         Self {
             time_samples,
@@ -37,6 +39,7 @@ impl MidiEvent {
         }
     }
 
+    #[must_use]
     pub fn cc(time_samples: u64, channel: u8, controller: u8, value: u8) -> Self {
         Self {
             time_samples,
@@ -52,13 +55,14 @@ impl MidiEvent {
 /// A collection of MIDI events (analogous to an audio Clip).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MidiClip {
-    /// Events sorted by time_samples
+    /// Events sorted by `time_samples`
     pub events: Vec<MidiEvent>,
     /// Duration in samples (may extend beyond last event for trailing silence)
     pub duration_samples: u64,
 }
 
 impl MidiClip {
+    #[must_use]
     pub fn new(duration_samples: u64) -> Self {
         Self {
             events: Vec::new(),
@@ -93,6 +97,7 @@ impl MidiClip {
     }
 
     /// Get events in the time range [start, start+length) relative to clip start.
+    #[must_use]
     pub fn events_in_range(&self, start_samples: u64, length_samples: u64) -> Vec<&MidiEvent> {
         self.iter_events_in_range(start_samples, length_samples)
             .collect()
@@ -109,6 +114,7 @@ pub struct MidiRegion {
 }
 
 impl MidiRegion {
+    #[must_use]
     pub fn new(clip: MidiClip, position_samples: u64) -> Self {
         Self {
             clip,
@@ -117,12 +123,14 @@ impl MidiRegion {
     }
 
     /// End position on the timeline in samples.
+    #[must_use]
     pub fn end_samples(&self) -> u64 {
         self.position_samples
             .saturating_add(self.clip.duration_samples)
     }
 
     /// Check if this region overlaps with a given time range.
+    #[must_use]
     pub fn overlaps(&self, start: u64, length: u64) -> bool {
         let region_end = self.end_samples();
         let range_end = start.saturating_add(length);
@@ -131,6 +139,7 @@ impl MidiRegion {
 
     /// Get events from this region that fall within the given timeline range.
     /// Returns events with their time adjusted to be relative to the range start.
+    #[must_use]
     pub fn events_in_timeline_range(
         &self,
         timeline_start: u64,

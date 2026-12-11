@@ -7,6 +7,7 @@ use super::misc::AUTH_TAG_SIZE;
 /// [`encrypted_byte_size_checked`] instead; this function uses non-checked
 /// arithmetic and can wrap on `usize` for very large inputs (notably on
 /// 32-bit targets).
+#[must_use]
 pub const fn encrypted_byte_size(sample_count: usize) -> usize {
     sample_count * 4 + AUTH_TAG_SIZE
 }
@@ -14,6 +15,7 @@ pub const fn encrypted_byte_size(sample_count: usize) -> usize {
 /// Required byte buffer size for encrypting N samples, returning `None` on
 /// overflow. Use this when `sample_count` is attacker-controlled or otherwise
 /// unbounded.
+#[must_use]
 pub const fn encrypted_byte_size_checked(sample_count: usize) -> Option<usize> {
     let Some(samples_bytes) = sample_count.checked_mul(4) else {
         return None;
@@ -22,6 +24,7 @@ pub const fn encrypted_byte_size_checked(sample_count: usize) -> Option<usize> {
 }
 
 /// Required f32 buffer size for storing encrypted data (ceiling division)
+#[must_use]
 pub const fn encrypted_sample_slots(sample_count: usize) -> usize {
     encrypted_byte_size(sample_count).div_ceil(4)
 }
@@ -30,6 +33,7 @@ pub const fn encrypted_sample_slots(sample_count: usize) -> usize {
 ///
 /// This packs the raw bytes into f32 values using native byte order.
 /// The resulting samples are NOT audio data - they're encrypted bytes stored as f32.
+#[must_use]
 pub fn encrypted_to_samples(ciphertext: &[u8]) -> Vec<f32> {
     // Round up to ensure we have space for all bytes
     let sample_count = ciphertext.len().div_ceil(4);

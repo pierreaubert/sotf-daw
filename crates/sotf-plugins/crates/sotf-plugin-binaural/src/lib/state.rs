@@ -31,13 +31,13 @@ impl HrtfState {
     }
 
     pub(super) fn load_full(&self) -> Arc<BinauralState> {
-        Arc::clone(&self.value.lock().unwrap_or_else(|error| error.into_inner()))
+        Arc::clone(&self.value.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
     }
 
     /// Replace a publication and reclaim its old reference off the audio thread.
     pub(super) fn store(&self, value: Arc<BinauralState>) {
         let old = {
-            let mut current = self.value.lock().unwrap_or_else(|error| error.into_inner());
+            let mut current = self.value.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             self.head_generation.store(0, Ordering::Relaxed);
             self.head_epoch.store(0, Ordering::Relaxed);
             std::mem::replace(&mut *current, value)
@@ -53,7 +53,7 @@ impl HrtfState {
         pose: HeadPose,
     ) -> bool {
         let old = {
-            let mut current = self.value.lock().unwrap_or_else(|error| error.into_inner());
+            let mut current = self.value.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             if !requests.accepts_epoch(pose.epoch) {
                 return false;
             }

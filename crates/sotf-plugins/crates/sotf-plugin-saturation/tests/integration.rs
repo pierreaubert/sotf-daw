@@ -475,7 +475,7 @@ fn parameter_roundtrip() {
     for (id, value) in cases {
         plugin.set_parameter(id.clone(), value.clone()).unwrap();
         let read = plugin.get_parameter(&id).expect("parameter should exist");
-        assert_eq!(read, value, "round-trip failed for {}", id);
+        assert_eq!(read, value, "round-trip failed for {id}");
     }
     plugin.initialize(f64::from(SR)).unwrap();
 }

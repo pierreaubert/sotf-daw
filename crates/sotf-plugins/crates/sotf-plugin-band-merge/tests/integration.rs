@@ -136,9 +136,7 @@ fn unity_gains_sum_bands() {
     let last = output[FRAMES - 1];
     assert!(
         (last - expected).abs() < 1e-4,
-        "expected {} got {}",
-        expected,
-        last
+        "expected {expected} got {last}"
     );
 }
 
@@ -191,9 +189,7 @@ fn mute_silences_band() {
     let last = output[frames - 1];
     assert!(
         (last - dc).abs() < 1e-4,
-        "muted band 0 should leave only band 1: expected {} got {}",
-        dc,
-        last
+        "muted band 0 should leave only band 1: expected {dc} got {last}"
     );
 }
 
@@ -216,10 +212,7 @@ fn multi_channel_merge_sums_per_channel() {
         let last = output[(FRAMES - 1) * channels + ch];
         assert!(
             (last - expected).abs() < 1e-4,
-            "channel {}: expected {} got {}",
-            ch,
-            expected,
-            last
+            "channel {ch}: expected {expected} got {last}"
         );
     }
 }

@@ -269,7 +269,7 @@ fn render(
         if next < events.len() && n == events[next].frame {
             let (id, value) = &updates[next];
             let heap = sotf_host::test_utils::measure_heap_activity(|| {
-                plugin.set_parameter(id.clone(), value.clone()).unwrap()
+                plugin.set_parameter(id.clone(), value.clone()).unwrap();
             });
             assert_eq!(heap, (0, 0));
             next += 1;
@@ -617,7 +617,7 @@ fn every_band_can_automate_on_every_source_frame_without_history_overflow_or_hea
                     filters: (0..20)
                         .map(|band| BiquadFilterConfig {
                             filter_type: "peak".into(),
-                            freq: 300.0 + band as f64 * 100.0,
+                            freq: 300.0 + f64::from(band) * 100.0,
                             q: 0.7,
                             db_gain: 0.0,
                             order: 8,

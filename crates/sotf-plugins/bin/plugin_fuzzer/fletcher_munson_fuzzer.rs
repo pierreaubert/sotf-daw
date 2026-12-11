@@ -24,8 +24,7 @@ impl PluginFuzzer for FletcherMunsonFuzzer {
             .expect("Failed to create FletcherMunsonPlugin (LoudnessCompensation Auto)");
 
         let desc = format!(
-            "playback_vol={:.1}dB ref_level={:.1}dB",
-            playback_volume_db, reference_level_db
+            "playback_vol={playback_volume_db:.1}dB ref_level={reference_level_db:.1}dB"
         );
 
         (Box::new(ParametricInPlacePluginAdapter::new(plugin)), desc)

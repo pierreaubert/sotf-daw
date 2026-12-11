@@ -60,7 +60,7 @@ fn legacy_detector(input: &[f32], detector: &mut [f32]) {
         1.0
     };
     let scale = if energy > 1e-20 {
-        (0.5 * (left_energy + right_energy) / energy).sqrt()
+        (f32::midpoint(left_energy, right_energy) / energy).sqrt()
     } else {
         0.0
     };

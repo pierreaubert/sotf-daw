@@ -1,4 +1,4 @@
-//! Source-clock, delayed-reference and lifecycle oracles independent of AutoGain internals.
+//! Source-clock, delayed-reference and lifecycle oracles independent of `AutoGain` internals.
 // Rust guideline compliant 2026-02-21
 use crate::{UpmixerPlugin, UpmixerPluginParams};
 use rustfft::num_complex::Complex;

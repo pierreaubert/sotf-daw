@@ -42,7 +42,7 @@ fn stereo_tone(frames: usize, amplitude: f32, frequency: f64, opposite_phase: bo
     (0..frames)
         .flat_map(|frame| {
             let phase = std::f64::consts::TAU * frequency * frame as f64 / f64::from(RATE);
-            let sample = (amplitude as f64 * phase.sin()) as f32;
+            let sample = (f64::from(amplitude) * phase.sin()) as f32;
             [sample, if opposite_phase { -sample } else { sample }]
         })
         .collect()
@@ -85,7 +85,7 @@ fn uniform_multichannel_tone(
     (0..frames)
         .flat_map(|frame| {
             let phase = std::f64::consts::TAU * frequency * frame as f64 / f64::from(sample_rate);
-            let sample = (amplitude as f64 * phase.sin()) as f32;
+            let sample = (f64::from(amplitude) * phase.sin()) as f32;
             std::iter::repeat_n(sample, channels)
         })
         .collect()

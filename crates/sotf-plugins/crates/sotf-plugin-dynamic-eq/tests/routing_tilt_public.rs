@@ -11,7 +11,7 @@ use sotf_plugin_dynamic_eq::{DynamicEqPlugin, DynamicEqPluginParams};
 fn make_tone(frequency: f64, sample_rate: u32, frames: usize, amplitude: f64) -> Vec<f32> {
     (0..frames)
         .map(|frame| {
-            let phase = 2.0 * std::f64::consts::PI * frequency * frame as f64 / sample_rate as f64;
+            let phase = 2.0 * std::f64::consts::PI * frequency * frame as f64 / f64::from(sample_rate);
             (amplitude * phase.sin()) as f32
         })
         .collect()

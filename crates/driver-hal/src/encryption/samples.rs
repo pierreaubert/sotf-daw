@@ -9,7 +9,7 @@ pub(super) fn samples_to_bytes(samples: &[f32]) -> Vec<u8> {
 /// Convert f32 samples to bytes into a pre-allocated buffer (allocation-free)
 ///
 /// # Panics
-/// Panics if output buffer is smaller than samples.len() * 4
+/// Panics if output buffer is smaller than `samples.len()` * 4
 pub(super) fn samples_to_bytes_into(samples: &[f32], output: &mut [u8]) {
     let Some(byte_count) = samples.len().checked_mul(4) else {
         return;
@@ -30,6 +30,7 @@ pub(super) fn samples_as_bytes_mut(samples: &mut [f32]) -> &mut [u8] {
 /// Convert f32 samples back to encrypted ciphertext bytes
 ///
 /// This unpacks the f32 values back to raw bytes.
+#[must_use]
 pub fn samples_to_encrypted(samples: &[f32]) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(samples.len() * 4);
     for sample in samples {
@@ -41,7 +42,7 @@ pub fn samples_to_encrypted(samples: &[f32]) -> Vec<u8> {
 /// Convert f32 samples to encrypted ciphertext bytes into a pre-allocated buffer (allocation-free)
 ///
 /// # Returns
-/// Number of bytes written (always samples.len() * 4)
+/// Number of bytes written (always `samples.len()` * 4)
 pub fn samples_to_encrypted_into(samples: &[f32], output: &mut [u8]) -> usize {
     let Some(byte_count) = samples.len().checked_mul(4) else {
         return 0;

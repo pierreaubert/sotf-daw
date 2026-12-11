@@ -569,7 +569,7 @@ fn process_zero_frames_zeros_output() {
 
     let processed = plugin.process(&input, &mut output, &context).unwrap();
     assert_eq!(processed, 0);
-    assert!(output.is_empty());
+    assert_eq!(output, [] as [f32; 0]);
 }
 
 #[test]

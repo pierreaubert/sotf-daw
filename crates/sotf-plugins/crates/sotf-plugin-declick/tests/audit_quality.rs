@@ -118,7 +118,7 @@ fn render(params: &DeclickPluginParams, source: &[f32], partitions: &[usize]) ->
     }
     let mut tail = vec![f32::NAN; latency * 2];
     let mut done = false;
-    for _ in 0..latency + 1 {
+    for _ in 0..=latency {
         let mut result = None;
         assert_no_allocs_or_deallocs("quality corpus EOF", || {
             result = Some(p.drain(&mut tail, &ProcessContext::new(RATE, 0)).unwrap());
@@ -253,7 +253,7 @@ fn clean_reference_corpus_measures_percussion_precision_clusters_crackle_and_edg
                     "true_positive_frames":tp,"false_positive_frames":fp,"missed_frames":missed,
                     "precision":if tp+fp>0 {Some(tp as f64/(tp+fp) as f64)}else{None},"recall":tp as f64/(tp+missed) as f64,
                     "injected_frame_error_reduction_db":10.0*(before/after.max(1e-24)).log10(),
-                    "off_guard_peak_error":off_peak,"off_guard_rms_error":(clean_error/off_count as f64).sqrt(),
+                    "off_guard_peak_error":off_peak,"off_guard_rms_error":(clean_error/f64::from(off_count)).sqrt(),
                     "uncorrupted_right_rms_error":(collateral/FRAMES as f64).sqrt(),
                     "start_event_peak_error":start_error,"eof_event_peak_error":eof_error,
                     "callback_crossing_event_peak_error":crossing_error,

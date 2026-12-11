@@ -105,7 +105,7 @@ fn clap_missing_auxiliary_output_never_accesses_hidden_valid_bus() {
         request_callback: Some(request),
     });
     // SAFETY: The host table outlives the native wrapper and all callbacks.
-    let wrapper = unsafe { nih_plug::wrapper::clap::Wrapper::<OutputProbe>::new(&*host) };
+    let wrapper = unsafe { nih_plug::wrapper::clap::Wrapper::<OutputProbe>::new(&raw const *host) };
     let plugin = wrapper.clap_plugin.as_ptr();
     // SAFETY: Calls follow the native lifecycle on this live instance.
     unsafe {
@@ -143,7 +143,7 @@ fn clap_missing_auxiliary_output_never_accesses_hidden_valid_bus() {
             steady_time: -1,
             frames_count: frames as u32,
             transport: std::ptr::null(),
-            audio_inputs: &input_bus,
+            audio_inputs: &raw const input_bus,
             audio_outputs: output_buses.as_mut_ptr(),
             audio_inputs_count: 1,
             audio_outputs_count: ports as u32,
@@ -153,7 +153,7 @@ fn clap_missing_auxiliary_output_never_accesses_hidden_valid_bus() {
         // SAFETY: All declared pointers are live and frame-capable. Hidden
         // ports are physically valid sentinels outside the declared prefix.
         let status = assert_no_alloc::assert_no_alloc(|| unsafe {
-            ((*plugin).process.unwrap())(plugin, &process)
+            ((*plugin).process.unwrap())(plugin, &raw const process)
         });
         assert_ne!(status, CLAP_PROCESS_ERROR);
         verify_outputs(&main, &mono, &stereo, ports, frames);
@@ -171,7 +171,7 @@ fn clap_missing_auxiliary_output_never_accesses_hidden_valid_bus() {
         steady_time: -1,
         frames_count: 17,
         transport: std::ptr::null(),
-        audio_inputs: &input_bus,
+        audio_inputs: &raw const input_bus,
         audio_outputs: output_buses.as_mut_ptr(),
         audio_inputs_count: 1,
         audio_outputs_count: 3,
@@ -181,7 +181,7 @@ fn clap_missing_auxiliary_output_never_accesses_hidden_valid_bus() {
     // SAFETY: Both pointers supplied for the malformed bus are live and the host arrays remain
     // valid for the callback. The wrapper must reject its wrong declared channel count.
     let status = assert_no_alloc::assert_no_alloc(|| unsafe {
-        ((*plugin).process.unwrap())(plugin, &malformed_process)
+        ((*plugin).process.unwrap())(plugin, &raw const malformed_process)
     });
     assert_eq!(status, CLAP_PROCESS_ERROR);
     assert!(main[..17].iter().all(|sample| *sample == 0.0));
@@ -212,7 +212,7 @@ fn vst3_missing_auxiliary_output_never_accesses_hidden_valid_bus() {
     unsafe {
         let mut pointer = std::ptr::null_mut();
         assert_eq!(
-            wrapper.query_interface(&<dyn IAudioProcessor>::IID, &mut pointer),
+            wrapper.query_interface(&<dyn IAudioProcessor>::IID, &raw mut pointer),
             kResultOk
         );
         let processor = VstPtr::<dyn IAudioProcessor>::owned(pointer.cast()).unwrap();
@@ -272,7 +272,7 @@ fn vst3_missing_auxiliary_output_never_accesses_hidden_valid_bus() {
                 num_samples: frames as i32,
                 num_inputs: 1,
                 num_outputs: ports as i32,
-                inputs: &mut input_bus,
+                inputs: &raw mut input_bus,
                 outputs: output_buses.as_mut_ptr(),
                 input_param_changes: std::mem::zeroed(),
                 output_param_changes: std::mem::zeroed(),
@@ -281,7 +281,7 @@ fn vst3_missing_auxiliary_output_never_accesses_hidden_valid_bus() {
                 context: std::ptr::null_mut(),
             };
             assert_eq!(
-                assert_no_alloc::assert_no_alloc(|| processor.process(&mut data)),
+                assert_no_alloc::assert_no_alloc(|| processor.process(&raw mut data)),
                 kResultOk
             );
             verify_outputs(&main, &mono, &stereo, ports, frames);
@@ -301,7 +301,7 @@ fn vst3_missing_auxiliary_output_never_accesses_hidden_valid_bus() {
             num_samples: 17,
             num_inputs: 1,
             num_outputs: 3,
-            inputs: &mut input_bus,
+            inputs: &raw mut input_bus,
             outputs: output_buses.as_mut_ptr(),
             input_param_changes: std::mem::zeroed(),
             output_param_changes: std::mem::zeroed(),
@@ -312,7 +312,7 @@ fn vst3_missing_auxiliary_output_never_accesses_hidden_valid_bus() {
         // SAFETY: Both pointers supplied for the malformed bus are live and the host arrays remain
         // valid for the callback. The wrapper must reject its wrong declared channel count.
         assert_eq!(
-            assert_no_alloc::assert_no_alloc(|| processor.process(&mut malformed_data)),
+            assert_no_alloc::assert_no_alloc(|| processor.process(&raw mut malformed_data)),
             kResultFalse
         );
         assert!(main[..17].iter().all(|sample| *sample == 0.0));
@@ -490,7 +490,7 @@ fn vst3_inactive_auxiliary_output_reuse_tracks_absent_present_absent_buffers() {
     unsafe {
         let mut pointer = std::ptr::null_mut();
         assert_eq!(
-            wrapper.query_interface(&<dyn IAudioProcessor>::IID, &mut pointer),
+            wrapper.query_interface(&<dyn IAudioProcessor>::IID, &raw mut pointer),
             kResultOk
         );
         let processor = VstPtr::<dyn IAudioProcessor>::owned(pointer.cast()).unwrap();
@@ -590,7 +590,7 @@ fn vst3_inactive_auxiliary_output_reuse_tracks_absent_present_absent_buffers() {
                 num_samples: frames,
                 num_inputs: 1,
                 num_outputs: 3,
-                inputs: &mut input_bus,
+                inputs: &raw mut input_bus,
                 outputs: output_buses.as_mut_ptr(),
                 input_param_changes: std::mem::zeroed(),
                 output_param_changes: std::mem::zeroed(),
@@ -600,7 +600,7 @@ fn vst3_inactive_auxiliary_output_reuse_tracks_absent_present_absent_buffers() {
             };
             // Let the buffer invariant report directly if it regresses; a debug assertion while
             // preparing this callback must not be masked by an allocation guard's panic path.
-            assert_eq!(processor.process(&mut process), kResultOk);
+            assert_eq!(processor.process(&raw mut process), kResultOk);
             assert!(main[..frames as usize].iter().all(|sample| *sample == 0.25));
 
             if callback == 1 {

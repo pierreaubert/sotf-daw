@@ -48,8 +48,7 @@ fn test_loudness_comp_typical_usage() {
     let output_energy: f32 = output.iter().map(|x| x * x).sum();
 
     println!(
-        "Loudness compensation: input energy = {:.3}, output energy = {:.3}",
-        input_energy, output_energy
+        "Loudness compensation: input energy = {input_energy:.3}, output energy = {output_energy:.3}"
     );
 
     assert!(output_energy > 0.0, "Output should not be silent");
@@ -87,8 +86,7 @@ fn test_loudness_comp_dynamic_adjustment() {
     let energy2: f32 = output2.iter().map(|x| x * x).sum();
 
     println!(
-        "Energy with 0dB: {:.3}, Energy with +12dB bass: {:.3}",
-        energy1, energy2
+        "Energy with 0dB: {energy1:.3}, Energy with +12dB bass: {energy2:.3}"
     );
 
     // Different processing should produce different results
@@ -147,8 +145,8 @@ fn test_loudness_comp_with_music() {
     let energy_high: f32 = output_high.iter().map(|x| x * x).sum();
     let energy_low: f32 = output_low.iter().map(|x| x * x).sum();
 
-    println!("High volume mode energy: {:.3}", energy_high);
-    println!("Low volume mode energy: {:.3}", energy_low);
+    println!("High volume mode energy: {energy_high:.3}");
+    println!("Low volume mode energy: {energy_low:.3}");
     println!("Difference: {:.3}", (energy_low - energy_high).abs());
 
     // Low volume mode should have different spectral balance
@@ -193,7 +191,7 @@ fn test_loudness_comp_12db_per_octave() {
         let output_rms = (output.iter().map(|x| x * x).sum::<f32>() / output.len() as f32).sqrt();
         let gain_db = 20.0 * (output_rms / input_rms).log10();
 
-        println!("{}: {:.1} dB", label, gain_db);
+        println!("{label}: {gain_db:.1} dB");
     }
 
     // Note: Actual gain depends on filter response, but we should see a clear slope
@@ -229,7 +227,7 @@ fn test_loudness_comp_stereo_to_5ch() {
     // Verify all channels are processed
     for ch in 0..5 {
         let channel_energy: f32 = (0..num_frames).map(|i| output[i * 5 + ch].powi(2)).sum();
-        assert!(channel_energy > 0.0, "Channel {} should have energy", ch);
+        assert!(channel_energy > 0.0, "Channel {ch} should have energy");
     }
 
     println!("5-channel loudness compensation processed successfully");

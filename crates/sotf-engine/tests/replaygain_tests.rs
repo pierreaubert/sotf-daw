@@ -1,6 +1,6 @@
-//! ReplayGain Analysis Integration Tests
+//! `ReplayGain` Analysis Integration Tests
 //!
-//! Tests for the ReplayGain analysis module including:
+//! Tests for the `ReplayGain` analysis module including:
 //! - Loudness measurement (EBU R128)
 //! - Peak detection
 //! - Gain calculation
@@ -37,7 +37,7 @@ fn create_wav_with_amplitude(
     for frame in 0..num_frames {
         let t = frame as f32 / sample_rate as f32;
         let sample = (t * frequency * 2.0 * std::f32::consts::PI).sin();
-        let scaled = (sample * i16::MAX as f32 * amplitude) as i16;
+        let scaled = (sample * f32::from(i16::MAX) * amplitude) as i16;
 
         for _ in 0..channels {
             writer.write_sample(scaled).unwrap();
@@ -215,7 +215,7 @@ fn test_replaygain_various_sample_rates() {
         );
 
         let info = result.unwrap();
-        assert!(info.gain.is_finite(), "Gain should be finite at {}Hz", sr);
+        assert!(info.gain.is_finite(), "Gain should be finite at {sr}Hz");
     }
 }
 

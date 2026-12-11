@@ -133,6 +133,7 @@ impl SaturationPlugin {
         self.qa_candidate.as_ref().map(|c| c.stream.counters())
     }
 
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         let sr = 44_100.0;
         let drive = default_drive();
@@ -308,6 +309,7 @@ impl SaturationPlugin {
     /// Convenience for compile-time/test configurations that are expected to
     /// be valid. Unlike the old constructor this never clamps malformed state.
     #[doc(hidden)]
+    #[must_use]
     pub fn from_validated_params(channels: usize, params: SaturationPluginParams) -> Self {
         Self::from_params(channels, params).expect("Saturation parameters must be valid")
     }
@@ -470,11 +472,13 @@ impl SaturationPlugin {
     }
 
     /// Backward-compatible parameter list accessor.
+    #[must_use]
     pub fn parameters(&self) -> Vec<Parameter> {
         self.parameter_schema()
     }
 
     /// Backward-compatible single-parameter getter.
+    #[must_use]
     pub fn get_parameter(&self, id: &ParameterId) -> Option<ParameterValue> {
         self.cached_parameters
             .iter()
@@ -491,9 +495,9 @@ impl SaturationPlugin {
         }
 
         if let Some(param) = self.cached_parameters.iter().find(|p| &p.id == id) {
-            param.validate(value).map_err(|e| format!("{}: {}", id, e))
+            param.validate(value).map_err(|e| format!("{id}: {e}"))
         } else {
-            Err(format!("Unknown parameter: {}", id))
+            Err(format!("Unknown parameter: {id}"))
         }
     }
 

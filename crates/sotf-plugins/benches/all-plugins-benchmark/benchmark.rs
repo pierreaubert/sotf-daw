@@ -22,7 +22,7 @@ pub(super) fn benchmark_eq(c: &mut Criterion) {
         let filters = vec![Biquad::new(
             BiquadFilterType::Peak,
             1000.0,
-            SAMPLE_RATE as f64,
+            f64::from(SAMPLE_RATE),
             1.0,
             3.0,
         )];
@@ -42,7 +42,7 @@ pub(super) fn benchmark_eq(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -52,30 +52,30 @@ pub(super) fn benchmark_eq(c: &mut Criterion) {
             Biquad::new(
                 BiquadFilterType::Highpass,
                 30.0,
-                SAMPLE_RATE as f64,
+                f64::from(SAMPLE_RATE),
                 0.707,
                 0.0,
             ),
             Biquad::new(
                 BiquadFilterType::Lowshelf,
                 100.0,
-                SAMPLE_RATE as f64,
+                f64::from(SAMPLE_RATE),
                 0.707,
                 4.0,
             ),
-            Biquad::new(BiquadFilterType::Peak, 250.0, SAMPLE_RATE as f64, 1.0, -2.0),
-            Biquad::new(BiquadFilterType::Peak, 2000.0, SAMPLE_RATE as f64, 2.0, 3.0),
+            Biquad::new(BiquadFilterType::Peak, 250.0, f64::from(SAMPLE_RATE), 1.0, -2.0),
+            Biquad::new(BiquadFilterType::Peak, 2000.0, f64::from(SAMPLE_RATE), 2.0, 3.0),
             Biquad::new(
                 BiquadFilterType::Peak,
                 4000.0,
-                SAMPLE_RATE as f64,
+                f64::from(SAMPLE_RATE),
                 1.5,
                 -2.0,
             ),
             Biquad::new(
                 BiquadFilterType::Highshelf,
                 10000.0,
-                SAMPLE_RATE as f64,
+                f64::from(SAMPLE_RATE),
                 0.707,
                 3.0,
             ),
@@ -96,18 +96,18 @@ pub(super) fn benchmark_eq(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
     // EQ with 5.1 channels
     {
         let filters = vec![
-            Biquad::new(BiquadFilterType::Peak, 1000.0, SAMPLE_RATE as f64, 1.0, 3.0),
+            Biquad::new(BiquadFilterType::Peak, 1000.0, f64::from(SAMPLE_RATE), 1.0, 3.0),
             Biquad::new(
                 BiquadFilterType::Highshelf,
                 8000.0,
-                SAMPLE_RATE as f64,
+                f64::from(SAMPLE_RATE),
                 0.707,
                 2.0,
             ),
@@ -129,7 +129,7 @@ pub(super) fn benchmark_eq(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -138,7 +138,7 @@ pub(super) fn benchmark_eq(c: &mut Criterion) {
         let filters = vec![Biquad::new(
             BiquadFilterType::Peak,
             1000.0,
-            SAMPLE_RATE as f64,
+            f64::from(SAMPLE_RATE),
             1.0,
             3.0,
         )];
@@ -149,7 +149,7 @@ pub(super) fn benchmark_eq(c: &mut Criterion) {
         let mut output = vec![0.0f32; buf_size * CHANNELS];
         let context = ProcessContext::new(SAMPLE_RATE, buf_size);
 
-        group.bench_function(format!("1band_{}frames", buf_size), |b| {
+        group.bench_function(format!("1band_{buf_size}frames"), |b| {
             b.iter(|| {
                 plugin
                     .process(
@@ -158,7 +158,7 @@ pub(super) fn benchmark_eq(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -175,12 +175,12 @@ pub(super) fn benchmark_delay(c: &mut Criterion) {
         let mut buffer = generate_test_buffer(buf_size, CHANNELS);
         let context = ProcessContext::new(SAMPLE_RATE, buf_size);
 
-        group.bench_function(format!("stereo_{}frames", buf_size), |b| {
+        group.bench_function(format!("stereo_{buf_size}frames"), |b| {
             b.iter(|| {
                 plugin
                     .process_in_place(black_box(&mut buffer), black_box(&context))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -197,7 +197,7 @@ pub(super) fn benchmark_delay(c: &mut Criterion) {
                 plugin
                     .process_in_place(black_box(&mut buffer), black_box(&context))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -214,12 +214,12 @@ pub(super) fn benchmark_gate(c: &mut Criterion) {
         let mut buffer = generate_test_buffer(buf_size, CHANNELS);
         let context = ProcessContext::new(SAMPLE_RATE, buf_size);
 
-        group.bench_function(format!("stereo_{}frames", buf_size), |b| {
+        group.bench_function(format!("stereo_{buf_size}frames"), |b| {
             b.iter(|| {
                 plugin
                     .process_in_place(black_box(&mut buffer), black_box(&context))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -242,7 +242,7 @@ pub(super) fn benchmark_limiter(c: &mut Criterion) {
                 plugin
                     .process_in_place(black_box(&mut buffer), black_box(&context))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -259,7 +259,7 @@ pub(super) fn benchmark_limiter(c: &mut Criterion) {
                 plugin
                     .process_in_place(black_box(&mut buffer), black_box(&context))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -271,12 +271,12 @@ pub(super) fn benchmark_limiter(c: &mut Criterion) {
         let mut buffer = generate_test_buffer(BUFFER_SIZE, CHANNELS);
         let context = ProcessContext::new(SAMPLE_RATE, BUFFER_SIZE);
 
-        group.bench_function(format!("lookahead_{}ms", lookahead), |b| {
+        group.bench_function(format!("lookahead_{lookahead}ms"), |b| {
             b.iter(|| {
                 plugin
                     .process_in_place(black_box(&mut buffer), black_box(&context))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -293,12 +293,12 @@ pub(super) fn benchmark_expander(c: &mut Criterion) {
         let mut buffer = generate_test_buffer(buf_size, CHANNELS);
         let context = ProcessContext::new(SAMPLE_RATE, buf_size);
 
-        group.bench_function(format!("stereo_{}frames", buf_size), |b| {
+        group.bench_function(format!("stereo_{buf_size}frames"), |b| {
             b.iter(|| {
                 plugin
                     .process_in_place(black_box(&mut buffer), black_box(&context))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -326,7 +326,7 @@ pub(super) fn benchmark_crossover(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -348,7 +348,7 @@ pub(super) fn benchmark_crossover(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -361,7 +361,7 @@ pub(super) fn benchmark_crossover(c: &mut Criterion) {
         let mut output = vec![0.0f32; BUFFER_SIZE * plugin.output_channels()];
         let context = ProcessContext::new(SAMPLE_RATE, BUFFER_SIZE);
 
-        group.bench_function(format!("lr24_{}ch", channels), |b| {
+        group.bench_function(format!("lr24_{channels}ch"), |b| {
             b.iter(|| {
                 plugin
                     .process(
@@ -370,7 +370,7 @@ pub(super) fn benchmark_crossover(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -398,7 +398,7 @@ pub(super) fn benchmark_matrix(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -420,7 +420,7 @@ pub(super) fn benchmark_matrix(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -442,7 +442,7 @@ pub(super) fn benchmark_matrix(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -466,7 +466,7 @@ pub(super) fn benchmark_matrix(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -486,7 +486,7 @@ pub(super) fn benchmark_matrix(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -509,7 +509,7 @@ pub(super) fn benchmark_matrix(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -533,7 +533,7 @@ pub(super) fn benchmark_matrix(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -567,7 +567,7 @@ pub(super) fn benchmark_analyzers(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -589,7 +589,7 @@ pub(super) fn benchmark_analyzers(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -625,7 +625,7 @@ pub(super) fn benchmark_loudness(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -649,7 +649,7 @@ pub(super) fn benchmark_loudness(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -670,7 +670,7 @@ pub(super) fn benchmark_channel_mute_solo(c: &mut Criterion) {
             plugin
                 .process_in_place(black_box(&mut buffer), black_box(&context))
                 .unwrap();
-        })
+        });
     });
 
     // 8 channel mute/solo
@@ -687,7 +687,7 @@ pub(super) fn benchmark_channel_mute_solo(c: &mut Criterion) {
                 plugin8
                     .process_in_place(black_box(&mut buffer8), black_box(&context8))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -710,7 +710,7 @@ pub(super) fn benchmark_multiband_compressor(c: &mut Criterion) {
                 plugin
                     .process_in_place(black_box(&mut buffer), black_box(&context))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -732,7 +732,7 @@ pub(super) fn benchmark_multiband_compressor(c: &mut Criterion) {
                 plugin
                     .process_in_place(black_box(&mut buffer), black_box(&context))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -755,7 +755,7 @@ pub(super) fn benchmark_multiband_expander(c: &mut Criterion) {
                 plugin
                     .process_in_place(black_box(&mut buffer), black_box(&context))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -777,7 +777,7 @@ pub(super) fn benchmark_multiband_expander(c: &mut Criterion) {
                 plugin
                     .process_in_place(black_box(&mut buffer), black_box(&context))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -799,7 +799,7 @@ pub(super) fn benchmark_aae(c: &mut Criterion) {
 
         plugin.process(&input, &mut output, &context).unwrap();
 
-        group.bench_function(format!("5.1_{}frames", buf_size), |b| {
+        group.bench_function(format!("5.1_{buf_size}frames"), |b| {
             b.iter(|| {
                 plugin
                     .process(
@@ -808,7 +808,7 @@ pub(super) fn benchmark_aae(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -837,7 +837,7 @@ pub(super) fn benchmark_aae(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -867,7 +867,7 @@ pub(super) fn benchmark_aae(c: &mut Criterion) {
                         black_box(&context),
                     )
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -887,7 +887,7 @@ pub(super) fn benchmark_denoiser_splits(c: &mut Criterion) {
                 plugin
                     .process_in_place(black_box(&mut buffer), black_box(&context))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -900,7 +900,7 @@ pub(super) fn benchmark_denoiser_splits(c: &mut Criterion) {
                 plugin
                     .process_in_place(black_box(&mut buffer), black_box(&context))
                     .unwrap();
-            })
+            });
         });
     }
 
@@ -913,7 +913,7 @@ pub(super) fn benchmark_denoiser_splits(c: &mut Criterion) {
                 plugin
                     .process_in_place(black_box(&mut buffer), black_box(&context))
                     .unwrap();
-            })
+            });
         });
     }
 

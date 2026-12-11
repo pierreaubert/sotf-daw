@@ -94,7 +94,7 @@ fn set_draft(params: &DynamicParams, pairs: &[[usize; 2]]) {
         let pair = pairs
             .get(slot)
             .copied()
-            .unwrap_or([0, if slot == 0 { 1 } else { 0 }]);
+            .unwrap_or([0, usize::from(slot == 0)]);
         set_int(params, &format!("stereo_pair_{slot}_first"), pair[0] as i32);
         set_int(
             params,

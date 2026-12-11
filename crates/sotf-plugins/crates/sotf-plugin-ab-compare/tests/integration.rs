@@ -244,9 +244,7 @@ fn empty_paths_center_mix_preserves_identical_signal_unity() {
     let last = output[FRAMES - 1];
     assert!(
         (last - expected).abs() < 1e-5,
-        "expected {} got {}",
-        expected,
-        last
+        "expected {expected} got {last}"
     );
 }
 
@@ -268,7 +266,7 @@ fn empty_paths_a_only_outputs_scaled_dc() {
 
     // mix = -1.0 -> equal-power gain for A only = cos(0) = 1.0
     let last = output[FRAMES - 1];
-    assert!((last - dc).abs() < 1e-5, "expected {} got {}", dc, last);
+    assert!((last - dc).abs() < 1e-5, "expected {dc} got {last}");
 }
 
 #[test]
@@ -289,7 +287,7 @@ fn empty_paths_b_only_outputs_scaled_dc() {
 
     // mix = 1.0 -> equal-power gain for B only = sin(pi/2) = 1.0
     let last = output[FRAMES - 1];
-    assert!((last - dc).abs() < 1e-5, "expected {} got {}", dc, last);
+    assert!((last - dc).abs() < 1e-5, "expected {dc} got {last}");
 }
 
 // ----------------------------------------------------------------------------

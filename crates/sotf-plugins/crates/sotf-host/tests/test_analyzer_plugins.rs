@@ -885,7 +885,7 @@ fn test_spectrum_analyzer_stereo() {
         .zip(spectrum.magnitudes.iter())
         .enumerate()
     {
-        println!("    {:2}. {:6.0}Hz: {:6.1} dB", i, freq, mag);
+        println!("    {i:2}. {freq:6.0}Hz: {mag:6.1} dB");
     }
 
     assert_eq!(spectrum.frequencies.len(), 30);
@@ -1022,7 +1022,7 @@ fn test_analyzer_reset() {
     let ld_before = data_before.downcast_ref::<LoudnessData>().unwrap();
     let peak_before = ld_before.peak;
 
-    println!("\nBefore reset: Peak = {:.3}", peak_before);
+    println!("\nBefore reset: Peak = {peak_before:.3}");
 
     // Reset
     monitor.reset();
@@ -1032,7 +1032,7 @@ fn test_analyzer_reset() {
     let ld_after = data_after.downcast_ref::<LoudnessData>().unwrap();
     let peak_after = ld_after.peak;
 
-    println!("After reset: Peak = {:.3}", peak_after);
+    println!("After reset: Peak = {peak_after:.3}");
 
     // Peak should be reset to 0
     assert!(peak_after < peak_before);

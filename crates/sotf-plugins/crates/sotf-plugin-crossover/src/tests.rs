@@ -244,8 +244,7 @@ fn test_crossover_both_bands_sum_preserves_energy() {
     let ratio = sum_rms / input_rms;
     assert!(
         (ratio - 1.0).abs() < 0.01,
-        "RMS ratio should be near 1.0 (flat sum), got {}",
-        ratio
+        "RMS ratio should be near 1.0 (flat sum), got {ratio}"
     );
 }
 
@@ -454,7 +453,7 @@ fn process_rejects_wrong_buffer_lengths() {
     }
 }
 
-/// Changing frequency_2 on a 3-way crossover should not panic and should
+/// Changing `frequency_2` on a 3-way crossover should not panic and should
 /// continue producing finite output.
 #[test]
 fn test_3way_frequency_update_no_panic() {
@@ -526,11 +525,10 @@ fn test_all_frequencies_remain_sorted_after_primary_update() {
     // Verify the vector is still in ascending order.
     let freqs = p.all_frequencies.clone();
     let mut sorted = freqs.clone();
-    sorted.sort_by(|a, b| a.total_cmp(b));
+    sorted.sort_by(f32::total_cmp);
     assert_eq!(
         freqs, sorted,
-        "all_frequencies must remain sorted after primary frequency change; got {:?}",
-        freqs
+        "all_frequencies must remain sorted after primary frequency change; got {freqs:?}"
     );
     // IDs follow rank: "frequency" is now the (former) 5000 Hz split.
     assert_eq!(
@@ -569,11 +567,10 @@ fn test_all_frequencies_remain_sorted_after_extra_freq_update() {
 
     let freqs = p.all_frequencies.clone();
     let mut sorted = freqs.clone();
-    sorted.sort_by(|a, b| a.total_cmp(b));
+    sorted.sort_by(f32::total_cmp);
     assert_eq!(
         freqs, sorted,
-        "all_frequencies must remain sorted after frequency_2 change; got {:?}",
-        freqs
+        "all_frequencies must remain sorted after frequency_2 change; got {freqs:?}"
     );
     // IDs follow rank: "frequency" is now the 200 Hz split.
     assert_eq!(
@@ -599,7 +596,7 @@ fn ordinary_frequency_update_preserves_smoothing() {
     assert_eq!(p.freq_smoother.target(), 750.0);
 }
 
-/// §2.2: "frequency_1" must NOT be parsed as a valid extra-freq parameter.
+/// §2.2: "`frequency_1`" must NOT be parsed as a valid extra-freq parameter.
 #[test]
 fn test_parse_extra_freq_index_rejects_idx_less_than_2() {
     // "frequency_1" should return None — it is not a valid parameter.
@@ -629,7 +626,7 @@ fn test_unsupported_crossover_type_returns_error() {
     assert!(CrossoverPlugin::new(1, "LR24", 1000.0, "low").is_ok());
 }
 
-/// §4.2: CrossoverMode::from_str must be case-insensitive (no allocation path).
+/// §4.2: `CrossoverMode::from_str` must be case-insensitive (no allocation path).
 #[test]
 fn test_crossover_mode_from_str_is_case_insensitive() {
     assert_eq!(CrossoverMode::from_str("LOW"), Ok(CrossoverMode::Lowpass));
@@ -641,7 +638,7 @@ fn test_crossover_mode_from_str_is_case_insensitive() {
     assert_eq!(CrossoverMode::from_str("BOTH"), Ok(CrossoverMode::Both));
 }
 
-/// §4.3: reset() must snap smoothers to their targets to avoid a
+/// §4.3: `reset()` must snap smoothers to their targets to avoid a
 /// click on the next block when a parameter was mid-transition.
 #[test]
 fn test_reset_snaps_smoothers_to_target() {
@@ -667,8 +664,7 @@ fn test_reset_snaps_smoothers_to_target() {
     let target = p.freq_smoother.target();
     assert_eq!(
         current, target,
-        "After reset(), smoother current ({}) must equal target ({})",
-        current, target
+        "After reset(), smoother current ({current}) must equal target ({target})"
     );
 }
 

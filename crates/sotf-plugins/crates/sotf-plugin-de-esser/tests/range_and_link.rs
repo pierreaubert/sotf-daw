@@ -76,7 +76,7 @@ fn range_matches_the_analytic_gain_in_both_modes() {
                 let expected = if mode == "Wideband" {
                     gain
                 } else {
-                    (1.0 + gain) * 0.5
+                    f32::midpoint(1.0, gain)
                 };
                 let actual = channel_rms(&output[tail..], 0) / channel_rms(&input[tail..], 0);
                 assert!(

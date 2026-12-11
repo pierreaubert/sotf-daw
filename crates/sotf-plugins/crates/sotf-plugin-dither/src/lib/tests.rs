@@ -116,7 +116,7 @@ fn averaged_error_spectrum(noise_shaping: bool) -> Vec<f64> {
         }
         fft.process(&mut bins);
         for (power, bin) in averaged.iter_mut().zip(&bins) {
-            *power += bin.norm_sqr() as f64;
+            *power += f64::from(bin.norm_sqr());
         }
     }
     averaged
@@ -170,8 +170,7 @@ fn test_dither_basic() {
     for &sample in &buffer {
         assert!(
             sample.abs() <= max_lsb_16 * 4.0,
-            "Dithered silence should stay near zero, got {}",
-            sample
+            "Dithered silence should stay near zero, got {sample}"
         );
     }
 }
@@ -206,9 +205,7 @@ fn test_dither_quantizes_to_target_depth() {
         let rounded = scaled.round();
         assert!(
             (scaled - rounded).abs() < 1e-4,
-            "Sample {} is not on 16-bit grid (scaled={})",
-            sample,
-            scaled
+            "Sample {sample} is not on 16-bit grid (scaled={scaled})"
         );
     }
 }
@@ -267,13 +264,13 @@ fn shaped_and_unshaped_tpdf_paths_produce_finite_nonzero_error() {
     let error_no_ns: f64 = buf_no_ns
         .iter()
         .zip(original.iter())
-        .map(|(o, i)| ((*o - *i) as f64).powi(2))
+        .map(|(o, i)| f64::from(*o - *i).powi(2))
         .sum();
 
     let error_ns: f64 = buf_ns
         .iter()
         .zip(original.iter())
-        .map(|(o, i)| ((*o - *i) as f64).powi(2))
+        .map(|(o, i)| f64::from(*o - *i).powi(2))
         .sum();
 
     // Both should produce some quantization error
@@ -355,17 +352,16 @@ fn test_random_f32_range() {
         let val = random_f32(&mut state);
         assert!(
             (-0.5..=0.5).contains(&val),
-            "random_f32 out of range: {}",
-            val
+            "random_f32 out of range: {val}"
         );
     }
 }
 
-/// Verify the PRNG boundary: the worst-case input (upper = u32::MAX) produces
+/// Verify the PRNG boundary: the worst-case input (upper = `u32::MAX`) produces
 /// a value within the valid TPDF range [-0.5, 0.5].
 ///
-/// Note: due to f32 rounding of u32::MAX (which rounds up to 2^32), the result
-/// for u32::MAX is exactly 0.5 (not strictly less).  This is acceptable for TPDF
+/// Note: due to f32 rounding of `u32::MAX` (which rounds up to 2^32), the result
+/// for `u32::MAX` is exactly 0.5 (not strictly less).  This is acceptable for TPDF
 /// dither — the closed interval [-0.5, 0.5] is statistically equivalent for audio
 /// use.  The comment in `random_f32` was corrected from "[-0.5, 0.5)" to
 /// "[-0.5, 0.5]" to match the actual implementation.
@@ -378,19 +374,16 @@ fn test_random_f32_boundary_precision() {
     // The boundary value must be within [-0.5, 0.5] — not outside.
     assert!(
         val <= 0.5,
-        "random_f32 boundary: value exceeds 0.5: {}",
-        val
+        "random_f32 boundary: value exceeds 0.5: {val}"
     );
     assert!(
         val >= -0.5,
-        "random_f32 boundary: value below -0.5: {}",
-        val
+        "random_f32 boundary: value below -0.5: {val}"
     );
     // Confirm this specific boundary is exactly 0.5 (documents the known f32 behavior).
     assert_eq!(
         val, 0.5,
-        "random_f32 boundary for u32::MAX should be exactly 0.5, got {}",
-        val
+        "random_f32 boundary for u32::MAX should be exactly 0.5, got {val}"
     );
 }
 
@@ -398,7 +391,7 @@ fn test_random_f32_boundary_precision() {
 fn test_tpdf_is_independent_triangular_noise() {
     let mut plugin = seeded_plugin(1);
     plugin.initialize(48000.0).unwrap();
-    let samples: Vec<f64> = (0..100_000).map(|_| plugin.next_tpdf(0) as f64).collect();
+    let samples: Vec<f64> = (0..100_000).map(|_| f64::from(plugin.next_tpdf(0))).collect();
     let mean = samples.iter().sum::<f64>() / samples.len() as f64;
     let variance = samples.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / samples.len() as f64;
     let lag_one = samples
@@ -539,9 +532,7 @@ fn test_24bit_quantization_grid() {
         let rounded = scaled.round();
         assert!(
             (scaled - rounded).abs() < 1e-2,
-            "Sample {} is not on 24-bit grid (scaled={})",
-            sample,
-            scaled
+            "Sample {sample} is not on 24-bit grid (scaled={scaled})"
         );
     }
 }
@@ -647,9 +638,7 @@ fn test_multichannel_independent() {
     }
     assert!(
         differ_count > num_frames / 4,
-        "Channels should have independent dither, but only {} of {} frames differed",
-        differ_count,
-        num_frames
+        "Channels should have independent dither, but only {differ_count} of {num_frames} frames differed"
     );
 }
 
@@ -953,7 +942,7 @@ fn unshaped_tpdf_error_spectrum_is_flat() {
         }
         fft.process(&mut bins);
         for (power, bin) in averaged.iter_mut().zip(&bins) {
-            *power += bin.norm_sqr() as f64;
+            *power += f64::from(bin.norm_sqr());
         }
     }
     let bin_hz = f64::from(SAMPLE_RATE) / FFT_SIZE as f64;
@@ -1156,7 +1145,7 @@ fn exported_pcm_matches_plugin_output_bit_exactly() {
 
 /// Exact-spec quantization oracle: f64 round/truncate of the presented f32
 /// sample with saturating signed rails. Ties round half away from zero,
-/// matching f64::round as the plugin uses it.
+/// matching `f64::round` as the plugin uses it.
 fn reference_quantized_code(input: f32, bits: i32, truncate: bool) -> i32 {
     let scale = 2.0_f64.powi(bits - 1);
     let scaled = f64::from(input) * scale;
@@ -1666,7 +1655,7 @@ fn tpdf_with_noise_shaping_attenuates_3khz_band_by_over_12db() {
         for k in 200..=300 {
             let mut re = 0.0_f64;
             let mut im = 0.0_f64;
-            let omega = 2.0 * std::f64::consts::PI * k as f64 / n as f64;
+            let omega = 2.0 * std::f64::consts::PI * f64::from(k) / n as f64;
             for (i, &x) in buf.iter().enumerate() {
                 let angle = omega * i as f64;
                 re += f64::from(x) * angle.cos();

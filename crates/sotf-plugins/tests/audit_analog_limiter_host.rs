@@ -57,8 +57,8 @@ fn render(h: &mut DawHost, rate: u32, phase: f64, parts: &[usize], automate: boo
                 [0.0, 0.0]
             } else {
                 [
-                    (1.1 * (TAU * 0.473 * i as f64 + phase).sin()) as f32,
-                    (0.7 * (TAU * 0.491 * i as f64 - phase).cos()) as f32,
+                    (1.1 * (TAU * 0.473 * f64::from(i) + phase).sin()) as f32,
+                    (0.7 * (TAU * 0.491 * f64::from(i) - phase).cos()) as f32,
                 ]
             }
         })

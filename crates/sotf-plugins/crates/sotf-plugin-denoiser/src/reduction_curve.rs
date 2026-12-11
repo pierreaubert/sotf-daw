@@ -59,6 +59,7 @@ impl ReductionCurve {
     /// assert_eq!(ReductionCurve::canonicalize(1.5), 1.0);
     /// assert_eq!(ReductionCurve::canonicalize(f32::NAN), 1.0);
     /// ```
+    #[must_use]
     pub fn canonicalize(value: f32) -> f32 {
         if value.is_finite() {
             value.clamp(0.0, 1.0)
@@ -71,6 +72,7 @@ impl ReductionCurve {
     ///
     /// The DSP path skips per-bin scaling for flat curves, which preserves
     /// legacy bit-identical output when the curve was never edited.
+    #[must_use]
     pub fn is_flat(&self) -> bool {
         self.low == 1.0 && self.mid == 1.0 && self.high == 1.0
     }
@@ -97,6 +99,7 @@ impl ReductionCurve {
     /// assert_eq!(curve.gain_at(20.0), 0.0);
     /// assert_eq!(curve.gain_at(20_000.0), 1.0);
     /// ```
+    #[must_use]
     pub fn gain_at(&self, freq_hz: f32) -> f32 {
         if !freq_hz.is_finite() || freq_hz <= DENOISER_CURVE_ANCHOR_HZ[0] {
             return self.low;
@@ -130,6 +133,7 @@ impl ReductionCurve {
     /// the computed bin gain in `floor_linear..=1.0`. The result stays in
     /// `gain..=1.0`, so the gain floor still bounds the output and a scale
     /// of 1.0 requests the unshaped gain.
+    #[must_use]
     pub fn shape_gain(scale: f32, gain: f32) -> f32 {
         1.0 - scale * (1.0 - gain)
     }

@@ -16,9 +16,9 @@ use std::time::Duration;
 /// Sum of log-spaced sinusoids (40Hz–16kHz) with different phase offsets
 /// per channel for non-unity coherence.
 fn generate_realistic_input(block_size: usize, sample_rate: u32) -> Vec<f32> {
-    let sr = sample_rate as f64;
+    let sr = f64::from(sample_rate);
     let freqs: Vec<f64> = (0..20)
-        .map(|i| 40.0 * (400.0_f64).powf(i as f64 / 19.0))
+        .map(|i| 40.0 * (400.0_f64).powf(f64::from(i) / 19.0))
         .collect();
 
     let mut output = vec![0.0f32; block_size * 2];
@@ -65,7 +65,7 @@ fn bench_aae_block_sizes(c: &mut Criterion) {
             group.throughput(Throughput::Elements((block_size * 2) as u64));
 
             group.bench_with_input(
-                BenchmarkId::new(format!("{}Hz", sample_rate), block_size),
+                BenchmarkId::new(format!("{sample_rate}Hz"), block_size),
                 &block_size,
                 |b, &block_size| {
                     let mut plugin = AaePlugin::from_params(AaePluginParams::default()).unwrap();

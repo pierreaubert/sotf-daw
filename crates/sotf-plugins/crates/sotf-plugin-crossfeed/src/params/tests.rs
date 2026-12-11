@@ -10,8 +10,7 @@ fn param_index_coverage() {
     for i in 0..PARAMS.len() {
         assert!(
             p.param_value(i).is_some(),
-            "param_value({}) returned None",
-            i
+            "param_value({i}) returned None"
         );
     }
     assert!(

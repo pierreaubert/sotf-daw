@@ -1,4 +1,4 @@
-//! AutoGain stays outside the acoustic feedback path and preserves initialization history.
+//! `AutoGain` stays outside the acoustic feedback path and preserves initialization history.
 // Rust guideline compliant 2026-02-21
 use crate::{AaePlugin, params::AaePluginParams};
 use sotf_host::{ParameterValue, Plugin, ProcessContext};

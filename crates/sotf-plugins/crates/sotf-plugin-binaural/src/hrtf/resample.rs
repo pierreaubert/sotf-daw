@@ -17,7 +17,7 @@ const MAX_FFT_GRID_FRAMES: usize = 262_144;
 /// Keeps exactly `ceil(N * target/source)` output frames, removing the FFT
 /// backend's delay and flushing zeros as needed. This finite window can crop
 /// sinc response outside the original duration. Samples are scaled by
-/// source_rate / target_rate (6464ba53): interpolation preserves sample
+/// `source_rate` / `target_rate` (6464ba53): interpolation preserves sample
 /// amplitudes, so the tap sum grows by target/source; the factor keeps
 /// the discrete transfer-function gain (and hence convolution gain)
 /// unchanged across rates.
@@ -174,7 +174,7 @@ fn stereo_dataset_len(measurements: usize, frames: usize) -> Result<usize, Strin
         .ok_or("HRTF resampling dataset size overflow")?;
     samples
         .checked_mul(size_of::<f32>())
-        .filter(|&bytes| bytes <= isize::MAX as usize)
+        .filter(|&bytes| isize::try_from(bytes).is_ok())
         .ok_or("HRTF resampling dataset byte size overflow")?;
     Ok(samples)
 }

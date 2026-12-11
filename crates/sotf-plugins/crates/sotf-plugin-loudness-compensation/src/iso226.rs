@@ -21,20 +21,20 @@ pub const ISO226_FREQS: [f64; 29] = [
 /// Number of ISO 226 reference frequencies.
 pub const ISO226_NUM_FREQS: usize = 29;
 
-/// ISO 226 exponent alpha_f (Table 1).
+/// ISO 226 exponent `alpha_f` (Table 1).
 const ISO226_ALPHA_F: [f64; 29] = [
     0.532, 0.506, 0.480, 0.455, 0.432, 0.409, 0.387, 0.367, 0.349, 0.330, 0.315, 0.301, 0.288,
     0.276, 0.267, 0.259, 0.253, 0.250, 0.246, 0.244, 0.243, 0.243, 0.243, 0.242, 0.242, 0.245,
     0.254, 0.271, 0.301,
 ];
 
-/// ISO 226 loudness unit factor L_U(f) (Table 1).
+/// ISO 226 loudness unit factor `L_U(f)` (Table 1).
 const ISO226_LU: [f64; 29] = [
     -31.6, -27.2, -23.0, -19.1, -15.9, -13.0, -10.3, -8.1, -6.2, -4.5, -3.1, -2.0, -1.1, -0.4, 0.0,
     0.3, 0.5, 0.0, -2.7, -4.1, -1.0, 1.7, 2.5, 1.2, -2.1, -7.1, -11.2, -10.7, -3.1,
 ];
 
-/// ISO 226 threshold of hearing T_f (Table 1).
+/// ISO 226 threshold of hearing `T_f` (Table 1).
 const ISO226_TF: [f64; 29] = [
     78.5, 68.7, 59.5, 51.1, 44.0, 37.5, 31.5, 26.5, 22.1, 17.9, 14.4, 11.4, 8.6, 6.2, 4.4, 3.0,
     2.2, 2.4, 3.5, 1.7, -1.3, -4.2, -6.0, -5.4, -1.5, 6.0, 12.6, 13.9, 12.3,
@@ -49,6 +49,7 @@ const ISO226_TF: [f64; 29] = [
 ///
 /// # Panics
 /// Panics if `i` is outside the 29 reference frequencies.
+#[must_use]
 pub fn iso226_spl_at_freq(i: usize, phon: f64) -> f64 {
     let alpha_f = ISO226_ALPHA_F[i];
     let lu = ISO226_LU[i];
@@ -66,7 +67,7 @@ pub fn iso226_spl_at_freq(i: usize, phon: f64) -> f64 {
 
 /// Compute the ISO 226 compensation EQ curve for all 29 reference frequencies.
 ///
-/// Returns an array of (frequency_hz, gain_db) pairs where gain_db is the
+/// Returns an array of (`frequency_hz`, `gain_db`) pairs where `gain_db` is the
 /// EQ adjustment to apply when listening at `playback_phon` vs `reference_phon`.
 /// The curve is normalized so that 1 kHz (the phon reference) gets 0 dB.
 /// Positive values = boost needed, negative = cut needed.
@@ -76,6 +77,7 @@ pub fn iso226_spl_at_freq(i: usize, phon: f64) -> f64 {
 /// stays at 0 dB.
 ///
 /// When `playback_phon == reference_phon`, all gains are 0 (no compensation).
+#[must_use]
 pub fn compute_iso226_delta(
     playback_phon: f64,
     reference_phon: f64,
@@ -118,6 +120,7 @@ pub fn compute_iso226_delta(
 ///
 /// Uses log-frequency linear interpolation between the two nearest table entries.
 /// Frequencies below 20 Hz use the 20 Hz value; above 12.5 kHz use the 12.5 kHz value.
+#[must_use]
 pub fn interpolate_delta(deltas: &[(f64, f64); ISO226_NUM_FREQS], freq: f64) -> f64 {
     // Clamp to table range
     if freq <= deltas[0].0 {

@@ -114,9 +114,7 @@ impl CascadeRef {
                             continue;
                         }
                         let index = index as usize;
-                        let mid = 0.5
-                            * (self.histories[stage][left][index]
-                                + self.histories[stage][right][index]);
+                        let mid = f64::midpoint(self.histories[stage][left][index], self.histories[stage][right][index]);
                         let side = 0.5
                             * (self.histories[stage][left][index]
                                 - self.histories[stage][right][index]);

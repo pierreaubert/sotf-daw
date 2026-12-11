@@ -97,7 +97,7 @@ impl std::fmt::Debug for IamfDecoder {
 }
 
 /// Collect per-frame scalable parameters for one element from a temporal
-/// unit's parameter blocks: the last DemixingInfo subblock's `dmixp_mode`
+/// unit's parameter blocks: the last `DemixingInfo` subblock's `dmixp_mode`
 /// (§3.8.2), and recon-gain (flag-bit, linear-gain) pairs flattened across
 /// the block's layers with later layers winning per bit (§3.8.3).
 fn scalable_params_for(
@@ -181,7 +181,7 @@ fn build_substream_decoders(
             }
         }
         ElementConfig::Scene(config) => {
-            add_group(config.substream_count, config.coupled_substream_count)?
+            add_group(config.substream_count, config.coupled_substream_count)?;
         }
     }
     if decoders.len() != element.substream_ids.len() {
@@ -369,16 +369,19 @@ impl IamfDecoder {
     }
 
     /// Get the IAMF stream specification.
+    #[must_use]
     pub fn spec(&self) -> &IamfSpec {
         &self.spec
     }
 
     /// Get all mix presentations.
+    #[must_use]
     pub fn mix_presentations(&self) -> &[MixPresentation] {
         &self.descriptors.mix_presentations
     }
 
     /// Get all audio elements.
+    #[must_use]
     pub fn audio_elements(&self) -> &[AudioElement] {
         &self.descriptors.audio_elements
     }
@@ -516,11 +519,9 @@ impl IamfDecoder {
         } else {
             self.decoded_bufs
                 .iter()
-                .zip(self.presentation.decoders.iter())
-                .filter_map(|(slot, dec)| {
+                .zip(self.presentation.decoders.iter()).find_map(|(slot, dec)| {
                     slot.as_ref().map(|pcm| pcm.len() / dec.channels().max(1))
                 })
-                .next()
                 .unwrap_or(0)
         };
 
@@ -551,8 +552,7 @@ impl IamfDecoder {
                             .iter()
                             .find(|ae| ae.audio_element_id == emc.audio_element_id)
                     })
-                    .map(|element| scalable_params_for(element, &temporal_unit.parameter_blocks))
-                    .unwrap_or_default()
+                    .map_or_default(|element| scalable_params_for(element, &temporal_unit.parameter_blocks))
             };
             self.presentation.renderers[elem_idx].set_frame_params(params);
 
@@ -645,11 +645,13 @@ impl IamfDecoder {
     }
 
     /// Get current position in frames.
+    #[must_use]
     pub fn position(&self) -> u64 {
         self.frame_position
     }
 
     /// Check if end of stream reached.
+    #[must_use]
     pub fn is_eof(&self) -> bool {
         self.eof
     }

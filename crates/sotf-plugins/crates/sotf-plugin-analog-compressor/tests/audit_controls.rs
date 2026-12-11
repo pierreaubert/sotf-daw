@@ -43,15 +43,15 @@ fn every_numeric_and_boolean_live_control_reuses_prepared_state() {
         updates.push((ParameterId::from("auto_makeup"), ParameterValue::Bool(true)));
         for (id, value) in &updates {
             assert_no_allocs_or_deallocs("Analog Compressor live validation", || {
-                p.parametric_validate_parameter(id, value).unwrap()
+                p.parametric_validate_parameter(id, value).unwrap();
             });
             assert_no_allocs_or_deallocs("Analog Compressor live scalar control", || {
-                p.set_parameter(id.clone(), value.clone()).unwrap()
+                p.set_parameter(id.clone(), value.clone()).unwrap();
             });
         }
         let values = updates.iter().cloned().collect();
         assert_no_allocs("Analog Compressor bulk control", || {
-            p.apply_values(values).unwrap()
+            p.apply_values(values).unwrap();
         });
         let schema = p.parameter_schema();
         for (id, value) in &updates {
@@ -63,7 +63,7 @@ fn every_numeric_and_boolean_live_control_reuses_prepared_state() {
         }
         let snapshot = p.current_values();
         assert_no_allocs("Analog Compressor canonical snapshot", || {
-            p.apply_values(snapshot).unwrap()
+            p.apply_values(snapshot).unwrap();
         });
         let mut audio = [0.1; 514];
         assert_no_allocs_or_deallocs("Analog Compressor processed controls/reset", || {

@@ -59,7 +59,7 @@ proptest! {
     ) {
         let mut plugin = GainPlugin::new(2, 0.0);
         plugin.set_channel_gain_db(ch, gain_db).unwrap();
-        let id = format!("gain_db_{}", ch);
+        let id = format!("gain_db_{ch}");
         let got = plugin.parametric_get_parameter(&ParameterId::from(id.as_str()));
         prop_assert_eq!(got, Some(ParameterValue::Float(gain_db)));
     }

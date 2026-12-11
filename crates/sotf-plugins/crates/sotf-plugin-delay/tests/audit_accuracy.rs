@@ -196,7 +196,7 @@ fn lagrange_transfer_matches_rendered_output_at_high_frequencies() {
                 int_delay >= 2,
                 "case left the integer-part >= 2 precondition"
             );
-            for freq in freqs.iter() {
+            for freq in *freqs {
                 cases.push(Case {
                     rate: *rate,
                     delay_ms,

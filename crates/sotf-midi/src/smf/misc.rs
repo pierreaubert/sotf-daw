@@ -9,8 +9,7 @@ pub(super) fn ensure_available(
         .ok_or_else(|| format!("{context} length overflow"))?;
     if end > track_end {
         return Err(format!(
-            "Truncated {context}: need bytes [{}..{}), track ends at {}",
-            start, end, track_end
+            "Truncated {context}: need bytes [{start}..{end}), track ends at {track_end}"
         ));
     }
     Ok(())

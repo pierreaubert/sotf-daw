@@ -140,7 +140,7 @@ impl PhaseVocoderChannel {
     }
 
     /// Process a hop of samples with the given pitch shift ratio.
-    /// pitch_shift > 1.0 shifts up, < 1.0 shifts down.
+    /// `pitch_shift` > 1.0 shifts up, < 1.0 shifts down.
     #[cfg(test)]
     pub(super) fn process_hop(&mut self, pitch_shift: f32) {
         self.process_hop_with_formant_strength(pitch_shift, 0.0);

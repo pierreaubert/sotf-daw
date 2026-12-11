@@ -70,7 +70,7 @@ fn final_pcm_noise_psd_matches_the_rate_scaled_transfer_polynomial() {
             state = state
                 .wrapping_mul(6364136223846793005)
                 .wrapping_add(1442695040888963407);
-            (((state >> 32) as f64 / u32::MAX as f64 - 0.5) * 0.007) as f32
+            (((state >> 32) as f64 / f64::from(u32::MAX) - 0.5) * 0.007) as f32
         })
         .collect();
     let window: Vec<f64> = (0..FFT)
@@ -84,7 +84,7 @@ fn final_pcm_noise_psd_matches_the_rate_scaled_transfer_polynomial() {
         for depth in 0..3 {
             let lsb_scale = 2.0_f64.powi([16, 20, 24][depth] - 1);
             for tpdf in [false, true] {
-                let output = render(&input, rate, depth, true, if tpdf { 0 } else { 1 });
+                let output = render(&input, rate, depth, true, usize::from(!tpdf));
                 let mut spectrum = vec![0.0; FFT / 2 + 1];
                 for segment in 0..SEGMENTS {
                     for i in 0..FFT {
@@ -202,7 +202,7 @@ fn sub_lsb_sines_preserve_amplitude_phase_and_low_order_harmonics() {
                     let sigma_worst = (1..=3)
                         .map(|k| {
                             let s = if shaping {
-                                expected_psd(rate, k as f64 * freq, true)
+                                expected_psd(rate, f64::from(k) * freq, true)
                             } else {
                                 0.25
                             };

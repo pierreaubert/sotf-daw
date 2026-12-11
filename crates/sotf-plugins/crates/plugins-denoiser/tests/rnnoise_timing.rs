@@ -1,4 +1,4 @@
-//! Independent model-block and output-clock references for RNNoise framing.
+//! Independent model-block and output-clock references for `RNNoise` framing.
 
 // Rust guideline compliant 2026-02-21
 use plugins_denoiser::rnnoise::RnnoiseBackend;

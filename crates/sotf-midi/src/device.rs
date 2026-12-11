@@ -43,11 +43,13 @@ pub struct MidiDeviceSnapshot {
 }
 
 impl MidiDeviceSnapshot {
+    #[must_use]
     pub fn new(inputs: Vec<MidiDeviceInfo>, outputs: Vec<MidiDeviceInfo>) -> Self {
         Self { inputs, outputs }
     }
 
     /// Return connected/disconnected events needed to move from `self` to `next`.
+    #[must_use]
     pub fn diff(&self, next: &Self) -> Vec<MidiDeviceChange> {
         let old = self.device_keys();
         let new = next.device_keys();
@@ -141,6 +143,7 @@ impl std::fmt::Debug for MidiDevice {
 
 impl MidiDevice {
     /// Create a new input device
+    #[must_use]
     pub fn new_input(index: usize, name: String) -> Self {
         MidiDevice::Input {
             info: MidiDeviceInfo {
@@ -155,6 +158,7 @@ impl MidiDevice {
     }
 
     /// Create a new output device
+    #[must_use]
     pub fn new_output(index: usize, name: String) -> Self {
         MidiDevice::Output {
             info: MidiDeviceInfo {
@@ -169,6 +173,7 @@ impl MidiDevice {
     }
 
     /// Get device information
+    #[must_use]
     pub fn info(&self) -> &MidiDeviceInfo {
         match self {
             MidiDevice::Input { info, .. } => info,
@@ -177,6 +182,7 @@ impl MidiDevice {
     }
 
     /// Check if the device is connected
+    #[must_use]
     pub fn is_connected(&self) -> bool {
         match self {
             MidiDevice::Input { connection, .. } => connection.is_some(),
@@ -185,6 +191,7 @@ impl MidiDevice {
     }
 
     /// Get device type
+    #[must_use]
     pub fn device_type(&self) -> MidiDeviceType {
         self.info().device_type
     }

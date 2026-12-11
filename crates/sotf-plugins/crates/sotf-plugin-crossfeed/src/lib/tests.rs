@@ -280,8 +280,8 @@ fn test_process_rejects_non_exact_stereo_buffer_lengths() {
     let cases = [(true, CrossfeedMode::Bauer), (false, CrossfeedMode::Off)];
     for (enabled, mode) in cases {
         let mut plugin = CrossfeedPlugin::new(CrossfeedPluginParams {
-            enabled,
             mode,
+            enabled,
             ..Default::default()
         })
         .unwrap();
@@ -581,8 +581,7 @@ fn test_bauer_uses_lowpass() {
     let last_r = dc_buf[(n - 1) * 2 + 1];
     assert!(
         last_r.abs() > 0.1,
-        "Bauer LPF crossfeed: DC should bleed to right channel, got {}",
-        last_r
+        "Bauer LPF crossfeed: DC should bleed to right channel, got {last_r}"
     );
 }
 
@@ -614,8 +613,7 @@ fn test_mb_basic() {
     let last_r = buffer[(n - 1) * 2 + 1];
     assert!(
         last_r.abs() > 0.0,
-        "MB crossfeed should bleed, got {}",
-        last_r
+        "MB crossfeed should bleed, got {last_r}"
     );
 }
 
@@ -692,9 +690,7 @@ fn test_itd_delay() {
     let late_r: f32 = (25..50).map(|f| buffer[f * 2 + 1].abs()).sum();
     assert!(
         late_r > early_r,
-        "ITD delay: later right channel samples should exceed early ones. early={}, late={}",
-        early_r,
-        late_r
+        "ITD delay: later right channel samples should exceed early ones. early={early_r}, late={late_r}"
     );
 }
 
@@ -799,20 +795,15 @@ fn test_itd_delay_accuracy() {
     // The delayed version should arrive later.
     assert!(
         onset_with_delay > onset_no_delay,
-        "ITD 0.5ms should delay R onset: no_delay_onset={}, delayed_onset={}",
-        onset_no_delay,
-        onset_with_delay
+        "ITD 0.5ms should delay R onset: no_delay_onset={onset_no_delay}, delayed_onset={onset_with_delay}"
     );
 
     // The difference should be approximately 12 samples (0.25ms at 48kHz, half of 0.5ms ITD)
     let diff = onset_with_delay - onset_no_delay;
     assert!(
         (diff as i32 - 12).unsigned_abs() <= 3,
-        "ITD difference should be ~12 samples (0.25ms per path at 48kHz), got {} \
-             (onset_no={}, onset_with={})",
-        diff,
-        onset_no_delay,
-        onset_with_delay
+        "ITD difference should be ~12 samples (0.25ms per path at 48kHz), got {diff} \
+             (onset_no={onset_no_delay}, onset_with={onset_with_delay})"
     );
 }
 
@@ -1210,9 +1201,9 @@ fn mode_transition_resets_inactive_filter_state() {
     );
 }
 
-/// Regression: reset() must clear all filter state so that a second
+/// Regression: `reset()` must clear all filter state so that a second
 /// playback pass starts from the same deterministic state as a fresh
-/// plugin. Previously bauer_shelf, meier LPF/allpass, and yaw_smoother
+/// plugin. Previously `bauer_shelf`, meier LPF/allpass, and `yaw_smoother`
 /// were not reset, causing stale filter tails and wrong yaw values.
 #[test]
 fn test_reset_clears_all_filter_state() {
@@ -1264,8 +1255,8 @@ fn test_reset_clears_all_filter_state() {
     }
 }
 
-/// Bug: process_in_place must NOT resize buffers on the audio thread.
-/// Pre-allocate to a safe size in initialize() and error if exceeded.
+/// Bug: `process_in_place` must NOT resize buffers on the audio thread.
+/// Pre-allocate to a safe size in `initialize()` and error if exceeded.
 #[test]
 fn test_process_does_not_resize_buffers() {
     let mut p = CrossfeedPlugin::new(CrossfeedPluginParams::default()).unwrap();
@@ -1304,8 +1295,7 @@ fn test_oversized_block_returns_error() {
         .unwrap_err();
     assert!(
         err.contains("exceeds pre-allocated capacity"),
-        "Expected capacity error, got: {}",
-        err
+        "Expected capacity error, got: {err}"
     );
 }
 
@@ -1477,9 +1467,7 @@ fn test_process_in_place_meier_with_itd() {
     let late_r: f32 = (25..50).map(|f| buffer[f * 2 + 1].abs()).sum();
     assert!(
         late_r > early_r,
-        "Meier with ITD: delayed crossfeed should arrive later. early={}, late={}",
-        early_r,
-        late_r
+        "Meier with ITD: delayed crossfeed should arrive later. early={early_r}, late={late_r}"
     );
 }
 
@@ -1503,9 +1491,7 @@ fn test_process_in_place_mb_with_itd() {
     let late_r: f32 = (25..50).map(|f| buffer[f * 2 + 1].abs()).sum();
     assert!(
         late_r > early_r,
-        "MB with ITD: delayed crossfeed should arrive later. early={}, late={}",
-        early_r,
-        late_r
+        "MB with ITD: delayed crossfeed should arrive later. early={early_r}, late={late_r}"
     );
 }
 
@@ -1530,10 +1516,7 @@ fn test_process_in_place_mix_zero_passthrough() {
     for (i, (&out, &inp)) in buffer.iter().zip(original.iter()).enumerate() {
         assert!(
             (out - inp).abs() < 1e-5,
-            "mix=0 should pass through unchanged at sample {}: out={}, in={}",
-            i,
-            out,
-            inp
+            "mix=0 should pass through unchanged at sample {i}: out={out}, in={inp}"
         );
     }
 }

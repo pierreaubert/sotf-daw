@@ -11,6 +11,7 @@ impl IcyMetadata {
     /// Parse ICY metadata from the raw metadata block.
     ///
     /// ICY metadata format: `StreamTitle='Artist - Title';StreamUrl='http://...';`
+    #[must_use]
     pub fn parse(raw: &[u8]) -> Self {
         let text = String::from_utf8_lossy(raw);
         let text = text.trim_end_matches('\0');
@@ -25,7 +26,7 @@ impl IcyMetadata {
     }
 
     fn extract_field(text: &str, field: &str) -> Option<String> {
-        let prefix = format!("{}='", field);
+        let prefix = format!("{field}='");
         let start = text.find(&prefix)?;
         let value_start = start + prefix.len();
         let rest = &text[value_start..];

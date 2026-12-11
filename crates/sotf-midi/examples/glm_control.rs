@@ -34,21 +34,21 @@ fn get_input() -> String {
 }
 
 fn get_yes_no(prompt: &str) -> bool {
-    print!("{} (y/n): ", prompt);
+    print!("{prompt} (y/n): ");
     io::stdout().flush().unwrap();
     let input = get_input();
     input.to_lowercase().starts_with('y')
 }
 
 fn get_number(prompt: &str, max: u8) -> Option<u8> {
-    print!("{} (0-{}): ", prompt, max);
+    print!("{prompt} (0-{max}): ");
     io::stdout().flush().unwrap();
     let input = get_input();
     input.parse::<u8>().ok().filter(|&n| n <= max)
 }
 
 fn get_percent(prompt: &str) -> Option<f32> {
-    print!("{} (0-100): ", prompt);
+    print!("{prompt} (0-100): ");
     io::stdout().flush().unwrap();
     let input = get_input();
     input
@@ -70,7 +70,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .iter()
         .position(|d| d.name.contains("GLM") || d.name.contains("Genelec"))
         .or_else(|| {
-            if !output_devices.is_empty() {
+            if output_devices.is_empty() {
+                None
+            } else {
                 println!("GLM not found. Available devices:");
                 for (i, device) in output_devices.iter().enumerate() {
                     println!("  [{}] {}", i, device.name);
@@ -78,8 +80,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 print!("\nSelect device index: ");
                 io::stdout().flush().unwrap();
                 get_input().parse::<usize>().ok()
-            } else {
-                None
             }
         });
 
@@ -117,7 +117,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "1" => {
                 if let Some(percent) = get_percent("Enter volume percentage") {
                     glm.set_volume_percent(percent)?;
-                    println!("✓ Volume set to {}%", percent);
+                    println!("✓ Volume set to {percent}%");
                 }
             }
             "2" => {
@@ -150,13 +150,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "5" => {
                 if let Some(group) = get_number("Enter monitor group number", 127) {
                     glm.select_monitor_group(group)?;
-                    println!("✓ Switched to monitor group {}", group);
+                    println!("✓ Switched to monitor group {group}");
                 }
             }
             "6" => {
                 if let Some(preset) = get_number("Enter volume preset number", 127) {
                     glm.recall_volume_preset(preset)?;
-                    println!("✓ Recalled volume preset {}", preset);
+                    println!("✓ Recalled volume preset {preset}");
                 }
             }
             "7" => {
@@ -182,7 +182,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("The MIDI ID can be found in the monitor info popup in GLM.");
                 if let Some(midi_id) = get_number("Enter monitor MIDI ID", 127) {
                     glm.solo_monitor(midi_id)?;
-                    println!("✓ Soloed monitor with MIDI ID {}", midi_id);
+                    println!("✓ Soloed monitor with MIDI ID {midi_id}");
                 }
             }
             "0" => {

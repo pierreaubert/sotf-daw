@@ -4,7 +4,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index↔field mapping (PluginParamDef impl)
+//! - Index↔field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -155,9 +155,9 @@ pub const PARAMS: &[ParamSpec] = &[
 // UI Layout
 // ============================================================================
 
-/// Gate: idx 0=threshold, 1=ratio, 2=attack, 3=hold, 4=release, 5=mix, 6=link, 7=sidechain_hpf,
-/// 8=sidechain_hpf_order, 9=detection_mode, 10=sidechain_external,
-/// 11=range_db, 12=hysteresis_db, 13=knee_db, 14=lookahead_ms, 15=mode, 16=max_boost_db
+/// Gate: idx 0=threshold, 1=ratio, 2=attack, 3=hold, 4=release, 5=mix, 6=link, `7=sidechain_hpf`,
+/// `8=sidechain_hpf_order`, `9=detection_mode`, `10=sidechain_external`,
+/// `11=range_db`, `12=hysteresis_db`, `13=knee_db`, `14=lookahead_ms`, 15=mode, `16=max_boost_db`
 ///
 /// Primary gate envelope, range, mix, and attenuation feedback remain together.
 /// Ratio, hysteresis, knee, and predictive lookahead are secondary details.
@@ -318,52 +318,68 @@ fn d_max_boost_db() -> f64 {
 
 /// Public default helpers used by `GatePluginParams` so its serde defaults
 /// come from the same `PARAMS` array used by `PluginParamDef`.
+#[must_use]
 pub fn default_threshold_db() -> f32 {
     d_threshold() as f32
 }
+#[must_use]
 pub fn default_ratio() -> f32 {
     d_ratio() as f32
 }
+#[must_use]
 pub fn default_attack_ms() -> f32 {
     d_attack() as f32
 }
+#[must_use]
 pub fn default_hold_ms() -> f32 {
     d_hold() as f32
 }
+#[must_use]
 pub fn default_release_ms() -> f32 {
     d_release() as f32
 }
+#[must_use]
 pub fn default_mix() -> f32 {
     d_mix() as f32
 }
+#[must_use]
 pub fn default_link_channels() -> bool {
     d_link_channels()
 }
+#[must_use]
 pub fn default_sidechain_hpf_hz() -> f32 {
     d_sidechain_hpf_hz() as f32
 }
+#[must_use]
 pub fn default_sidechain_hpf_order() -> String {
     d_sidechain_hpf_order()
 }
+#[must_use]
 pub fn default_detection_mode() -> String {
     d_detection_mode()
 }
+#[must_use]
 pub fn default_sidechain_external() -> bool {
     d_sidechain_external()
 }
+#[must_use]
 pub fn default_range_db() -> f32 {
     d_range_db() as f32
 }
+#[must_use]
 pub fn default_hysteresis_db() -> f32 {
     d_hysteresis_db() as f32
 }
+#[must_use]
 pub fn default_knee_db() -> f32 {
     d_knee_db() as f32
 }
+#[must_use]
 pub fn default_lookahead_ms() -> f32 {
     d_lookahead_ms() as f32
 }
 /// Returns the default upward boost ceiling in dB.
+#[must_use]
 pub fn default_max_boost_db() -> f32 {
     d_max_boost_db() as f32
 }
@@ -464,7 +480,7 @@ impl PluginParamDef for Params {
             14 => self.lookahead_ms = PARAMS[14].clamp_f64(value),
             15 => {
                 self.mode = GateMode::from_index(PARAMS[15].clamp_f64(value) as usize)
-                    .expect("clamped Gate mode")
+                    .expect("clamped Gate mode");
             }
             16 => self.max_boost_db = PARAMS[16].clamp_f64(value),
             _ => {}
@@ -487,8 +503,7 @@ mod tests {
         for i in 0..PARAMS.len() {
             assert!(
                 p.param_value(i).is_some(),
-                "param_value({}) returned None",
-                i
+                "param_value({i}) returned None"
             );
         }
         assert!(

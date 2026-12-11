@@ -31,12 +31,10 @@ fn test_limiter_prevents_clipping() {
 
     assert!(
         max_output <= 1.0,
-        "Limiter should prevent clipping: max = {}",
-        max_output
+        "Limiter should prevent clipping: max = {max_output}"
     );
     println!(
-        "Limiter: Max output = {:.4} (threshold = {:.4})",
-        max_output, threshold_linear
+        "Limiter: Max output = {max_output:.4} (threshold = {threshold_linear:.4})"
     );
 }
 
@@ -65,13 +63,12 @@ fn test_limiter_soft_mode() {
 
     assert!(
         max_output <= 1.0,
-        "Soft limiter should still prevent clipping: max = {}",
-        max_output
+        "Soft limiter should still prevent clipping: max = {max_output}"
     );
 
     // Soft limiter should produce smoother output (less harsh than hard limiter)
     // We can verify by checking that output is more continuous
-    println!("Soft limiter: Max output = {:.4}", max_output);
+    println!("Soft limiter: Max output = {max_output:.4}");
 }
 
 #[test]
@@ -108,8 +105,7 @@ fn test_feed_forward_lookahead_tracks_peak() {
     // Threshold is -1 dB ≈ 0.891. Allow some overshoot for ISP/attack.
     assert!(
         max_out < 1.0,
-        "Feed-forward should pre-emptively limit the transient, max_out={}",
-        max_out
+        "Feed-forward should pre-emptively limit the transient, max_out={max_out}"
     );
 }
 
@@ -137,7 +133,6 @@ fn test_more_than_32_channels() {
         .fold(0.0f32, f32::max);
     assert!(
         ch40_max < 1.0,
-        "Channel 40 (beyond old 32-channel cap) should be limited, got {}",
-        ch40_max
+        "Channel 40 (beyond old 32-channel cap) should be limited, got {ch40_max}"
     );
 }

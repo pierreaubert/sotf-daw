@@ -5,7 +5,7 @@ use super::types::EncryptedRecordHeader;
 pub(super) const SHARED_MEMORY_MAGIC: u32 = 0x534F5446;
 
 /// Current protocol version
-/// Version 2: Added encryption fields (encrypted, key_fingerprint, frame_counter)
+/// Version 2: Added encryption fields (encrypted, `key_fingerprint`, `frame_counter`)
 /// Version 3: Added config negotiation fields for bidirectional HAL-Daemon sync
 /// Version 4: Added daemon heartbeat for stale-engine detection in the HAL driver
 /// Version 5: Promoted all cross-process geometry/config fields to atomics and
@@ -68,7 +68,7 @@ pub(super) fn ring_capacity_samples(
 /// is acceptable.
 pub(super) const RECONFIG_QUIESCE_TIMEOUT_NS: u64 = 5_000_000; // 5 ms
 
-/// Encrypted audio record magic: 'SEA1' (SotF Encrypted Audio v1)
+/// Encrypted audio record magic: 'SEA1' (`SotF` Encrypted Audio v1)
 pub(super) const ENCRYPTED_RECORD_MAGIC: u32 = 0x5345_4131;
 
 pub(super) const ENCRYPTED_RECORD_HEADER_BYTES: usize = 24;

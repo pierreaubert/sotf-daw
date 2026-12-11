@@ -266,6 +266,7 @@ impl BinauralDecoderPlugin {
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[must_use]
     pub fn new(
         input_channels: usize,
         fft_size: usize,
@@ -394,10 +395,10 @@ impl BinauralDecoderPlugin {
                 reflection_scene: Arc::new(ReflectionScene::default()),
             },
             fft: BinauralFft {
-                fft_r2c,
-                fft_c2r,
                 hrtf_r2c,
                 hrtf_c2r,
+                fft_r2c,
+                fft_c2r,
             },
             analysis: BinauralAnalysis {
                 temp_freq_buffer: vec![Complex::new(0.0, 0.0); freq_size],
@@ -491,35 +492,35 @@ impl BinauralDecoderPlugin {
     }
 
     /// Get the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
+    /// Order must match `params::PARAMS` exactly.
     pub(super) fn param_value(&self, index: usize) -> Option<f64> {
         match index {
             0 => None, // sofa_file (FilePath — handled separately)
             1 => Some(self.config.input_channels as f64),
-            2 => Some(self.smoothing.externalization.target() as f64),
-            3 => Some(self.config.near_field_strength as f64),
+            2 => Some(f64::from(self.smoothing.externalization.target())),
+            3 => Some(f64::from(self.config.near_field_strength)),
             4 => Some(self.config.crossfade_mode_index as f64),
             5 => Some(if self.config.late_reverb_enabled {
                 1.0
             } else {
                 0.0
             }),
-            6 => Some(self.config.late_reverb_mix as f64),
-            7 => Some(self.config.late_reverb_rt60 as f64),
-            8 => Some(self.config.late_reverb_damping as f64),
-            9 => Some(self.config.crossfade_ms as f64),
-            10 => Some(self.smoothing.head_yaw_deg.target() as f64),
-            11 => Some(self.smoothing.head_pitch_deg.target() as f64),
-            12 => Some(self.smoothing.head_roll_deg.target() as f64),
+            6 => Some(f64::from(self.config.late_reverb_mix)),
+            7 => Some(f64::from(self.config.late_reverb_rt60)),
+            8 => Some(f64::from(self.config.late_reverb_damping)),
+            9 => Some(f64::from(self.config.crossfade_ms)),
+            10 => Some(f64::from(self.smoothing.head_yaw_deg.target())),
+            11 => Some(f64::from(self.smoothing.head_pitch_deg.target())),
+            12 => Some(f64::from(self.smoothing.head_roll_deg.target())),
             13 => None,
-            14 => Some(self.config.head_width_cm as f64),
-            15 => Some(self.config.ear_height_cm as f64),
+            14 => Some(f64::from(self.config.head_width_cm)),
+            15 => Some(f64::from(self.config.ear_height_cm)),
             _ => None,
         }
     }
 
     /// Set the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
+    /// Order must match `params::PARAMS` exactly.
     pub(super) fn set_param_value(&mut self, index: usize, value: f64) {
         match index {
             0 => {} // sofa_file (FilePath — handled separately)
@@ -669,6 +670,7 @@ impl BinauralDecoderPlugin {
         Ok(plugin)
     }
 
+    #[must_use]
     pub fn from_params(params: BinauralDecoderParams) -> Self {
         Self::try_from_params(params).expect("invalid BinauralDecoderParams")
     }
@@ -989,13 +991,13 @@ impl BinauralDecoderPlugin {
 
                 // Reconstruct complex spectrum from blended magnitude + reconstructed phase
                 for k in 0..freq_size {
-                    let (sin_l, cos_l) = (self.crossfade.crossfade_phase_left[k] as f64).sin_cos();
+                    let (sin_l, cos_l) = f64::from(self.crossfade.crossfade_phase_left[k]).sin_cos();
                     self.analysis.sum_left[k] = Complex::new(
                         self.crossfade.crossfade_mag_left[k] * cos_l as f32,
                         self.crossfade.crossfade_mag_left[k] * sin_l as f32,
                     );
 
-                    let (sin_r, cos_r) = (self.crossfade.crossfade_phase_right[k] as f64).sin_cos();
+                    let (sin_r, cos_r) = f64::from(self.crossfade.crossfade_phase_right[k]).sin_cos();
                     self.analysis.sum_right[k] = Complex::new(
                         self.crossfade.crossfade_mag_right[k] * cos_r as f32,
                         self.crossfade.crossfade_mag_right[k] * sin_r as f32,
@@ -1067,10 +1069,10 @@ impl BinauralDecoderPlugin {
         }
 
         // LFE processing (same for both paths -- LFE doesn't use HRTF filters)
-        if !crossfading {
-            // lfe_freq already zeroed above in normal path
-        } else {
+        if crossfading {
             self.analysis.lfe_freq.fill(Complex::new(0.0, 0.0));
+        } else {
+            // lfe_freq already zeroed above in normal path
         }
         for &ch in &self.coefficients.lfe_channels {
             self.analysis.ifft_output_buf.fill(0.0);
@@ -1433,7 +1435,7 @@ impl BinauralDecoderPlugin {
         if let Some(handle) = self.hrtf_update_thread.take()
             && let Err(e) = handle.join()
         {
-            log::warn!("[BinauralDecoder] HRTF update thread panicked: {:?}", e);
+            log::warn!("[BinauralDecoder] HRTF update thread panicked: {e:?}");
         }
     }
 
@@ -1568,7 +1570,7 @@ impl BinauralDecoderPlugin {
         };
         match tx.try_send(old_state) {
             Ok(()) => {}
-            Err(TrySendError::Full(old_state)) | Err(TrySendError::Disconnected(old_state)) => {
+            Err(TrySendError::Full(old_state) | TrySendError::Disconnected(old_state)) => {
                 self.crossfade.crossfade_prev_state = Some(old_state);
             }
         }
@@ -1630,13 +1632,13 @@ impl Plugin for BinauralDecoderPlugin {
                 && self.config.sample_rate > 0.0
             {
                 let loaded = load_sofa(p)
-                    .map_err(|e| format!("Failed to load HRTF file '{}': {}", path_str, e))?;
+                    .map_err(|e| format!("Failed to load HRTF file '{path_str}': {e}"))?;
                 let delay_rebase_seconds = loaded.delay_rebase_seconds;
                 let mut sofa = loaded.data;
 
                 if sofa.sample_rate != self.config.sample_rate {
                     super::hrtf::resample_sofa(&mut sofa, self.config.sample_rate)
-                        .map_err(|e| format!("HRTF resample failed: {}", e))?;
+                        .map_err(|e| format!("HRTF resample failed: {e}"))?;
                 }
                 self.validate_hrtf_design_ir(sofa.ir_length)?;
                 super::hrtf::validate_prepared_hrtf_storage(
@@ -1684,7 +1686,7 @@ impl Plugin for BinauralDecoderPlugin {
                             self.config.sample_rate,
                             &self.fft.hrtf_r2c,
                         )
-                        .map_err(|e| format!("Diffuse field EQ calculation failed: {}", e))?,
+                        .map_err(|e| format!("Diffuse field EQ calculation failed: {e}"))?,
                     )
                 } else {
                     None
@@ -1786,12 +1788,10 @@ impl Plugin for BinauralDecoderPlugin {
                         ParameterId::from("hrtf_file"),
                         ParameterValue::String(path_str),
                     );
-                } else {
-                    log::warn!(
-                        "[BinauralDecoder] hrtf_database_dir '{}' contains no .sofa files",
-                        dir
-                    );
                 }
+                log::warn!(
+                    "[BinauralDecoder] hrtf_database_dir '{dir}' contains no .sofa files"
+                );
             }
             self.rebuild_cached_parameters();
             return Ok(());
@@ -2129,7 +2129,7 @@ impl Plugin for BinauralDecoderPlugin {
                         sr,
                         &self.fft.hrtf_r2c,
                     )
-                    .map_err(|e| format!("Diffuse field EQ calculation failed: {}", e))?,
+                    .map_err(|e| format!("Diffuse field EQ calculation failed: {e}"))?,
                 )
             } else {
                 None

@@ -523,7 +523,7 @@ fn vst3_tail_queries_use_native_interfaces_before_process_and_after_restart() {
     unsafe {
         let mut pointer = std::ptr::null_mut();
         assert_eq!(
-            wrapper.query_interface(&<dyn IAudioProcessor>::IID, &mut pointer),
+            wrapper.query_interface(&<dyn IAudioProcessor>::IID, &raw mut pointer),
             kResultOk
         );
         let processor = VstPtr::<dyn IAudioProcessor>::owned(pointer.cast()).unwrap();
@@ -555,7 +555,7 @@ fn vst3_tail_queries_use_native_interfaces_before_process_and_after_restart() {
             max_samples_per_block: 127,
             sample_rate: 48_000.0,
         };
-        assert_eq!(processor.setup_processing(&setup), kResultOk);
+        assert_eq!(processor.setup_processing(&raw const setup), kResultOk);
         assert_eq!(
             processor.get_tail_samples(),
             u32::MAX,
@@ -591,8 +591,8 @@ fn vst3_tail_queries_use_native_interfaces_before_process_and_after_restart() {
             num_samples: 127,
             num_inputs: 1,
             num_outputs: 1,
-            inputs: &mut inputs,
-            outputs: &mut outputs,
+            inputs: &raw mut inputs,
+            outputs: &raw mut outputs,
             // SAFETY: StaticVstPtr is a nullable raw interface pointer; these optional lists are absent.
             input_param_changes: std::mem::zeroed(),
             output_param_changes: std::mem::zeroed(),
@@ -603,7 +603,7 @@ fn vst3_tail_queries_use_native_interfaces_before_process_and_after_restart() {
         for (value, expected) in [(81, 81), (u64::MAX, u32::MAX), (0, 0), (123, 123)] {
             control.store(value, Ordering::Relaxed);
             assert_eq!(
-                assert_no_alloc::assert_no_alloc(|| processor.process(&mut data)),
+                assert_no_alloc::assert_no_alloc(|| processor.process(&raw mut data)),
                 kResultOk
             );
             assert_eq!(processor.get_tail_samples(), expected);
@@ -627,7 +627,7 @@ fn vst3_tail_queries_use_native_interfaces_before_process_and_after_restart() {
             && std::time::Instant::now() < deadline
         {
             assert_eq!(
-                assert_no_alloc::assert_no_alloc(|| processor.process(&mut data)),
+                assert_no_alloc::assert_no_alloc(|| processor.process(&raw mut data)),
                 kResultOk
             );
             std::thread::yield_now();

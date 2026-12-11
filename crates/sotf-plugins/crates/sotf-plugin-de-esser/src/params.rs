@@ -4,7 +4,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index↔field mapping (PluginParamDef impl)
+//! - Index↔field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -273,57 +273,71 @@ fn d_sidechain_external() -> bool {
 
 /// Public default helpers used by `DeEsserPluginParams` so its serde defaults
 /// come from the same `PARAMS` array used by `PluginParamDef`.
+#[must_use]
 pub fn default_frequency() -> f32 {
     d_frequency() as f32
 }
+#[must_use]
 pub fn default_q() -> f32 {
     d_q() as f32
 }
+#[must_use]
 pub fn default_threshold() -> f32 {
     d_threshold() as f32
 }
+#[must_use]
 pub fn default_ratio() -> f32 {
     d_ratio() as f32
 }
+#[must_use]
 pub fn default_attack_ms() -> f32 {
     d_attack() as f32
 }
+#[must_use]
 pub fn default_release_ms() -> f32 {
     d_release() as f32
 }
+#[must_use]
 pub fn default_mode() -> String {
     d_mode()
 }
+#[must_use]
 pub fn default_mix() -> f32 {
     d_mix() as f32
 }
 
 /// Returns the maximum reduction used by presets without a range control.
+#[must_use]
 pub fn default_range_db() -> f32 {
     d_range_db() as f32
 }
 
 /// Returns independent channel processing for presets without a link control.
+#[must_use]
 pub fn default_stereo_link() -> f32 {
     d_stereo_link() as f32
 }
 
 /// Returns zero program delay for presets without a lookahead control.
+#[must_use]
 pub fn default_lookahead_ms() -> f32 {
     d_lookahead_ms() as f32
 }
 
 /// Returns the legacy LR4 split bank for presets without a topology control.
+#[must_use]
 pub fn default_split_topology() -> String {
     d_split_topology()
 }
 
 /// Returns Left/Right processing for presets without an M/S control.
+#[must_use]
 pub fn default_ms_mode() -> bool {
     d_ms_mode()
 }
 
 /// Returns internal detection for presets without a sidechain control.
+#[must_use]
 pub fn default_sidechain_external() -> bool {
     d_sidechain_external()
 }
@@ -434,8 +448,7 @@ mod tests {
         for i in 0..PARAMS.len() {
             assert!(
                 p.param_value(i).is_some(),
-                "param_value({}) returned None",
-                i
+                "param_value({i}) returned None"
             );
         }
         assert!(

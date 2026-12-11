@@ -170,6 +170,7 @@ impl SpectralCompressorPlugin {
         Ok(Self::from_validated_params(channels, params))
     }
 
+    #[must_use]
     pub fn from_params(channels: usize, params: SpectralCompressorPluginParams) -> Self {
         Self::try_from_params(channels, params).expect("invalid spectral compressor parameters")
     }
@@ -609,11 +610,13 @@ impl SpectralCompressorPlugin {
     }
 
     /// Backward-compatible parameter list accessor.
+    #[must_use]
     pub fn parameters(&self) -> Vec<Parameter> {
         self.parameter_schema()
     }
 
     /// Backward-compatible single-parameter getter.
+    #[must_use]
     pub fn get_parameter(&self, id: &ParameterId) -> Option<ParameterValue> {
         self.parametric_get_parameter(id)
     }

@@ -128,6 +128,7 @@ pub struct DeEsserPlugin {
 }
 
 impl DeEsserPlugin {
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         let sr = 44_100.0;
         let freq = default_frequency();
@@ -329,9 +330,9 @@ impl DeEsserPlugin {
     }
 
     /// Compute highpass frequency from center and Q.
-    /// f_hp = freq / sqrt(1 + 1/(4*Q^2)) ... simplified: freq / (2^(1/(2Q)))
-    /// Simpler approach: f_low = freq / sqrt(bandwidth_ratio), f_high = freq * sqrt(bandwidth_ratio)
-    /// where bandwidth_ratio = 10^(3/(20*Q)) (approx 3dB bandwidth)
+    /// `f_hp` = freq / sqrt(1 + 1/(4*Q^2)) ... simplified: freq / (2^(1/(2Q)))
+    /// Simpler approach: `f_low` = freq / `sqrt(bandwidth_ratio)`, `f_high` = freq * `sqrt(bandwidth_ratio)`
+    /// where `bandwidth_ratio` = 10^(3/(20*Q)) (approx 3dB bandwidth)
     /// Even simpler: just use freq / ratio and freq * ratio where ratio = 2^(1/(2Q))
     pub(super) fn bandpass_edges(freq: f32, q: f32) -> (f32, f32) {
         // Bandwidth in octaves ~= 1/Q for a standard bandpass
@@ -976,7 +977,7 @@ impl DeEsserPlugin {
     fn encode_ms(frame: &mut [f32]) {
         let l = frame[0];
         let r = frame[1];
-        frame[0] = (l + r) * 0.5;
+        frame[0] = f32::midpoint(l, r);
         frame[1] = (l - r) * 0.5;
     }
 

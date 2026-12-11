@@ -135,8 +135,8 @@ fn limiter_factory_state_roundtrip_and_standalone_have_one_oversampling_stage() 
                 restored.initialize(f64::from(rate)).unwrap();
                 assert_eq!(restored.latency_samples(), delay);
                 let output = render(standalone.as_mut(), rate, &input);
-                assert!(output == render(direct.as_mut(), rate, &input));
-                assert!(output == render(restored.as_mut(), rate, &input));
+                assert_eq!(output, render(direct.as_mut(), rate, &input));
+                assert_eq!(output, render(restored.as_mut(), rate, &input));
                 if choice == 0 {
                     assert_eq!(output, old_output);
                 } else {

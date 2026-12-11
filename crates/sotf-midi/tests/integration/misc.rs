@@ -119,7 +119,7 @@ fn device_diff_uses_name_and_type_not_index() {
         vec![midi_device_info(3, "Keyboard", MidiDeviceType::Input)],
         Vec::new(),
     );
-    assert!(before.diff(&after).is_empty());
+    assert_eq!(before.diff(&after), [] as [sotf_audio_player_midi::MidiDeviceChange; 0]);
 }
 
 #[test]
@@ -164,7 +164,7 @@ fn auto_map_assigns_parameters_to_layout_controls() {
         .iter()
         .find(|b| b.param_index == 0)
         .expect("volume should be mapped");
-    assert!(volume_binding.scaling == ValueScaling::Linear);
+    assert_eq!(volume_binding.scaling, ValueScaling::Linear);
 
     // Bypass (bool) should be mapped to a button.
     let bypass_binding = mapping
@@ -193,8 +193,7 @@ fn mapping_engine_set_param_from_control_change() {
     let action = engine.handle_midi(&msg, params);
     assert!(
         matches!(action, MappingAction::SetParam { plugin_index: 0, param_index: 0, value } if value > 10.0),
-        "expected volume near max, got {:?}",
-        action
+        "expected volume near max, got {action:?}"
     );
 }
 
@@ -277,8 +276,7 @@ fn mapping_engine_midi_learn_binds_control_to_parameter() {
                 ..
             }
         ),
-        "expected SetParam for pan, got {:?}",
-        action
+        "expected SetParam for pan, got {action:?}"
     );
 }
 
@@ -360,7 +358,7 @@ fn device_snapshot_handles_duplicate_names_by_type() {
     );
 
     // Same name + same type + different index is still the same logical device.
-    assert!(before.diff(&after).is_empty());
+    assert_eq!(before.diff(&after), [] as [sotf_audio_player_midi::MidiDeviceChange; 0]);
 
     // Removing one of the duplicated names should still produce exactly one
     // disconnect event for the output side.

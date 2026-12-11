@@ -202,7 +202,7 @@ fn isp_stage_preserves_linking_and_independent_streaming_across_blocks() {
                         };
                         if frame % 274 < 137 {
                             (1.2 * (std::f64::consts::TAU
-                                * (12_000.0 * frame as f64 / sample_rate as f64 + phase))
+                                * (12_000.0 * f64::from(frame) / f64::from(sample_rate) + phase))
                                 .sin()) as f32
                         } else {
                             0.0

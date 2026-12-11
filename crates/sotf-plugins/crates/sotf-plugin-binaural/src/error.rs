@@ -32,30 +32,27 @@ impl fmt::Display for BinauralError {
             } => {
                 write!(
                     f,
-                    "Sample rate mismatch: SOFA={}Hz, engine={}Hz",
-                    sofa_rate, engine_rate
+                    "Sample rate mismatch: SOFA={sofa_rate}Hz, engine={engine_rate}Hz"
                 )
             }
             BinauralError::InvalidFftSize(size) => {
                 write!(
                     f,
-                    "Invalid FFT size: {} (must be power of 2, at least 4, with representable doubled length)",
-                    size
+                    "Invalid FFT size: {size} (must be power of 2, at least 4, with representable doubled length)"
                 )
             }
-            BinauralError::SofaLoadError(msg) => write!(f, "SOFA load error: {}", msg),
-            BinauralError::ResamplingError(msg) => write!(f, "Resampling error: {}", msg),
+            BinauralError::SofaLoadError(msg) => write!(f, "SOFA load error: {msg}"),
+            BinauralError::ResamplingError(msg) => write!(f, "Resampling error: {msg}"),
             BinauralError::HrtfPreparationError(msg) => {
-                write!(f, "HRTF preparation error: {}", msg)
+                write!(f, "HRTF preparation error: {msg}")
             }
             BinauralError::InvalidParameter { name, value } => {
-                write!(f, "Invalid parameter '{}': {}", name, value)
+                write!(f, "Invalid parameter '{name}': {value}")
             }
             BinauralError::BufferSizeMismatch { expected, got } => {
                 write!(
                     f,
-                    "Buffer size mismatch: expected {}, got {}",
-                    expected, got
+                    "Buffer size mismatch: expected {expected}, got {got}"
                 )
             }
         }

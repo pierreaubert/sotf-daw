@@ -62,7 +62,7 @@ fn render(
         }
     }
     assert!(complete, "drain must terminate");
-    let ratio = output_rate as f64 / input_rate as f64 * relative_changes.iter().product::<f64>();
+    let ratio = f64::from(output_rate) / f64::from(input_rate) * relative_changes.iter().product::<f64>();
     let expected_frames = (input.len() as f64 / channels as f64 * ratio).ceil() as usize + delay;
     assert_eq!(output.len(), expected_frames * channels);
     assert!(output.iter().all(|sample| sample.is_finite()));
@@ -74,7 +74,7 @@ fn tones(frequencies: &[f64], rate: u32) -> Vec<f32> {
     (0..rate as usize / 2 + 37)
         .flat_map(|frame| {
             frequencies.iter().map(move |frequency| {
-                (AMPLITUDE * (TAU * frequency * frame as f64 / rate as f64).sin()) as f32
+                (AMPLITUDE * (TAU * frequency * frame as f64 / f64::from(rate)).sin()) as f32
             })
         })
         .collect()
@@ -96,13 +96,13 @@ fn measure(
     // the ending transient. Coherence eliminates rectangular-window leakage.
     let offset = rate as usize / 10;
     let count = rate as usize / 5;
-    let samples = (0..count).map(|frame| output[(offset + frame) * channels + channel] as f64);
+    let samples = (0..count).map(|frame| f64::from(output[(offset + frame) * channels + channel]));
     let (sin_sum, cos_sum) =
         samples
             .clone()
             .enumerate()
             .fold((0.0, 0.0), |(s, c), (frame, value)| {
-                let phase = TAU * frequency * frame as f64 / rate as f64;
+                let phase = TAU * frequency * frame as f64 / f64::from(rate);
                 (s + value * phase.sin(), c + value * phase.cos())
             });
     let sin_gain = 2.0 * sin_sum / count as f64;
@@ -112,7 +112,7 @@ fn measure(
         samples
             .enumerate()
             .fold((0.0, 0.0), |(energy, residual), (frame, value)| {
-                let phase = TAU * frequency * frame as f64 / rate as f64;
+                let phase = TAU * frequency * frame as f64 / f64::from(rate);
                 let error = value - sin_gain * phase.sin() - cos_gain * phase.cos();
                 (energy + value * value, residual + error * error)
             });
@@ -146,13 +146,13 @@ fn fixed_ratios_preserve_coherent_tones_and_reject_stopband_energy() {
             (96_000, 48_000),
             (96_000, 24_000),
         ] {
-            let nyquist = input_rate.min(output_rate) as f64 / 2.0;
+            let nyquist = f64::from(input_rate.min(output_rate)) / 2.0;
             let mut frequencies: Vec<f64> = [0.05, 0.2, 0.4, 0.5, 0.75, 0.9]
                 .iter()
                 .map(|fraction| coherent_frequency(nyquist * fraction))
                 .collect();
             if input_rate > output_rate {
-                let stopband_width = (input_rate - output_rate) as f64 / 2.0;
+                let stopband_width = f64::from(input_rate - output_rate) / 2.0;
                 for fraction in [0.01, 0.1, 0.5] {
                     frequencies.push(coherent_frequency(nyquist + stopband_width * fraction));
                 }

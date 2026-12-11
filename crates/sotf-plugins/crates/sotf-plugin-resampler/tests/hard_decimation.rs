@@ -8,20 +8,20 @@
 //!
 //! Error budgets (a-priori, also documenting the existing 48->24 bounds):
 //! - Flat point (0.1x Nyquist): gain within 0.01 dB and residual below
-//!   -90 dB, the established flat-band contract (spectral_accuracy).
+//!   -90 dB, the established flat-band contract (`spectral_accuracy`).
 //! - Transition/deep points: composite 0.5 dB or 2e-6 absolute amplitude.
-//!   2e-6 inherits the established alias-amplitude bound (dynamic_cutoff:
+//!   2e-6 inherits the established alias-amplitude bound (`dynamic_cutoff`:
 //!   alias amplitude differs from the analytic FIR response by < 2e-6).
 //!   0.5 dB = 0.01 dB flat-band ripple + 0.04 dB coherent-fit measurement
 //!   (200 ms window, 5 Hz-coherent tones, f32 output quantization) +
 //!   0.45 dB conservative margin for transition-band modeling
 //!   (single-phase (P-1)/P displacement, f32 cutoff rounding, and the
-//!   above-Nyquist alias-sign identity documented in filter_response).
+//!   above-Nyquist alias-sign identity documented in `filter_response`).
 //! - Direct-sinc 0.05 dB (existing 44.1<->48 cross-check, documented here
 //!   for provenance): 0.01 dB production ripple + 0.01 dB reference ripple
 //!   (512-tap single window, 2-8x longer than production, hence at most the
 //!   production ripple) + 0.02 dB cutoff-definition delta (rubato
-//!   calculate_cutoff vs 0.95 * min(r,1) * 0.5, both flat at 1/5 kHz) +
+//!   `calculate_cutoff` vs 0.95 * min(r,1) * 0.5, both flat at 1/5 kHz) +
 //!   0.01 dB delay-independent fit uncertainty.
 //!
 //! Above-Nyquist points alias identically in the plugin output and the
@@ -154,7 +154,7 @@ fn measure(
 ) -> (f64, f64, f64) {
     let offset = rate as usize / 10;
     let count = rate as usize / 5;
-    let samples = (0..count).map(|frame| output[(offset + frame) * channels + channel] as f64);
+    let samples = (0..count).map(|frame| f64::from(output[(offset + frame) * channels + channel]));
     let (sin_sum, cos_sum) =
         samples
             .clone()

@@ -51,8 +51,8 @@ fn valid_int_string() -> impl Strategy<Value = String> {
 
 fn valid_float_string() -> impl Strategy<Value = String> {
     prop_oneof![
-        (-1000.0f64..1000.0).prop_map(|f| format!("{:.4}", f)),
-        (1e-6f64..1e6).prop_map(|f| format!("{:e}", f)),
+        (-1000.0f64..1000.0).prop_map(|f| format!("{f:.4}")),
+        (1e-6f64..1e6).prop_map(|f| format!("{f:e}")),
     ]
 }
 
@@ -61,7 +61,7 @@ fn valid_string_literal() -> impl Strategy<Value = String> {
     prop::collection::vec(65u8..123u8, 1..16).prop_map(|bytes| {
         let core = String::from_utf8(bytes).unwrap();
         // Prefix with '[' so it can never be a Rust numeric/bool literal.
-        format!("[{}]", core)
+        format!("[{core}]")
     })
 }
 

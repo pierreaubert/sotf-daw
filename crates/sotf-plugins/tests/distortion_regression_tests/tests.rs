@@ -6,8 +6,8 @@ use sotf_plugins::{
 /// Test that the upmixer STFT path preserves energy.
 ///
 /// The input headroom scale (1/sqrt(2)) applied in fft.rs must be compensated
-/// by combined_scale in process.rs. Without compensation, output is ~3dB low.
-/// Uses full processing (NOT bypass_all_processing, which skips the STFT entirely).
+/// by `combined_scale` in process.rs. Without compensation, output is ~3dB low.
+/// Uses full processing (NOT `bypass_all_processing`, which skips the STFT entirely).
 #[test]
 fn test_upmixer_bypass_fidelity() {
     let sample_rate = 48000;
@@ -23,8 +23,8 @@ fn test_upmixer_bypass_fidelity() {
 
     let num_frames = 16384;
     // Use uncorrelated stereo to exercise full VBAP panning across channels.
-    let mut gen_l = SignalGen::new_sine(sample_rate as f64, 440.0, 0.3);
-    let mut gen_r = SignalGen::new_sine(sample_rate as f64, 660.0, 0.3);
+    let mut gen_l = SignalGen::new_sine(f64::from(sample_rate), 440.0, 0.3);
+    let mut gen_r = SignalGen::new_sine(f64::from(sample_rate), 660.0, 0.3);
     let left = gen_l.generate(num_frames);
     let right = gen_r.generate(num_frames);
 
@@ -47,22 +47,21 @@ fn test_upmixer_bypass_fidelity() {
     // Measure total input energy (both channels)
     let mut input_energy = 0.0_f64;
     for i in start..end {
-        input_energy += (input[i * 2] as f64).powi(2);
-        input_energy += (input[i * 2 + 1] as f64).powi(2);
+        input_energy += f64::from(input[i * 2]).powi(2);
+        input_energy += f64::from(input[i * 2 + 1]).powi(2);
     }
 
     // Measure total output energy (all channels)
     let mut output_energy = 0.0_f64;
     for i in start..end {
         for ch in 0..out_ch {
-            output_energy += (output[i * out_ch + ch] as f64).powi(2);
+            output_energy += f64::from(output[i * out_ch + ch]).powi(2);
         }
     }
 
     let energy_ratio_db = 10.0 * (output_energy / input_energy).log10();
     println!(
-        "Upmixer Energy Conservation: ratio={:.2}dB (input={:.2}, output={:.2})",
-        energy_ratio_db, input_energy, output_energy
+        "Upmixer Energy Conservation: ratio={energy_ratio_db:.2}dB (input={input_energy:.2}, output={output_energy:.2})"
     );
 
     // VBAP is energy-preserving: total output energy ≈ total input energy.
@@ -71,13 +70,11 @@ fn test_upmixer_bypass_fidelity() {
     // output is (1/sqrt(2))x → energy is 0.5x → -3dB → FAILS.
     assert!(
         energy_ratio_db > -3.5,
-        "Upmixer output too quiet: {:.2}dB. Possible combined_scale error (missing headroom compensation).",
-        energy_ratio_db
+        "Upmixer output too quiet: {energy_ratio_db:.2}dB. Possible combined_scale error (missing headroom compensation)."
     );
     assert!(
         energy_ratio_db < 4.0,
-        "Upmixer output too hot: {:.2}dB. Possible combined_scale over-compensation.",
-        energy_ratio_db
+        "Upmixer output too hot: {energy_ratio_db:.2}dB. Possible combined_scale over-compensation."
     );
 }
 
@@ -93,7 +90,7 @@ fn test_xtc_limiter_reactivity() {
 
     // Use a very high amplitude sine wave that should be limited
     let num_frames = 4096;
-    let mut signal_gen = SignalGen::new_sine(sample_rate as f64, 1000.0, 10.0); // 20dB above unit
+    let mut signal_gen = SignalGen::new_sine(f64::from(sample_rate), 1000.0, 10.0); // 20dB above unit
     let mono_input = signal_gen.generate(num_frames);
 
     let mut input = vec![0.0; num_frames * 2];
@@ -112,15 +109,14 @@ fn test_xtc_limiter_reactivity() {
         max_peak = max_peak.max(s.abs());
     }
 
-    println!("XTC Limiter Max Peak: {:.4}", max_peak);
+    println!("XTC Limiter Max Peak: {max_peak:.4}");
 
     // A slow limiter (per-block) will let the first block or parts of it through
     // at a very high level before the gain is reduced.
     // A fast limiter (per-sample) should clamp it much more effectively.
     assert!(
         max_peak < 1.5,
-        "XTC Limiter too slow: peak leaked to {:.4}. Must be < 1.5",
-        max_peak
+        "XTC Limiter too slow: peak leaked to {max_peak:.4}. Must be < 1.5"
     );
 }
 
@@ -182,9 +178,9 @@ fn test_xtc_envelope_stability() {
 
 /// Test STFT energy conservation with LFO decorrelation mode.
 ///
-/// Uses decorrelation_mode=1 (LFO) to exercise the per-bin phase gradient
-/// (Bug 1) and a different speaker config to stress the combined_scale
-/// compensation. This complements test_upmixer_bypass_fidelity which uses
+/// Uses `decorrelation_mode=1` (LFO) to exercise the per-bin phase gradient
+/// (Bug 1) and a different speaker config to stress the `combined_scale`
+/// compensation. This complements `test_upmixer_bypass_fidelity` which uses
 /// the default velvet noise decorrelation.
 #[test]
 fn test_upmixer_envelope_stability() {
@@ -200,8 +196,8 @@ fn test_upmixer_envelope_stability() {
     plugin.initialize(f64::from(sample_rate)).unwrap();
 
     let num_frames = 16384;
-    let mut gen_l = SignalGen::new_sine(sample_rate as f64, 440.0, 0.3);
-    let mut gen_r = SignalGen::new_sine(sample_rate as f64, 660.0, 0.3);
+    let mut gen_l = SignalGen::new_sine(f64::from(sample_rate), 440.0, 0.3);
+    let mut gen_r = SignalGen::new_sine(f64::from(sample_rate), 660.0, 0.3);
     let left = gen_l.generate(num_frames);
     let right = gen_r.generate(num_frames);
 
@@ -222,34 +218,31 @@ fn test_upmixer_envelope_stability() {
 
     let mut input_energy = 0.0_f64;
     for i in start..end {
-        input_energy += (input[i * 2] as f64).powi(2);
-        input_energy += (input[i * 2 + 1] as f64).powi(2);
+        input_energy += f64::from(input[i * 2]).powi(2);
+        input_energy += f64::from(input[i * 2 + 1]).powi(2);
     }
 
     let mut output_energy = 0.0_f64;
     for i in start..end {
         for ch in 0..out_ch {
-            output_energy += (output[i * out_ch + ch] as f64).powi(2);
+            output_energy += f64::from(output[i * out_ch + ch]).powi(2);
         }
     }
 
     let energy_ratio_db = 10.0 * (output_energy / input_energy).log10();
     println!(
-        "Upmixer 7.1 LFO Energy Conservation: ratio={:.2}dB",
-        energy_ratio_db
+        "Upmixer 7.1 LFO Energy Conservation: ratio={energy_ratio_db:.2}dB"
     );
 
     // Same energy conservation check as bypass_fidelity but with different config.
     // With Bug 3 (combined_scale = 1/N): output is ~3dB low → FAILS.
     assert!(
         energy_ratio_db > -3.5,
-        "Upmixer 7.1 output too quiet: {:.2}dB. Possible combined_scale error.",
-        energy_ratio_db
+        "Upmixer 7.1 output too quiet: {energy_ratio_db:.2}dB. Possible combined_scale error."
     );
     assert!(
         energy_ratio_db < 4.0,
-        "Upmixer 7.1 output too hot: {:.2}dB.",
-        energy_ratio_db
+        "Upmixer 7.1 output too hot: {energy_ratio_db:.2}dB."
     );
 }
 
@@ -332,8 +325,8 @@ fn test_downmix_phase_coherence_stability() {
 
 /// Test energy conservation with prime-sized blocks to stress OLA alignment.
 ///
-/// Same as test_upmixer_bypass_fidelity but processes in small, non-power-of-2
-/// block sizes to verify that the STFT OLA accumulator and combined_scale work
+/// Same as `test_upmixer_bypass_fidelity` but processes in small, non-power-of-2
+/// block sizes to verify that the STFT OLA accumulator and `combined_scale` work
 /// correctly across block boundaries.
 #[test]
 fn test_upmixer_prime_block_size_fidelity() {
@@ -349,8 +342,8 @@ fn test_upmixer_prime_block_size_fidelity() {
     let total_frames = 32768;
     let prime_block = 127; // Stress OLA alignment
 
-    let mut gen_l = SignalGen::new_sine(sample_rate as f64, 440.0, 0.3);
-    let mut gen_r = SignalGen::new_sine(sample_rate as f64, 660.0, 0.3);
+    let mut gen_l = SignalGen::new_sine(f64::from(sample_rate), 440.0, 0.3);
+    let mut gen_r = SignalGen::new_sine(f64::from(sample_rate), 660.0, 0.3);
     let left = gen_l.generate(total_frames);
     let right = gen_r.generate(total_frames);
 
@@ -389,31 +382,28 @@ fn test_upmixer_prime_block_size_fidelity() {
 
     let mut input_energy = 0.0_f64;
     for i in start..end {
-        input_energy += (input[i * 2] as f64).powi(2);
-        input_energy += (input[i * 2 + 1] as f64).powi(2);
+        input_energy += f64::from(input[i * 2]).powi(2);
+        input_energy += f64::from(input[i * 2 + 1]).powi(2);
     }
 
     let mut output_energy = 0.0_f64;
     for i in start..end {
         for ch in 0..out_ch {
-            output_energy += (output[i * out_ch + ch] as f64).powi(2);
+            output_energy += f64::from(output[i * out_ch + ch]).powi(2);
         }
     }
 
     let energy_ratio_db = 10.0 * (output_energy / input_energy).log10();
     println!(
-        "Upmixer Prime Block Energy Conservation: ratio={:.2}dB",
-        energy_ratio_db
+        "Upmixer Prime Block Energy Conservation: ratio={energy_ratio_db:.2}dB"
     );
 
     assert!(
         energy_ratio_db > -3.5,
-        "Upmixer output too quiet with prime blocks: {:.2}dB. Possible combined_scale error.",
-        energy_ratio_db
+        "Upmixer output too quiet with prime blocks: {energy_ratio_db:.2}dB. Possible combined_scale error."
     );
     assert!(
         energy_ratio_db < 4.0,
-        "Upmixer output too hot with prime blocks: {:.2}dB.",
-        energy_ratio_db
+        "Upmixer output too hot with prime blocks: {energy_ratio_db:.2}dB."
     );
 }

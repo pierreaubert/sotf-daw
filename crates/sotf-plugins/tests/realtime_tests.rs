@@ -61,7 +61,7 @@ fn test_gain_plugin_timing() {
     println!("  P95:     {:.3} µs", p95.as_secs_f64() * 1e6);
     println!("  P99:     {:.3} µs", p99.as_secs_f64() * 1e6);
     println!("  Max:     {:.3} µs", max.as_secs_f64() * 1e6);
-    println!("  Budget:  {} µs", MAX_ALLOWED_LATENCY_US);
+    println!("  Budget:  {MAX_ALLOWED_LATENCY_US} µs");
 
     let passed = p99.as_micros() as u64 <= MAX_ALLOWED_LATENCY_US;
     println!("  Status:  {}", if passed { "PASS" } else { "FAIL" });

@@ -174,7 +174,7 @@ fn test_parameter_bounds_and_types() {
 
     for plugin in &mut plugins {
         let name = plugin.info().name;
-        println!("Testing plugin: {}", name);
+        println!("Testing plugin: {name}");
 
         let parameters = plugin.parameters();
         for param in parameters {
@@ -236,7 +236,7 @@ fn test_parameter_change_during_processing() {
 
     for plugin in &mut plugins {
         let name = plugin.info().name;
-        println!("Testing dynamic updates for: {}", name);
+        println!("Testing dynamic updates for: {name}");
 
         let parameters = plugin.parameters();
         if parameters.is_empty() {

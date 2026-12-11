@@ -46,8 +46,8 @@ pub struct MatrixPlugin {
     pub(super) channel_states: Vec<ChannelState>,
     pub(super) channel_state_smoothers: Vec<Smoother>,
     pub(super) active_connections: Vec<(usize, usize, usize)>,
-    /// Resolved (phys_in, phys_out) per active connection, rebuilt
-    /// alongside active_connections to avoid per-sample channel-map lookups.
+    /// Resolved (`phys_in`, `phys_out`) per active connection, rebuilt
+    /// alongside `active_connections` to avoid per-sample channel-map lookups.
     pub(super) connection_phys: Vec<(usize, usize)>,
     kernel: MatrixKernel,
     coefficients_transitioning: bool,
@@ -60,6 +60,7 @@ pub struct MatrixPlugin {
 }
 
 impl MatrixPlugin {
+    #[must_use]
     pub fn new(input_channels: usize, output_channels: usize) -> Self {
         let matrix = Self::create_identity_matrix(input_channels, output_channels);
         let sample_rate = 48_000.0;
@@ -280,31 +281,31 @@ impl MatrixPlugin {
             for in_ch in 0..num_inputs {
                 let idx = out_ch * num_inputs + in_ch;
                 params.push(sotf_host::parameters::Parameter::new_float(
-                    &format!("gain_{}_{}", in_ch, out_ch),
-                    &format!("Gain In {} Out {}", in_ch, out_ch),
+                    &format!("gain_{in_ch}_{out_ch}"),
+                    &format!("Gain In {in_ch} Out {out_ch}"),
                     self.matrix.get(idx).copied().unwrap_or(0.0),
                     -1.0,
                     1.0,
                 ));
                 params.push(sotf_host::parameters::Parameter::new_bool(
-                    &format!("phase_invert_{}_{}", in_ch, out_ch),
-                    &format!("Phase Invert In {} Out {}", in_ch, out_ch),
+                    &format!("phase_invert_{in_ch}_{out_ch}"),
+                    &format!("Phase Invert In {in_ch} Out {out_ch}"),
                     self.phase_invert.get(idx).copied().unwrap_or(false),
                 ));
             }
             params.push(sotf_host::parameters::Parameter::new_bool(
-                &format!("mute_{}", out_ch),
-                &format!("Mute {}", out_ch),
+                &format!("mute_{out_ch}"),
+                &format!("Mute {out_ch}"),
                 self.channel_states.get(out_ch).is_some_and(|s| s.muted),
             ));
             params.push(sotf_host::parameters::Parameter::new_bool(
-                &format!("dim_{}", out_ch),
-                &format!("Dim {}", out_ch),
+                &format!("dim_{out_ch}"),
+                &format!("Dim {out_ch}"),
                 self.channel_states.get(out_ch).is_some_and(|s| s.dimmed),
             ));
             params.push(sotf_host::parameters::Parameter::new_bool(
-                &format!("solo_{}", out_ch),
-                &format!("Solo {}", out_ch),
+                &format!("solo_{out_ch}"),
+                &format!("Solo {out_ch}"),
                 self.channel_states.get(out_ch).is_some_and(|s| s.soloed),
             ));
         }
@@ -550,6 +551,7 @@ impl MatrixPlugin {
         matrix
     }
 
+    #[must_use]
     pub fn num_inputs(&self) -> usize {
         if self.input_channel_map.is_empty() {
             self.physical_input_channels
@@ -558,6 +560,7 @@ impl MatrixPlugin {
         }
     }
 
+    #[must_use]
     pub fn num_outputs(&self) -> usize {
         if self.output_channel_map.is_empty() {
             self.physical_output_channels
@@ -610,6 +613,7 @@ impl MatrixPlugin {
         Ok(())
     }
 
+    #[must_use]
     pub fn get_gain(&self, input_ch: usize, output_ch: usize) -> Option<f32> {
         let num_inputs = self.num_inputs();
         if input_ch >= num_inputs || output_ch >= self.num_outputs() {
@@ -643,6 +647,7 @@ impl MatrixPlugin {
         Ok(())
     }
 
+    #[must_use]
     pub fn get_phase_invert(&self, input_ch: usize, output_ch: usize) -> Option<bool> {
         let num_inputs = self.num_inputs();
         if input_ch >= num_inputs || output_ch >= self.num_outputs() {
@@ -896,19 +901,19 @@ impl Plugin for MatrixPlugin {
             let (in_ch, out_ch) = parse_crosspoint_id(id_str, "gain_")?;
             let v = value
                 .as_float()
-                .ok_or_else(|| format!("{} must be a float", id_str))?;
+                .ok_or_else(|| format!("{id_str} must be a float"))?;
             if v.is_finite() {
                 self.set_gain(in_ch, out_ch, v)?;
                 return Ok(());
             }
-            return Err(format!("{} must be finite", id_str));
+            return Err(format!("{id_str} must be finite"));
         }
         if let Some(rest) = id_str.strip_prefix("phase_invert_") {
             // Format: phase_invert_{in_ch}_{out_ch}
             let (in_ch, out_ch) = parse_crosspoint_id(rest, "")?;
             let v = value
                 .as_bool()
-                .ok_or_else(|| format!("{} must be a bool", id_str))?;
+                .ok_or_else(|| format!("{id_str} must be a bool"))?;
             self.set_phase_invert(in_ch, out_ch, v)?;
             return Ok(());
         }
@@ -923,7 +928,7 @@ impl Plugin for MatrixPlugin {
                 }
                 self.channel_states[ch].muted = value
                     .as_bool()
-                    .ok_or_else(|| format!("{} must be a boolean", id_str))?;
+                    .ok_or_else(|| format!("{id_str} must be a boolean"))?;
                 self.ensure_channel_state_smoothers();
                 return Ok(());
             }
@@ -939,7 +944,7 @@ impl Plugin for MatrixPlugin {
                 }
                 self.channel_states[ch].dimmed = value
                     .as_bool()
-                    .ok_or_else(|| format!("{} must be a boolean", id_str))?;
+                    .ok_or_else(|| format!("{id_str} must be a boolean"))?;
                 self.ensure_channel_state_smoothers();
                 return Ok(());
             }
@@ -951,7 +956,7 @@ impl Plugin for MatrixPlugin {
             if ch < self.num_outputs() {
                 self.channel_states[ch].soloed = value
                     .as_bool()
-                    .ok_or_else(|| format!("{} must be a boolean", id_str))?;
+                    .ok_or_else(|| format!("{id_str} must be a boolean"))?;
                 self.ensure_channel_state_smoothers();
                 return Ok(());
             }
@@ -970,7 +975,7 @@ impl Plugin for MatrixPlugin {
             self.ensure_channel_state_smoothers();
             return Ok(());
         }
-        Err(format!("Unknown parameter: {}", id))
+        Err(format!("Unknown parameter: {id}"))
     }
 
     fn get_parameter(&self, id: &ParameterId) -> Option<ParameterValue> {
@@ -1243,13 +1248,11 @@ mod tests {
         let center = output[last_frame_start + 2];
         assert!(
             (left - 0.8).abs() < TOLERANCE,
-            "Left should receive center signal via off-diagonal, got {}",
-            left
+            "Left should receive center signal via off-diagonal, got {left}"
         );
         assert!(
             (center - 0.8).abs() < TOLERANCE,
-            "Center should still pass through via identity diagonal, got {}",
-            center
+            "Center should still pass through via identity diagonal, got {center}"
         );
         // Other channels should be silent
         assert!(
@@ -1445,7 +1448,7 @@ mod tests {
         plugin
             .process(&input, &mut output, &ProcessContext::new(48_000, frames))
             .unwrap();
-        assert!(plugin.active_connections.is_empty());
+        assert_eq!(plugin.active_connections, [] as [(usize, usize, usize); 0]);
     }
 
     #[test]
@@ -1610,7 +1613,7 @@ mod tests {
         );
     }
 
-    /// process() smoke test with a known mono-downmix matrix.
+    /// `process()` smoke test with a known mono-downmix matrix.
     #[test]
     fn test_process_known_mono_downmix() {
         let mut plugin = MatrixPlugin::with_matrix(2, 1, vec![0.5, 0.5]).unwrap();
@@ -1630,7 +1633,7 @@ mod tests {
         assert!((output[3] - 0.5).abs() < 1e-5);
     }
 
-    /// process() smoke test with a known stereo-swap matrix.
+    /// `process()` smoke test with a known stereo-swap matrix.
     #[test]
     fn test_process_known_stereo_swap() {
         let mut plugin = MatrixPlugin::with_matrix(2, 2, vec![0.0, 1.0, 1.0, 0.0]).unwrap();
@@ -1650,7 +1653,7 @@ mod tests {
         assert!((output[3] - 0.2).abs() < 1e-5);
     }
 
-    /// set_parameter smoke test for gain and phase_invert parameters.
+    /// `set_parameter` smoke test for gain and `phase_invert` parameters.
     #[test]
     fn test_set_parameter_gain_and_phase_invert() {
         let mut plugin = MatrixPlugin::with_matrix(2, 2, vec![1.0, 0.0, 0.0, 1.0]).unwrap();
@@ -1709,7 +1712,7 @@ mod tests {
         assert_eq!(plugin.get_gain(0, 0).unwrap(), before);
     }
 
-    /// process() with zero frames returns 0 and leaves output zeroed.
+    /// `process()` with zero frames returns 0 and leaves output zeroed.
     #[test]
     fn test_process_zero_frames() {
         let mut plugin = MatrixPlugin::with_matrix(2, 2, vec![1.0, 0.0, 0.0, 1.0]).unwrap();
@@ -1719,10 +1722,10 @@ mod tests {
 
         let processed = plugin.process(&input, &mut output, &context).unwrap();
         assert_eq!(processed, 0);
-        assert!(output.is_empty());
+        assert_eq!(output, [] as [f32; 0]);
     }
 
-    /// apply_preset smoke tests with known presets.
+    /// `apply_preset` smoke tests with known presets.
     #[test]
     fn test_apply_preset_smoke() {
         let mut plugin = MatrixPlugin::new(2, 2);
@@ -1739,7 +1742,7 @@ mod tests {
         assert!((plugin.get_gain(1, 1).unwrap() - (-1.0)).abs() < 1e-6);
     }
 
-    /// with_matrix must reject a matrix with the wrong number of elements.
+    /// `with_matrix` must reject a matrix with the wrong number of elements.
     #[test]
     fn test_with_matrix_rejects_wrong_size() {
         assert!(MatrixPlugin::with_matrix(2, 2, vec![1.0, 0.0]).is_err());

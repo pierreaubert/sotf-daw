@@ -13,6 +13,7 @@ use crate::layout::{ControllerLayout, MidiControlId, PhysicalControl, PhysicalCo
 use crate::profiles::launch_control_xl::{LCXLTemplate, LaunchControlXLProfile};
 
 /// Create the Launch Control XL layout using factory template 1 CCs
+#[must_use]
 pub fn lcxl_layout() -> ControllerLayout {
     let template = LCXLTemplate::factory_1();
     let mut controls = Vec::new();

@@ -79,11 +79,11 @@ impl DenoiserPlugin {
     /// Update IMCRA noise estimation for one channel.
     ///
     /// Algorithm:
-    /// 1. Smooth power spectrum: S_tmp = α_s * S_tmp + (1-α_s) * |X|²
+    /// 1. Smooth power spectrum: `S_tmp` = `α_s` * `S_tmp` + (1-α_s) * |X|²
     /// 2. Dual-window minimum tracking (eliminates periodic blind spots)
-    /// 3. Detect speech presence: I = 1 if S_tmp/S_min > δ else 0
-    /// 4. Smooth speech probability: p = α_p * p + (1-α_p) * I
-    /// 5. Update noise: σ_n² adaptive based on speech probability
+    /// 3. Detect speech presence: I = 1 if `S_tmp/S_min` > δ else 0
+    /// 4. Smooth speech probability: p = `α_p` * p + (1-α_p) * I
+    /// 5. Update noise: `σ_n²` adaptive based on speech probability
     fn update_mcra(&mut self, channel: usize) {
         let alpha_s = self.mcra.mcra_alpha_s;
         let alpha_p = self.mcra.mcra_alpha_p;

@@ -69,7 +69,7 @@ fn native_tail_tracks_prepared_partitions_and_survives_reset() {
                 if initialized_rate != rate {
                     plugin.initialize(f64::from(initialized_rate)).unwrap();
                 }
-                let samples = (initialized_rate as f64 * echo_tail_ms / 1000.0) as usize;
+                let samples = (f64::from(initialized_rate) * echo_tail_ms / 1000.0) as usize;
                 let expected = TailLength::Finite(((samples.div_ceil(B) + 2) * B) as u64);
                 assert_eq!(plugin.tail_length(), expected);
                 assert!(plugin.initialize(0.0).is_err());
@@ -98,7 +98,7 @@ fn ordinary_zero_input_has_finite_support_while_learning_and_toggles_continue() 
                         },
                     )
                     .unwrap();
-                    let support = ((rate as f64 * echo_tail_ms / 1000.0) as usize).div_ceil(B) * B;
+                    let support = ((f64::from(rate) * echo_tail_ms / 1000.0) as usize).div_ceil(B) * B;
                     let bound = support + 2 * B;
                     let mut impulse = vec![0.0; support];
                     impulse[0] = 0.25;
@@ -188,7 +188,7 @@ fn drain_matches_direct_nonzero_last_partition_convolution_and_freezes_learning(
                 )
                 .unwrap();
                 plugin.initialize(f64::from(rate)).unwrap();
-                let support = ((rate as f64 * 0.05) as usize).div_ceil(B) * B;
+                let support = ((f64::from(rate) * 0.05) as usize).div_ceil(B) * B;
                 let mut impulse = vec![0.0; support];
                 impulse[0] = 0.25;
                 impulse[support - 1] = -0.125;
@@ -208,19 +208,19 @@ fn drain_matches_direct_nonzero_last_partition_convolution_and_freezes_learning(
                 assert_eq!(output.len(), length + support + 2 * B - phase);
                 for (frame, &actual) in output.iter().enumerate() {
                     let expected = if let Some(n) = frame.checked_sub(B) {
-                        let mic = input.get(2 * n).copied().unwrap_or(0.0) as f64;
-                        let reference = input.get(2 * n + 1).copied().unwrap_or(0.0) as f64;
-                        let last = n
+                        let mic = f64::from(input.get(2 * n).copied().unwrap_or(0.0));
+                        let reference = f64::from(input.get(2 * n + 1).copied().unwrap_or(0.0));
+                        let last = f64::from(n
                             .checked_sub(support - 1)
                             .and_then(|j| input.get(2 * j + 1))
                             .copied()
-                            .unwrap_or(0.0) as f64;
+                            .unwrap_or(0.0));
                         mic - 0.25 * reference + 0.125 * last
                     } else {
                         0.0
                     };
                     assert!(
-                        (actual as f64 - expected).abs() < 2e-6,
+                        (f64::from(actual) - expected).abs() < 2e-6,
                         "rate={rate},length={length},callback={callback},capacity={capacity},frame={frame}: {actual} != {expected}"
                     );
                 }
@@ -272,12 +272,12 @@ fn drain_uses_frozen_nonconstant_suppressor_gains_with_direct_time_domain_oracle
             assert_eq!(plugin.aec.learned_snapshot(), learned);
             assert_eq!(plugin.post_filter.learned_snapshot(), post_filter);
             let error = |n: usize| -> f64 {
-                input.get(2 * n).copied().unwrap_or(0.0) as f64
+                f64::from(input.get(2 * n).copied().unwrap_or(0.0))
                     + 0.125
-                        * n.checked_sub(support - 1)
+                        * f64::from(n.checked_sub(support - 1)
                             .and_then(|j| input.get(2 * j + 1))
                             .copied()
-                            .unwrap_or(0.0) as f64
+                            .unwrap_or(0.0))
             };
             for (frame, &actual) in output.iter().enumerate() {
                 let expected = frame.checked_sub(B).map_or(0.0, |n| {
@@ -290,7 +290,7 @@ fn drain_uses_frozen_nonconstant_suppressor_gains_with_direct_time_domain_oracle
                         }
                 });
                 assert!(
-                    (actual as f64 - expected).abs() < 2e-6,
+                    (f64::from(actual) - expected).abs() < 2e-6,
                     "length={length},capacity={capacity},frame={frame}: {actual} != {expected}"
                 );
             }

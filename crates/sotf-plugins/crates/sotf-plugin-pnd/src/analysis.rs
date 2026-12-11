@@ -55,6 +55,7 @@ pub struct PndAnalyzer {
 }
 
 impl PndAnalyzer {
+    #[must_use]
     pub fn new(fft_size: usize, sample_rate: f64, analysis_window_ms: f32) -> Self {
         let hop_size = fft_size / 4; // 512 for fft_size=2048
         let window = generate_hann_window(fft_size);
@@ -101,8 +102,8 @@ impl PndAnalyzer {
     }
 
     /// Feed samples and return the current drift estimate.
-    /// Samples are accumulated in a ring buffer; FFT is triggered every hop_size new samples
-    /// once the ring buffer has been filled at least once (fft_size samples).
+    /// Samples are accumulated in a ring buffer; FFT is triggered every `hop_size` new samples
+    /// once the ring buffer has been filled at least once (`fft_size` samples).
     pub fn analyze(&mut self, samples: &[f32]) -> f32 {
         for &sample in samples {
             if self.ring.push(sample) {
@@ -299,16 +300,19 @@ impl PndAnalyzer {
     }
 
     /// Get the current drift confidence (0.0 to 1.0).
+    #[must_use]
     pub fn confidence(&self) -> f32 {
         self.last_confidence
     }
 
     /// Get the number of matched partials in the last frame.
+    #[must_use]
     pub fn matched_partials(&self) -> usize {
         self.last_matched_partials
     }
 
     /// Get the total number of detected peaks in the last frame.
+    #[must_use]
     pub fn total_peaks(&self) -> usize {
         self.last_total_peaks
     }
@@ -316,11 +320,13 @@ impl PndAnalyzer {
     /// Number of completed analysis hops. Callers use this sample-clock
     /// generation to apply control smoothing once per new estimate rather
     /// than once per arbitrarily partitioned host callback.
+    #[must_use]
     pub fn analysis_generation(&self) -> u64 {
         self.analysis_generation
     }
 
     /// Get the matched peaks (frequency, magnitude) from the last frame.
+    #[must_use]
     pub fn current_matched_peaks(&self) -> &[(f32, f32)] {
         &self.matched_peaks
     }
@@ -333,6 +339,7 @@ impl PndAnalyzer {
     /// Coherent coprime harmonics can establish the ratio when the fundamental
     /// is weak. This assumes harmonic material around a known reference, not
     /// an unconstrained polyphonic fundamental-frequency oracle.
+    #[must_use]
     pub fn estimate_against_reference(&self, reference_hz: f32) -> (f32, f32) {
         if !reference_hz.is_finite() || reference_hz <= 0.0 || self.peak_scratch.is_empty() {
             return (1.0, 0.0);

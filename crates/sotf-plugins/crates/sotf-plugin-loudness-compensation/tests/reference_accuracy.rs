@@ -197,7 +197,7 @@ fn initial_meter_warmup_cannot_retroactively_change_audio() {
         let actual = render(&mut compensated, 48_000, &input, &[48_000]);
         let expected = render(&mut raw, 48_000, &input, &[64]);
         // No complete 100 ms energy block exists before frame 4800.
-        assert!(actual[..4800 * 2] == expected[..4800 * 2]);
+        assert_eq!(actual[..4800 * 2], expected[..4800 * 2]);
     }
 }
 

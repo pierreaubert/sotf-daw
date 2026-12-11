@@ -1,6 +1,6 @@
-//! RME TotalMix FX control example
+//! RME `TotalMix` FX control example
 //!
-//! Demonstrates comprehensive control of RME TotalMix FX via MIDI.
+//! Demonstrates comprehensive control of RME `TotalMix` FX via MIDI.
 
 use sotf_audio_player_midi::MidiManager;
 use sotf_audio_player_midi::profiles::{TotalMixControl, TotalMixRow};
@@ -32,7 +32,7 @@ fn get_input() -> String {
 }
 
 fn get_number(prompt: &str, max: u8) -> Option<u8> {
-    print!("{} (0-{}): ", prompt, max);
+    print!("{prompt} (0-{max}): ");
     io::stdout().flush().unwrap();
     let input = get_input();
     input.parse::<u8>().ok().filter(|&n| n <= max)
@@ -53,7 +53,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             d.name.contains("TotalMix") || d.name.contains("UFX") || d.name.contains("RME")
         })
         .or_else(|| {
-            if !output_devices.is_empty() {
+            if output_devices.is_empty() {
+                None
+            } else {
                 println!("TotalMix not found. Available devices:");
                 for (i, device) in output_devices.iter().enumerate() {
                     println!("  [{}] {}", i, device.name);
@@ -61,8 +63,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 print!("\nSelect device index: ");
                 io::stdout().flush().unwrap();
                 get_input().parse::<usize>().ok()
-            } else {
-                None
             }
         });
 
@@ -91,7 +91,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "1" => {
                 if let Some(vol) = get_number("Enter main volume", 127) {
                     totalmix.set_main_volume(vol)?;
-                    println!("✓ Main volume set to {}", vol);
+                    println!("✓ Main volume set to {vol}");
                 }
             }
             "2" => {
@@ -102,8 +102,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 {
                     totalmix.set_fader(TotalMixRow::Output, bank, fader, value)?;
                     println!(
-                        "✓ Output row, bank {}, fader {} set to {}",
-                        bank, fader, value
+                        "✓ Output row, bank {bank}, fader {fader} set to {value}"
                     );
                 }
             }
@@ -115,8 +114,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 {
                     totalmix.set_fader(TotalMixRow::Input, bank, fader, value)?;
                     println!(
-                        "✓ Input row, bank {}, fader {} set to {}",
-                        bank, fader, value
+                        "✓ Input row, bank {bank}, fader {fader} set to {value}"
                     );
                 }
             }
@@ -190,13 +188,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     && let Some(pan) = get_number("  Pan (0=left, 64=center, 127=right)", 127)
                 {
                     totalmix.set_pan(r, bank, ch, pan)?;
-                    println!("✓ Pan set to {}", pan);
+                    println!("✓ Pan set to {pan}");
                 }
             }
             "7" => {
                 if let Some(snapshot) = get_number("Snapshot number", 127) {
                     totalmix.recall_snapshot(snapshot)?;
-                    println!("✓ Recalled snapshot {}", snapshot);
+                    println!("✓ Recalled snapshot {snapshot}");
                 }
             }
             "8" => {

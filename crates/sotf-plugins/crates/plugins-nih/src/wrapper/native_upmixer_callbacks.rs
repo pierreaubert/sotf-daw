@@ -384,7 +384,7 @@ unsafe extern "C" fn event_at(
         return std::ptr::null();
     }
     // SAFETY: the flush call holds a live event in the list context.
-    unsafe { &(*((*list).ctx.cast::<clap_event_param_value>())).header }
+    unsafe { &raw const (*((*list).ctx.cast::<clap_event_param_value>())).header }
 }
 
 fn clap_param_id(plugin: *const clap_plugin, name: &[u8]) -> u32 {
@@ -432,11 +432,11 @@ fn set_clap_bool(plugin: *const clap_plugin, name: &[u8], enabled: bool) {
             value: f64::from(enabled),
         };
         let events = clap_input_events {
-            ctx: (&event as *const clap_event_param_value).cast_mut().cast(),
+            ctx: (&raw const event).cast_mut().cast(),
             size: Some(one_event),
             get: Some(event_at),
         };
-        ((*params).flush.unwrap())(plugin, &events, std::ptr::null());
+        ((*params).flush.unwrap())(plugin, &raw const events, std::ptr::null());
     }
 }
 
@@ -459,7 +459,7 @@ fn clap_surround_layouts_negotiate_and_process_without_allocations() {
             request_callback: Some(no_request),
         });
         // SAFETY: the boxed host and its callbacks live until the wrapper is dropped.
-        let wrapper = unsafe { nih_plug::wrapper::clap::Wrapper::<UpmixerWrapper>::new(&*host) };
+        let wrapper = unsafe { nih_plug::wrapper::clap::Wrapper::<UpmixerWrapper>::new(&raw const *host) };
         let plugin = wrapper.clap_plugin.as_ptr();
         // SAFETY: these extension and lifecycle callbacks belong to the live wrapper.
         unsafe {
@@ -475,7 +475,7 @@ fn clap_surround_layouts_negotiate_and_process_without_allocations() {
                 CLAP_LAYOUTS.len()
             );
             let mut config: clap_audio_ports_config = std::mem::zeroed();
-            assert!(((*configs).get.unwrap())(plugin, index as u32, &mut config));
+            assert!(((*configs).get.unwrap())(plugin, index as u32, &raw mut config));
             assert_eq!(config.id, index as u32);
             assert_eq!(
                 config.main_input_channel_count as usize,
@@ -536,8 +536,8 @@ fn clap_surround_layouts_negotiate_and_process_without_allocations() {
             steady_time: -1,
             frames_count: FRAMES as u32,
             transport: std::ptr::null(),
-            audio_inputs: &input_bus,
-            audio_outputs: &mut output_bus,
+            audio_inputs: &raw const input_bus,
+            audio_outputs: &raw mut output_bus,
             audio_inputs_count: 1,
             audio_outputs_count: 1,
             in_events: std::ptr::null(),
@@ -546,7 +546,7 @@ fn clap_surround_layouts_negotiate_and_process_without_allocations() {
         for _ in 0..9 {
             // SAFETY: disjoint, prepared channel arrays and bus pointers remain live during the callback.
             let status = assert_no_alloc::assert_no_alloc(|| unsafe {
-                ((*plugin).process.unwrap())(plugin, &process)
+                ((*plugin).process.unwrap())(plugin, &raw const process)
             });
             assert_ne!(status, CLAP_PROCESS_ERROR, "{pair:?}");
         }
@@ -577,7 +577,7 @@ fn clap_surround_layouts_negotiate_and_process_without_allocations() {
                 set_clap_bool(plugin, name, enabled);
                 // SAFETY: the prepared disjoint audio buses remain live during the callback.
                 let status = assert_no_alloc::assert_no_alloc(|| unsafe {
-                    ((*plugin).process.unwrap())(plugin, &process)
+                    ((*plugin).process.unwrap())(plugin, &raw const process)
                 });
                 assert_ne!(status, CLAP_PROCESS_ERROR, "{pair:?} dormant {name:?}");
             }
@@ -600,20 +600,20 @@ fn clap_surround_layouts_negotiate_and_process_without_allocations() {
                 value: 1.0,
             };
             let events = clap_input_events {
-                ctx: (&event as *const clap_event_param_value).cast_mut().cast(),
+                ctx: (&raw const event).cast_mut().cast(),
                 size: Some(one_event),
                 get: Some(event_at),
             };
-            process.in_events = &events;
+            process.in_events = &raw const events;
             // SAFETY: the event and prepared audio buses remain live throughout processing.
             let status = assert_no_alloc::assert_no_alloc(|| unsafe {
-                ((*plugin).process.unwrap())(plugin, &process)
+                ((*plugin).process.unwrap())(plugin, &raw const process)
             });
             assert_ne!(status, CLAP_PROCESS_ERROR, "{pair:?} pending bass restart");
             process.in_events = std::ptr::null();
             // SAFETY: processing continues with the old prepared DSP until host reactivation.
             let status = assert_no_alloc::assert_no_alloc(|| unsafe {
-                ((*plugin).process.unwrap())(plugin, &process)
+                ((*plugin).process.unwrap())(plugin, &raw const process)
             });
             assert_ne!(status, CLAP_PROCESS_ERROR, "{pair:?} before reactivation");
         }
@@ -621,7 +621,7 @@ fn clap_surround_layouts_negotiate_and_process_without_allocations() {
         for _ in 0..32 {
             // SAFETY: the prepared disjoint audio buses remain live during each callback.
             let status = assert_no_alloc::assert_no_alloc(|| unsafe {
-                ((*plugin).process.unwrap())(plugin, &process)
+                ((*plugin).process.unwrap())(plugin, &raw const process)
             });
             assert_ne!(status, CLAP_PROCESS_ERROR, "{pair:?} bypass");
         }
@@ -666,7 +666,7 @@ fn clap_surround_96k_reports_latency_and_switches_pending_fft_without_allocation
         request_callback: Some(no_request),
     });
     // SAFETY: the boxed host and its callbacks outlive the native wrapper.
-    let wrapper = unsafe { nih_plug::wrapper::clap::Wrapper::<UpmixerWrapper>::new(&*host) };
+    let wrapper = unsafe { nih_plug::wrapper::clap::Wrapper::<UpmixerWrapper>::new(&raw const *host) };
     let plugin = wrapper.clap_plugin.as_ptr();
     // SAFETY: these synchronous callbacks belong to the live wrapper.
     unsafe {
@@ -712,8 +712,8 @@ fn clap_surround_96k_reports_latency_and_switches_pending_fft_without_allocation
         steady_time: -1,
         frames_count: FRAMES as u32,
         transport: std::ptr::null(),
-        audio_inputs: &input_bus,
-        audio_outputs: &mut output_bus,
+        audio_inputs: &raw const input_bus,
+        audio_outputs: &raw mut output_bus,
         audio_inputs_count: 1,
         audio_outputs_count: 1,
         in_events: std::ptr::null(),
@@ -722,7 +722,7 @@ fn clap_surround_96k_reports_latency_and_switches_pending_fft_without_allocation
     for _ in 0..17 {
         // SAFETY: all channel arrays and bus pointers are live and disjoint.
         let status = assert_no_alloc::assert_no_alloc(|| unsafe {
-            ((*plugin).process.unwrap())(plugin, &process)
+            ((*plugin).process.unwrap())(plugin, &raw const process)
         });
         assert_ne!(status, CLAP_PROCESS_ERROR);
     }
@@ -743,15 +743,15 @@ fn clap_surround_96k_reports_latency_and_switches_pending_fft_without_allocation
         value: 0.25,
     };
     let events = clap_input_events {
-        ctx: (&event as *const clap_event_param_value).cast_mut().cast(),
+        ctx: (&raw const event).cast_mut().cast(),
         size: Some(one_event),
         get: Some(event_at),
     };
     process.frames_count = 1;
-    process.in_events = &events;
+    process.in_events = &raw const events;
     // SAFETY: the one-frame buses and parameter event remain live during the callback.
     let status = assert_no_alloc::assert_no_alloc(|| unsafe {
-        ((*plugin).process.unwrap())(plugin, &process)
+        ((*plugin).process.unwrap())(plugin, &raw const process)
     });
     assert_ne!(status, CLAP_PROCESS_ERROR);
     process.frames_count = FRAMES as u32;
@@ -759,7 +759,7 @@ fn clap_surround_96k_reports_latency_and_switches_pending_fft_without_allocation
     for _ in 0..64 {
         // SAFETY: the prepared audio buses remain live throughout processing.
         let status = assert_no_alloc::assert_no_alloc(|| unsafe {
-            ((*plugin).process.unwrap())(plugin, &process)
+            ((*plugin).process.unwrap())(plugin, &raw const process)
         });
         assert_ne!(status, CLAP_PROCESS_ERROR);
     }
@@ -819,7 +819,7 @@ fn check_vst3_surround_layouts<const FRAMES: usize>(
         let (processor, component, controller, bypass_id, bass_mode_id, dormant_ids) = unsafe {
             let mut pointer = std::ptr::null_mut();
             assert_eq!(
-                wrapper.query_interface(&<dyn IAudioProcessor>::IID, &mut pointer),
+                wrapper.query_interface(&<dyn IAudioProcessor>::IID, &raw mut pointer),
                 kResultOk
             );
             let processor = VstPtr::<dyn IAudioProcessor>::owned(pointer.cast()).unwrap();
@@ -837,7 +837,7 @@ fn check_vst3_surround_layouts<const FRAMES: usize>(
             for parameter in 0..controller.get_parameter_count() {
                 let mut info = std::mem::zeroed::<ParameterInfo>();
                 assert_eq!(
-                    controller.get_parameter_info(parameter, &mut info),
+                    controller.get_parameter_info(parameter, &raw mut info),
                     kResultOk
                 );
                 let length = info
@@ -869,9 +869,9 @@ fn check_vst3_surround_layouts<const FRAMES: usize>(
             let mut output_arrangement = pair.output.vst3_arrangement();
             assert_eq!(
                 processor.set_bus_arrangements(
-                    &mut input_arrangement,
+                    &raw mut input_arrangement,
                     1,
-                    &mut output_arrangement,
+                    &raw mut output_arrangement,
                     1
                 ),
                 kResultOk,
@@ -887,7 +887,7 @@ fn check_vst3_surround_layouts<const FRAMES: usize>(
                 );
                 let mut actual = 0;
                 assert_eq!(
-                    processor.get_bus_arrangement(direction, 0, &mut actual),
+                    processor.get_bus_arrangement(direction, 0, &raw mut actual),
                     kResultOk
                 );
                 assert_eq!(actual, expected);
@@ -898,7 +898,7 @@ fn check_vst3_surround_layouts<const FRAMES: usize>(
                 max_samples_per_block: FRAMES as i32,
                 sample_rate,
             };
-            assert_eq!(processor.setup_processing(&setup), kResultOk);
+            assert_eq!(processor.setup_processing(&raw const setup), kResultOk);
             assert_eq!(component.set_active(1), kResultOk);
             assert_eq!(processor.set_processing(1), kResultOk);
             (
@@ -961,12 +961,12 @@ fn check_vst3_surround_layouts<const FRAMES: usize>(
         process.num_samples = FRAMES as i32;
         process.num_inputs = 1;
         process.num_outputs = 1;
-        process.inputs = &mut input_bus;
-        process.outputs = &mut output_bus;
+        process.inputs = &raw mut input_bus;
+        process.outputs = &raw mut output_bus;
         for _ in 0..(latency / FRAMES + 2) {
             // SAFETY: all channel arrays and bus pointers are disjoint and outlive the callback.
             let status =
-                assert_no_alloc::assert_no_alloc(|| unsafe { processor.process(&mut process) });
+                assert_no_alloc::assert_no_alloc(|| unsafe { processor.process(&raw mut process) });
             assert_eq!(status, kResultOk, "{pair:?}");
         }
         let input_layout =
@@ -1030,7 +1030,7 @@ fn check_vst3_surround_layouts<const FRAMES: usize>(
                 };
                 // SAFETY: the audio buses and parameter queue remain live during processing.
                 let status =
-                    assert_no_alloc::assert_no_alloc(|| unsafe { processor.process(&mut process) });
+                    assert_no_alloc::assert_no_alloc(|| unsafe { processor.process(&raw mut process) });
                 assert_eq!(status, kResultOk, "{pair:?} dormant control {id}");
                 // SAFETY: the null interface denotes no more parameter changes.
                 process.input_param_changes = unsafe { std::mem::zeroed() };
@@ -1047,13 +1047,13 @@ fn check_vst3_surround_layouts<const FRAMES: usize>(
             };
             // SAFETY: the prepared buses and parameter queue remain live during processing.
             let status =
-                assert_no_alloc::assert_no_alloc(|| unsafe { processor.process(&mut process) });
+                assert_no_alloc::assert_no_alloc(|| unsafe { processor.process(&raw mut process) });
             assert_eq!(status, kResultOk, "{pair:?} pending bass restart");
             // SAFETY: the null interface denotes no further parameter changes.
             process.input_param_changes = unsafe { std::mem::zeroed() };
             // SAFETY: the old prepared DSP remains active until host reactivation.
             let status =
-                assert_no_alloc::assert_no_alloc(|| unsafe { processor.process(&mut process) });
+                assert_no_alloc::assert_no_alloc(|| unsafe { processor.process(&raw mut process) });
             assert_eq!(status, kResultOk, "{pair:?} before reactivation");
         }
         let changes = vst_scalar_changes(bypass_id, 1.0);
@@ -1067,7 +1067,7 @@ fn check_vst3_surround_layouts<const FRAMES: usize>(
         for block in 0..bypass_blocks {
             // SAFETY: the audio buses and optional parameter queue remain live.
             let status =
-                assert_no_alloc::assert_no_alloc(|| unsafe { processor.process(&mut process) });
+                assert_no_alloc::assert_no_alloc(|| unsafe { processor.process(&raw mut process) });
             assert_eq!(status, kResultOk, "{pair:?} bypass");
             if block == 0 {
                 // SAFETY: the null interface denotes no more parameter changes.

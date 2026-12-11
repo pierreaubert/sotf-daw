@@ -41,7 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Display the configuration
     println!("Device Profile: {}", profile.name);
     if let Some(desc) = &profile.description {
-        println!("Description: {}", desc);
+        println!("Description: {desc}");
     }
     println!("\nDevice Config:");
     println!("  Manufacturer: {:?}", profile.device_config.manufacturer);
@@ -53,7 +53,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut mappings: Vec<_> = profile.mappings.iter().collect();
     mappings.sort_by_key(|(cc, _)| *cc);
     for (cc, function) in mappings {
-        println!("  CC {} -> {}", cc, function);
+        println!("  CC {cc} -> {function}");
     }
 
     println!(
@@ -81,14 +81,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // If devices are available, you could connect and send init messages:
     let outputs = manager.list_output_devices()?;
-    if !outputs.is_empty() {
+    if outputs.is_empty() {
+        println!("\nNo MIDI output devices available for testing.");
+    } else {
         println!("\nConnecting to first available output device...");
         manager.connect_output(0)?;
         println!("Sending initialization messages...");
         manager.send_init_messages()?;
         println!("Done!");
-    } else {
-        println!("\nNo MIDI output devices available for testing.");
     }
 
     Ok(())

@@ -23,6 +23,7 @@ pub enum GateMode {
 
 impl GateMode {
     /// Returns the stable parameter-choice index.
+    #[must_use]
     pub const fn index(self) -> usize {
         match self {
             Self::Downward => 0,
@@ -32,6 +33,7 @@ impl GateMode {
     }
 
     /// Returns a mode for valid choice indices, or `None` otherwise.
+    #[must_use]
     pub const fn from_index(index: usize) -> Option<Self> {
         match index {
             0 => Some(Self::Downward),

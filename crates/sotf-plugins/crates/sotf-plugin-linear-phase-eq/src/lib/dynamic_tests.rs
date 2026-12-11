@@ -542,7 +542,7 @@ fn refused_updates_retain_config_and_audio() {
     );
     // The refused commit left drain state untouched: completion still works.
     let tail = drain_all(&mut plugin, RATE, 257);
-    assert!(!tail.is_empty());
+    assert_ne!(tail, [] as [f32; 0]);
     plugin.reset();
     let drained = LinearPhaseEqPlugin::prepare_band_update(
         &plugin.snapshot_config(),
@@ -623,7 +623,7 @@ fn rate_change_discards_inflight_update() {
     assert_eq!(plugin.sample_rate, 44_100.0);
     let output = stream_partitioned(&mut plugin, &pattern(500), 44_100, 64);
     assert!(output.iter().all(|sample| sample.is_finite()));
-    assert!(!drain_all(&mut plugin, 44_100, 257).is_empty());
+    assert_ne!(drain_all(&mut plugin, 44_100, 257), [] as [f32; 0]);
 }
 
 #[test]
@@ -653,7 +653,7 @@ fn commit_xfade_drain_and_reset_do_not_allocate_or_free() {
                 .unwrap();
         let mut process_buf = vec![0.25; 2048 * CHANNELS];
         let mut drain_buf = vec![0.0; 257 * CHANNELS];
-        let ((allocs, frees), _) = count_allocs(|| {
+        let ((allocs, frees), ()) = count_allocs(|| {
             plugin.commit_prepared_update(prepared).unwrap();
             // 2048 frames cover the full 513-frame blend plus post-blend audio.
             plugin
@@ -1017,7 +1017,7 @@ fn realtime_commit_success_is_allocation_free_with_populated_history() {
         );
         let mut process_buf = pattern(2048);
         let mut drain_buf = vec![0.0; 257 * CHANNELS];
-        let ((allocs, frees), _) = count_allocs(|| {
+        let ((allocs, frees), ()) = count_allocs(|| {
             plugin.try_commit_prepared_update(&mut slot).unwrap();
             assert!(slot.is_none(), "ordered={ordered}: success takes ownership");
             // 2048 frames cover the full 513-frame blend plus post-blend audio.
@@ -1160,7 +1160,7 @@ fn realtime_transient_refusals_retain_and_retry_without_allocating() {
     assert!(drained.is_some());
     assert_eq!(plugin.snapshot_config(), before_drain);
     // The refused commit left drain state untouched: completion still works.
-    assert!(!drain_all(&mut plugin, RATE, 257).is_empty());
+    assert_ne!(drain_all(&mut plugin, RATE, 257), [] as [f32; 0]);
     plugin.reset();
     let ((allocs, frees), ()) =
         count_allocs(|| plugin.try_commit_prepared_update(&mut drained).unwrap());
@@ -1545,7 +1545,7 @@ fn exhausted_filter_revision_preserves_audio_and_retained_targets() {
         LinearPhaseEqPlugin::prepare_band_update(&before, 0, band("Peak", 1000.0, 1.0, 6.0, None))
             .unwrap(),
     );
-    let pointer = pending.as_ref().unwrap() as *const _;
+    let pointer = std::ptr::from_ref(pending.as_ref().unwrap());
     let (counts, result) =
         count_allocs(|| plugin.try_commit_prepared_update_with_budget(&mut pending, 17));
     assert_eq!(counts, (0, 0));
@@ -1554,7 +1554,7 @@ fn exhausted_filter_revision_preserves_audio_and_retained_targets() {
     let (counts, result) = count_allocs(|| plugin.try_commit_prepared_update(&mut pending));
     assert_eq!(counts, (0, 0));
     assert_eq!(result, Err(CommitRefusal::RevisionExhausted));
-    assert_eq!(pointer, pending.as_ref().unwrap() as *const _);
+    assert_eq!(pointer, std::ptr::from_ref(pending.as_ref().unwrap()));
     assert_eq!(plugin.snapshot_config(), before);
     plugin
         .initialize(96_000.0)

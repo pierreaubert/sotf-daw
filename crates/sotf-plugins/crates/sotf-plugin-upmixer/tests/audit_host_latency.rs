@@ -63,14 +63,14 @@ fn all_structural_controls_are_rejected_by_every_live_admission_route() {
                 ParameterValue::Float(v) => {
                     let max = p.max_value.unwrap().as_float().unwrap();
                     let min = p.min_value.unwrap().as_float().unwrap();
-                    ParameterValue::Float(if v != max { max } else { min })
+                    ParameterValue::Float(if v == max { min } else { max })
                 }
                 _ => panic!("unexpected structural type"),
             };
             (p.id, value)
         })
         .collect();
-    assert!(!controls.is_empty());
+    assert_ne!(controls, [] as [(sotf_host::ParameterId, sotf_host::ParameterValue); 0]);
     let mut checked = 0;
     for prepared in [false, true] {
         for route in 0..6 {
@@ -266,7 +266,7 @@ fn surround_upmixer_latency_aligns_with_a_parallel_dry_graph_branch() {
             host.process(&input[wide.clone()], &mut actual[wide.clone()])
                 .unwrap();
             let bed: Vec<_> = input[wide.clone()]
-                .chunks_exact(10)
+                .as_chunks::<10>().0.iter()
                 .flat_map(|frame| frame[..6].iter().copied())
                 .collect();
             reference

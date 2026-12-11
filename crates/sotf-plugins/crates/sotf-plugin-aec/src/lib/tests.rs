@@ -90,7 +90,7 @@ fn canonical_schema_is_the_runtime_state() {
             "echo_tail_ms" => assert_eq!(runtime.as_float(), Some(state.echo_tail_ms as f32)),
             "step_size" => assert_eq!(runtime.as_float(), Some(state.step_size as f32)),
             "post_filter_enabled" => {
-                assert_eq!(runtime.as_bool(), Some(state.post_filter_enabled))
+                assert_eq!(runtime.as_bool(), Some(state.post_filter_enabled));
             }
             other => panic!("unwired canonical AEC parameter: {other}"),
         }
@@ -365,9 +365,9 @@ fn test_aec_large_host_block_does_not_overwrite_output_queue() {
     );
 }
 
-/// Issue #4: post_filter_ifft_buf size must always equal fft_size.
-/// Verifies the debug_assert_eq! is satisfied (no panic) and that the
-/// buffer is never resized during process().
+/// Issue #4: `post_filter_ifft_buf` size must always equal `fft_size`.
+/// Verifies the `debug_assert_eq`! is satisfied (no panic) and that the
+/// buffer is never resized during `process()`.
 #[test]
 fn test_post_filter_ifft_buf_size_never_changes() {
     let mut plugin = AecPlugin::from_params(
@@ -463,8 +463,8 @@ fn test_two_path_transfer_threshold_not_too_aggressive() {
 }
 
 /// Issue #2: leakage factor must provide a meaningful time constant.
-/// With leak = 1 - 1e-3 per block and block_size=256 at 48kHz,
-/// τ = block_duration / ln(1/(1-1e-3)) ≈ 5.3 ms * 1000 = 5.3 seconds — practical.
+/// With leak = 1 - 1e-3 per block and `block_size=256` at 48kHz,
+/// τ = `block_duration` / ln(1/(1-1e-3)) ≈ 5.3 ms * 1000 = 5.3 seconds — practical.
 /// This test checks the constant value directly.
 #[test]
 fn test_pbfdaf_leakage_factor_is_meaningful() {

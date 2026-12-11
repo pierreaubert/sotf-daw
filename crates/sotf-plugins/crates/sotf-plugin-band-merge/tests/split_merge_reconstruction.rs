@@ -60,14 +60,14 @@ fn transfer_at(signal: &[f32], input: &[f32], sample_rate: u32, frequency: f32) 
     let mut out_im = 0.0_f64;
     let mut out_energy = 0.0_f64;
     for frame in start..signal.len() {
-        let phase = std::f64::consts::TAU * frequency as f64 * frame as f64 / sample_rate as f64;
+        let phase = std::f64::consts::TAU * f64::from(frequency) * frame as f64 / f64::from(sample_rate);
         let c = phase.cos();
         let s = phase.sin();
-        in_re += input[frame] as f64 * c;
-        in_im -= input[frame] as f64 * s;
-        out_re += signal[frame] as f64 * c;
-        out_im -= signal[frame] as f64 * s;
-        out_energy += (signal[frame] as f64).powi(2);
+        in_re += f64::from(input[frame]) * c;
+        in_im -= f64::from(input[frame]) * s;
+        out_re += f64::from(signal[frame]) * c;
+        out_im -= f64::from(signal[frame]) * s;
+        out_energy += f64::from(signal[frame]).powi(2);
     }
     let input_magnitude = in_re.hypot(in_im);
     let output_magnitude = out_re.hypot(out_im);
@@ -83,9 +83,9 @@ fn transfer_at(signal: &[f32], input: &[f32], sample_rate: u32, frequency: f32) 
     let residual = (start..signal.len())
         .map(|frame| {
             let angle =
-                std::f64::consts::TAU * frequency as f64 * frame as f64 / sample_rate as f64;
+                std::f64::consts::TAU * f64::from(frequency) * frame as f64 / f64::from(sample_rate);
             let predicted = amplitude * (angle + output_phase).cos();
-            let error = signal[frame] as f64 - predicted;
+            let error = f64::from(signal[frame]) - predicted;
             error * error
         })
         .sum::<f64>();

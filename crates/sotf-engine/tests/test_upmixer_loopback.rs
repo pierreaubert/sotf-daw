@@ -14,7 +14,7 @@ fn test_upmixer_real_audio_loopback() {
     else {
         return;
     };
-    let sample_rate = out_config.sample_rate() as f64;
+    let sample_rate = f64::from(out_config.sample_rate());
 
     println!("Using Output: {}", out_device.description().unwrap().name());
     println!("Using Input:  {}", in_device.description().unwrap().name());
@@ -65,7 +65,7 @@ fn test_upmixer_real_audio_loopback() {
     let num_samples = (sample_rate * 2.0) as usize;
     for t in 0..num_samples {
         let sample = (t as f32 * 440.0 * 2.0 * std::f32::consts::PI / sample_rate as f32).sin();
-        let amp = (sample * i16::MAX as f32 * 0.5) as i16;
+        let amp = (sample * f32::from(i16::MAX) * 0.5) as i16;
         writer.write_sample(amp).unwrap(); // Left
         writer.write_sample(amp).unwrap(); // Right
     }
@@ -84,7 +84,7 @@ fn test_upmixer_real_audio_loopback() {
                 buffer.extend_from_slice(data);
             },
             move |err| {
-                eprintln!("Capture error: {}", err);
+                eprintln!("Capture error: {err}");
             },
             None,
         )
@@ -140,7 +140,7 @@ fn test_upmixer_real_audio_loopback() {
         .take(channels as usize)
     {
         *energy = (*energy / frame_count as f32).sqrt();
-        println!("Channel {} RMS: {:.4}", ch, energy);
+        println!("Channel {ch} RMS: {energy:.4}");
     }
 
     // Assertions

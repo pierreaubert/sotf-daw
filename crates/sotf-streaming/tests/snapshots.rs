@@ -6,7 +6,7 @@ use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
 /// Recursively sort object keys so snapshots are stable regardless of
-/// serde_json's map backend (BTreeMap vs IndexMap/preserve_order).
+/// `serde_json`'s map backend (`BTreeMap` vs `IndexMap/preserve_order`).
 fn sort_json_keys(value: serde_json::Value) -> serde_json::Value {
     match value {
         serde_json::Value::Object(map) => {
@@ -87,8 +87,7 @@ fn extract_http_body(raw: &[u8]) -> Vec<u8> {
     let header_end = raw
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
-        .map(|p| p + 4)
-        .unwrap_or(0);
+        .map_or(0, |p| p + 4);
     raw[header_end..].to_vec()
 }
 

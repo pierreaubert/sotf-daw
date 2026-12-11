@@ -134,7 +134,7 @@ fn registry_identity_and_provenance_are_exact() {
     assert_eq!(models.len(), 3);
     assert_eq!(models[0].id, RnnoiseModelId::BundledFull);
     assert_eq!(models[0].label, "RNNoise Full");
-    assert!(!models[0].origin.is_empty());
+    assert_ne!(models[0].origin, "");
     assert_eq!(models[0].sha256, None);
     assert_eq!(RnnoiseModelId::BundledFull.embedded_bytes(), None);
     assert_eq!(models[1].id, RnnoiseModelId::LegacyLq);

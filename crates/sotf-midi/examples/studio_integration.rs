@@ -1,7 +1,7 @@
 //! Complete studio integration example
 //!
 //! This example demonstrates full integration of:
-//! - RME UFX+ / TotalMix FX
+//! - RME UFX+ / `TotalMix` FX
 //! - Genelec GLM
 //! - Allen & Heath Xone K2/K3
 //! - Novation Launch Control XL
@@ -63,7 +63,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Connect to output devices
     if let Some(idx) = totalmix_output {
-        println!("✓ Found RME TotalMix output at index {}", idx);
+        println!("✓ Found RME TotalMix output at index {idx}");
         manager.connect_output(idx)?;
         println!("  Connected!");
 
@@ -84,7 +84,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     if let Some(idx) = glm_output {
-        println!("\n✓ Found Genelec GLM output at index {}", idx);
+        println!("\n✓ Found Genelec GLM output at index {idx}");
         manager.connect_output(idx)?;
         println!("  Connected!");
 
@@ -121,7 +121,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Connect to Xone K2/K3 input
     if let Some(idx) = k2_input {
-        println!("✓ Found Xone K2/K3 input at index {}", idx);
+        println!("✓ Found Xone K2/K3 input at index {idx}");
 
         let volume = Arc::clone(&current_volume);
         manager.connect_input(idx, move |msg| {
@@ -130,7 +130,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     K2Control::RotaryPot(0) => {
                         // First pot controls main volume
                         *volume.lock().unwrap() = value;
-                        println!("[K2] Main Volume: {}", value);
+                        println!("[K2] Main Volume: {value}");
                     }
                     K2Control::Fader(n) => {
                         println!("[K2] Fader {}: {}", n + 1, value);
@@ -153,17 +153,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Connect to Launch Control XL input
     if let Some(idx) = lcxl_input {
-        println!("✓ Found Launch Control XL input at index {}", idx);
+        println!("✓ Found Launch Control XL input at index {idx}");
 
         let template = LCXLTemplate::factory_1();
         manager.connect_input(idx, move |msg| {
             if let Some(control) = LaunchControlXLProfile::identify_control(&msg, &template) {
                 if let MidiMessage::ControlChange { value, .. } = msg {
-                    println!("[LCXL] {}: {}", control, value);
+                    println!("[LCXL] {control}: {value}");
                 } else if let MidiMessage::NoteOn { velocity, .. } = msg
                     && velocity > 0
                 {
-                    println!("[LCXL] {} Pressed", control);
+                    println!("[LCXL] {control} Pressed");
                 }
             }
         })?;

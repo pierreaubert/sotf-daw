@@ -256,7 +256,7 @@ fn host_chain_downmixes_then_processes_mono_output() {
     assert_eq!(host.input_channels(), 2);
     assert_eq!(host.output_channels(), 1);
     assert_eq!(processed, frames);
-    let expected_sample = ((0.4 + 0.6) / 2.0) * 3.0;
+    let expected_sample = f32::midpoint(0.4, 0.6) * 3.0;
     for &sample in &output {
         assert!((sample - expected_sample).abs() < 1e-6);
     }
@@ -510,9 +510,7 @@ impl Plugin for ConditionalPanicPlugin {
         output: &mut [f32],
         ctx: &ProcessContext,
     ) -> Result<usize, String> {
-        if self.panic_flag.load(Ordering::SeqCst) {
-            panic!("simulated plugin process panic");
-        }
+        assert!(!self.panic_flag.load(Ordering::SeqCst), "simulated plugin process panic");
         for (out, &sample) in output.iter_mut().zip(input.iter()) {
             *out = sample * self.gain;
         }

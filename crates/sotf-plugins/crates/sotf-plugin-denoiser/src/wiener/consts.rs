@@ -345,8 +345,8 @@ impl DenoiserPlugin {
     ///
     /// Uses a 7-tap uniform average as the "wide" kernel over the already narrow-smoothed
     /// gains. Per-bin blend factor is derived from local SNR:
-    /// - SNR >= snr_high: keep narrow result (blend = 0)
-    /// - SNR <= snr_low: use wide result (blend = 1)
+    /// - SNR >= `snr_high`: keep narrow result (blend = 0)
+    /// - SNR <= `snr_low`: use wide result (blend = 1)
     /// - Between: linear interpolation
     pub(super) fn apply_adaptive_spectral_smoothing(&mut self, channel: usize) {
         let n = self.config.spectrum_size;

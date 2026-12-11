@@ -63,7 +63,7 @@ fn factory_ltrt_survives_native_passive_decoder_buses() {
             ] {
                 let mut measured = [(0.0_f64, 0.0_f64); 2];
                 for frame in 6144..6144 + ANALYSIS {
-                    let phase = -std::f64::consts::TAU * cycles as f64 * (frame - 2048) as f64
+                    let phase = -std::f64::consts::TAU * f64::from(cycles) * (frame - 2048) as f64
                         / ANALYSIS as f64;
                     for bus in 0..2 {
                         let value = f64::from(output[frame * 2 + bus]) * 2.0 / ANALYSIS as f64;

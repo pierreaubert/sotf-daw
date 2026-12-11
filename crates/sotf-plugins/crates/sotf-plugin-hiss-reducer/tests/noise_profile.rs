@@ -124,7 +124,7 @@ fn oracle_high_band_floor_db(input: &[f32], cutoff_hz: f64, sample_rate: f64) ->
     let mut low = 0.0;
     let mut sum = 0.0;
     for &sample in input {
-        let dry = sample as f64;
+        let dry = f64::from(sample);
         low = alpha * dry + (1.0 - alpha) * low;
         let high = dry - low;
         sum += high * high;
@@ -138,7 +138,7 @@ fn oracle_high_band_power(input: &[f32], cutoff_hz: f64, sample_rate: f64) -> f6
     let mut low = 0.0;
     let mut sum = 0.0;
     for &sample in input {
-        let dry = sample as f64;
+        let dry = f64::from(sample);
         low = alpha * dry + (1.0 - alpha) * low;
         let high = dry - low;
         sum += high * high;
@@ -152,7 +152,7 @@ fn oracle_low_band_power(input: &[f32], cutoff_hz: f64, sample_rate: f64) -> f64
     let mut low = 0.0;
     let mut sum = 0.0;
     for &sample in input {
-        let dry = sample as f64;
+        let dry = f64::from(sample);
         low = alpha * dry + (1.0 - alpha) * low;
         sum += low * low;
     }

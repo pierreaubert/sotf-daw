@@ -157,6 +157,7 @@ pub struct SpectralHissReducer {
 }
 
 impl SpectralHissReducer {
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         let output_frames = (SPECTRAL_HISS_FFT_SIZE * 4).next_power_of_two();
         Self {
@@ -433,6 +434,7 @@ impl SpectralHissReducer {
         self.transient_guard = enabled;
     }
 
+    #[must_use]
     pub const fn latency_samples(&self) -> usize {
         SPECTRAL_HISS_FFT_SIZE
     }
@@ -686,9 +688,7 @@ impl SpectralHissReducer {
                     {
                         if candidate > 0 && candidate + 1 < SPECTRAL_HISS_NUM_BINS {
                             let centre = self.smoothed_power[ch][candidate];
-                            let neighbour = 0.5
-                                * (self.smoothed_power[ch][candidate - 1]
-                                    + self.smoothed_power[ch][candidate + 1]);
+                            let neighbour = f32::midpoint(self.smoothed_power[ch][candidate - 1], self.smoothed_power[ch][candidate + 1]);
                             tonal |= centre > 3.0 * neighbour.max(1.0e-20);
                         }
                     }

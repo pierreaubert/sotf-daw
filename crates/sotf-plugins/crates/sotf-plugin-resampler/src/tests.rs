@@ -40,8 +40,8 @@ fn test_resampler_44100_to_48000() {
     // Process
     resampler.process(&input, &mut output, &context).unwrap();
 
-    log::info!("Input frames: {}", num_frames);
-    log::info!("Max output frames (buffer size): {}", max_output_frames);
+    log::info!("Input frames: {num_frames}");
+    log::info!("Max output frames (buffer size): {max_output_frames}");
     log::info!("Expected ratio: {:.4}", 48000.0 / 44100.0);
 
     // Check that output contains signal (actual frames may be less than max)
@@ -51,7 +51,7 @@ fn test_resampler_44100_to_48000() {
     let rms: f32 =
         output[..check_samples].iter().map(|x| x * x).sum::<f32>() / check_samples as f32;
     let rms = rms.sqrt();
-    log::info!("Output RMS (first {} frames): {:.4}", expected_frames, rms);
+    log::info!("Output RMS (first {expected_frames} frames): {rms:.4}");
     assert!(rms > 0.1, "Output should contain signal");
 }
 
@@ -98,8 +98,8 @@ fn test_resampler_48000_to_44100() {
 
     resampler.process(&input, &mut output, &context).unwrap();
 
-    log::info!("Input frames: {}", num_frames);
-    log::info!("Max output frames (buffer size): {}", max_output_frames);
+    log::info!("Input frames: {num_frames}");
+    log::info!("Max output frames (buffer size): {max_output_frames}");
     log::info!("Expected ratio: {:.4}", 44100.0 / 48000.0);
 
     // Check signal (actual frames may be less than max buffer)
@@ -108,7 +108,7 @@ fn test_resampler_48000_to_44100() {
     let rms: f32 =
         output[..check_samples].iter().map(|x| x * x).sum::<f32>() / check_samples as f32;
     let rms = rms.sqrt();
-    log::info!("Output RMS (first {} frames): {:.4}", expected_frames, rms);
+    log::info!("Output RMS (first {expected_frames} frames): {rms:.4}");
     assert!(rms > 0.1);
 }
 
@@ -140,9 +140,7 @@ fn test_resampler_multichannel() {
     resampler.process(&input, &mut output, &context).unwrap();
 
     log::info!(
-        "5-channel resampling: {} input frames, {} max output frames",
-        num_frames,
-        max_output_frames
+        "5-channel resampling: {num_frames} input frames, {max_output_frames} max output frames"
     );
 
     // Check each channel has signal (check expected number of frames)
@@ -152,8 +150,8 @@ fn test_resampler_multichannel() {
         let rms: f32 =
             channel_samples.iter().map(|x| x * x).sum::<f32>() / channel_samples.len() as f32;
         let rms = rms.sqrt();
-        log::info!("Channel {} RMS: {:.4}", ch, rms);
-        assert!(rms > 0.05, "Channel {} should have signal", ch);
+        log::info!("Channel {ch} RMS: {rms:.4}");
+        assert!(rms > 0.05, "Channel {ch} should have signal");
     }
 }
 
@@ -183,7 +181,7 @@ fn test_resampler_reset() {
     assert!(rms.sqrt() > 0.1);
 }
 
-/// After reset(), processing silence should produce silence (no residual
+/// After `reset()`, processing silence should produce silence (no residual
 /// from previously processed audio leaking through).
 #[test]
 fn test_reset_clears_residual() {
@@ -352,8 +350,7 @@ fn test_quality_affects_processing() {
             output[..check_samples].iter().map(|x| x * x).sum::<f32>() / check_samples as f32;
         assert!(
             rms.sqrt() > 0.1,
-            "Quality {:?} should produce valid output",
-            quality
+            "Quality {quality:?} should produce valid output"
         );
         renders.push(output[..check_samples].to_vec());
     }
@@ -452,7 +449,7 @@ fn test_dynamic_ratio_via_parameter() {
         .set_parameter(ParameterId::from("ratio"), ParameterValue::Float(new_ratio))
         .unwrap();
     assert!(
-        (resampler.current_ratio() - new_ratio as f64).abs() < 1e-4,
+        (resampler.current_ratio() - f64::from(new_ratio)).abs() < 1e-4,
         "Ratio via parameter: {} vs {}",
         resampler.current_ratio(),
         new_ratio
@@ -483,7 +480,7 @@ fn test_parameter_getset() {
     let ratio_val = resampler.get_parameter(&ParameterId::from("ratio"));
     assert!(ratio_val.is_some());
     if let Some(ParameterValue::Float(r)) = ratio_val {
-        assert!((r as f64 - 48000.0 / 44100.0).abs() < 1e-4);
+        assert!((f64::from(r) - 48000.0 / 44100.0).abs() < 1e-4);
     }
 
     // Unknown
@@ -493,7 +490,7 @@ fn test_parameter_getset() {
     );
 }
 
-/// flush() on a plugin with no buffered residual should return 0 frames.
+/// `flush()` on a plugin with no buffered residual should return 0 frames.
 #[test]
 fn test_flush_empty_residual() {
     let mut resampler = ResamplerPlugin::new(2, 44100, 48000, 1024).unwrap();
@@ -505,7 +502,7 @@ fn test_flush_empty_residual() {
     assert_eq!(flushed, 0, "flush on empty residual should return 0");
 }
 
-/// flush() should recover trailing frames that process() buffered but could not emit.
+/// `flush()` should recover trailing frames that `process()` buffered but could not emit.
 #[test]
 fn test_flush_recovers_trailing_frames() {
     // Use a block size that does NOT equal chunk_size so a residual is guaranteed.
@@ -542,7 +539,7 @@ fn test_flush_recovers_trailing_frames() {
     assert_eq!(flushed2, 0, "second flush with no residual should return 0");
 }
 
-/// Variable block sizes: blocks smaller than chunk_size accumulate, and processing
+/// Variable block sizes: blocks smaller than `chunk_size` accumulate, and processing
 /// enough blocks eventually produces output.
 #[test]
 fn test_variable_block_size_small() {
@@ -573,7 +570,7 @@ fn test_variable_block_size_small() {
     );
 }
 
-/// Variable block sizes: block larger than chunk_size but not a multiple.
+/// Variable block sizes: block larger than `chunk_size` but not a multiple.
 #[test]
 fn test_variable_block_size_non_multiple() {
     let chunk_size = 1024;
@@ -601,7 +598,7 @@ fn test_variable_block_size_non_multiple() {
     assert!(flushed > 0, "flush should recover the 476 residual frames");
 }
 
-/// Empty block (num_frames == 0) should succeed and return 0 output frames.
+/// Empty block (`num_frames` == 0) should succeed and return 0 output frames.
 #[test]
 fn test_zero_frame_block() {
     let mut resampler = ResamplerPlugin::new(2, 44100, 48000, 1024).unwrap();
@@ -678,7 +675,7 @@ fn test_disable_dynamic_ratio_resets() {
     );
 }
 
-/// f_cutoff must be quality-dependent — a fixed 0.95 for all presets leaves
+/// `f_cutoff` must be quality-dependent — a fixed 0.95 for all presets leaves
 /// short sinc kernels (Fast) with an unrealistically narrow transition band,
 /// reducing stopband attenuation and risking aliasing on downsampling.
 #[test]
@@ -690,44 +687,35 @@ fn test_f_cutoff_is_quality_dependent() {
     // All values must be in (0, 1)
     assert!(
         fast > 0.0 && fast < 1.0,
-        "Fast f_cutoff out of range: {}",
-        fast
+        "Fast f_cutoff out of range: {fast}"
     );
     assert!(
         medium > 0.0 && medium < 1.0,
-        "Medium f_cutoff out of range: {}",
-        medium
+        "Medium f_cutoff out of range: {medium}"
     );
     assert!(
         high > 0.0 && high < 1.0,
-        "High f_cutoff out of range: {}",
-        high
+        "High f_cutoff out of range: {high}"
     );
 
     // Shorter kernels need lower cutoffs to keep the transition band feasible
     assert!(
         fast < medium,
-        "Fast cutoff ({}) should be lower than Medium ({})",
-        fast,
-        medium
+        "Fast cutoff ({fast}) should be lower than Medium ({medium})"
     );
     assert!(
         medium < high,
-        "Medium cutoff ({}) should be lower than High ({})",
-        medium,
-        high
+        "Medium cutoff ({medium}) should be lower than High ({high})"
     );
 
     // Sanity-check against rubato's calculate_cutoff for BlackmanHarris2
     assert!(
         (fast - 0.7891).abs() < 0.01,
-        "Fast f_cutoff ({}) unexpectedly far from rubato's ~0.789",
-        fast
+        "Fast f_cutoff ({fast}) unexpectedly far from rubato's ~0.789"
     );
     assert!(
         (high - 0.9471).abs() < 0.01,
-        "High f_cutoff ({}) unexpectedly far from rubato's ~0.947",
-        high
+        "High f_cutoff ({high}) unexpectedly far from rubato's ~0.947"
     );
 }
 
@@ -782,8 +770,7 @@ fn test_downsampling_anti_aliasing_fast() {
         (steady_state.iter().map(|x| x * x).sum::<f32>() / steady_state.len() as f32).sqrt();
     assert!(
         rms < 0.05,
-        "Aliasing detected: RMS should be strongly attenuated for freq above output Nyquist, got {:.6}",
-        rms
+        "Aliasing detected: RMS should be strongly attenuated for freq above output Nyquist, got {rms:.6}"
     );
 }
 
@@ -800,9 +787,9 @@ fn test_latency_exact_value() {
     );
 }
 
-/// Regression: latency_samples() must include the chunking buffer latency.
-/// The plugin buffers up to chunk_size - 1 frames before calling rubato,
-/// so the maximum end-to-end latency is output_delay() + chunk_size - 1.
+/// Regression: `latency_samples()` must include the chunking buffer latency.
+/// The plugin buffers up to `chunk_size` - 1 frames before calling rubato,
+/// so the maximum end-to-end latency is `output_delay()` + `chunk_size` - 1.
 #[test]
 fn test_latency_includes_chunking_buffer() {
     let chunk_size = 1024;
@@ -813,8 +800,7 @@ fn test_latency_includes_chunking_buffer() {
     let rubato_delay = resampler
         .resampler
         .as_ref()
-        .map(|r| r.output_delay())
-        .unwrap_or(0);
+        .map_or(0, rubato::Resampler::output_delay);
     assert!(
         reported >= rubato_delay + chunk_size - 1,
         "latency_samples()={reported} must include chunking buffer ({}), \
@@ -1331,7 +1317,7 @@ fn signal_delay_matches_documented_equation() {
             ResamplerQuality::Medium => (128.0, 256.0),
             ResamplerQuality::High => (256.0, 256.0),
         };
-        ((taps / 2.0 - 1.0 / phases) * output_rate as f64 / input_rate as f64 - 1.0).max(0.0)
+        ((taps / 2.0 - 1.0 / phases) * f64::from(output_rate) / f64::from(input_rate) - 1.0).max(0.0)
     }
     for quality in [
         ResamplerQuality::Fast,

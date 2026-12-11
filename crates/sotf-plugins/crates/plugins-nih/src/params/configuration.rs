@@ -635,8 +635,7 @@ fn constructor_config(name: &str, params: &DynamicParams) -> Result<String, Stri
     if name == "Convolution" {
         let ir_file = params
             .convolution_ir_path_for_initialization()
-            .map(|path| path.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|path| path.to_string_lossy().into_owned());
         config.insert("ir_file".to_string(), Value::from(ir_file));
     }
     if name == "HissReducer" {
@@ -860,9 +859,9 @@ mod tests {
             for (type_index, crossover_type) in [(0, "LR24"), (1, "LR48")] {
                 for (mode_index, mode) in [(0, "legacy_cascade"), (1, "phase_compensated")] {
                     let params = band_split_params(&[
-                        ("crossover_type", type_index as f64),
-                        ("recombination_mode", mode_index as f64),
-                        ("num_bands", band_index as f64),
+                        ("crossover_type", f64::from(type_index)),
+                        ("recombination_mode", f64::from(mode_index)),
+                        ("num_bands", f64::from(band_index)),
                     ]);
                     let config: Value =
                         serde_json::from_str(&constructor_config("BandSplit", &params).unwrap())
@@ -949,7 +948,7 @@ mod tests {
         println!(
             "AUD139 pre-fix DynamicEQ constructor JSON: {integer_shape_json}; parse error: {integer_shape_error}"
         );
-        assert!(integer_shape_error.to_string().contains("expected value"));
+        assert!(integer_shape_error.clone().contains("expected value"));
         let default_plugin = create_plugin("DynamicEQ", 48_000.0, &default_params).unwrap();
         assert_eq!(default_plugin.output_channels(), 2);
 

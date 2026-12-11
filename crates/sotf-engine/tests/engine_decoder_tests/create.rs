@@ -7,7 +7,7 @@ use std::sync::mpsc::channel;
 use std::time::Duration;
 use tempfile::NamedTempFile;
 
-/// Helper to create a DecoderThread with a recycle channel
+/// Helper to create a `DecoderThread` with a recycle channel
 pub(super) fn create_decoder(
     message_tx: crossbeam::channel::Sender<DecoderMessage>,
     event_tx: crossbeam::channel::Sender<ThreadEvent>,
@@ -51,7 +51,7 @@ fn create_test_wav(duration_secs: f32, sample_rate: u32) -> NamedTempFile {
     for i in 0..num_samples {
         let t = i as f32 / sample_rate as f32;
         let sample = (t * 440.0 * 2.0 * std::f32::consts::PI).sin();
-        let amplitude = (sample * i16::MAX as f32) as i16;
+        let amplitude = (sample * f32::from(i16::MAX)) as i16;
         writer.write_sample(amplitude).unwrap(); // Left
         writer.write_sample(amplitude).unwrap(); // Right
     }

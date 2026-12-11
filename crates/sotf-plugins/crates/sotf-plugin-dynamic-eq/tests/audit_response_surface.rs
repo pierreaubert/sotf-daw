@@ -39,7 +39,7 @@ fn pass(cutoff: f64, rate: u32, high: bool) -> Section {
     let c = w.cos();
     let alpha = w.sin() / std::f64::consts::SQRT_2;
     let b = if high {
-        [(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0]
+        [f64::midpoint(1.0, c), -(1.0 + c), f64::midpoint(1.0, c)]
     } else {
         [(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0]
     };

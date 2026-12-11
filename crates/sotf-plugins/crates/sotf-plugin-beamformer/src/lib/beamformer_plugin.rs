@@ -42,11 +42,11 @@ pub struct BeamformerPlugin {
     pub(super) gsc: GscBeamformer,
     /// Steering vectors (precomputed)
     pub(super) steering_vectors: Vec<Vec<Complex<f32>>>,
-    /// Per-channel input accumulation: [ch][sample], size FFT_SIZE each.
-    /// `input_fill` tracks how many valid samples are in [0..input_fill].
+    /// Per-channel input accumulation: [ch][sample], size `FFT_SIZE` each.
+    /// `input_fill` tracks how many valid samples are in [`0..input_fill`].
     pub(super) input_buffers: Vec<Vec<f32>>,
     pub(super) input_fill: usize,
-    /// Overlap-add accumulator: holds FFT_SIZE * 2 samples. New synthesis
+    /// Overlap-add accumulator: holds `FFT_SIZE` * 2 samples. New synthesis
     /// output is accumulated here; `ola_read_pos` advances by `hop` each frame.
     pub(super) ola_buffer: Vec<f32>,
     pub(super) ola_read_pos: usize,
@@ -412,12 +412,9 @@ impl Plugin for BeamformerPlugin {
         let remaining = if self.drain_state.has_input {
             self.drain_state
                 .remaining
-                .unwrap_or_else(|| match self.beamformer_type {
-                    BeamformerType::Gsc => self.gsc.finite_support_frames(),
-                    _ => {
-                        let phase = self.input_fill - hop;
-                        2 * FFT_SIZE - if phase == 0 { hop } else { phase }
-                    }
+                .unwrap_or_else(|| if self.beamformer_type == BeamformerType::Gsc { self.gsc.finite_support_frames() } else {
+                    let phase = self.input_fill - hop;
+                    2 * FFT_SIZE - if phase == 0 { hop } else { phase }
                 })
         } else {
             0
@@ -444,18 +441,15 @@ impl Plugin for BeamformerPlugin {
         let remaining = self
             .drain_state
             .remaining
-            .unwrap_or_else(|| match self.beamformer_type {
-                BeamformerType::Gsc => self.gsc.finite_support_frames(),
-                _ => {
-                    let hop = FFT_SIZE / 2;
-                    let phase = self.input_fill - hop;
-                    let phase = if phase == 0 { hop } else { phase };
-                    // The last frame touching real input starts at the last
-                    // hop boundary. Emit its entire N-sample synthesis window
-                    // after the declared N-sample delay, including bin-filter
-                    // spreading beyond the final real sample.
-                    2 * FFT_SIZE - phase
-                }
+            .unwrap_or_else(|| if self.beamformer_type == BeamformerType::Gsc { self.gsc.finite_support_frames() } else {
+                let hop = FFT_SIZE / 2;
+                let phase = self.input_fill - hop;
+                let phase = if phase == 0 { hop } else { phase };
+                // The last frame touching real input starts at the last
+                // hop boundary. Emit its entire N-sample synthesis window
+                // after the declared N-sample delay, including bin-filter
+                // spreading beyond the final real sample.
+                2 * FFT_SIZE - phase
             });
         let frames = remaining
             .min(output.len())
@@ -653,7 +647,7 @@ impl BeamformerPlugin {
                                 }
                             }
                             BeamformerType::Gsc => unreachable!(),
-                        };
+                        }
 
                         // Fix DC/Nyquist imaginary parts (must be real for real IFFT)
                         self.fft.freq_buffer[0].im = 0.0;

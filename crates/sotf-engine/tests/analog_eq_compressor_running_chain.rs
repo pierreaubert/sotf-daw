@@ -25,8 +25,8 @@
 //! Both plugins publish zero added latency, pinned across every rebuild.
 //!
 //! Backend selection (root sets process env before running):
-//!   ALSA_CONFIG_PATH=<repo>/audit/continuation-2026-10-01/hiss-async-capture/alsa-null.conf
-//!   ALIM_E2E_DEVICE='SOTF Audit Null'
+//!   `ALSA_CONFIG_PATH`=<repo>/audit/continuation-2026-10-01/hiss-async-capture/alsa-null.conf
+//!   `ALIM_E2E_DEVICE`='SOTF Audit Null'
 //! Without `ALIM_E2E_DEVICE` the tests print a loud skip and return; with
 //! it set, a missing CPAL-visible device fails loudly (no silent skip).
 

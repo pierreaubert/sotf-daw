@@ -134,12 +134,11 @@ fn test_surround_panning_energy_preservation() {
         })
         .collect();
 
-    let max_power = powers.iter().cloned().fold(0.0f32, f32::max);
-    let min_power = powers.iter().cloned().fold(f32::MAX, f32::min);
+    let max_power = powers.iter().copied().fold(0.0f32, f32::max);
+    let min_power = powers.iter().copied().fold(f32::MAX, f32::min);
     assert!(
         (max_power - min_power) < 0.01,
-        "Surround speakers should have equal power: {:?}",
-        powers
+        "Surround speakers should have equal power: {powers:?}"
     );
     // All should have positive power
     assert!(
@@ -291,19 +290,18 @@ fn test_all_configs_valid_coefficients() {
         // test's iteration config for ambiguous channel counts (e.g., 10ch → 5.1.4 vs 7.1.2).
         // Only assert when we have > 1 surround and the plugin's config matches.
         if surround_powers.len() > 1 {
-            let max_s = surround_powers.iter().cloned().fold(0.0f32, f32::max);
-            let min_s = surround_powers.iter().cloned().fold(f32::MAX, f32::min);
+            let max_s = surround_powers.iter().copied().fold(0.0f32, f32::max);
+            let min_s = surround_powers.iter().copied().fold(f32::MAX, f32::min);
             // Relaxed tolerance to handle config mismatch for ambiguous channel counts
             assert!(
                 (max_s - min_s) < 0.08,
-                "{config_id}: surround power variance too large: {:?}",
-                surround_powers
+                "{config_id}: surround power variance too large: {surround_powers:?}"
             );
         }
     }
 }
 
-/// WOLA perfect reconstruction test: verify that the STFT path (phase_coherence=true,
+/// WOLA perfect reconstruction test: verify that the STFT path (`phase_coherence=true`,
 /// full blend) introduces no amplitude modulation (flutter) on a pure tone.
 ///
 /// COLA violation causes the instantaneous gain to oscillate at the frame rate.
@@ -392,8 +390,8 @@ fn test_wola_perfect_reconstruction() {
         "Not enough active blocks to evaluate: {active_blocks:?}"
     );
 
-    let max_power = active_blocks.iter().cloned().fold(0.0f32, f32::max);
-    let min_power = active_blocks.iter().cloned().fold(f32::MAX, f32::min);
+    let max_power = active_blocks.iter().copied().fold(0.0f32, f32::max);
+    let min_power = active_blocks.iter().copied().fold(f32::MAX, f32::min);
     let power_variation = (max_power - min_power) / mean_power.max(1e-10);
 
     assert!(
@@ -413,7 +411,7 @@ fn test_wola_perfect_reconstruction() {
 }
 
 /// Bug fix: STFT path with small buffer must zero output before writing.
-/// When phase_coherence=true and num_frames < FFT_SIZE, the while loop can
+/// When `phase_coherence=true` and `num_frames` < `FFT_SIZE`, the while loop can
 /// break early leaving tail elements of output uninitialized.
 #[test]
 fn test_process_phase_coherence_small_buffer_zeros_output() {
@@ -442,9 +440,7 @@ fn test_process_phase_coherence_small_buffer_zeros_output() {
     for (i, &v) in output.iter().enumerate() {
         assert!(
             v == 0.0,
-            "output[{}] should be 0.0, got {} (possible uninitialized memory)",
-            i,
-            v
+            "output[{i}] should be 0.0, got {v} (possible uninitialized memory)"
         );
     }
 }

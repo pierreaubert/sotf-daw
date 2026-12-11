@@ -66,8 +66,8 @@ fn from_params_rejects_channel_count_mismatch() {
     match GainPlugin::from_params(2, params) {
         Ok(_) => panic!("expected channel count mismatch error"),
         Err(err) => {
-            assert!(err.contains("2") || err.contains("expected"));
-            assert!(err.contains("3") || err.contains("got") || err.contains("actual"));
+            assert!(err.contains('2') || err.contains("expected"));
+            assert!(err.contains('3') || err.contains("got") || err.contains("actual"));
         }
     }
 }
@@ -213,9 +213,7 @@ fn unity_gain_passthrough() {
     for (i, (&out, &inp)) in buffer.iter().zip(input.iter()).enumerate() {
         assert!(
             (out - inp).abs() < 1e-5,
-            "sample {i}: expected {}, got {}",
-            inp,
-            out
+            "sample {i}: expected {inp}, got {out}"
         );
     }
 }
@@ -253,9 +251,7 @@ fn negative_gain_attenuates_signal() {
     for (i, &out) in buffer.iter().enumerate() {
         assert!(
             (out - expected).abs() < 1e-4,
-            "sample {i}: expected {}, got {}",
-            expected,
-            out
+            "sample {i}: expected {expected}, got {out}"
         );
     }
 }
@@ -326,7 +322,7 @@ fn set_unknown_parameter_fails() {
     let result = plugin
         .parametric_set_parameter(ParameterId::from("nonexistent"), ParameterValue::Float(1.0));
     match result {
-        Ok(_) => panic!("expected unknown parameter error"),
+        Ok(()) => panic!("expected unknown parameter error"),
         Err(err) => {
             assert!(
                 err.contains("nonexistent") || err.contains("Invalid") || err.contains("unknown")
@@ -402,7 +398,7 @@ fn set_channel_gain_out_of_bounds_fails() {
     let result =
         plugin.parametric_set_parameter(ParameterId::from("gain_db_5"), ParameterValue::Float(0.0));
     match result {
-        Ok(_) => panic!("expected out-of-bounds channel gain error"),
+        Ok(()) => panic!("expected out-of-bounds channel gain error"),
         Err(err) => {
             assert!(err.contains("OOB") || err.contains("out of bounds") || err.contains("bounds"));
         }

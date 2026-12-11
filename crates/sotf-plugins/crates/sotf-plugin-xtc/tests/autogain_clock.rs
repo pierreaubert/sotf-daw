@@ -1,4 +1,4 @@
-//! AutoGain measurement and compensation must follow the audio sample clock.
+//! `AutoGain` measurement and compensation must follow the audio sample clock.
 // Rust guideline compliant 2026-02-21
 use sotf_host::{Plugin, ProcessContext};
 use sotf_plugin_xtc::{XtcData, XtcPlugin, XtcPluginParams};

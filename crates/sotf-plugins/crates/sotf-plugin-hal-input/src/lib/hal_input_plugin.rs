@@ -145,8 +145,7 @@ impl HalInputPlugin {
         // Validate channels
         if channels == 0 || channels > 16 {
             return Err(format!(
-                "Invalid channel count: {}. Must be between 1 and 16",
-                channels
+                "Invalid channel count: {channels}. Must be between 1 and 16"
             ));
         }
 
@@ -202,15 +201,18 @@ impl HalInputPlugin {
     }
 
     /// Get the shared overrun counter (can be read from any thread)
+    #[must_use]
     pub fn underrun_counter(&self) -> Arc<AtomicU64> {
         Arc::clone(&self.underrun_counter)
     }
 
     /// Get the current overrun count
+    #[must_use]
     pub fn underrun_count(&self) -> u64 {
         self.underrun_counter.load(Ordering::Relaxed)
     }
 
+    #[must_use]
     pub fn diagnostics(&self) -> HalInputDiagnostics {
         let format = self
             .reader
@@ -560,7 +562,7 @@ impl Plugin for HalInputPlugin {
                     .to_string(),
             )
         } else {
-            Err(format!("Unknown parameter: {}", id))
+            Err(format!("Unknown parameter: {id}"))
         }
     }
 
@@ -774,13 +776,11 @@ mod tests {
         let ids: Vec<&str> = params.iter().map(|p| p.id.as_str()).collect();
         assert!(
             ids.contains(&"input_channels"),
-            "expected parameter id 'input_channels', got: {:?}",
-            ids
+            "expected parameter id 'input_channels', got: {ids:?}"
         );
         assert!(
             !ids.contains(&"channels"),
-            "stale 'channels' id must not appear, got: {:?}",
-            ids
+            "stale 'channels' id must not appear, got: {ids:?}"
         );
     }
 

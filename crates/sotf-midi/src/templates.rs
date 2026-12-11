@@ -16,11 +16,11 @@ pub struct MappingTemplate {
     pub controller_name: String,
     /// Plugin type (e.g., "Compressor", "EQ")
     pub plugin_type: String,
-    /// Pre-configured bindings (plugin_index will be filled in at runtime)
+    /// Pre-configured bindings (`plugin_index` will be filled in at runtime)
     pub bindings: Vec<TemplateBinding>,
 }
 
-/// A binding within a template (plugin_index is determined at runtime)
+/// A binding within a template (`plugin_index` is determined at runtime)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TemplateBinding {
     pub control_id: String,
@@ -30,7 +30,8 @@ pub struct TemplateBinding {
 }
 
 impl MappingTemplate {
-    /// Convert this template into a concrete MidiMapping for a specific plugin instance
+    /// Convert this template into a concrete `MidiMapping` for a specific plugin instance
+    #[must_use]
     pub fn to_mapping(&self, plugin_index: usize) -> MidiMapping {
         let bindings = self
             .bindings
@@ -92,6 +93,7 @@ pub struct TemplateRegistry {
 
 impl TemplateRegistry {
     /// Create an empty registry
+    #[must_use]
     pub fn new() -> Self {
         Self {
             templates: Vec::new(),
@@ -117,11 +119,11 @@ impl TemplateRegistry {
                             count += 1;
                         }
                         Err(e) => {
-                            log::warn!("Failed to parse template {:?}: {}", path, e);
+                            log::warn!("Failed to parse template {path:?}: {e}");
                         }
                     },
                     Err(e) => {
-                        log::warn!("Failed to read template {:?}: {}", path, e);
+                        log::warn!("Failed to read template {path:?}: {e}");
                     }
                 }
             }
@@ -135,6 +137,7 @@ impl TemplateRegistry {
     }
 
     /// Find a template for a specific controller + plugin combination
+    #[must_use]
     pub fn find(&self, controller_name: &str, plugin_type: &str) -> Option<&MappingTemplate> {
         self.templates
             .iter()
@@ -142,6 +145,7 @@ impl TemplateRegistry {
     }
 
     /// Get the default templates directory path
+    #[must_use]
     pub fn default_dir() -> Option<PathBuf> {
         directories::BaseDirs::new()
             .map(|b| b.config_dir().join("sotf").join("midi").join("templates"))

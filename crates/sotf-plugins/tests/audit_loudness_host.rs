@@ -92,7 +92,7 @@ fn host_bypass_is_exact_while_pre_and_post_gain_modes_resume_finitely() {
         let input: Vec<_> = (0..48000)
             .flat_map(|i| {
                 let sample =
-                    (std::f64::consts::TAU * 1000.0 * i as f64 / 48000.0).sin() as f32 * 0.1;
+                    (std::f64::consts::TAU * 1000.0 * f64::from(i) / 48000.0).sin() as f32 * 0.1;
                 [sample, sample * 0.7]
             })
             .collect();

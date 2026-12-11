@@ -2,7 +2,7 @@
 //! Real Integration Tests for HAL + Daemon Pipeline
 //!
 //! These tests verify the ACTUAL audio pipeline between:
-//! - Swift HAL driver (CoreAudio plugin)
+//! - Swift HAL driver (`CoreAudio` plugin)
 //! - Shared memory IPC (`/tmp/sotf-{uid}/audio.shm`)
 //! - Rust daemon (sotf-daemon)
 //! - Unix socket IPC

@@ -1,4 +1,4 @@
-//! Cold AutoGain gain advancement and reset retain all prepared storage.
+//! Cold `AutoGain` gain advancement and reset retain all prepared storage.
 // Rust guideline compliant 2026-02-21
 use sotf_host::{AutoGain, AutoGainParams};
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -72,7 +72,7 @@ fn cold_gain_paths_target_changes_and_reset_allocate_and_free_nothing() {
         let input: Vec<_> = (0..48_000)
             .flat_map(|n| {
                 let sample =
-                    (std::f64::consts::TAU * 997.0 * n as f64 / 48_000.0).sin() as f32 * 0.1;
+                    (std::f64::consts::TAU * 997.0 * f64::from(n) / 48_000.0).sin() as f32 * 0.1;
                 std::iter::repeat_n(sample, channels)
             })
             .collect();

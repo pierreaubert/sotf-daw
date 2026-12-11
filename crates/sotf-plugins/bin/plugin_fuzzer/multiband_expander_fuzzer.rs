@@ -54,16 +54,7 @@ impl PluginFuzzer for MultibandExpanderFuzzer {
         let plugin = MultibandExpanderPlugin::from_params(channels, params);
 
         let desc = format!(
-            "bands={} preset={} threshold={:.1}dB ratio={:.2}:1 attack={:.1}ms release={:.0}ms range={:.1}dB mix={:.2} link={}",
-            num_bands,
-            crossover_preset,
-            threshold_db,
-            ratio,
-            attack_ms,
-            release_ms,
-            range_db,
-            mix,
-            link_channels
+            "bands={num_bands} preset={crossover_preset} threshold={threshold_db:.1}dB ratio={ratio:.2}:1 attack={attack_ms:.1}ms release={release_ms:.0}ms range={range_db:.1}dB mix={mix:.2} link={link_channels}"
         );
 
         (Box::new(ParametricInPlacePluginAdapter::new(plugin)), desc)

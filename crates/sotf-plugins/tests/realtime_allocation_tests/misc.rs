@@ -10,7 +10,7 @@ pub(super) fn assert_no_allocs<F: FnOnce()>(label: &str, f: F) {
     COUNTING_ENABLED.with(|c| c.set(true));
     f();
     COUNTING_ENABLED.with(|c| c.set(false));
-    let count = ALLOC_COUNT.with(|c| c.get());
+    let count = ALLOC_COUNT.with(std::cell::Cell::get);
     assert!(
         count == 0,
         "{label}: {count} allocations detected in hot path (expected 0)"
@@ -29,8 +29,8 @@ pub(super) fn assert_no_alloc_or_free<F: FnOnce()>(label: &str, f: F) {
     COUNTING_ENABLED.with(|c| c.set(true));
     f();
     COUNTING_ENABLED.with(|c| c.set(false));
-    let allocs = ALLOC_COUNT.with(|c| c.get());
-    let frees = FREE_COUNT.with(|c| c.get());
+    let allocs = ALLOC_COUNT.with(std::cell::Cell::get);
+    let frees = FREE_COUNT.with(std::cell::Cell::get);
     assert!(
         allocs == 0 && frees == 0,
         "{label}: ({allocs}, {frees}) alloc/free detected in hot path (expected (0, 0))"
@@ -39,7 +39,7 @@ pub(super) fn assert_no_alloc_or_free<F: FnOnce()>(label: &str, f: F) {
 
 /// Read the current (alloc, free) counts without resetting.
 pub(super) fn alloc_free_counts() -> (usize, usize) {
-    (ALLOC_COUNT.with(|c| c.get()), FREE_COUNT.with(|c| c.get()))
+    (ALLOC_COUNT.with(std::cell::Cell::get), FREE_COUNT.with(std::cell::Cell::get))
 }
 
 /// Reset both counters and enable counting; returns a guard closure that

@@ -100,7 +100,7 @@ fn control_rate_automation_tracks_per_sample_reference_without_zipper_energy() {
             reference.set_frequency(0, smoother.advance());
             let mut low = [0.0];
             let mut high = [0.0];
-            reference.process_frame(&input[frame..frame + 1], &mut [&mut low, &mut high]);
+            reference.process_frame(&input[frame..=frame], &mut [&mut low, &mut high]);
             expected[frame * 2] = low[0];
             expected[frame * 2 + 1] = high[0];
         }
@@ -560,8 +560,7 @@ fn test_crossover_type_lr24_vs_lr48_produces_different_low_band_rolloff() {
     let ratio = (e_lr48 / (n - start) as f32) / (e_lr24 / (n - start) as f32);
     assert!(
         ratio < 0.5,
-        "LR48 should attenuate low band above crossover more: ratio {}",
-        ratio
+        "LR48 should attenuate low band above crossover more: ratio {ratio}"
     );
 }
 
@@ -581,10 +580,7 @@ fn test_band_split_dc_sums_to_unity() {
     let sum = low + high;
     assert!(
         (sum - 1.0).abs() < 0.01,
-        "DC sum should be within 1% of 1.0, got {} (low={}, high={})",
-        sum,
-        low,
-        high
+        "DC sum should be within 1% of 1.0, got {sum} (low={low}, high={high})"
     );
 }
 
@@ -630,10 +626,7 @@ fn test_band_split_per_band_gain_accuracy() {
     let ratio = boosted_band0_last / ref_band0_last;
     assert!(
         (ratio - 2.0).abs() < 0.15,
-        "Band 0 with +6dB should be ~2x louder: ref={}, boosted={}, ratio={}",
-        ref_band0_last,
-        boosted_band0_last,
-        ratio
+        "Band 0 with +6dB should be ~2x louder: ref={ref_band0_last}, boosted={boosted_band0_last}, ratio={ratio}"
     );
 }
 
@@ -688,16 +681,12 @@ fn test_gain_change_is_smoothed() {
     let target_12db = steady_0db * 10.0f32.powf(12.0 / 20.0);
     assert!(
         first_frame_after_change < target_12db * 0.99,
-        "Gain change should be smoothed: first_after={:.4}, target={:.4}, no smoothing would give ≥target",
-        first_frame_after_change,
-        target_12db
+        "Gain change should be smoothed: first_after={first_frame_after_change:.4}, target={target_12db:.4}, no smoothing would give ≥target"
     );
     // And it must have moved from the steady state (not stuck at old gain)
     assert!(
         first_frame_after_change > steady_0db * 1.001,
-        "Gain smoother must have started moving: first_after={:.4}, steady={:.4}",
-        first_frame_after_change,
-        steady_0db
+        "Gain smoother must have started moving: first_after={first_frame_after_change:.4}, steady={steady_0db:.4}"
     );
 }
 
@@ -737,9 +726,7 @@ fn test_frequency_change_no_discontinuity() {
     for (i, &s) in out_block.iter().enumerate() {
         assert!(
             s.is_finite(),
-            "output[{}] is not finite after frequency change: {}",
-            i,
-            s
+            "output[{i}] is not finite after frequency change: {s}"
         );
     }
 
@@ -773,10 +760,7 @@ fn test_band_split_dc_sums_to_unity_tight() {
     let sum = low + high;
     assert!(
         (sum - 1.0).abs() < 0.01,
-        "DC sum should be within 1% of 1.0, got {} (low={}, high={})",
-        sum,
-        low,
-        high
+        "DC sum should be within 1% of 1.0, got {sum} (low={low}, high={high})"
     );
 }
 
@@ -921,11 +905,7 @@ fn test_three_band_dc_reconstructs_unity() {
     let sum = low + mid + high;
     assert!(
         (sum - 1.0).abs() < 0.01,
-        "3-band DC sum should be within 1% of 1.0, got {} (low={}, mid={}, high={})",
-        sum,
-        low,
-        mid,
-        high
+        "3-band DC sum should be within 1% of 1.0, got {sum} (low={low}, mid={mid}, high={high})"
     );
 }
 
@@ -945,12 +925,7 @@ fn test_four_band_dc_reconstructs_unity() {
     let sum = b0 + b1 + b2 + b3;
     assert!(
         (sum - 1.0).abs() < 0.01,
-        "4-band DC sum should be within 1% of 1.0, got {} (bands={},{},{},{})",
-        sum,
-        b0,
-        b1,
-        b2,
-        b3
+        "4-band DC sum should be within 1% of 1.0, got {sum} (bands={b0},{b1},{b2},{b3})"
     );
 }
 

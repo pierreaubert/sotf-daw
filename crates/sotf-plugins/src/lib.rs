@@ -154,7 +154,7 @@ pub mod param_specs {
     pub mod ab_compare {
         pub use sotf_plugin_ab_compare::params::*;
     }
-    /// Backward compat: Fletcher-Munson params now live in loudness_compensation.
+    /// Backward compat: Fletcher-Munson params now live in `loudness_compensation`.
     pub mod fletcher_munson {
         pub use sotf_plugin_loudness_compensation::params::*;
     }
@@ -224,6 +224,7 @@ pub mod param_specs {
     /// a second, potentially stale mapping of parameter ranges and defaults.
     /// Plugins whose parameters are discovered dynamically return an empty
     /// slice; unknown and external plugin types return `None`.
+    #[must_use]
     pub fn for_plugin_type(plugin_type: &str) -> Option<&'static [ParamSpec]> {
         let specs = match plugin_type {
             "EQ" | "eq" => eq::GLOBAL_PARAMS,
@@ -336,7 +337,7 @@ pub use sotf_plugin_gate as plugin_gate;
 pub use sotf_plugin_hiss_reducer as plugin_hiss_reducer;
 pub use sotf_plugin_limiter as plugin_limiter;
 pub use sotf_plugin_linear_phase_eq as plugin_linear_phase_eq;
-/// Backward compat: Fletcher-Munson is now part of loudness_compensation.
+/// Backward compat: Fletcher-Munson is now part of `loudness_compensation`.
 pub use sotf_plugin_loudness_compensation as plugin_fletcher_munson;
 pub use sotf_plugin_loudness_compensation as plugin_loudness_compensation;
 pub use sotf_plugin_matrix as plugin_matrix;

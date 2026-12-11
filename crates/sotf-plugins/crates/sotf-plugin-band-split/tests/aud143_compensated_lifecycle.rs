@@ -1,4 +1,4 @@
-//! Exercises populated four-band PhaseCompensated lifecycle transitions.
+//! Exercises populated four-band `PhaseCompensated` lifecycle transitions.
 
 // Rust guideline compliant 2026-02-21
 

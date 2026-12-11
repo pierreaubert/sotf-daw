@@ -5,7 +5,7 @@
 //! - UI layout (LAYOUT)
 //! - Choice label constants
 //! - Serializable state (Params struct with serde defaults)
-//! - Index↔field mapping (PluginParamDef impl)
+//! - Index↔field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.

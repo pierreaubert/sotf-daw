@@ -1,7 +1,7 @@
 //! Channel Mute/Solo Tests
 //!
 //! Integration tests for channel mute/solo functionality at the audio engine level.
-//! All tests require BlackHole virtual audio device to avoid playing sound on real devices.
+//! All tests require `BlackHole` virtual audio device to avoid playing sound on real devices.
 
 mod common;
 
@@ -387,16 +387,13 @@ fn test_zero_dropout_rapid_updates() {
     // 2. Position advanced (no major dropout)
     assert!(
         end_position > start_position,
-        "Position should advance during rapid updates (end: {}, start: {})",
-        end_position,
-        start_position
+        "Position should advance during rapid updates (end: {end_position}, start: {start_position})"
     );
 
     // 3. Position advanced by at least 300ms (allowing for some timing variance)
     let elapsed = end_position - start_position;
     assert!(
         elapsed >= 0.25,
-        "At least 250ms should have elapsed (got {}s), indicating zero dropout",
-        elapsed
+        "At least 250ms should have elapsed (got {elapsed}s), indicating zero dropout"
     );
 }

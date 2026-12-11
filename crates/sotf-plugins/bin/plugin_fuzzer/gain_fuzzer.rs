@@ -17,7 +17,7 @@ impl PluginFuzzer for GainFuzzer {
         let plugin = Box::new(ParametricPluginAdapter::new(
             GainPlugin::from_params(channels, params).expect("Failed to create GainPlugin"),
         ));
-        let desc = format!("gain_db={:.2}", gain_db);
+        let desc = format!("gain_db={gain_db:.2}");
         (plugin, desc)
     }
 }

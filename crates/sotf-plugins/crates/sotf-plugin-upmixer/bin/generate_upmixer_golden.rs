@@ -4,7 +4,7 @@
 //! configurations and saves the outputs as WAV files for regression testing.
 //!
 //! Usage:
-//!     cargo run --bin generate_upmixer_golden --release
+//!     cargo run --bin `generate_upmixer_golden` --release
 //!
 //! Output: data_generated/test-plugin-upmixer/
 
@@ -123,7 +123,7 @@ fn main() -> anyhow::Result<()> {
 
     // Generate for each configuration
     for (config_id, config_desc) in CONFIGS {
-        println!("\nGenerating config: {}", config_id);
+        println!("\nGenerating config: {config_id}");
 
         let config_entry = generate_config(
             &cli.out_dir,
@@ -168,12 +168,11 @@ fn generate_config(
         );
         plugin
             .initialize(f64::from(sample_rate))
-            .map_err(|e| anyhow::anyhow!("initialize failed: {}", e))?;
+            .map_err(|e| anyhow::anyhow!("initialize failed: {e}"))?;
         let num_output_channels = plugin.output_channels();
         if index == 0 {
             println!(
-                "  Config {} -> {} output channels",
-                config_id, num_output_channels
+                "  Config {config_id} -> {num_output_channels} output channels"
             );
         }
         let output_file = format!("{}.wav", signal.name);
@@ -207,7 +206,7 @@ fn generate_config(
         config_entry.signals.push(SignalEntry {
             name: signal.name.to_string(),
             description: signal.description.to_string(),
-            output_file: format!("{}/{}", config_id, output_file),
+            output_file: format!("{config_id}/{output_file}"),
         });
     }
 
@@ -313,7 +312,7 @@ fn generate_signal(
                 data[i * 2 + 1] = sample * 0.98;
             }
         }
-        _ => anyhow::bail!("Unknown signal: {}", name),
+        _ => anyhow::bail!("Unknown signal: {name}"),
     }
 
     Ok(data)
@@ -355,7 +354,7 @@ fn process_upmixer(
 
         plugin
             .process(input_block, &mut output_block, &context)
-            .map_err(|e| anyhow::anyhow!("process failed: {}", e))?;
+            .map_err(|e| anyhow::anyhow!("process failed: {e}"))?;
 
         // Copy to output
         output[output_offset..output_offset + output_block.len()].copy_from_slice(&output_block);
@@ -415,8 +414,8 @@ mod tests {
     #[test]
     fn multisine_uses_one_time_point_for_each_stereo_frame() {
         let signal = generate_signal("multisine", 48_000, 1024, 512).unwrap();
-        assert!(signal.chunks_exact(2).any(|frame| frame[0].abs() > 0.01));
-        for frame in signal.chunks_exact(2) {
+        assert!(signal.as_chunks::<2>().0.iter().any(|frame| frame[0].abs() > 0.01));
+        for frame in signal.as_chunks::<2>().0 {
             assert_eq!(frame[1], frame[0] * 0.95);
         }
     }

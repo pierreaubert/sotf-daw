@@ -50,8 +50,7 @@ fn source() -> Vec<f32> {
             let delay = if n < 8000 { 71 } else { 213 };
             let mic = n
                 .checked_sub(delay)
-                .map(|index| reference[index] * 0.55)
-                .unwrap_or(0.0);
+                .map_or(0.0, |index| reference[index] * 0.55);
             [mic, reference[n]]
         })
         .collect()

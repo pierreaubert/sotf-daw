@@ -3,7 +3,6 @@
 use sotf_host::parameters::{ParameterId, ParameterValue};
 use sotf_plugins::factory::create_plugin;
 use sotf_plugins::plugin::{Plugin, ProcessContext};
-use super::consts;
 use super::consts::FRAMES;
 use super::consts::HIGH_CHANNEL_COUNTS;
 use super::consts::SAMPLE_RATE;
@@ -164,7 +163,7 @@ fn band_split_merge_roundtrip_at_5_1_and_7_1_4_is_finite() {
             .map_err(|e| format!("band_split create: {e}"))?;
             split
                 .initialize(f64::from(SAMPLE_RATE))
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| e.clone())?;
 
             let input = interleaved_sine(channels, FRAMES);
             let split_output_channels = split.output_channels();
@@ -175,7 +174,7 @@ fn band_split_merge_roundtrip_at_5_1_and_7_1_4_is_finite() {
                     &mut split_output,
                     &ProcessContext::new(SAMPLE_RATE, FRAMES),
                 )
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| e.clone())?;
             assert_all_finite(
                 &split_output,
                 &format!("band_split {channels}ch -> {split_output_channels}ch"),
@@ -190,7 +189,7 @@ fn band_split_merge_roundtrip_at_5_1_and_7_1_4_is_finite() {
             .map_err(|e| format!("band_merge create: {e}"))?;
             merge
                 .initialize(f64::from(SAMPLE_RATE))
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| e.clone())?;
 
             let merge_output_channels = merge.output_channels();
             let mut merge_output = vec![0.0f32; merge_output_channels * FRAMES];
@@ -200,7 +199,7 @@ fn band_split_merge_roundtrip_at_5_1_and_7_1_4_is_finite() {
                     &mut merge_output,
                     &ProcessContext::new(SAMPLE_RATE, FRAMES),
                 )
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| e.clone())?;
             assert_all_finite(
                 &merge_output,
                 &format!("band_merge {split_output_channels}ch -> {merge_output_channels}ch"),
@@ -385,7 +384,7 @@ fn extreme_float_parameters_do_not_produce_nonfinite_output() {
             }
         };
 
-        let params = plugin.parameters().to_vec();
+        let params = plugin.parameters().clone();
         for param in &params {
             let test_values: Vec<ParameterValue> = match param.default_value {
                 ParameterValue::Float(_) => {
@@ -479,7 +478,7 @@ fn block_size_variation_stays_finite() {
             match result {
                 Ok(Ok(())) => {}
                 Ok(Err(err)) => {
-                    failures.push(format!("{plugin_type}@{frames} frames failed: {err}"))
+                    failures.push(format!("{plugin_type}@{frames} frames failed: {err}"));
                 }
                 Err(payload) => failures.push(format!(
                     "{plugin_type}@{frames} frames panicked: {}",

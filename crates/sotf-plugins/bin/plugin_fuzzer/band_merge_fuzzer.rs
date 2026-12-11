@@ -19,7 +19,7 @@ impl PluginFuzzer for BandMergeFuzzer {
         let plugin = BandMergePlugin::from_params(output_channels, &params)
             .expect("Failed to create BandMergePlugin");
 
-        let desc = format!("bands={} out_ch={}", bands, output_channels);
+        let desc = format!("bands={bands} out_ch={output_channels}");
 
         (Box::new(plugin), desc)
     }

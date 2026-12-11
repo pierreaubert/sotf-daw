@@ -61,9 +61,7 @@ pub(super) fn run() -> Result<(), String> {
     let launcher = sandbox_launcher(&args, backend);
     let worker = args
         .worker_binary
-        .as_ref()
-        .map(ExternalPluginWorkerCommand::new)
-        .unwrap_or_else(ExternalPluginWorkerCommand::default_worker_binary);
+        .as_ref().map_or_else(ExternalPluginWorkerCommand::default_worker_binary, ExternalPluginWorkerCommand::new);
 
     let plugin = IsolatedExternalPlugin::new(
         descriptor.clone(),

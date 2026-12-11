@@ -620,7 +620,7 @@ impl SurroundProcessor {
                             front
                         }
                         ChannelRole::TopBackLeft | ChannelRole::TopBackRight => rear,
-                        _ => 0.5 * (front + rear),
+                        _ => f32::midpoint(front, rear),
                     };
                     let candidate = sample * gain;
                     let candidate = if candidate.is_finite() {
@@ -681,7 +681,7 @@ mod tests {
             );
             for delay in &mut delays {
                 let length = delay.samples.len();
-                let impulse: Vec<_> = (0..length + 1)
+                let impulse: Vec<_> = (0..=length)
                     .map(|frame| delay.process(if frame == 0 { 1.0 } else { 0.0 }))
                     .collect();
                 assert_eq!(impulse.iter().filter(|sample| **sample != 0.0).count(), 1);
@@ -805,11 +805,11 @@ mod tests {
                 }
             }
             if input_id == "5.0" {
-                assert!(output.chunks_exact(12).all(|frame| frame[3] == 0.0));
+                assert!(output.as_chunks::<12>().0.iter().all(|frame| frame[3] == 0.0));
             }
             for height in 6..12 {
                 let energy: f64 = output
-                    .chunks_exact(12)
+                    .as_chunks::<12>().0.iter()
                     .map(|frame| f64::from(frame[height]).powi(2))
                     .sum();
                 assert!(energy > 1e-8, "{input_id} height {height}: {energy}");
@@ -856,7 +856,7 @@ mod tests {
             .process(&input, &mut output, &ProcessContext::new(48_000, frames))
             .unwrap();
         let mut rear_energy = 0.0_f64;
-        for frame in output.chunks_exact(10) {
+        for frame in output.as_chunks::<10>().0 {
             assert_eq!(&frame[6..8], &[0.0; 2]);
             rear_energy += f64::from(frame[8]).powi(2) + f64::from(frame[9]).powi(2);
         }
@@ -1009,13 +1009,13 @@ mod tests {
             plugin
                 .process(input, &mut output, &ProcessContext::new(48_000, frames))
                 .unwrap();
-            for frame in output.chunks_exact(10).skip(2048) {
+            for frame in output.as_chunks::<10>().0.iter().skip(2048) {
                 energy[case] += f64::from(frame[6]).powi(2) + f64::from(frame[7]).powi(2);
             }
         }
         assert!(energy[2] > 1e-7, "diffuse input must produce height energy");
-        assert!(energy[0] < energy[2] * 0.2, "coherent={:?}", energy);
-        assert!(energy[1] < energy[2] * 0.2, "antiphase={:?}", energy);
+        assert!(energy[0] < energy[2] * 0.2, "coherent={energy:?}");
+        assert!(energy[1] < energy[2] * 0.2, "antiphase={energy:?}");
     }
 
     #[test]
@@ -1120,7 +1120,7 @@ mod tests {
             .set_parameter(ParameterId::from("height_gain"), ParameterValue::Float(0.0))
             .unwrap();
         plugin.process(&input, &mut output, &context).unwrap();
-        for frame in output.chunks_exact(10).skip(frames - 128) {
+        for frame in output.as_chunks::<10>().0.iter().skip(frames - 128) {
             assert!(frame[6..].iter().all(|sample| sample.abs() < 1e-8));
         }
         plugin
@@ -1135,10 +1135,10 @@ mod tests {
         plugin.process(&input, &mut output, &context).unwrap();
         let tail = &output[(frames - 128) * 10..];
         assert!(
-            tail.chunks_exact(10)
+            tail.as_chunks::<10>().0.iter()
                 .all(|frame| frame[6..].iter().all(|sample| sample.abs() < 1e-8))
         );
-        assert!(tail.chunks_exact(10).any(|frame| frame[3].abs() > 1e-6));
+        assert!(tail.as_chunks::<10>().0.iter().any(|frame| frame[3].abs() > 1e-6));
         assert_eq!(
             plugin.get_parameter(&ParameterId::from("height_gain")),
             Some(ParameterValue::Float(0.7))
@@ -1152,7 +1152,7 @@ mod tests {
         plugin.process(&input, &mut output, &context).unwrap();
         assert!(
             output[(frames - 128) * 10..]
-                .chunks_exact(10)
+                .as_chunks::<10>().0.iter()
                 .any(|frame| frame[6..].iter().any(|sample| sample.abs() > 1e-8))
         );
         plugin

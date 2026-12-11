@@ -181,12 +181,9 @@ pub(super) fn parse_media_playlist(base_url: &Url, playlist: &str) -> io::Result
         }
 
         let url = resolve_safe_hls_url(base_url, line)?;
-        let byte_range = match pending_byte_range.take() {
-            Some(range) => Some(resolve_byte_range(range, &url, &mut last_byte_range)?),
-            None => {
-                last_byte_range = None;
-                None
-            }
+        let byte_range = if let Some(range) = pending_byte_range.take() { Some(resolve_byte_range(range, &url, &mut last_byte_range)?) } else {
+            last_byte_range = None;
+            None
         };
         segments.push(HlsSegment::new(url, byte_range));
         if segments.len() > MAX_SEGMENTS {
@@ -249,7 +246,7 @@ pub(super) fn parse_attribute_pair<'a>(attr: &'a str, name: &str) -> Option<&'a 
 /// do not contain commas, quotes, or leading/trailing whitespace.
 #[cfg(test)]
 pub(super) fn format_attribute(tag: &str, name: &str, value: &str) -> String {
-    format!("#EXT-X-{}:{}=\"{}\"", tag, name, value)
+    format!("#EXT-X-{tag}:{name}=\"{value}\"")
 }
 
 pub(super) fn parse_byte_range(value: &str) -> io::Result<PendingByteRange> {
@@ -261,7 +258,7 @@ pub(super) fn parse_byte_range(value: &str) -> io::Result<PendingByteRange> {
     let length = length.trim().parse::<u64>().map_err(|e| {
         io::Error::new(
             io::ErrorKind::InvalidData,
-            format!("invalid HLS byte range length: {}", e),
+            format!("invalid HLS byte range length: {e}"),
         )
     })?;
     if length == 0 {
@@ -275,7 +272,7 @@ pub(super) fn parse_byte_range(value: &str) -> io::Result<PendingByteRange> {
             offset.trim().parse::<u64>().map_err(|e| {
                 io::Error::new(
                     io::ErrorKind::InvalidData,
-                    format!("invalid HLS byte range offset: {}", e),
+                    format!("invalid HLS byte range offset: {e}"),
                 )
             })
         })
@@ -453,7 +450,7 @@ mod tests {
                 prefix in "#[A-Za-z0-9-]*",
                 body in "[a-zA-Z0-9_,=\\\"\\n\\r\\t [:space:]]{0,128}",
             ) {
-                let line = format!("{}:{}", prefix, body);
+                let line = format!("{prefix}:{body}");
                 let _ = parse_attribute(&line, "KEY");
             }
 

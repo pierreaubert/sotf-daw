@@ -4,7 +4,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index<->field mapping (PluginParamDef impl)
+//! - Index<->field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -100,8 +100,8 @@ pub const PARAMS: &[ParamSpec] = &[
 // UI Layout
 // ============================================================================
 
-/// Stereo Imager: idx 0=width, 1=low_mid_freq, 2=mid_high_freq,
-/// 3=low_width, 4=mid_width, 5=high_width, 6=mono_bass, 7=mix
+/// Stereo Imager: idx 0=width, `1=low_mid_freq`, `2=mid_high_freq`,
+/// `3=low_width`, `4=mid_width`, `5=high_width`, `6=mono_bass`, 7=mix
 pub const LAYOUT: PluginLayout = PluginLayout {
     config: &[ControlSpec::toggle(6)],
     main: &[
@@ -256,8 +256,7 @@ mod tests {
         for i in 0..PARAMS.len() {
             assert!(
                 p.param_value(i).is_some(),
-                "param_value({}) returned None",
-                i
+                "param_value({i}) returned None"
             );
         }
         assert!(

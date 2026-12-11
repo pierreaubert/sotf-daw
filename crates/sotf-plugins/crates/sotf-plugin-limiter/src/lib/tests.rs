@@ -183,7 +183,7 @@ fn reset_matches_fresh_instance_observable_state() {
 }
 
 /// Regression: threshold smoother was advanced twice per block (once via
-/// .advance(), then again via .next_n(num_frames)), making transitions
+/// .`advance()`, then again via .`next_n(num_frames)`), making transitions
 /// ~500x faster than intended. This test verifies smooth threshold changes.
 #[test]
 fn test_threshold_transition_is_smooth() {
@@ -213,7 +213,7 @@ fn test_threshold_transition_is_smooth() {
     // closer to the old threshold than the new one.
     let old_thresh_lin = fast_pow10(-6.0 / 20.0); // = 0.50
     let new_thresh_lin = fast_pow10(-20.0 / 20.0); // = 0.10
-    let midpoint = (old_thresh_lin + new_thresh_lin) / 2.0;
+    let midpoint = f32::midpoint(old_thresh_lin, new_thresh_lin);
 
     assert!(
         output_after_1ms > midpoint,
@@ -319,7 +319,7 @@ fn test_true_peak_detection() {
     }
 }
 
-/// Test that true peak parameter can be set via set_parameter.
+/// Test that true peak parameter can be set via `set_parameter`.
 #[test]
 fn test_true_peak_parameter() {
     let mut p = LimiterPlugin::new(1, -6.0, 50.0, 5.0, false);
@@ -334,7 +334,7 @@ fn test_true_peak_parameter() {
     assert_eq!(val, Some(ParameterValue::Bool(true)));
 }
 
-/// Test that dual release parameter can be set via set_parameter.
+/// Test that dual release parameter can be set via `set_parameter`.
 #[test]
 fn test_dual_release_parameter() {
     let mut p = LimiterPlugin::new(1, -6.0, 50.0, 5.0, false);
@@ -377,7 +377,7 @@ fn test_dual_release_limits() {
     }
 }
 
-/// Test from_params wires true_peak and dual_release correctly.
+/// Test `from_params` wires `true_peak` and `dual_release` correctly.
 #[test]
 fn test_from_params_new_fields() {
     let params = LimiterPluginParams {
@@ -495,7 +495,7 @@ fn test_limiter_ceiling_enforcement() {
     }
 }
 
-/// Verify ISP (inter-sample true peak) meter is exposed through LimiterData.
+/// Verify ISP (inter-sample true peak) meter is exposed through `LimiterData`.
 #[test]
 fn test_isp_meter_exposure() {
     let mut p = LimiterPlugin::new(2, -1.0, 50.0, 5.0, false);
@@ -514,7 +514,7 @@ fn test_isp_meter_exposure() {
 
     // Process enough blocks to trigger cache update (>= CACHE_UPDATE_THROTTLE)
     let ctx = ProcessContext::new(48000, frames);
-    for _ in 0..CACHE_UPDATE_THROTTLE + 1 {
+    for _ in 0..=CACHE_UPDATE_THROTTLE {
         p.process_in_place(&mut b, &ctx).unwrap();
     }
 
@@ -541,7 +541,7 @@ fn test_isp_meter_exposure() {
     );
 }
 
-/// Verify ISP meter stays at floor (-120 dB) when true_peak is disabled.
+/// Verify ISP meter stays at floor (-120 dB) when `true_peak` is disabled.
 #[test]
 fn test_isp_meter_floor_without_true_peak() {
     let mut p = LimiterPlugin::new(1, -1.0, 50.0, 5.0, false);
@@ -551,7 +551,7 @@ fn test_isp_meter_floor_without_true_peak() {
     let frames = 512;
     let mut b = vec![0.5f32; frames];
     let ctx = ProcessContext::new(48000, frames);
-    for _ in 0..CACHE_UPDATE_THROTTLE + 1 {
+    for _ in 0..=CACHE_UPDATE_THROTTLE {
         p.process_in_place(&mut b, &ctx).unwrap();
     }
 
@@ -577,7 +577,7 @@ fn test_isp_meter_resets_to_floor_when_true_peak_disabled() {
     let ctx = ProcessContext::new(48000, frames);
 
     // First, gather non-floor ISP data.
-    for _ in 0..(CACHE_UPDATE_THROTTLE + 1) {
+    for _ in 0..=CACHE_UPDATE_THROTTLE {
         p.process_in_place(&mut b, &ctx).unwrap();
     }
     let with_true_peak = p.cache.load();
@@ -588,7 +588,7 @@ fn test_isp_meter_resets_to_floor_when_true_peak_disabled() {
 
     p.parametric_set_parameter(ParameterId::from("true_peak"), ParameterValue::Bool(false))
         .unwrap();
-    for _ in 0..(CACHE_UPDATE_THROTTLE + 1) {
+    for _ in 0..=CACHE_UPDATE_THROTTLE {
         p.process_in_place(&mut b, &ctx).unwrap();
     }
     let without_true_peak = p.cache.load();
@@ -598,7 +598,7 @@ fn test_isp_meter_resets_to_floor_when_true_peak_disabled() {
     );
 }
 
-/// ISP mode parameter can be toggled via set_parameter.
+/// ISP mode parameter can be toggled via `set_parameter`.
 #[test]
 fn test_isp_mode_parameter() {
     let mut p = LimiterPlugin::new(1, -6.0, 50.0, 5.0, false);
@@ -630,7 +630,7 @@ fn test_isp_mode_implies_true_peak() {
     }
     let ctx = ProcessContext::new(48000, frames);
     // Process enough blocks to trigger cache update (>= CACHE_UPDATE_THROTTLE)
-    for _ in 0..CACHE_UPDATE_THROTTLE + 1 {
+    for _ in 0..=CACHE_UPDATE_THROTTLE {
         b.fill(0.0);
         for (i, sample) in b.iter_mut().enumerate() {
             *sample = if i % 2 == 0 { 0.7 } else { -0.7 };
@@ -651,7 +651,7 @@ fn test_isp_mode_implies_true_peak() {
 }
 
 /// Soft-knee must not be stricter than hard-knee at threshold.
-/// When abs_s == thresh, the soft-knee output should equal thresh (not be below it).
+/// When `abs_s` == thresh, the soft-knee output should equal thresh (not be below it).
 #[test]
 fn test_soft_knee_at_threshold_equals_hard_knee() {
     // At exactly the threshold level, soft mode should output exactly threshold.
@@ -710,8 +710,8 @@ fn test_soft_knee_not_stricter_than_hard() {
 }
 
 /// ISP correction decay must follow the release time constant.
-/// Previously, decaying isp_correction_db multiplicatively (in dB domain)
-/// with a linear-space release_coeff caused double-exponential decay —
+/// Previously, decaying `isp_correction_db` multiplicatively (in dB domain)
+/// with a linear-space `release_coeff` caused double-exponential decay —
 /// the correction vanished much faster than the release time.
 #[test]
 fn test_isp_correction_decay_speed() {
@@ -1021,7 +1021,7 @@ fn test_latency_samples_matches_lookahead() {
 // Additional coverage tests for set_parameter and process_in_place
 // -------------------------------------------------------------------------
 
-/// Verify info() returns correct name and version.
+/// Verify `info()` returns correct name and version.
 #[test]
 fn test_info() {
     let p = LimiterPlugin::new(1, -6.0, 50.0, 5.0, false);
@@ -1031,14 +1031,14 @@ fn test_info() {
     assert_eq!(info.author, "SotF");
 }
 
-/// Verify channels() returns the configured channel count.
+/// Verify `channels()` returns the configured channel count.
 #[test]
 fn test_channels() {
     let p = LimiterPlugin::new(4, -6.0, 50.0, 5.0, false);
     assert_eq!(p.channels(), 4);
 }
 
-/// Verify parameters() retains ten legacy IDs and appends oversampling.
+/// Verify `parameters()` retains ten legacy IDs and appends oversampling.
 #[test]
 fn test_parameters_returns_all_params() {
     let p = LimiterPlugin::new(1, -6.0, 50.0, 5.0, false);
@@ -1058,7 +1058,7 @@ fn test_parameters_returns_all_params() {
     assert_eq!(ids[10], ParameterId::from("oversampling"));
 }
 
-/// set_parameter round-trip for the "soft" boolean parameter.
+/// `set_parameter` round-trip for the "soft" boolean parameter.
 #[test]
 fn test_set_parameter_soft_roundtrip() {
     let mut p = LimiterPlugin::new(1, -6.0, 50.0, 5.0, false);
@@ -1090,7 +1090,7 @@ fn test_set_release_below_min_errors() {
     );
 }
 
-/// Boundary values for threshold, mix, and link_amount.
+/// Boundary values for threshold, mix, and `link_amount`.
 #[test]
 fn test_set_parameter_boundary_values() {
     let mut p = LimiterPlugin::new(1, -6.0, 50.0, 5.0, false);
@@ -1130,7 +1130,7 @@ fn test_set_parameter_boundary_values() {
     );
 }
 
-/// get_parameter returns current values for all float and bool parameters.
+/// `get_parameter` returns current values for all float and bool parameters.
 #[test]
 fn test_get_parameter_all_ids() {
     let mut p = LimiterPlugin::new(2, -3.0, 100.0, 10.0, false);
@@ -1245,7 +1245,7 @@ fn test_process_below_threshold_no_limiting() {
     );
 }
 
-/// Soft knee: very quiet signal should stay in the identity region (abs_s <= soft_start).
+/// Soft knee: very quiet signal should stay in the identity region (`abs_s` <= `soft_start`).
 #[test]
 fn test_soft_knee_identity_region() {
     let sr = 48000u32;
@@ -1275,7 +1275,7 @@ fn test_soft_knee_identity_region() {
     );
 }
 
-/// feed_forward=true with lookahead=0 should be disabled.
+/// `feed_forward=true` with lookahead=0 should be disabled.
 #[test]
 fn test_feed_forward_disabled_when_lookahead_zero() {
     let mut p = LimiterPlugin::new(1, -6.0, 50.0, 0.0, false);
@@ -1299,7 +1299,7 @@ fn test_feed_forward_disabled_when_lookahead_zero() {
     );
 }
 
-/// initialize() with a higher sample rate should update coefficients correctly.
+/// `initialize()` with a higher sample rate should update coefficients correctly.
 #[test]
 fn test_initialize_different_sample_rates() {
     let mut p = LimiterPlugin::new(1, -6.0, 50.0, 5.0, false);
@@ -1315,7 +1315,7 @@ fn test_initialize_different_sample_rates() {
     assert_eq!(p2.kernel.lookahead_len, 960);
 }
 
-/// get_data() returns LimiterData with expected fields.
+/// `get_data()` returns `LimiterData` with expected fields.
 #[test]
 fn test_get_data_returns_typed_data() {
     let mut p = LimiterPlugin::new(1, -6.0, 50.0, 5.0, false);
@@ -1329,7 +1329,7 @@ fn test_get_data_returns_typed_data() {
     assert!(limiter_data.is_ok());
 }
 
-/// Stereo with link_amount=0: each channel should be limited independently.
+/// Stereo with `link_amount=0`: each channel should be limited independently.
 #[test]
 fn test_process_stereo_independent_channels() {
     let sr = 48000u32;
@@ -1479,7 +1479,7 @@ fn test_lookahead_causes_delay() {
     );
 }
 
-/// Validation rejects non-finite (infinite) float values before set_parameter processes them.
+/// Validation rejects non-finite (infinite) float values before `set_parameter` processes them.
 #[test]
 fn test_set_parameter_infinite_rejected_by_validation() {
     let mut p = LimiterPlugin::new(1, -6.0, 50.0, 5.0, false);
@@ -1501,7 +1501,7 @@ fn test_set_parameter_infinite_rejected_by_validation() {
     );
 }
 
-/// Verify that the single-channel path (nc <= 1) always uses max_peak_ch even with link < 1.
+/// Verify that the single-channel path (nc <= 1) always uses `max_peak_ch` even with link < 1.
 #[test]
 fn test_single_channel_ignores_link_amount() {
     let sr = 48000u32;
@@ -1523,7 +1523,7 @@ fn test_single_channel_ignores_link_amount() {
     );
 }
 
-/// Dual release envelope should process when target_gr <= envelope (release branch).
+/// Dual release envelope should process when `target_gr` <= envelope (release branch).
 #[test]
 fn test_dual_release_envelope_decay() {
     let sr = 48000u32;
@@ -1586,7 +1586,7 @@ fn test_isp_mode_correction_decay_path() {
     }
 }
 
-/// Cache update with mismatched isp_dbtp channel count should not panic.
+/// Cache update with mismatched `isp_dbtp` channel count should not panic.
 #[test]
 fn test_cache_update_channel_mismatch_does_not_panic() {
     let mut p = LimiterPlugin::new(1, -1.0, 50.0, 5.0, false);
@@ -1603,7 +1603,7 @@ fn test_cache_update_channel_mismatch_does_not_panic() {
     let mut b = vec![0.8f32; frames];
     let ctx = ProcessContext::new(48000, frames);
     // Process enough blocks to trigger cache update; should not panic
-    for _ in 0..CACHE_UPDATE_THROTTLE + 1 {
+    for _ in 0..=CACHE_UPDATE_THROTTLE {
         p.process_in_place(&mut b, &ctx).unwrap();
     }
 }

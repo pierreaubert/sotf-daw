@@ -31,8 +31,7 @@ impl PluginFuzzer for CrossoverFuzzer {
         let plugin = CrossoverPlugin::from_params(channels, &params).unwrap();
 
         let desc = format!(
-            "type={} freq={:.0}Hz output={}",
-            crossover_type, frequency, output
+            "type={crossover_type} freq={frequency:.0}Hz output={output}"
         );
 
         (Box::new(plugin), desc)

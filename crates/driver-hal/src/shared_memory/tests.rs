@@ -775,8 +775,7 @@ fn test_invalid_magic_number() {
         result
             .as_ref()
             .err()
-            .map(|e| e.to_string().contains("Invalid shared memory magic"))
-            .unwrap_or(false),
+            .is_some_and(|e| e.to_string().contains("Invalid shared memory magic")),
         "Expected magic error, got: {:?}",
         result.err()
     );
@@ -796,8 +795,7 @@ fn test_invalid_version() {
         result
             .as_ref()
             .err()
-            .map(|e| e.to_string().contains("Incompatible shared memory version"))
-            .unwrap_or(false),
+            .is_some_and(|e| e.to_string().contains("Incompatible shared memory version")),
         "Expected version error, got: {:?}",
         result.err()
     );
@@ -822,10 +820,9 @@ fn test_corrupted_header_zero_channel_count() {
         result
             .as_ref()
             .err()
-            .map(|e| e
+            .is_some_and(|e| e
                 .to_string()
-                .contains("Invalid shared memory configuration"))
-            .unwrap_or(false),
+                .contains("Invalid shared memory configuration")),
         "Expected configuration error for zero channel_count, got: {:?}",
         result.err()
     );
@@ -849,8 +846,7 @@ fn test_corrupted_header_out_of_range_geometry() {
         result
             .as_ref()
             .err()
-            .map(|e| e.to_string().contains("out of range"))
-            .unwrap_or(false),
+            .is_some_and(|e| e.to_string().contains("out of range")),
         "Expected out-of-range error, got: {:?}",
         result.err()
     );
@@ -871,8 +867,7 @@ fn test_open_rejects_file_too_small_for_header() {
         result
             .as_ref()
             .err()
-            .map(|e| e.to_string().contains("too small for header"))
-            .unwrap_or(false),
+            .is_some_and(|e| e.to_string().contains("too small for header")),
         "Expected 'too small for header' error, got: {:?}",
         result.err()
     );
@@ -895,8 +890,7 @@ fn test_open_rejects_file_too_small_for_declared_geometry() {
         result
             .as_ref()
             .err()
-            .map(|e| e.to_string().contains("Shared memory too small"))
-            .unwrap_or(false),
+            .is_some_and(|e| e.to_string().contains("Shared memory too small")),
         "Expected 'too small' error for declared geometry, got: {:?}",
         result.err()
     );
@@ -975,14 +969,13 @@ fn test_default_shared_memory_path_is_user_isolated() {
     let tmpdir = std::env::var("TMPDIR").ok();
     let runtime = std::env::var("SOTF_SYSTEMWIDE_RUNTIME_DIR").ok();
 
-    let is_under_expected = runtime.map(|r| path_str.starts_with(&r)).unwrap_or(false)
-        || tmpdir.map(|t| path_str.starts_with(&t)).unwrap_or(false)
-        || path_str.starts_with(&format!("/tmp/sotf-{}/", uid));
+    let is_under_expected = runtime.is_some_and(|r| path_str.starts_with(&r))
+        || tmpdir.is_some_and(|t| path_str.starts_with(&t))
+        || path_str.starts_with(&format!("/tmp/sotf-{uid}/"));
 
     assert!(
         is_under_expected,
-        "default shared-memory path should be user-isolated: {}",
-        path_str
+        "default shared-memory path should be user-isolated: {path_str}"
     );
 }
 

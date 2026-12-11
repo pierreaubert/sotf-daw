@@ -353,7 +353,7 @@ fn reconstruction_error_detects_equal_rms_wrong_waveform() {
         .process(&input, &mut output, &ProcessContext::new(48_000, 2))
         .unwrap();
 
-    let output_rms = ((output[0].powi(2) + output[1].powi(2)) / 2.0).sqrt();
+    let output_rms = f32::midpoint(output[0].powi(2), output[1].powi(2)).sqrt();
     assert!((output_rms - 1.0).abs() < 1e-4);
     let error_db = plugin
         .get_parameter(&ParameterId::from("reconstruction_error_db"))
@@ -521,7 +521,7 @@ fn test_gain_change_is_smoothed() {
     );
 }
 
-/// reset() must snap smoothers to their current target immediately so that
+/// `reset()` must snap smoothers to their current target immediately so that
 /// playback resumes at the correct gain without an unwanted ramp.
 #[test]
 fn test_reset_snaps_smoother() {
@@ -654,7 +654,7 @@ fn test_process_zero_frames_is_noop() {
     let mut output = vec![];
     p.process(&[], &mut output, &ProcessContext::new(48000, 0))
         .unwrap();
-    assert!(output.is_empty());
+    assert_eq!(output, [] as [f32; 0]);
 }
 
 #[test]
@@ -698,8 +698,7 @@ fn test_reconstruction_error_with_gain_and_mute() {
         .unwrap();
     assert!(
         err.abs() > 1.0,
-        "expected large reconstruction error with gain+mute, got {}",
-        err
+        "expected large reconstruction error with gain+mute, got {err}"
     );
 }
 

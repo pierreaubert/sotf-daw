@@ -1,10 +1,10 @@
-//! MonoToStereo plugin parameter definitions — single source of truth.
+//! `MonoToStereo` plugin parameter definitions — single source of truth.
 //!
 //! This file owns:
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index↔field mapping (PluginParamDef impl)
+//! - Index↔field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -94,7 +94,7 @@ pub const LAYOUT: PluginLayout = PluginLayout {
 // Serializable Parameter State
 // ============================================================================
 
-/// MonoToStereo plugin parameters.
+/// `MonoToStereo` plugin parameters.
 ///
 /// All serde defaults are derived from PARAMS — adding a field here with
 /// the correct default function is enough to support old presets that
@@ -193,8 +193,7 @@ mod tests {
         for i in 0..PARAMS.len() {
             assert!(
                 p.param_value(i).is_some(),
-                "param_value({}) returned None",
-                i
+                "param_value({i}) returned None"
             );
         }
         assert!(
@@ -228,7 +227,7 @@ mod tests {
         );
     }
 
-    /// Old presets that contain enable_comp_eq / comp_eq_depth_db fields should
+    /// Old presets that contain `enable_comp_eq` / `comp_eq_depth_db` fields should
     /// deserialize without error — serde silently ignores unknown fields.
     #[test]
     fn deserialize_old_preset_with_comp_eq_fields() {

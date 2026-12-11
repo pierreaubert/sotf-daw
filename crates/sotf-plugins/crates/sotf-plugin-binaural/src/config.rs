@@ -19,7 +19,7 @@ fn default_fft_size() -> usize {
 }
 
 fn default_hrtf_path() -> String {
-    "".to_string()
+    String::new()
 }
 
 fn default_externalization() -> f32 {
@@ -47,11 +47,11 @@ fn default_lfe_level() -> f32 {
 }
 
 fn default_hrtf_database_dir() -> String {
-    "".to_string()
+    String::new()
 }
 
 fn default_srir_file() -> String {
-    "".to_string()
+    String::new()
 }
 
 fn default_head_width_cm() -> f32 {
@@ -78,7 +78,7 @@ fn default_late_reverb_damping() -> f32 {
     0.3
 }
 
-/// Configuration parameters for BinauralDecoderPlugin.
+/// Configuration parameters for `BinauralDecoderPlugin`.
 ///
 /// Used by the engine to construct the DSP plugin from JSON.
 /// User-editable parameter specs are in `params.rs`.

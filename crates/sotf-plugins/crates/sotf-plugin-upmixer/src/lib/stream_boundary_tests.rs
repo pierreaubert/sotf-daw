@@ -274,7 +274,7 @@ fn small_main_fft_hr_impulse_probe_records_the_sub_512_timeline() {
         let mut hr = neutral(fft_size);
         hr.params.enable_hr_direct = true;
         hr.hr_state.hr_direct_envelope = 1.0;
-        assert!(hr.hr_buffers.hr_delay_buffer.is_empty());
+        assert_eq!(hr.hr_buffers.hr_delay_buffer, [] as [f32; 0]);
 
         // The streaming HR buffer is prefixed with half an HR window of zeros.
         // Put an impulse at the first real sample, then run the same HR block
@@ -2361,8 +2361,7 @@ fn aud132_tagged_hr_impulse_hits_source_latency_and_compares_legacy_samples() {
                             preedit_full
                                 .get(delayed_sample)
                                 .zip(preedit_main.get(delayed_sample))
-                                .map(|(full, main)| full - main)
-                                .unwrap_or(0.0)
+                                .map_or(0.0, |(full, main)| full - main)
                         } else {
                             0.0
                         };
@@ -2423,7 +2422,7 @@ fn aud132_tagged_hr_impulse_hits_source_latency_and_compares_legacy_samples() {
             };
             let partition_delta_frame = partition_reference
                 .as_ref()
-                .map(|reference| {
+                .map_or((0, 0.0), |reference| {
                     tagged_hr
                         .as_chunks::<2>()
                         .0
@@ -2440,8 +2439,7 @@ fn aud132_tagged_hr_impulse_hits_source_latency_and_compares_legacy_samples() {
                         })
                         .max_by(|left, right| left.1.total_cmp(&right.1))
                         .unwrap_or((0, 0.0))
-                })
-                .unwrap_or((0, 0.0));
+                });
             eprintln!(
                 "AUD132 live retag impulse N={fft_size} D={delay_frames} callbacks={partition_name} peak={peak} legacy_peak={legacy_peak} legacy_hr_amplitude={legacy_hr_peak:.9} frames={} hr_amplitude={max_hr:.9} legacy_shift_array_delta={maximum_retimed_delta:.9e}@{} tagged_sample={:.9} expected_sample={:.9} partition_delta={partition_delta:.9e}@{} tagged_main_fnv={:016x} tagged_full_fnv={:016x} legacy_full_fnv={:016x}",
                 tagged_output.len() / 2,
@@ -3206,7 +3204,7 @@ fn drain_errors_lifecycle_empty_bypass_and_reset_are_explicit() {
             .is_err()
     );
     assert_eq!(plugin.get_parameter(&id), before);
-    assert!(finish_with_capacity(&mut plugin, 1) == finish_with_capacity(&mut reference, 1024));
+    assert_eq!(finish_with_capacity(&mut plugin, 1), finish_with_capacity(&mut reference, 1024));
     assert!(
         plugin
             .process(&[0.1, 0.2], &mut unchanged, &context)
@@ -3217,7 +3215,7 @@ fn drain_errors_lifecycle_empty_bypass_and_reset_are_explicit() {
     let actual = finish_with_capacity(&mut plugin, 17);
     let mut fresh = neutral(512);
     render(&mut fresh, &[0.2, -0.1], &[1]);
-    assert!(actual == finish_with_capacity(&mut fresh, 1024));
+    assert_eq!(actual, finish_with_capacity(&mut fresh, 1024));
     plugin.reset();
     plugin
         .set_parameter(

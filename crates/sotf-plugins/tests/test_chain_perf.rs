@@ -47,14 +47,13 @@ fn test_plugin_chain_performance_with_monitor_96khz() {
     }
     let duration = start.elapsed();
     let avg_ms = duration.as_secs_f64() * 1000.0 / iterations as f64;
-    let budget_ms = (frame_size as f64 / sample_rate as f64) * 1000.0;
+    let budget_ms = (frame_size as f64 / f64::from(sample_rate)) * 1000.0;
 
     println!(
-        "\nChain Performance Results (96kHz, {} channels):",
-        channels
+        "\nChain Performance Results (96kHz, {channels} channels):"
     );
-    println!("Average process time: {:.4} ms", avg_ms);
-    println!("Real-time budget:     {:.4} ms", budget_ms);
+    println!("Average process time: {avg_ms:.4} ms");
+    println!("Real-time budget:     {budget_ms:.4} ms");
     times.sort_unstable();
     let p99_ms = times[iterations * 99 / 100].as_secs_f64() * 1000.0;
     assert!(

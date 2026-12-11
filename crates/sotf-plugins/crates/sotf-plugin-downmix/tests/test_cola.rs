@@ -65,9 +65,6 @@ fn test_pure_tone_no_ola_flutter() {
     let ratio = min_amp / max_amp;
     assert!(
         ratio > 0.95,
-        "Amplitude flutter detected: min={:.4}, max={:.4}, ratio={:.4}",
-        min_amp,
-        max_amp,
-        ratio
+        "Amplitude flutter detected: min={min_amp:.4}, max={max_amp:.4}, ratio={ratio:.4}"
     );
 }

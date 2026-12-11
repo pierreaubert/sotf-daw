@@ -54,7 +54,7 @@ fn create(rate: u32, choice: usize, delay: usize, isp: bool) -> LimiterPlugin {
     let params: LimiterPluginParams = serde_json::from_value(serde_json::json!({
         "threshold_db": INITIAL.threshold, "release_ms": INITIAL.release,
         // Quarter-sample bias avoids re-quantizing an exact boundary downward.
-        "lookahead_ms": (delay as f64 + 0.25) * 1000.0 / rate as f64,
+        "lookahead_ms": (delay as f64 + 0.25) * 1000.0 / f64::from(rate),
         "oversampling": choice, "isp_mode": isp,
     }))
     .unwrap();

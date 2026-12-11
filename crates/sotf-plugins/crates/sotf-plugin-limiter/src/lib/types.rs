@@ -110,7 +110,7 @@ pub struct LimiterData {
     pub peak_db: f32,
     /// Whether the limiter is actively limiting
     pub is_limiting: bool,
-    /// Per-channel inter-sample true peak in dBTP (empty when true_peak is disabled)
+    /// Per-channel inter-sample true peak in dBTP (empty when `true_peak` is disabled)
     pub isp_dbtp: Vec<f32>,
     /// Peak emitted-output level in dB, post-gain and post-mix.
     ///

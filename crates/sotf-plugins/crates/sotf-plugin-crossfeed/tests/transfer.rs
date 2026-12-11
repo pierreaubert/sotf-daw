@@ -22,7 +22,7 @@
 //!
 //! Method: for each (mode, rate, parameter corner, frequency), both stereo
 //! drives (left-only, right-only) render a settled bin-centered cosine
-//! through a fresh plugin with mix 1.0 and AutoGain off. A fresh
+//! through a fresh plugin with mix 1.0 and `AutoGain` off. A fresh
 //! construction starts both smoothers exactly on target, so mix and yaw are
 //! constant and the path under test is time-invariant; this oracle does not
 //! cover the separately accepted mix-ramp and yaw-glide dynamics. Output
@@ -166,9 +166,9 @@ fn rbj_highpass(cutoff_hz: f64, q: f64, sample_rate: f64) -> BiquadRef {
     let (sn, cs) = w0.sin_cos();
     let alpha = sn / (2.0 * q);
     BiquadRef {
-        b0: (1.0 + cs) / 2.0,
+        b0: f64::midpoint(1.0, cs),
         b1: -(1.0 + cs),
-        b2: (1.0 + cs) / 2.0,
+        b2: f64::midpoint(1.0, cs),
         a0: 1.0 + alpha,
         a1: -2.0 * cs,
         a2: 1.0 - alpha,
@@ -881,9 +881,9 @@ fn measure_cross_onset(
     plugin.initialize(f64::from(sample_rate)).unwrap();
     let frames = sample_rate as usize / 100;
     let mut input = vec![0.0f32; frames * 2];
-    input[if drive_left { 0 } else { 1 }] = 1.0;
+    input[usize::from(!drive_left)] = 1.0;
     let output = render_partitions(&mut plugin, &input, sample_rate, 512);
-    let cross_channel = if drive_left { 1 } else { 0 };
+    let cross_channel = usize::from(drive_left);
     (0..frames).find(|&frame| output[frame * 2 + cross_channel].abs() > ONSET_THRESHOLD)
 }
 

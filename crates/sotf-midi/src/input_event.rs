@@ -7,10 +7,10 @@ use crate::message::MidiMessage;
 /// connection. They are not audio-frame or wall-clock timestamps.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TimedMidiMessage {
-    /// Time of the first packet for SysEx, or the callback time otherwise.
+    /// Time of the first packet for `SysEx`, or the callback time otherwise.
     pub timestamp_micros: u64,
     /// Timestamp supplied by the backend for the callback that completed this
-    /// message. A backend that assembles SysEx may supply only its start time.
+    /// message. A backend that assembles `SysEx` may supply only its start time.
     pub received_at_micros: u64,
     /// Input port index used when the connection was opened.
     pub port_index: usize,

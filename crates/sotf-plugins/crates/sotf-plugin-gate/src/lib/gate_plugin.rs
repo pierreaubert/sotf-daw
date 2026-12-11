@@ -111,6 +111,7 @@ impl GatePlugin {
         )
     }
 
+    #[must_use]
     pub fn new(
         channels: usize,
         threshold_db: f32,
@@ -197,32 +198,32 @@ impl GatePlugin {
     }
 
     /// Get the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
+    /// Order must match `params::PARAMS` exactly.
     pub(super) fn param_value(&self, index: usize) -> Option<f64> {
         match index {
-            0 => Some(self.threshold_db as f64),
-            1 => Some(self.ratio as f64),
-            2 => Some(self.attack_ms as f64),
-            3 => Some(self.hold_ms as f64),
-            4 => Some(self.release_ms as f64),
-            5 => Some(self.mix as f64),
+            0 => Some(f64::from(self.threshold_db)),
+            1 => Some(f64::from(self.ratio)),
+            2 => Some(f64::from(self.attack_ms)),
+            3 => Some(f64::from(self.hold_ms)),
+            4 => Some(f64::from(self.release_ms)),
+            5 => Some(f64::from(self.mix)),
             6 => Some(if self.link_channels { 1.0 } else { 0.0 }),
-            7 => Some(self.sidechain_hpf_hz as f64),
+            7 => Some(f64::from(self.sidechain_hpf_hz)),
             8 => Some(self.sidechain_hpf_order_index as f64),
             9 => Some(self.detection_mode_index as f64),
             10 => Some(if self.sidechain_external { 1.0 } else { 0.0 }),
-            11 => Some(self.range_db as f64),
-            12 => Some(self.hysteresis_db as f64),
-            13 => Some(self.knee_db as f64),
-            14 => Some(self.lookahead_ms as f64),
+            11 => Some(f64::from(self.range_db)),
+            12 => Some(f64::from(self.hysteresis_db)),
+            13 => Some(f64::from(self.knee_db)),
+            14 => Some(f64::from(self.lookahead_ms)),
             15 => Some(self.mode.index() as f64),
-            16 => Some(self.max_boost_db as f64),
+            16 => Some(f64::from(self.max_boost_db)),
             _ => None,
         }
     }
 
     /// Set the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
+    /// Order must match `params::PARAMS` exactly.
     pub(super) fn set_param_value(&mut self, index: usize, value: f64) {
         match index {
             0 => self.threshold_db = GT[0].clamp_f64(value) as f32,
@@ -242,7 +243,7 @@ impl GatePlugin {
             14 => self.lookahead_ms = GT[14].clamp_f64(value) as f32,
             15 => {
                 self.mode = GateMode::from_index(GT[15].clamp_f64(value) as usize)
-                    .expect("clamped Gate mode")
+                    .expect("clamped Gate mode");
             }
             16 => self.max_boost_db = GT[16].clamp_f64(value) as f32,
             _ => {}
@@ -359,6 +360,7 @@ impl GatePlugin {
 
     /// Compatibility constructor for existing in-process callers.  New
     /// factory/configuration paths must use [`try_from_params`].
+    #[must_use]
     pub fn from_params(channels: usize, params: GatePluginParams) -> Self {
         Self::try_from_params(channels, params).expect("invalid GatePluginParams")
     }
@@ -406,7 +408,7 @@ impl GatePlugin {
         self.release_coeff = (-1.0 / (self.release_ms * 0.001 * self.sample_rate as f32)).exp();
     }
 
-    /// Rebuild the Butterworth HPF biquad chain from current freq/order/sample_rate.
+    /// Rebuild the Butterworth HPF biquad chain from current `freq/order/sample_rate`.
     pub(super) fn rebuild_sidechain_hpf(&mut self) {
         let fc = self.sidechain_hpf_hz.max(0.0);
         if fc > 0.0 && self.sample_rate > 0.0 {
@@ -441,7 +443,7 @@ impl GatePlugin {
             return sample;
         }
         let biquads: &mut [Biquad] = &mut self.sidechain_hpf_biquads[channel];
-        let mut x = sample as f64;
+        let mut x = f64::from(sample);
         for bq in biquads.iter_mut() {
             x = bq.process(x);
         }

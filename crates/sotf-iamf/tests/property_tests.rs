@@ -50,9 +50,9 @@ proptest! {
     /// the 64-bit decoder's safe range).
     #[test]
     fn leb128_u32_roundtrip(value in 0u32..=u32::MAX) {
-        let encoded = encode_leb128(value as u64);
+        let encoded = encode_leb128(u64::from(value));
         let (decoded, consumed) = read_leb128(&encoded).unwrap();
-        prop_assert_eq!(decoded, value as u64);
+        prop_assert_eq!(decoded, u64::from(value));
         prop_assert!(consumed <= 5, "u32 leb128 must fit in <= 5 bytes");
     }
 

@@ -54,7 +54,7 @@ fn info_is_reported() {
     let info = plugin.info();
     assert_eq!(info.name, "Downmix");
     assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
-    assert!(!info.description.is_empty());
+    assert_ne!(info.description, "");
 }
 
 #[test]

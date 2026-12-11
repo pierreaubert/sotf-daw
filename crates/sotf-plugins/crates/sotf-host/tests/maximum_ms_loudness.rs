@@ -199,7 +199,7 @@ fn explicit_5_1_maxima_follow_bs1770_weights_and_exclude_lfe() {
         ChannelRole::SideRight,
     ];
     let surround_programme = run(&surround, -18.0);
-    let expected_surround = -18.0 + 10.0 * ((2.0 + 2.0 * 1.41) / 2.0_f64).log10();
+    let expected_surround = -18.0 + 10.0 * f64::midpoint(2.0, 2.0 * 1.41).log10();
     assert!((surround_programme.maximum_momentary_lufs.unwrap() - expected_surround).abs() <= 0.2);
     assert!((surround_programme.maximum_shortterm_lufs.unwrap() - expected_surround).abs() <= 0.2);
 

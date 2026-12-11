@@ -131,8 +131,7 @@ fn dry_mix_passthrough() {
         .fold(0.0_f32, f32::max);
     assert!(
         max_error < 1e-6,
-        "mix=0 should preserve the reported FIR latency: max_error={}",
-        max_error
+        "mix=0 should preserve the reported FIR latency: max_error={max_error}"
     );
 }
 

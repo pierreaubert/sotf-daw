@@ -155,7 +155,7 @@ fn final_f32_response_meets_independent_biquad_and_direct_dft_checks() {
         // Different grid, direct trigonometric DFT and the independent library
         // biquad target; no production qualifier/interpolation call here.
         for i in 0..=2048 {
-            let frequency = i as f64 * 48_000.0 / 2048.0;
+            let frequency = f64::from(i) * 48_000.0 / 2048.0;
             let expected = 10.0_f64.powf(
                 plugin
                     .bands

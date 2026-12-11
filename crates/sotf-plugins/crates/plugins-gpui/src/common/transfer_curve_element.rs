@@ -3,7 +3,7 @@ use super::misc::curve_endpoints;
 use gpui::prelude::*;
 use gpui::*;
 
-/// Custom element that paints a smooth dynamics transfer curve using PathBuilder.
+/// Custom element that paints a smooth dynamics transfer curve using `PathBuilder`.
 ///
 /// Features:
 /// - Smooth curve (64 sample points, no staircase)

@@ -1,8 +1,8 @@
 //! EQ plugin parameter definitions — single source of truth for spec arrays.
 //!
 //! This file owns:
-//! - Global parameter specs (GLOBAL_PARAMS)
-//! - Per-band template specs (BAND_TEMPLATE)
+//! - Global parameter specs (`GLOBAL_PARAMS`)
+//! - Per-band template specs (`BAND_TEMPLATE`)
 //!
 //! EQ has dynamic per-filter params, so there is no static `Params` struct
 //! or `PluginParamDef` impl here.
@@ -26,6 +26,7 @@ pub const Q_MAX_NOTCH: f64 = 40.0;
 /// Per-filter-type validation ceiling: notch filters accept much higher Q
 /// than all other types. Used by the DSP validation, the settings layer, and
 /// preset/config loading.
+#[must_use]
 pub fn q_max_for(filter_type: BiquadFilterType) -> f64 {
     match filter_type {
         BiquadFilterType::Notch => Q_MAX_NOTCH,
@@ -34,6 +35,7 @@ pub fn q_max_for(filter_type: BiquadFilterType) -> f64 {
 }
 
 /// Per-filter-type UI edit ceiling for knobs and drag handles.
+#[must_use]
 pub fn q_max_ui(filter_type: BiquadFilterType) -> f64 {
     match filter_type {
         BiquadFilterType::Notch => Q_MAX_NOTCH,
@@ -42,6 +44,7 @@ pub fn q_max_ui(filter_type: BiquadFilterType) -> f64 {
 }
 
 /// Clamp a Q value into the accepted range for the given filter type.
+#[must_use]
 pub fn clamp_q(filter_type: BiquadFilterType, q: f64) -> f64 {
     q.clamp(Q_MIN, q_max_for(filter_type))
 }

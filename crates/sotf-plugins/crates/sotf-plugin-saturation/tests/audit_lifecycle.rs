@@ -110,7 +110,7 @@ fn cold_audio_automation_and_reset_follow_the_same_clock_for_every_mode() {
                             .unwrap();
                         let mut audio: Vec<f32> = (0..2048)
                             .flat_map(|n| {
-                                let x = ((event * 2048 + n) as f64 * 0.137).sin() as f32 * 0.3;
+                                let x = (f64::from(event * 2048 + n) * 0.137).sin() as f32 * 0.3;
                                 [x, x * 0.37]
                             })
                             .collect();

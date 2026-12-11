@@ -145,7 +145,7 @@ impl UpmixerPlugin {
             let inst_energy = cov_xx + cov_yy;
             let smooth_energy =
                 self.spectral.pca_cov_xx[band_idx] + self.spectral.pca_cov_yy[band_idx];
-            let center_bin = (start_bin + end_bin) / 2;
+            let center_bin = usize::midpoint(start_bin, end_bin);
             let center_freq = center_bin as f32 * freq_per_bin;
             let norm = ((center_freq - 100.0) / (8000.0 - 100.0)).clamp(0.0, 1.0);
             let attack_alpha = time_scaled_alpha(

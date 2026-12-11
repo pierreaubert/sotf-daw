@@ -8,7 +8,7 @@ pub(super) fn infer_plugin_output_channels(
             .get("metadata")
             .and_then(|metadata| metadata.get("speakers"))
             .and_then(|speakers| speakers.as_array())
-            .map(|speakers| speakers.len())
+            .map(std::vec::Vec::len)
             .filter(|len| *len >= 2)
             .unwrap_or(2),
         "matrix" => infer_matrix_output_channels(&plugin.parameters).unwrap_or(input_channels),
@@ -16,9 +16,8 @@ pub(super) fn infer_plugin_output_channels(
         "downmix" => plugin
             .parameters
             .get("output_channels")
-            .and_then(|value| value.as_u64())
-            .map(|value| value as usize)
-            .unwrap_or(2),
+            .and_then(serde_json::Value::as_u64)
+            .map_or(2, |value| value as usize),
         "mono_to_stereo" => {
             if input_channels == 1 {
                 2
@@ -37,13 +36,13 @@ pub(super) fn infer_matrix_output_channels(parameters: &serde_json::Value) -> Op
     {
         return map
             .iter()
-            .filter_map(|value| value.as_u64())
+            .filter_map(serde_json::Value::as_u64)
             .map(|value| value as usize + 1)
             .max();
     }
     parameters
         .get("output_channels")
-        .and_then(|value| value.as_u64())
+        .and_then(serde_json::Value::as_u64)
         .map(|value| value as usize)
 }
 

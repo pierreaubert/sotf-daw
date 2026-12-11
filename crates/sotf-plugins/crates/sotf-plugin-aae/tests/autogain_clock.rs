@@ -1,4 +1,4 @@
-//! Public causal AutoGain regressions with a limiter-inactive programme.
+//! Public causal `AutoGain` regressions with a limiter-inactive programme.
 // Rust guideline compliant 2026-02-21
 use sotf_host::{Plugin, ProcessContext};
 use sotf_plugin_aae::{AaePlugin, params::AaePluginParams};

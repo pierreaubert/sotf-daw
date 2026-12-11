@@ -9,8 +9,8 @@ fn make_context(num_frames: usize) -> ProcessContext<'static> {
     ProcessContext::new(48000, num_frames)
 }
 
-/// reset() must snap all smoothers to their current target values.
-/// If a smoother is mid-transition when reset() is called, it must
+/// `reset()` must snap all smoothers to their current target values.
+/// If a smoother is mid-transition when `reset()` is called, it must
 /// jump immediately to the target — not resume from where it left off.
 #[test]
 fn test_reset_snaps_smoothers() {
@@ -86,7 +86,7 @@ fn test_crossover_frequency_changes_are_smoothed() {
     );
 }
 
-/// mono_bass=false: the per-sample mono_bass branch must not change output
+/// `mono_bass=false`: the per-sample `mono_bass` branch must not change output
 /// when toggled rapidly mid-buffer (no crash, no NaN).
 #[test]
 fn test_rapid_mono_bass_toggle_no_nan() {
@@ -231,7 +231,7 @@ fn test_mix_zero_full_passthrough() {
     }
 }
 
-/// Width=1.0, all band widths=1.0, mono_bass=false, mix=1.0 --> output equals input
+/// Width=1.0, all band widths=1.0, `mono_bass=false`, mix=1.0 --> output equals input
 #[test]
 fn test_stereo_imager_passthrough() {
     let params = StereoImagerPluginParams {
@@ -320,7 +320,7 @@ fn test_stereo_imager_mono() {
     }
 }
 
-/// mono_bass=true --> low frequencies should be mono
+/// `mono_bass=true` --> low frequencies should be mono
 #[test]
 fn test_stereo_imager_mono_bass() {
     let params = StereoImagerPluginParams {
@@ -469,7 +469,7 @@ fn test_non_stereo_passthrough() {
     assert!(StereoImagerPlugin::try_new(1, StereoImagerPluginParams::default()).is_err());
 }
 
-/// Bug: process_in_place must NOT call initialize() on sample-rate mismatch.
+/// Bug: `process_in_place` must NOT call `initialize()` on sample-rate mismatch.
 /// Audio-thread allocation inside the callback causes dropouts.
 #[test]
 fn test_process_does_not_reinitialize_on_sample_rate_mismatch() {
@@ -515,8 +515,7 @@ fn test_set_parameter_all_band_params_roundtrip() {
         assert_eq!(
             got,
             Some(ParameterValue::Float(value)),
-            "roundtrip failed for {}",
-            id
+            "roundtrip failed for {id}"
         );
     }
 }

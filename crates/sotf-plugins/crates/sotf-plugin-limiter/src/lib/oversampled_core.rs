@@ -93,7 +93,7 @@ pub(super) fn applied_gain(before: f32, after: f32) -> f32 {
     if before == 0.0 || !before.is_finite() || !after.is_finite() {
         1.0
     } else {
-        ((after as f64 / before as f64).abs().min(1.0)) as f32
+        ((f64::from(after) / f64::from(before)).abs().min(1.0)) as f32
     }
 }
 

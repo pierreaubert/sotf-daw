@@ -111,6 +111,7 @@ fn core_params_from(params: &AnalogLimiterPluginParams) -> LimiterPluginParams {
 }
 
 impl AnalogLimiterPlugin {
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         let channels = channels.max(1);
         let params = AnalogLimiterPluginParams::default();

@@ -181,6 +181,7 @@ impl ProfileSnapshot {
     ///
     /// Allocates the atomic payload tables once; all later writer and
     /// reader calls reuse this storage.
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         let floors = (0..channels)
             .map(|_| AtomicU32::new(0))

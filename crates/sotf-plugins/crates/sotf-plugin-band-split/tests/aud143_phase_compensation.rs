@@ -195,7 +195,7 @@ fn make_probe_frequencies(
         let maximum = (18_000.0_f64).min(f64::from(sample_rate) * 0.4);
         let points = 48;
         for index in 0..points {
-            let fraction = index as f64 / (points - 1) as f64;
+            let fraction = f64::from(index) / f64::from(points - 1);
             targets.push(minimum * (maximum / minimum).powf(fraction));
         }
     }

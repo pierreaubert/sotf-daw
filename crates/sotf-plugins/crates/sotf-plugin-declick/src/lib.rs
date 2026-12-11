@@ -342,12 +342,12 @@ impl DeclickPlugin {
     fn param_value(&self, index: usize) -> Option<f64> {
         match index {
             0 => Some(if self.enabled { 1.0 } else { 0.0 }),
-            1 => Some(self.sensitivity as f64),
+            1 => Some(f64::from(self.sensitivity)),
             2 => Some(if self.link_channels { 1.0 } else { 0.0 }),
             3 => Some(self.mode as f64),
             4 => Some(self.bands as f64),
-            5 => Some(self.crossover_hz as f64),
-            6 => Some(self.frequency_skew as f64),
+            5 => Some(f64::from(self.crossover_hz)),
+            6 => Some(f64::from(self.frequency_skew)),
             7 => Some(self.repair_width as f64),
             8 => Some(if self.audition_residual { 1.0 } else { 0.0 }),
             _ => None,
@@ -375,6 +375,7 @@ impl DeclickPlugin {
     /// Returns `(bands, supervisor)` from the owned engine; the legacy path
     /// has no period tracker. Test-only; compiled out of production.
     #[cfg(test)]
+    #[must_use]
     pub fn test_period_locks(&self) -> (Vec<Option<usize>>, Option<usize>) {
         self.owned.test_period_locks()
     }

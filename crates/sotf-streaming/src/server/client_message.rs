@@ -76,7 +76,7 @@ pub(super) fn fanout_chunk(
     clients.retain(
         |client| match client.try_send(ClientMessage::Chunk(Arc::clone(&chunk))) {
             Ok(()) => true,
-            Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => false,
+            Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => false,
         },
     );
 }

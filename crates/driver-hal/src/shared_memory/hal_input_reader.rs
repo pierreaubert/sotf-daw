@@ -33,14 +33,15 @@ impl HalInputReader {
     /// so the audio path will never reallocate. If encryption is enabled at
     /// construction time, the session key is loaded once here (off the
     /// audio thread).
+    #[must_use]
     pub fn new() -> Option<Self> {
         let path = get_shared_memory_path();
-        log::info!("[HAL INPUT] Attempting to open SharedMemory at: {:?}", path);
+        log::info!("[HAL INPUT] Attempting to open SharedMemory at: {path:?}");
 
         match SharedAudioBuffer::open_default() {
             Ok(buffer) => Some(Self::from_buffer(buffer)),
             Err(e) => {
-                log::error!("[HAL INPUT] Failed to open SharedMemory: {}", e);
+                log::error!("[HAL INPUT] Failed to open SharedMemory: {e}");
                 None
             }
         }
@@ -133,16 +134,14 @@ impl HalInputReader {
         !self
             .cipher
             .as_ref()
-            .map(|cipher| fingerprints_equal(cipher.fingerprint(), &header_fingerprint))
-            .unwrap_or(false)
+            .is_some_and(|cipher| fingerprints_equal(cipher.fingerprint(), &header_fingerprint))
     }
 
     /// Check if connected to the HAL driver.
     pub fn is_connected(&self) -> bool {
         self.buffer
             .as_ref()
-            .map(|b| b.driver_ready())
-            .unwrap_or(false)
+            .is_some_and(super::shared_audio_buffer::SharedAudioBuffer::driver_ready)
     }
 
     /// Check whether this reader still owns the current published mapping.
@@ -237,13 +236,13 @@ impl HalInputReader {
     /// Sample rate (returns 0 when disconnected). Prefer
     /// [`HalInputReader::current_format`].
     pub fn sample_rate(&self) -> u32 {
-        self.buffer.as_ref().map(|b| b.sample_rate()).unwrap_or(0)
+        self.buffer.as_ref().map_or(0, super::shared_audio_buffer::SharedAudioBuffer::sample_rate)
     }
 
     /// Channel count (returns 0 when disconnected). Prefer
     /// [`HalInputReader::current_format`].
     pub fn channel_count(&self) -> u32 {
-        self.buffer.as_ref().map(|b| b.channel_count()).unwrap_or(0)
+        self.buffer.as_ref().map_or(0, super::shared_audio_buffer::SharedAudioBuffer::channel_count)
     }
 
     /// Get available frames to read.

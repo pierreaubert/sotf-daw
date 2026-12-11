@@ -28,7 +28,7 @@ fn real_host_setters_keep_queued_dynamics_and_color_application_heap_free() {
                         "threshold",
                         ParameterValue::Float(-18.0),
                     )
-                    .unwrap()
+                    .unwrap();
                 });
                 let queued = measure_heap_activity(|| {
                     for (key, value) in [
@@ -108,7 +108,7 @@ fn factory_presets_immediate_and_queued_controls_match_native_audio() {
                     .unwrap();
                 let input: Vec<f32> = (0..4099)
                     .flat_map(|i| {
-                        let x = 0.17 * (i as f64 * 0.137).sin() as f32;
+                        let x = 0.17 * (f64::from(i) * 0.137).sin() as f32;
                         [x, -x * 0.37]
                     })
                     .collect();

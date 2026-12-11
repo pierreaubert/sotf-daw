@@ -167,7 +167,7 @@ pub(super) struct MultiResState {
     pub channels: Vec<SmallFftState>,
 
     /// Interleaved sample accumulator for the small-FFT path.
-    /// Length = SMALL_FFT_SIZE * num_channels * 2 (double buffer for safety).
+    /// Length = `SMALL_FFT_SIZE` * `num_channels` * 2 (double buffer for safety).
     input_buffer: Vec<f32>,
     input_buffer_fill: usize,
 
@@ -480,10 +480,10 @@ impl MultiResState {
 
     /// Combine small-FFT gains with large-FFT gains.
     ///
-    /// For each large-FFT bin k (0..large_spectrum_size):
-    ///   k_small = k * (small_spectrum_size - 1) / (large_spectrum_size - 1) (rounded)
-    ///   final[k] = flux_weight * small_gain[ch][k_small]
-    ///            + (1 − flux_weight) * large_gain[ch][k]
+    /// For each large-FFT bin k (`0..large_spectrum_size)`:
+    ///   `k_small` = k * (`small_spectrum_size` - 1) / (`large_spectrum_size` - 1) (rounded)
+    ///   final[k] = `flux_weight` * `small_gain`[ch][k_small]
+    ///            + (1 − `flux_weight`) * `large_gain`[ch][k]
     ///
     /// The result is written back into `large_gain[ch][k]` in place.
     pub fn combine_gains(

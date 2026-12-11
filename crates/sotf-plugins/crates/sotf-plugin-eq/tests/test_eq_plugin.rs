@@ -40,7 +40,7 @@ fn test_eq_plugin_basic() {
     let output_sum: f32 = output.iter().map(|x| x.abs()).sum();
     assert!(output_sum > 0.0, "Output should not be silent");
 
-    println!("EQ plugin processed {} frames successfully", num_frames);
+    println!("EQ plugin processed {num_frames} frames successfully");
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn test_eq_plugin_filter_update() {
         .map(|(a, b)| (a - b).abs())
         .sum();
 
-    println!("Difference between filter sets: {}", diff);
+    println!("Difference between filter sets: {diff}");
     assert!(
         diff > 0.1,
         "Changing filters should produce different output"
@@ -197,7 +197,7 @@ fn test_eq_plugin_multi_channel() {
     // Verify all channels have output
     for ch in 0..5 {
         let channel_energy: f32 = (0..num_frames).map(|i| output[i * 5 + ch].powi(2)).sum();
-        assert!(channel_energy > 0.0, "Channel {} should have energy", ch);
+        assert!(channel_energy > 0.0, "Channel {ch} should have energy");
     }
 
     println!("5-channel EQ processed successfully");

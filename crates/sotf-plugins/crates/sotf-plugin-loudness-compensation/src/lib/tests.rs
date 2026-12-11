@@ -17,9 +17,9 @@ fn test_loudness_basic() {
     assert!(b[999] > 0.0);
 }
 
-/// Regression: rebuild_filters() used to call Biquad::new() which resets
+/// Regression: `rebuild_filters()` used to call `Biquad::new()` which resets
 /// filter delay state (x1/x2/y1/y2), causing a click artifact on every
-/// parameter change. Now it uses update_params() to preserve state.
+/// parameter change. Now it uses `update_params()` to preserve state.
 #[test]
 fn test_param_change_no_click() {
     let mut p = LoudnessCompensationPlugin::new(1, 100.0, 6.0, 10000.0, 6.0);
@@ -53,7 +53,7 @@ fn test_param_change_no_click() {
 }
 
 /// Verify 3-band topology: 2 lowshelf + 1 peak + 2 highshelf = 5 filters.
-/// When mid_enabled is toggled off, the peak filter gain becomes 0 dB (passthrough).
+/// When `mid_enabled` is toggled off, the peak filter gain becomes 0 dB (passthrough).
 #[test]
 fn test_three_band_topology_filter_count() {
     let p = LoudnessCompensationPlugin::new(2, 100.0, 6.0, 10000.0, 6.0);
@@ -523,7 +523,7 @@ fn test_auto_mode_switch_via_set_parameter() {
 /// The comp smoother target must attenuate enough so the combined peak never
 /// exceeds 0 dBFS when the input is at 0 dBFS.
 ///
-/// Specifically, comp_gain_target = 10^(-max_combined_db / 20).  If we only
+/// Specifically, `comp_gain_target` = 10^(-max_combined_db / 20).  If we only
 /// sample at the 7 band centres, we miss the ripple peak, and the smoother
 /// target is set too high (not enough attenuation), allowing output > 0 dBFS.
 #[test]
@@ -633,9 +633,9 @@ fn test_auto_gain_measurement_not_stale_after_one_block() {
     );
 }
 
-/// Public AutoGain telemetry reports the compensated output. Its control meter
+/// Public `AutoGain` telemetry reports the compensated output. Its control meter
 /// separately measures uncompensated EQ output; matching uses an absolute target.
-/// The independent convergence and partition oracles live in reference_accuracy.
+/// The independent convergence and partition oracles live in `reference_accuracy`.
 #[test]
 fn test_post_mode_output_measurement_after_compensation() {
     let params = crate::LoudnessCompensationPluginParams {
@@ -690,7 +690,7 @@ fn test_post_mode_output_measurement_after_compensation() {
 ///
 /// Indirect verification: setting `playback_level_db` in manual mode (mode=0)
 /// must not panic or corrupt internal state.  If it incorrectly rebuilt ISO
-/// filters AND mode were 0, the iso_filters would be recomputed — harmless but
+/// filters AND mode were 0, the `iso_filters` would be recomputed — harmless but
 /// indicates the guard is absent.  We test stability by processing after the
 /// parameter change.
 #[test]
@@ -1666,13 +1666,13 @@ fn all_supported_rates_use_finite_nyquist_safe_filters() {
             p.filters
                 .iter()
                 .flatten()
-                .all(|filter| filter.freq < rate as f64 * 0.5)
+                .all(|filter| filter.freq < f64::from(rate) * 0.5)
         );
         assert!(
             p.iso_filters
                 .iter()
                 .flatten()
-                .all(|filter| filter.freq < rate as f64 * 0.5)
+                .all(|filter| filter.freq < f64::from(rate) * 0.5)
         );
         let mut buffer = vec![0.2; 127 * 8];
         p.process_in_place(&mut buffer, &ProcessContext::new(rate, 127))
@@ -1694,9 +1694,7 @@ fn iso_bank_remains_finite_for_long_dc_stream() {
     ParametricInPlacePlugin::initialize(&mut p, 48000.0).unwrap();
     for sample in 0..30000 {
         let output = p.process_sample(0, 0.1);
-        if !output.is_finite() {
-            panic!("nonfinite at {sample}");
-        }
+        assert!(output.is_finite(), "nonfinite at {sample}")
     }
 }
 

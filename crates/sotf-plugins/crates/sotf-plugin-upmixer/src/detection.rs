@@ -8,7 +8,7 @@ impl UpmixerPlugin {
     /// Main dialogue detection entry point.
     ///
     /// If ML detection is enabled and the inference thread has produced a result,
-    /// uses the ML V_prob (with the same smoothing). Otherwise falls back to the
+    /// uses the ML `V_prob` (with the same smoothing). Otherwise falls back to the
     /// heuristic detector.
     ///
     /// Also computes MFCC features and sends them to the inference thread when active.
@@ -50,9 +50,7 @@ impl UpmixerPlugin {
         let mut power_sum = 0.0_f32;
 
         for i in voice_start_bin..=voice_end_bin {
-            let p = (self.main_buffers.freq_domain_left[i].norm_sqr()
-                + self.main_buffers.freq_domain_right[i].norm_sqr())
-                * 0.5;
+            let p = f32::midpoint(self.main_buffers.freq_domain_left[i].norm_sqr(), self.main_buffers.freq_domain_right[i].norm_sqr());
             weighted_sum += (i as f32 * freq_per_bin) * p;
             power_sum += p;
         }
@@ -112,7 +110,7 @@ impl UpmixerPlugin {
             } else {
                 spectrum_size
             };
-            let cf = ((start + end) / 2) as f32 * freq_per_bin;
+            let cf = usize::midpoint(start, end) as f32 * freq_per_bin;
             if cf >= self.dialogue.voice_freq_min_hz && cf <= self.dialogue.voice_freq_max_hz {
                 coh_sum += self.steering.smoothed_coherence[band_idx];
                 coh_count += 1;

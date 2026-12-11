@@ -46,7 +46,7 @@ fn independent_long_sinc_peak(samples: &[f32]) -> f64 {
                 .ok()
                 .and_then(|index| samples.get(index))
             {
-                interpolated += sample as f64 * weight;
+                interpolated += f64::from(sample) * weight;
             }
         }
         peak = peak.max((interpolated / dc_gain).abs());
@@ -59,7 +59,7 @@ fn high_rate_audio_produces_a_true_peak_measurement() {
     for rate in [176_400, 192_000, 352_800, 384_000] {
         let mut meter = LoudnessMonitor::new(1, rate).unwrap();
         let input: Vec<f32> = (0..4096)
-            .map(|i| (TAU * i as f64 / 4.0 + TAU / 8.0).sin() as f32 * 0.5)
+            .map(|i| (TAU * f64::from(i) / 4.0 + TAU / 8.0).sin() as f32 * 0.5)
             .collect();
         meter.add_frames(&input).unwrap();
         meter.finish_true_peak();
@@ -109,8 +109,8 @@ fn audio_rate_boundaries_preserve_explicit_true_peak_availability() {
 fn high_ratio_finite_stream_matches_an_independent_long_sinc_reference() {
     let samples: Vec<f32> = (0..256)
         .map(|index| {
-            let envelope = (index.min(255 - index) as f64 / 48.0).min(1.0);
-            let time = index as f64;
+            let envelope = (f64::from(index.min(255 - index)) / 48.0).min(1.0);
+            let time = f64::from(index);
             (envelope
                 * (0.31 * (TAU * 5.0 * time / 64.0 + 0.2).sin()
                     + 0.28 * (TAU * 13.0 * time / 64.0 + 0.7).cos()

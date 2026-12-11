@@ -14,6 +14,7 @@ use crate::MultibandExpanderPlugin;
 /// use sotf_plugin_multiband_expander::target_attenuation_db;
 /// assert_eq!(target_attenuation_db(-30.0, -20.0, 2.0, 0.0, 40.0), Some(10.0));
 /// ```
+#[must_use]
 pub fn target_attenuation_db(
     input_db: f32,
     threshold_db: f32,

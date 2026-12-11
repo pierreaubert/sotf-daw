@@ -21,7 +21,7 @@ pub trait PluginViewHost: 'static {
     /// The host is responsible for applying `ParamSpec::display_scale` before storing.
     fn set_plugin_param(&mut self, plugin_idx: usize, param_idx: usize, value: f64);
 
-    /// Reset a plugin parameter to its default value (from ParamSpec).
+    /// Reset a plugin parameter to its default value (from `ParamSpec`).
     fn reset_plugin_param(&mut self, plugin_idx: usize, param_idx: usize);
 
     /// Mark a plugin as being actively edited (for selection highlight).

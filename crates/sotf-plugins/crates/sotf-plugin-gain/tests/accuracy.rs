@@ -728,7 +728,7 @@ fn preset_round_trip_preserves_rendered_audio() {
     }
     let legacy: GainPluginParams = serde_json::from_str("{\"gain_db\": 6.0}").unwrap();
     assert_eq!(legacy.smoothing_ms, default_smoothing_ms());
-    assert!(legacy.channel_gains.is_empty());
+    assert_eq!(legacy.channel_gains, [] as [f32; 0]);
     let overrange: GainPluginParams =
         serde_json::from_str("{\"gain_db\": 999.0, \"smoothing_ms\": 10.0}").unwrap();
     assert!(GainPlugin::from_params(2, overrange).is_err());

@@ -67,7 +67,7 @@ fn noise_profile_learning_is_one_second_in_both_fft_modes() {
             plugin.initialize(f64::from(sample_rate)).unwrap();
             let captured_seconds = plugin.noise_profile.learning_frames_target as f64
                 * plugin.config.hop_size as f64
-                / sample_rate as f64;
+                / f64::from(sample_rate);
             assert!(
                 (1.0..=1.025).contains(&captured_seconds),
                 "{sample_rate} Hz low_latency={low_latency} captured {captured_seconds:.6} s"
@@ -261,8 +261,7 @@ fn test_bypass_mode() {
     let ratio = output_energy / input_energy;
     assert!(
         ratio > 0.4 && ratio < 1.5,
-        "Zero reduction should pass signal through approximately. Ratio: {}",
-        ratio
+        "Zero reduction should pass signal through approximately. Ratio: {ratio}"
     );
 }
 
@@ -390,13 +389,11 @@ fn test_rejects_oversized_classical_in_place_block() {
     let err = plugin.process_in_place(&mut buffer, &context).unwrap_err();
     assert!(
         err.contains("Block too large"),
-        "Expected oversized block error, got: {}",
-        err
+        "Expected oversized block error, got: {err}"
     );
     assert!(
         err.contains(&plugin.max_in_place_frames().to_string()),
-        "Expected error to report prepared safe limit, got: {}",
-        err
+        "Expected error to report prepared safe limit, got: {err}"
     );
 }
 
@@ -469,9 +466,7 @@ fn test_continuous_processing() {
             let energy: f32 = input.iter().map(|x| x * x).sum();
             assert!(
                 energy > 0.001,
-                "Block {} has near-zero output energy: {}",
-                block,
-                energy
+                "Block {block} has near-zero output energy: {energy}"
             );
         }
     }
@@ -516,8 +511,7 @@ fn test_noise_reduction_reduces_energy() {
     let ratio = output_energy / input_energy;
     assert!(
         ratio < 0.9,
-        "With significant reduction, output energy should be less. Ratio: {}",
-        ratio
+        "With significant reduction, output energy should be less. Ratio: {ratio}"
     );
 }
 
@@ -544,8 +538,7 @@ fn test_energy_preservation_with_low_reduction() {
     let ratio = output_energy / input_energy;
     assert!(
         ratio > 0.5 && ratio < 2.0,
-        "Low reduction should preserve energy. Ratio: {}",
-        ratio
+        "Low reduction should preserve energy. Ratio: {ratio}"
     );
 }
 
@@ -722,8 +715,7 @@ fn test_floor_prevents_complete_attenuation() {
 
     assert!(
         output_energy > 0.001,
-        "Floor should prevent complete attenuation. Energy: {}",
-        output_energy
+        "Floor should prevent complete attenuation. Energy: {output_energy}"
     );
 }
 
@@ -849,8 +841,7 @@ fn test_bootstrap_noise_floor_seeding() {
 
     assert!(
         total_energy > 0.0,
-        "After bootstrap noise seeding and signal processing, output should not be all zeros. Energy: {}",
-        total_energy
+        "After bootstrap noise seeding and signal processing, output should not be all zeros. Energy: {total_energy}"
     );
 }
 
@@ -1127,7 +1118,7 @@ fn named_profile_actions_are_immediate_and_cancel_preserves_captured_profile() {
 ///   → With gain=0.9 and w=1.0: result = 0.9 * 0.5 + 0.5 = 0.95 ✓
 ///   → With gain=0.1 and w=1.0: result = 0.1 * 0.5 + 0.5 = 0.55 ✓ (preserved)
 ///
-/// Verify the invariant: new_formula(gain, w) >= old_formula(gain, w) for any gain in [0,1].
+/// Verify the invariant: `new_formula(gain`, w) >= `old_formula(gain`, w) for any gain in [0,1].
 /// The difference: new - old = t - w*0.5 = 0.5*w - 0.5*w = 0 → equal at w=1.
 /// More precisely, new = gain*(1-t) + t, old = gain*(1-0.5*w) + 0.5*w.
 /// With t = 0.5*w both formulas are identical — which means the fix is the formula
@@ -1151,18 +1142,12 @@ fn test_harmonic_percussive_transient_gain_not_forced_to_half() {
         assert!(
             new_result >= wiener_gain - 1e-6,
             "Transient blend toward 1.0 should never reduce a gain: \
-             gain={}, w={}, result={}",
-            wiener_gain,
-            transient_weight,
-            new_result
+             gain={wiener_gain}, w={transient_weight}, result={new_result}"
         );
         // And must be <= 1.0
         assert!(
             new_result <= 1.0 + 1e-6,
-            "Transient blend result must not exceed 1.0: gain={}, w={}, result={}",
-            wiener_gain,
-            transient_weight,
-            new_result
+            "Transient blend result must not exceed 1.0: gain={wiener_gain}, w={transient_weight}, result={new_result}"
         );
     }
 
@@ -1193,14 +1178,14 @@ fn test_harmonic_percussive_transient_gain_not_forced_to_half() {
 }
 
 /// Issue #3: Multi-resolution temporal double-smoothing.
-/// When multi_resolution is enabled, the small-FFT gains going into combine_gains()
+/// When `multi_resolution` is enabled, the small-FFT gains going into `combine_gains()`
 /// must NOT already have temporal smoothing applied — that would cause double-
 /// smoothing when the large-FFT path applies its own temporal smoother.
 ///
-/// This test verifies that the smoothed_gain stored in SmallFftState equals the
+/// This test verifies that the `smoothed_gain` stored in `SmallFftState` equals the
 /// raw Wiener gain (not exponentially smoothed) after a single small-FFT block.
 /// We do this by checking that after feeding a perfectly steady tone, the
-/// small-FFT smoothed_gain tracks the instantaneous gain quickly (within ~1 frame).
+/// small-FFT `smoothed_gain` tracks the instantaneous gain quickly (within ~1 frame).
 #[test]
 fn test_multi_resolution_no_double_smoothing() {
     let mut params = DenoiserPluginParams::default();
@@ -1231,15 +1216,13 @@ fn test_multi_resolution_no_double_smoothing() {
     for (k, &g) in mrs.channels[0].smoothed_gain.iter().enumerate() {
         assert!(
             g.is_finite() && (0.0..=1.0).contains(&g),
-            "small-FFT smoothed_gain[{}] = {} is out of range [0, 1]",
-            k,
-            g
+            "small-FFT smoothed_gain[{k}] = {g} is out of range [0, 1]"
         );
     }
 }
 
 /// Issue #5: Psychoacoustic masking must NOT pass noise-only frames.
-/// When psychoacoustic_masking is enabled, bins at very low speech presence
+/// When `psychoacoustic_masking` is enabled, bins at very low speech presence
 /// probability (p < 0.1) must not be masked as "signal present" even if the
 /// noise power meets the level threshold.
 ///
@@ -1281,15 +1264,14 @@ fn test_psychoacoustic_masking_does_not_pass_noise_only() {
     };
     assert!(
         ratio < 0.95,
-        "Psychoacoustic masking must not pass noise-only frames (ratio={:.3}). \
-         gain=1.0 was set on noise bins due to noise masking itself.",
-        ratio
+        "Psychoacoustic masking must not pass noise-only frames (ratio={ratio:.3}). \
+         gain=1.0 was set on noise bins due to noise masking itself."
     );
 }
 
 /// Issue #8: PND analyzers must NOT be fed sample-by-sample in the main process loop.
 /// Before the fix, `analyze(&[single_sample])` was called once per sample per channel —
-/// num_frames × channels function calls per block. After the fix, `analyze(channel_block)`
+/// `num_frames` × channels function calls per block. After the fix, `analyze(channel_block)`
 /// is called once per channel per block.
 ///
 /// This is a regression + correctness test: verify that the polyphonic path feeds the
@@ -1320,7 +1302,7 @@ fn test_pnd_fed_block_not_sample_by_sample() {
     );
 }
 
-/// FFT functions must return Result instead of panicking with .expect().
+/// FFT functions must return Result instead of panicking with .`expect()`.
 #[test]
 fn test_fft_returns_result() {
     let mut plugin = DenoiserPlugin::new(2, false);

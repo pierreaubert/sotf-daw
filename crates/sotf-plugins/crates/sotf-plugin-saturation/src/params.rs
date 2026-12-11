@@ -4,7 +4,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index<->field mapping (PluginParamDef impl)
+//! - Index<->field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -120,8 +120,8 @@ pub const PARAMS: &[ParamSpec] = &[
 // UI Layout
 // ============================================================================
 
-/// Saturation: idx 0=mode, 1=drive, 2=tone, 3=exciter_freq, 4=oversampling, 5=output_gain, 6=mix,
-///             7=dynamic_amount, 8=dynamic_attack_ms, 9=dynamic_release_ms, 10=dc_blocker, 11=use_adaa
+/// Saturation: idx 0=mode, 1=drive, 2=tone, `3=exciter_freq`, 4=oversampling, `5=output_gain`, 6=mix,
+///             `7=dynamic_amount`, `8=dynamic_attack_ms`, `9=dynamic_release_ms`, `10=dc_blocker`, `11=use_adaa`
 ///
 /// Mode and quality choices occupy the header; primary sliders stay visible.
 /// Exciter and dynamic envelope settings appear in secondary sections.
@@ -341,8 +341,7 @@ mod tests {
         for i in 0..PARAMS.len() {
             assert!(
                 p.param_value(i).is_some(),
-                "param_value({}) returned None",
-                i
+                "param_value({i}) returned None"
             );
         }
         assert!(

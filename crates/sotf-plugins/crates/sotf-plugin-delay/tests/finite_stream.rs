@@ -200,8 +200,7 @@ fn static_taps_match_an_independent_fractional_delay_sum() {
                                 source
                                     .get(index as usize * 2 + channel)
                                     .copied()
-                                    .map(f64::from)
-                                    .unwrap_or(0.0)
+                                    .map_or(0.0, f64::from)
                             }
                         };
                         let wet = if fraction == 0.0 {

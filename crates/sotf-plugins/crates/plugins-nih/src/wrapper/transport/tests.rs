@@ -172,8 +172,8 @@ impl nih::ProcessContext<GeneratedProbe> for ForwardContext<'_> {
     fn transport(&self) -> &nih::Transport {
         self.0
     }
-    fn execute_background(&self, _: ()) {}
-    fn execute_gui(&self, _: ()) {}
+    fn execute_background(&self, (): ()) {}
+    fn execute_gui(&self, (): ()) {}
     fn next_event(&mut self) -> Option<nih::PluginNoteEvent<GeneratedProbe>> {
         None
     }
@@ -229,7 +229,7 @@ impl<P: nih::ClapPlugin> NativeHost<P> {
             // SAFETY: CLAP supplies a terminated extension ID and our live host.
             let observer = unsafe { &*((*host).host_data.cast::<TailObserver>()) };
             if observer.enabled && unsafe { std::ffi::CStr::from_ptr(id) } == CLAP_EXT_TAIL {
-                (&HOST_TAIL as *const clap_host_tail).cast()
+                (&raw const HOST_TAIL).cast()
             } else {
                 std::ptr::null()
             }
@@ -244,7 +244,7 @@ impl<P: nih::ClapPlugin> NativeHost<P> {
         });
         let host = Box::new(clap_host {
             clap_version: clap_sys::version::CLAP_VERSION,
-            host_data: (&mut *tail_observer as *mut TailObserver).cast(),
+            host_data: (&raw mut *tail_observer).cast(),
             name: c"Test".as_ptr(),
             vendor: c"SOTF".as_ptr(),
             url: c"".as_ptr(),
@@ -260,7 +260,7 @@ impl<P: nih::ClapPlugin> NativeHost<P> {
         drop(log.lock().unwrap());
         SETUP.with(|setup| *setup.borrow_mut() = Some((log.clone(), factor)));
         // SAFETY: stable host allocation outlives the NIH wrapper; callbacks are valid.
-        let wrapper = unsafe { nih_plug::wrapper::clap::Wrapper::<P>::new(&*host) };
+        let wrapper = unsafe { nih_plug::wrapper::clap::Wrapper::<P>::new(&raw const *host) };
         SETUP.with(|setup| *setup.borrow_mut() = None);
         let plugin = wrapper.clap_plugin.as_ptr();
         tail_observer.plugin.store(plugin, Ordering::Relaxed);
@@ -305,11 +305,11 @@ impl<P: nih::ClapPlugin> NativeHost<P> {
             let events = unsafe { (*list).ctx.cast::<&[clap_event_param_value]>().read() };
             events
                 .get(index as usize)
-                .map_or(std::ptr::null(), |event| &event.header)
+                .map_or(std::ptr::null(), |event| &raw const event.header)
         }
         let mut event_slice = events;
         let event_list = clap_input_events {
-            ctx: (&mut event_slice as *mut &[clap_event_param_value]).cast(),
+            ctx: (&raw mut event_slice).cast(),
             size: Some(event_count),
             get: Some(event_at),
         };
@@ -333,11 +333,11 @@ impl<P: nih::ClapPlugin> NativeHost<P> {
             steady_time: -1,
             frames_count: frames as u32,
             transport: transport.map_or(std::ptr::null(), |value| value),
-            audio_inputs: &input,
-            audio_outputs: &mut output,
+            audio_inputs: &raw const input,
+            audio_outputs: &raw mut output,
             audio_inputs_count: 1,
             audio_outputs_count: 1,
-            in_events: &event_list,
+            in_events: &raw const event_list,
             out_events: std::ptr::null(),
         };
         let plugin = self.wrapper.clap_plugin.as_ptr();
@@ -345,7 +345,7 @@ impl<P: nih::ClapPlugin> NativeHost<P> {
         // callback; their sizes/layout match the activated plugin.
         self.tail_observer.in_process.store(true, Ordering::Relaxed);
         let status = assert_no_alloc::assert_no_alloc(|| unsafe {
-            ((*plugin).process.unwrap())(plugin, &process)
+            ((*plugin).process.unwrap())(plugin, &raw const process)
         });
         self.tail_observer
             .in_process

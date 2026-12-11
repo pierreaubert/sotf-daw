@@ -42,12 +42,11 @@ fn test_xtc_saturation_fix() {
             .max(output[i * 2 + 1].abs());
     }
 
-    println!("XTC max peak after settle: {:.4}", max_peak);
+    println!("XTC max peak after settle: {max_peak:.4}");
 
     // Peak should be below 1.0 (actually below 0.95 due to limiter)
     assert!(
         max_peak <= 0.96,
-        "XTC still saturating: max_peak = {}",
-        max_peak
+        "XTC still saturating: max_peak = {max_peak}"
     );
 }

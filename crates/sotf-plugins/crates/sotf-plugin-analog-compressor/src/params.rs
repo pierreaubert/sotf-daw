@@ -8,8 +8,8 @@
 //! makeup, mix, auto-makeup).
 //!
 //! Param indices: 0=threshold, 1=ratio, 2=attack, 3=release, 4=knee,
-//! 5=makeup, 6=mix, 7=auto_makeup, 8=analog_model, 9=analog_drive,
-//! 10=analog_color, 11=analog_character, 12=analog_trim, 13=range_db, 14=hold_ms.
+//! 5=makeup, 6=mix, `7=auto_makeup`, `8=analog_model`, `9=analog_drive`,
+//! `10=analog_color`, `11=analog_character`, `12=analog_trim`, `13=range_db`, `14=hold_ms`.
 //!
 //! The analog model selector is structural: replacement allocates and
 //! re-prepares the color stage, which belongs on the control thread, so
@@ -221,7 +221,8 @@ impl Default for AnalogCompressorPluginParams {
     }
 }
 
-/// Resolve a model display string (or snake_case/lowercase alias) to its id.
+/// Resolve a model display string (or `snake_case/lowercase` alias) to its id.
+#[must_use]
 pub fn model_id_for_name(name: &str) -> Option<u32> {
     MODEL_NAMES
         .iter()
@@ -241,21 +242,21 @@ impl PluginParamDef for AnalogCompressorPluginParams {
 
     fn param_value(&self, index: usize) -> Option<f64> {
         match index {
-            0 => Some(self.threshold as f64),
-            1 => Some(self.ratio as f64),
-            2 => Some(self.attack as f64),
-            3 => Some(self.release as f64),
-            4 => Some(self.knee as f64),
-            5 => Some(self.makeup as f64),
-            6 => Some(self.mix as f64),
+            0 => Some(f64::from(self.threshold)),
+            1 => Some(f64::from(self.ratio)),
+            2 => Some(f64::from(self.attack)),
+            3 => Some(f64::from(self.release)),
+            4 => Some(f64::from(self.knee)),
+            5 => Some(f64::from(self.makeup)),
+            6 => Some(f64::from(self.mix)),
             7 => Some(if self.auto_makeup { 1.0 } else { 0.0 }),
-            8 => model_id_for_name(&self.analog_model).map(|id| id as f64),
-            9 => Some(self.analog_drive as f64),
-            10 => Some(self.analog_color as f64),
-            11 => Some(self.analog_character as f64),
-            12 => Some(self.analog_trim as f64),
-            13 => Some(self.range_db as f64),
-            14 => Some(self.hold_ms as f64),
+            8 => model_id_for_name(&self.analog_model).map(f64::from),
+            9 => Some(f64::from(self.analog_drive)),
+            10 => Some(f64::from(self.analog_color)),
+            11 => Some(f64::from(self.analog_character)),
+            12 => Some(f64::from(self.analog_trim)),
+            13 => Some(f64::from(self.range_db)),
+            14 => Some(f64::from(self.hold_ms)),
             _ => None,
         }
     }
@@ -301,7 +302,7 @@ mod tests {
             let expected = match spec.param_type {
                 ParamType::Float { default, .. } => default,
                 ParamType::Int { default, .. } => default as f64,
-                ParamType::Bool { default, .. } => default as u8 as f64,
+                ParamType::Bool { default, .. } => f64::from(u8::from(default)),
                 ParamType::Choice { default_index, .. } => default_index as f64,
                 ParamType::FilePath => unreachable!(),
             };

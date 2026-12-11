@@ -16,6 +16,7 @@ use std::f64::consts::PI;
 pub const MAX_ORDER: usize = 7;
 
 /// Number of Ambisonics channels for a given order: (order+1)²
+#[must_use]
 pub fn channel_count(order: usize) -> usize {
     (order + 1) * (order + 1)
 }
@@ -26,24 +27,25 @@ pub fn channel_count(order: usize) -> usize {
 /// The floating-point square root followed by truncation yields the degree
 /// for every supported ACN index 0 through 63. Guard the range so unsupported
 /// indices cannot silently map to a different channel.
+#[must_use]
 pub fn acn_to_degree_index(acn: usize) -> (i32, i32) {
     assert!(
         acn < channel_count(MAX_ORDER),
-        "acn={acn} exceeds channel_count(MAX_ORDER={}); update acn_to_degree_index for larger orders",
-        MAX_ORDER
+        "acn={acn} exceeds channel_count(MAX_ORDER={MAX_ORDER}); update acn_to_degree_index for larger orders"
     );
     let l = (acn as f64).sqrt() as i32;
     let m = acn as i32 - l * l - l;
     (l, m)
 }
 
-/// Compute a single real spherical harmonic Y_l^m(azimuth, elevation)
+/// Compute a single real spherical harmonic `Y_l^m(azimuth`, elevation)
 /// using ACN ordering and SN3D normalization.
 ///
 /// - `azimuth`: horizontal angle in radians (0 = front, positive = left / counter-clockwise)
 /// - `elevation`: vertical angle in radians (0 = horizon, positive = up)
-/// - `l`: degree (order), 0..=MAX_ORDER
+/// - `l`: degree (order), `0..=MAX_ORDER`
 /// - `m`: index, -l..=l
+#[must_use]
 pub fn spherical_harmonic(l: i32, m: i32, azimuth: f64, elevation: f64) -> f64 {
     let sn3d = sn3d_normalization(l, m);
     let (sin_elevation, cos_elevation) = elevation.sin_cos();
@@ -60,9 +62,9 @@ pub fn spherical_harmonic(l: i32, m: i32, azimuth: f64, elevation: f64) -> f64 {
     //   m >= 0: cos(m * azimuth)
     //   m <  0: sin(|m| * azimuth)
     if m > 0 {
-        sn3d * alp * (m as f64 * azimuth).cos()
+        sn3d * alp * (f64::from(m) * azimuth).cos()
     } else if m < 0 {
-        sn3d * alp * ((-m) as f64 * azimuth).sin()
+        sn3d * alp * (f64::from(-m) * azimuth).sin()
     } else {
         sn3d * alp
     }
@@ -92,7 +94,7 @@ fn sn3d_normalization(l: i32, m: i32) -> f64 {
     (delta * num / den).sqrt()
 }
 
-/// Associated Legendre polynomial P_l^m(x) (unnormalized, without Condon-Shortley phase).
+/// Associated Legendre polynomial `P_l^m(x)` (unnormalized, without Condon-Shortley phase).
 ///
 /// Uses stable recurrence relation for computation.
 fn associated_legendre(l: i32, m: i32, x: f64, cos_elevation: f64) -> f64 {
@@ -114,7 +116,7 @@ fn associated_legendre(l: i32, m: i32, x: f64, cos_elevation: f64) -> f64 {
     }
 
     // P_{m+1}^m = x * (2m+1) * P_m^m
-    let mut pmm1 = x * (2 * m + 1) as f64 * pmm;
+    let mut pmm1 = x * f64::from(2 * m + 1) * pmm;
 
     if l == m + 1 {
         return pmm1;
@@ -123,7 +125,7 @@ fn associated_legendre(l: i32, m: i32, x: f64, cos_elevation: f64) -> f64 {
     // Recurrence: (l-m) P_l^m = x(2l-1) P_{l-1}^m - (l+m-1) P_{l-2}^m
     let mut pll = 0.0;
     for ll in (m + 2)..=l {
-        pll = (x * (2 * ll - 1) as f64 * pmm1 - (ll + m - 1) as f64 * pmm) / (ll - m) as f64;
+        pll = (x * f64::from(2 * ll - 1) * pmm1 - f64::from(ll + m - 1) * pmm) / f64::from(ll - m);
         pmm = pmm1;
         pmm1 = pll;
     }
@@ -153,6 +155,7 @@ fn factorial(n: i32) -> u64 {
 }
 
 /// Convert degrees to radians
+#[must_use]
 pub fn deg_to_rad(degrees: f64) -> f64 {
     degrees * PI / 180.0
 }
@@ -275,15 +278,15 @@ mod tests {
         // We approximate with a grid of points
         let n_az = 72;
         let n_el = 36;
-        let daz = 2.0 * PI / n_az as f64;
-        let del = PI / n_el as f64;
+        let daz = 2.0 * PI / f64::from(n_az);
+        let del = PI / f64::from(n_el);
 
         // Test that ACN 0 and ACN 3 (W and X) are orthogonal
         let mut integral = 0.0;
         for i in 0..n_az {
-            let az = (i as f64 + 0.5) * daz - PI;
+            let az = (f64::from(i) + 0.5) * daz - PI;
             for j in 0..n_el {
-                let el = (j as f64 + 0.5) * del - PI / 2.0;
+                let el = (f64::from(j) + 0.5) * del - PI / 2.0;
                 let w = el.cos() * daz * del; // solid angle weight
                 let y0 = spherical_harmonic(0, 0, az, el);
                 let y3 = spherical_harmonic(1, 1, az, el);
@@ -292,8 +295,7 @@ mod tests {
         }
         assert!(
             integral.abs() < 0.01,
-            "W and X should be orthogonal, got {}",
-            integral
+            "W and X should be orthogonal, got {integral}"
         );
     }
 

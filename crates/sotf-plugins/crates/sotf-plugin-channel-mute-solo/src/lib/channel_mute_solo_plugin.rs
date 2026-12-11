@@ -43,7 +43,7 @@ pub struct ChannelMuteSoloPlugin {
     pub(super) sample_rate: f64,
     /// Dim gain in dB (e.g. -20.0 means dimmed channels are attenuated by 20dB)
     pub(super) dim_gain_db: f32,
-    /// Dim gain as linear multiplier (cached from dim_gain_db)
+    /// Dim gain as linear multiplier (cached from `dim_gain_db`)
     pub(super) dim_gain_linear: f32,
     /// One-pole time constant in ms for mute/solo/dim transitions
     pub(super) fade_ms: f32,
@@ -59,7 +59,7 @@ pub struct ChannelMuteSoloPlugin {
     /// `parameters()` takes `&self`, so we use `std::cell::Cell` + `std::cell::RefCell`
     /// for interior mutability to avoid rebuilding on every individual toggle.
     pub(super) cached_parameters: std::cell::RefCell<Vec<Parameter>>,
-    /// Dirty flag — set when any state change could affect cached_parameters.
+    /// Dirty flag — set when any state change could affect `cached_parameters`.
     pub(super) params_dirty: std::cell::Cell<bool>,
     /// Test-only count of channel-state JSON serializations performed for schema refreshes.
     #[cfg(test)]
@@ -134,6 +134,7 @@ impl ChannelMuteSoloPlugin {
     }
 
     /// Create a new channel mute/solo plugin
+    #[must_use]
     pub fn new(channels: usize, enabled: bool) -> Self {
         let channel_states = vec![ChannelState::default(); channels];
         let sample_rate = 48_000.0;
@@ -167,6 +168,7 @@ impl ChannelMuteSoloPlugin {
     }
 
     /// Create a new channel mute/solo plugin from configuration parameters
+    #[must_use]
     pub fn from_params(channels: usize, params: ChannelMuteSoloParams) -> Self {
         let mut plugin = Self::new(channels, params.enabled);
 
@@ -414,10 +416,10 @@ impl ChannelMuteSoloPlugin {
     pub(super) fn update_smoother_targets(&mut self) {
         let has_solo = self.channel_states.iter().any(|s| s.soloed);
         for (ch, state) in self.channel_states.iter().enumerate() {
-            let target = if !self.enabled {
-                1.0
-            } else {
+            let target = if self.enabled {
                 self.compute_channel_gain(state, has_solo)
+            } else {
+                1.0
             };
             self.channel_smoothers[ch].set_target(target);
         }
@@ -427,10 +429,10 @@ impl ChannelMuteSoloPlugin {
     pub(super) fn reset_smoothers_to_current(&mut self) {
         let has_solo = self.channel_states.iter().any(|s| s.soloed);
         for (ch, state) in self.channel_states.iter().enumerate() {
-            let target = if !self.enabled {
-                1.0
-            } else {
+            let target = if self.enabled {
                 self.compute_channel_gain(state, has_solo)
+            } else {
+                1.0
             };
             self.channel_smoothers[ch].reset(target);
         }
@@ -646,9 +648,7 @@ impl ParametricInPlacePlugin for ChannelMuteSoloPlugin {
                 ParameterValue::Bool(self.enabled)
             } else if param.id == self.param_channel_states {
                 serde_json::to_string(&self.channel_states)
-                    .ok()
-                    .map(ParameterValue::String)
-                    .unwrap_or_else(|| ParameterValue::String(String::new()))
+                    .ok().map_or_else(|| ParameterValue::String(String::new()), ParameterValue::String)
             } else if param.id == self.param_dim_gain_db {
                 ParameterValue::Float(self.dim_gain_db)
             } else if param.id == self.param_fade_ms {
@@ -657,20 +657,17 @@ impl ParametricInPlacePlugin for ChannelMuteSoloPlugin {
                 rest.parse::<usize>()
                     .ok()
                     .filter(|&ch| ch < self.channels)
-                    .map(|ch| ParameterValue::Bool(self.channel_states[ch].muted))
-                    .unwrap_or(ParameterValue::Bool(false))
+                    .map_or(ParameterValue::Bool(false), |ch| ParameterValue::Bool(self.channel_states[ch].muted))
             } else if let Some(rest) = param.id.0.strip_prefix("solo_") {
                 rest.parse::<usize>()
                     .ok()
                     .filter(|&ch| ch < self.channels)
-                    .map(|ch| ParameterValue::Bool(self.channel_states[ch].soloed))
-                    .unwrap_or(ParameterValue::Bool(false))
+                    .map_or(ParameterValue::Bool(false), |ch| ParameterValue::Bool(self.channel_states[ch].soloed))
             } else if let Some(rest) = param.id.0.strip_prefix("dim_") {
                 rest.parse::<usize>()
                     .ok()
                     .filter(|&ch| ch < self.channels)
-                    .map(|ch| ParameterValue::Bool(self.channel_states[ch].dimmed))
-                    .unwrap_or(ParameterValue::Bool(false))
+                    .map_or(ParameterValue::Bool(false), |ch| ParameterValue::Bool(self.channel_states[ch].dimmed))
             } else {
                 ParameterValue::Bool(false)
             };

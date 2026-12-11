@@ -179,10 +179,7 @@ fn legacy_chord_weights(
         // Point is significantly outside triangle
         // This can happen with sparse HRTF measurements
         log::debug!(
-            "[BinauralDecoder] Target outside triangle: weights=[{:.3}, {:.3}, {:.3}], clamping to boundary",
-            w0,
-            w1,
-            w2
+            "[BinauralDecoder] Target outside triangle: weights=[{w0:.3}, {w1:.3}, {w2:.3}], clamping to boundary"
         );
         // Clamp negative weights to zero
         for w in &mut weights {
@@ -292,14 +289,14 @@ fn report_held_out_directions(
                 let cross = actual[0] * actual[1].conj();
                 let reference_cross = reference[bin - 5][0] * reference[bin - 5][1].conj();
                 phase_errors[probe] = (cross * reference_cross.conj()).arg().abs();
-                reference_ear_magnitudes[probe] = reference[bin - 5].map(|value| value.norm());
+                reference_ear_magnitudes[probe] = reference[bin - 5].map(realfft::num_complex::Complex::norm);
                 phase_error = phase_error.max(phase_errors[probe]);
             }
             if raw_frequency_cues {
                 let mut pre_onset_fraction = [0.0_f64; 2];
                 let mut late_fraction = [0.0_f64; 2];
                 for ear in 0..2 {
-                    let mut spectrum = predicted[ear].to_vec();
+                    let mut spectrum = predicted[ear].clone();
                     // Match the production complete-real-design convention.
                     spectrum[0].im = 0.0;
                     spectrum[512].im = 0.0;

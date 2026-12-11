@@ -75,7 +75,7 @@ pub struct MultibandCompressorPluginParams {
         deserialize_with = "deserialize_detection_mode"
     )]
     pub detection_mode: Option<String>,
-    /// Lookahead alias (single-band uses "lookahead_ms", multiband uses "per_band_lookahead_ms")
+    /// Lookahead alias (single-band uses "`lookahead_ms`", multiband uses "`per_band_lookahead_ms`")
     #[serde(default = "default_lookahead_ms")]
     pub lookahead_ms: Option<f32>,
     /// Program-dependent release (single-band compatibility)

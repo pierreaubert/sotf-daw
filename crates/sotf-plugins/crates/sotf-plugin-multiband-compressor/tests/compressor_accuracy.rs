@@ -95,7 +95,7 @@ fn oracle_range_limit(range_db: f64) -> f64 {
 /// One-pole envelope coefficient matching the documented time-constant
 /// convention `exp(-1 / (time_ms * sr / 1000))`.
 fn oracle_envelope_coeff(time_ms: f64, sample_rate: u32) -> f64 {
-    (-1.0 / (time_ms.max(0.01) * 0.001 * sample_rate.max(1) as f64)).exp()
+    (-1.0 / (time_ms.max(0.01) * 0.001 * f64::from(sample_rate.max(1)))).exp()
 }
 
 fn db_to_linear(db: f64) -> f64 {
@@ -208,7 +208,7 @@ fn process_all(
 }
 
 fn peak_db(samples: &[f32]) -> f64 {
-    let peak = samples.iter().map(|s| s.abs()).fold(0.0f32, f32::max) as f64;
+    let peak = f64::from(samples.iter().map(|s| s.abs()).fold(0.0f32, f32::max));
     linear_to_db(peak)
 }
 
@@ -283,7 +283,7 @@ fn attack_hold_release_follow_absolute_sample_clock() {
         let attack_ms = 5.0f64;
         let release_ms = 50.0f64;
         let hold_ms = 50.0f64;
-        let hold_samples = (hold_ms * sample_rate as f64 / 1000.0).round() as usize;
+        let hold_samples = (hold_ms * f64::from(sample_rate) / 1000.0).round() as usize;
         let mut plugin = one_band_plugin(1, sample_rate, |params| {
             params.threshold_db = -20.0;
             params.ratio = 4.0;
@@ -305,7 +305,7 @@ fn attack_hold_release_follow_absolute_sample_clock() {
         let attack_coeff = oracle_envelope_coeff(attack_ms, sample_rate);
         let mut envelope = 0.0f64;
         let mut worst_attack = 0.0f64;
-        for sample in attack_out.iter() {
+        for sample in &attack_out {
             envelope = 15.0 + attack_coeff * (envelope - 15.0);
             let expected = -envelope;
             let measured = linear_to_db(f64::from(*sample));
@@ -365,7 +365,7 @@ fn rms_detector_matches_windowed_energy_oracle() {
     let sine: Vec<f32> = (0..frames)
         .map(|n| {
             (amplitude
-                * (2.0 * std::f64::consts::PI * 1000.0 * n as f64 / sample_rate as f64).sin())
+                * (2.0 * std::f64::consts::PI * 1000.0 * n as f64 / f64::from(sample_rate)).sin())
                 as f32
         })
         .collect();
@@ -437,7 +437,7 @@ fn sidechain_hpf_filters_detector_not_audio() {
         (0..frames)
             .map(|n| {
                 (amplitude
-                    * (2.0 * std::f64::consts::PI * freq * n as f64 / sample_rate as f64).sin())
+                    * (2.0 * std::f64::consts::PI * freq * n as f64 / f64::from(sample_rate)).sin())
                     as f32
             })
             .collect()
@@ -574,7 +574,7 @@ fn measure_tone_transfer(
 fn adjacent_multitone_matches_lr4_prototype_phase_and_sum() {
     const COMPLEX_BOUND: f64 = 2e-3;
     let sample_rate = 48_000u32;
-    let sr = sample_rate as f64;
+    let sr = f64::from(sample_rate);
     let cuts = [500.0f64, 2000.0];
     // Coherent adjacent pairs around each cut (N = 4096, df = 11.71875 Hz).
     let tones = [
@@ -1084,7 +1084,7 @@ fn eos_drain_accounts_with_new_stages_active() {
     let delay = plugin.latency_samples();
     assert_eq!(delay, 240);
     assert_eq!(plugin.tail_length(), TailLength::Finite(delay as u64));
-    assert_eq!(plugin.drain_call_bound().map(|bound| bound.get()), Some(1));
+    assert_eq!(plugin.drain_call_bound().map(std::num::NonZero::get), Some(1));
 
     let input: Vec<f32> = (0..2048 * 2)
         .map(|i| ((i * 7 % 23) as f32 - 11.0) / 64.0)

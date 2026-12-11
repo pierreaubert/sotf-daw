@@ -74,7 +74,7 @@ fn two_way_block_kernel_is_bit_exact_with_scalar_lr24_reference() {
                 )
                 .unwrap();
 
-            let mut reference = Lr4Crossover::new(1_000.0, SAMPLE_RATE as f64, channels);
+            let mut reference = Lr4Crossover::new(1_000.0, f64::from(SAMPLE_RATE), channels);
             let output_channels = if mode == "both" {
                 channels * 2
             } else {
@@ -127,7 +127,7 @@ fn per_channel_block_kernel_is_bit_exact_with_scalar_cells() {
 
     let mut cells: Vec<_> = frequencies
         .iter()
-        .map(|frequency| Lr4Crossover::new(f64::from(*frequency), SAMPLE_RATE as f64, 1))
+        .map(|frequency| Lr4Crossover::new(f64::from(*frequency), f64::from(SAMPLE_RATE), 1))
         .collect();
     let mut expected = vec![0.0; input.len()];
     for channel in 0..modes.len() {

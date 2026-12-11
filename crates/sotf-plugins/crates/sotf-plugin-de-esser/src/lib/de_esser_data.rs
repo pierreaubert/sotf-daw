@@ -23,6 +23,7 @@ impl Default for DeEsserData {
 }
 
 impl DeEsserData {
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         Self {
             gain_reduction_db: Arc::new(vec![0.0; channels]),

@@ -1,7 +1,7 @@
 //! Buffer format conversion between interleaved (SOTF) and deinterleaved (AU/VST3).
 //!
 //! SOTF plugins use interleaved buffers: `[L0, R0, L1, R1, ...]`
-//! AU uses non-interleaved AudioBufferList: `[[L0, L1, ...], [R0, R1, ...]]`
+//! AU uses non-interleaved `AudioBufferList`: `[[L0, L1, ...], [R0, R1, ...]]`
 //! VST3/nih-plug uses non-interleaved channel slices.
 
 /// Interleave separate channel buffers into a single interleaved buffer.
@@ -107,6 +107,7 @@ pub struct ScratchBuffers {
 
 impl ScratchBuffers {
     /// Create scratch buffers for the given maximum channel count and frame count.
+    #[must_use]
     pub fn new(max_channels: usize, max_frames: usize) -> Self {
         Self {
             interleaved: vec![0.0; max_channels * max_frames],
@@ -133,6 +134,7 @@ impl ScratchBuffers {
     }
 
     /// Get an immutable slice of the interleaved buffer.
+    #[must_use]
     pub fn interleaved(&self, channels: usize, frames: usize) -> Option<&[f32]> {
         let needed = channels * frames;
         if needed > self.interleaved.len() {

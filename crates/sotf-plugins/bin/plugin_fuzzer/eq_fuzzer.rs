@@ -57,7 +57,7 @@ impl PluginFuzzer for EqFuzzer {
                     _ => BiquadFilterType::Peak,
                 };
                 let biquad =
-                    Biquad::new(filter_type, f.freq, self.sample_rate as f64, f.q, f.db_gain);
+                    Biquad::new(filter_type, f.freq, f64::from(self.sample_rate), f.q, f.db_gain);
                 (1.0, biquad)
             })
             .collect();

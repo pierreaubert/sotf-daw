@@ -689,7 +689,7 @@ fn reset_cancel_reprepare_stale_and_topology_retain_accepted() {
     let err = as_dynamic(&mut *plugin)
         .request_band_update(0, band("Peak", 1000.0, 1.0, 99.0))
         .expect_err("out-of-range gain must refuse");
-    assert!(!err.is_empty());
+    assert_ne!(err, "");
     assert_eq!(get_gain(&*plugin, 0), 6.0);
     // Reset during the second blend completes instantly without dropping.
     assert!(as_dynamic(&mut *plugin).update_in_progress());

@@ -363,7 +363,7 @@ fn make_eq(
     sample_rate: u32,
     plugin_index: usize,
 ) -> Result<Box<dyn Plugin>, String> {
-    let sr = sample_rate as f64;
+    let sr = f64::from(sample_rate);
     let offset = plugin_index as f64 * 17.0;
     let filters = vec![
         Biquad::new(BiquadFilterType::Highpass, 30.0, sr, 0.707, 0.0),
@@ -516,13 +516,13 @@ fn rotate_input(input: &mut [f32], block_index: usize) {
 }
 
 fn callback_budget(sample_rate: u32, block_size: usize) -> Duration {
-    Duration::from_secs_f64(block_size as f64 / sample_rate as f64)
+    Duration::from_secs_f64(block_size as f64 / f64::from(sample_rate))
 }
 
 fn summarize(durations: &mut [Duration], budget: Duration) -> RunStats {
     durations.sort_unstable();
-    let total_ns: u128 = durations.iter().map(|d| d.as_nanos()).sum();
-    let total_us: u128 = durations.iter().map(|d| d.as_micros()).sum();
+    let total_ns: u128 = durations.iter().map(std::time::Duration::as_nanos).sum();
+    let total_us: u128 = durations.iter().map(std::time::Duration::as_micros).sum();
     let mean_ns = total_ns / durations.len() as u128;
     let mean_us = total_us / durations.len() as u128;
     let p50 = percentile(durations, 0.50);
@@ -707,9 +707,9 @@ fn benchmark_scheduling(args: &Args) -> Result<(), String> {
         let modes = modes(args.mode);
         for mode in modes {
             let case_name = match mode {
-                Mode::Serial | Mode::Both => format!("serial_{}plugins", plugins_per_track),
-                Mode::Parallel => format!("parallel_{}plugins", plugins_per_track),
-                Mode::Adaptive => format!("adaptive_{}plugins", plugins_per_track),
+                Mode::Serial | Mode::Both => format!("serial_{plugins_per_track}plugins"),
+                Mode::Parallel => format!("parallel_{plugins_per_track}plugins"),
+                Mode::Adaptive => format!("adaptive_{plugins_per_track}plugins"),
             };
             let mut states = (0..tracks)
                 .map(|_| {
@@ -749,7 +749,7 @@ fn benchmark_scheduling(args: &Args) -> Result<(), String> {
 }
 
 fn percentile(sorted: &[Duration], percentile: f64) -> Duration {
-    debug_assert!(!sorted.is_empty());
+    debug_assert_ne!(sorted, []);
     let index = ((sorted.len() - 1) as f64 * percentile).ceil() as usize;
     sorted[index]
 }

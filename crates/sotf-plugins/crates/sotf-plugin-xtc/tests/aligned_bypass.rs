@@ -286,8 +286,7 @@ fn nonidentity_matrix_has_exact_sample_counted_ramps_and_extra_channel_routing()
                                 * ((i + 1).min(ramp) as f64 / ramp as f64);
                         let delayed = (begin + i)
                             .checked_sub(n)
-                            .map(|t| [f64::from(source[t * 2]), f64::from(source[t * 2 + 1])])
-                            .unwrap_or([0.0; 2]);
+                            .map_or([0.0; 2], |t| [f64::from(source[t * 2]), f64::from(source[t * 2 + 1])]);
                         for (ch, row) in matrix.iter().enumerate().take(channels) {
                             let dry = delayed.get(ch).copied().unwrap_or(0.0);
                             let wet = row[0] * delayed[0] + row[1] * delayed[1];

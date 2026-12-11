@@ -80,6 +80,7 @@ pub fn encode_ambisonics_custom_field(
 }
 
 /// State-field key for custom geometry, shared with the host.
+#[must_use]
 pub fn ambisonics_custom_state_field() -> &'static str {
     AMBISONICS_CUSTOM_STATE_FIELD
 }

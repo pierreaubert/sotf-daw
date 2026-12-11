@@ -629,7 +629,7 @@ fn custom_dual_band_tail_drain_reset_and_partition() {
         let config = custom_config(1, replica_5_1(), true, true, algorithm);
         let mut plugin = AmbisonicsDecoderPlugin::new_custom(&config).unwrap();
         assert_eq!(plugin.tail_length(), TailLength::Unknown);
-        assert_eq!(plugin.drain_call_bound().map(|bound| bound.get()), Some(1));
+        assert_eq!(plugin.drain_call_bound().map(std::num::NonZero::get), Some(1));
         assert_eq!(plugin.latency_samples(), 0);
         plugin.initialize(48_000.0).unwrap();
 

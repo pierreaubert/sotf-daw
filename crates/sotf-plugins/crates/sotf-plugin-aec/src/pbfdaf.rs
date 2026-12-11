@@ -343,20 +343,20 @@ impl Pbfdaf {
         self.weights
             .iter()
             .flat_map(|part| part.iter())
-            .map(|w| w.norm_sqr())
+            .map(realfft::num_complex::Complex::norm_sqr)
             .sum()
     }
 
     /// Get current ERLE (Echo Return Loss Enhancement) in dB.
     /// Requires tracking of mic and error power externally.
-    /// Last error signal in frequency domain (available after process()).
-    /// Length = fft_size.
+    /// Last error signal in frequency domain (available after `process()`).
+    /// Length = `fft_size`.
     pub fn last_error_freq(&self) -> &[Complex<f32>] {
         &self.error_freq
     }
 
-    /// Last echo estimate in frequency domain (available after process()).
-    /// Note: this is the *pre-IFFT* echo estimate, length = fft_size.
+    /// Last echo estimate in frequency domain (available after `process()`).
+    /// Note: this is the *pre-IFFT* echo estimate, length = `fft_size`.
     pub fn last_echo_estimate_freq(&self) -> &[Complex<f32>] {
         &self.echo_estimate_freq
     }

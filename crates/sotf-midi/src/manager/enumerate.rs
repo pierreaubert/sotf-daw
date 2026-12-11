@@ -13,7 +13,7 @@ pub fn enumerate_input_devices() -> Result<Vec<MidiDeviceInfo>> {
             index,
             name: midi_in
                 .port_name(port)
-                .unwrap_or_else(|_| format!("Unknown Input {}", index)),
+                .unwrap_or_else(|_| format!("Unknown Input {index}")),
             device_type: MidiDeviceType::Input,
             manufacturer: None,
             is_connected: false,
@@ -32,7 +32,7 @@ pub fn enumerate_output_devices() -> Result<Vec<MidiDeviceInfo>> {
             index,
             name: midi_out
                 .port_name(port)
-                .unwrap_or_else(|_| format!("Unknown Output {}", index)),
+                .unwrap_or_else(|_| format!("Unknown Output {index}")),
             device_type: MidiDeviceType::Output,
             manufacturer: None,
             is_connected: false,

@@ -37,6 +37,7 @@ impl Default for GateData {
 }
 
 impl GateData {
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         Self {
             speech_protection: None,

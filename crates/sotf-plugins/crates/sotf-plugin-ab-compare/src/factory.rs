@@ -64,19 +64,19 @@ fn create_plugin_builtin(
     match plugin_type.to_lowercase().as_str() {
         "eq" => {
             let params: EqPluginParams = serde_json::from_value(parameters.clone())
-                .map_err(|e| format!("Invalid EQ params: {}", e))?;
-            EqPlugin::from_params(num_channels, sample_rate, params).map(|p| p.into_boxed_plugin())
+                .map_err(|e| format!("Invalid EQ params: {e}"))?;
+            EqPlugin::from_params(num_channels, sample_rate, params).map(sotf_plugin_eq::EqPlugin::into_boxed_plugin)
         }
         "gain" => {
             let params: GainPluginParams = serde_json::from_value(parameters.clone())
-                .map_err(|e| format!("Invalid Gain params: {}", e))?;
+                .map_err(|e| format!("Invalid Gain params: {e}"))?;
             let plugin = GainPlugin::from_params(num_channels, params)?;
             Ok(Box::new(ParametricPluginAdapter::new(plugin)))
         }
         "compressor" | "multiband_compressor" => {
             let mut params: MultibandCompressorPluginParams =
                 serde_json::from_value(parameters.clone())
-                    .map_err(|e| format!("Invalid Compressor params: {}", e))?;
+                    .map_err(|e| format!("Invalid Compressor params: {e}"))?;
             // Match canonical and bridge factory identity. Explicit multiband
             // selection retains the serialized topology instead.
             if plugin_type.eq_ignore_ascii_case("compressor") {
@@ -88,27 +88,27 @@ fn create_plugin_builtin(
         }
         "limiter" => {
             let params: LimiterPluginParams = serde_json::from_value(parameters.clone())
-                .map_err(|e| format!("Invalid Limiter params: {}", e))?;
+                .map_err(|e| format!("Invalid Limiter params: {e}"))?;
             let plugin = LimiterPlugin::from_params(num_channels, params);
             Ok(Box::new(ParametricInPlacePluginAdapter::new(plugin)))
         }
         "gate" => {
             let params: GatePluginParams = serde_json::from_value(parameters.clone())
-                .map_err(|e| format!("Invalid Gate params: {}", e))?;
+                .map_err(|e| format!("Invalid Gate params: {e}"))?;
             let plugin = GatePlugin::from_params(num_channels, params);
             Ok(Box::new(ParametricInPlacePluginAdapter::new(plugin)))
         }
         "delay" => {
             let params: DelayPluginParams = serde_json::from_value(parameters.clone())
-                .map_err(|e| format!("Invalid Delay params: {}", e))?;
+                .map_err(|e| format!("Invalid Delay params: {e}"))?;
             let plugin = DelayPlugin::from_params(num_channels, params)?;
             Ok(Box::new(ParametricInPlacePluginAdapter::new(plugin)))
         }
-        _ => Err(format!("Unknown plugin type: {}", plugin_type)),
+        _ => Err(format!("Unknown plugin type: {plugin_type}")),
     }
 }
 
-/// Build a DawHost from a PathConfig, optionally using an external plugin factory.
+/// Build a `DawHost` from a `PathConfig`, optionally using an external plugin factory.
 pub fn build_path_from_config<S: Into<f64>>(
     config: &PathConfig,
     num_channels: usize,
@@ -117,7 +117,7 @@ pub fn build_path_from_config<S: Into<f64>>(
     build_path_from_config_with_factory(config, num_channels, sample_rate.into(), None)
 }
 
-/// Build a DawHost from a PathConfig with an explicit factory function.
+/// Build a `DawHost` from a `PathConfig` with an explicit factory function.
 ///
 /// The returned host always produces the outer `sample_rate` clock: chain
 /// (plugin/rack) paths whose output clock differs gain an ABCompare-owned

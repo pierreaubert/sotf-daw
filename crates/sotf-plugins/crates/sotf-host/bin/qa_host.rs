@@ -195,7 +195,7 @@ fn qa_auto_gain() {
         ag.next_n(block_size);
     }
     let elapsed = start.elapsed();
-    let audio_sec = (num_blocks * block_size) as f64 / sample_rate as f64;
+    let audio_sec = (num_blocks * block_size) as f64 / f64::from(sample_rate);
     let cpu = (elapsed.as_secs_f64() / audio_sec) * 100.0;
     println!(
         "  Processed {:.1}s in {:.2}ms ({:.2}% CPU)",

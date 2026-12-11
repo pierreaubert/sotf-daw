@@ -181,7 +181,7 @@ fn plugin_graph_rejects_zero_input_channels() {
 fn plugin_graph_accepts_empty_graph() {
     let graph = PluginGraphConfig::try_new(vec![], vec![]).expect("empty graph is valid");
     assert!(graph.nodes.is_empty());
-    assert!(graph.edges.is_empty());
+    assert_eq!(graph.edges, [] as [sotf_audio::PluginGraphEdgeConfig; 0]);
     let restored: PluginGraphConfig = roundtrip(graph.clone());
     assert!(restored.validate().is_ok());
 }
@@ -593,7 +593,7 @@ fn audio_engine_state_deserializes_missing_fields_with_defaults() {
         EngineOversamplingPolicy::PluginPreferred
     );
     assert_eq!(state.network_endpoint.port, 17890);
-    assert!(state.isolated_external_plugin_worker_statuses.is_empty());
+    assert_eq!(state.isolated_external_plugin_worker_statuses, [] as [sotf_audio::IsolatedExternalPluginWorkerStatus; 0]);
 }
 
 // ---------------------------------------------------------------------------

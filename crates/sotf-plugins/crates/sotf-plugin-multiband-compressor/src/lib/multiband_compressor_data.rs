@@ -1,12 +1,13 @@
 #[derive(Debug, Clone, Default)]
 pub struct MultibandCompressorData {
-    /// Gain reduction per band and per channel (flattened: [band0_ch0, band0_ch1, ..., band1_ch0, ...])
+    /// Gain reduction per band and per channel (flattened: [`band0_ch0`, `band0_ch1`, ..., `band1_ch0`, ...])
     pub gain_reduction_db: Vec<f32>,
     pub band_levels_db: Vec<f32>,
     pub crossover_frequencies: Vec<f32>,
 }
 
 impl MultibandCompressorData {
+    #[must_use]
     pub fn new(num_bands: usize, channels: usize) -> Self {
         Self {
             gain_reduction_db: vec![0.0; num_bands * channels],

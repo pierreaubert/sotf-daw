@@ -25,7 +25,7 @@ pub fn find_virtual_device() -> Option<String> {
     let host = cpal::default_host();
     let devices: Vec<String> = host
         .output_devices()
-        .map(|devices| {
+        .map_or_default(|devices| {
             devices
                 .filter_map(|device| {
                     device
@@ -34,8 +34,7 @@ pub fn find_virtual_device() -> Option<String> {
                         .map(|description| description.name().to_string())
                 })
                 .collect()
-        })
-        .unwrap_or_default();
+        });
 
     let select = |query: &str| {
         crate::audio_device::unique_named_device(devices.iter().map(|name| (name, name)), query)

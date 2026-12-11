@@ -46,7 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     );
                                 }
                                 if call % 7 == 1 {
-                                    let gain = if (call / 7) % 2 == 0 { 0.4 } else { 1.1 };
+                                    let gain = if (call / 7).is_multiple_of(2) { 0.4 } else { 1.1 };
                                     plugin.set_parameter(
                                         "height_gain".into(),
                                         ParameterValue::Float(gain),

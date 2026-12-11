@@ -72,7 +72,7 @@ pub struct ResamplerPlugin {
     pub(super) chunk_size: usize,
     /// Output buffer (planar: one vec per channel, pre-allocated to max output size)
     pub(super) output_buffer: Vec<Vec<f32>>,
-    /// Actual output frames from last process() call
+    /// Actual output frames from last `process()` call
     pub(super) last_output_frames: usize,
     /// Residual input buffer for variable-length input support (planar, per-channel)
     pub(super) residual_input: Vec<Vec<f32>>,
@@ -82,7 +82,7 @@ pub struct ResamplerPlugin {
     pub(super) quality: ResamplerQuality,
     /// Whether dynamic ratio changes are enabled
     pub(super) dynamic_ratio: bool,
-    /// Current effective ratio (may differ from nominal when dynamic_ratio is enabled)
+    /// Current effective ratio (may differ from nominal when `dynamic_ratio` is enabled)
     pub(super) current_ratio: f64,
     /// Parameter IDs
     pub(super) param_quality: ParameterId,
@@ -110,6 +110,7 @@ impl ResamplerPlugin {
     /// ahead of hardware consumption instead of assuming the cost is spread
     /// uniformly over every sub-chunk callback. This is not a longer physical
     /// callback deadline for fixed-rate plugin-format hosts.
+    #[must_use]
     pub fn realtime_quantum_frames(&self) -> usize {
         if self.is_unity_passthrough() {
             1
@@ -241,7 +242,7 @@ impl ResamplerPlugin {
             num_channels,
             FixedAsync::Input,
         )
-        .map_err(|e| format!("Failed to create resampler: {:?}", e))?;
+        .map_err(|e| format!("Failed to create resampler: {e:?}"))?;
 
         Ok((resampler, cutoffs))
     }
@@ -267,8 +268,7 @@ impl ResamplerPlugin {
             resampler.output_frames_max(),
             self.output_buffer
                 .first()
-                .map(|v| v.len())
-                .unwrap_or(resampler.output_frames_max()),
+                .map_or(resampler.output_frames_max(), std::vec::Vec::len),
             "output_frames_max changed on quality rebuild — buffer reuse assumption violated"
         );
         // Zero residual to avoid stale data from the previous resampler.
@@ -340,7 +340,8 @@ impl ResamplerPlugin {
     ///
     /// Returns the maximum possible output frame count from rubato.
     /// This should be used for buffer allocation to ensure the buffer is always large enough.
-    /// The actual output frame count may be less and is returned by process().
+    /// The actual output frame count may be less and is returned by `process()`.
+    #[must_use]
     pub fn output_frames_for_input(&self, input_frames: usize) -> usize {
         if self.is_unity_passthrough() {
             return input_frames;
@@ -360,6 +361,7 @@ impl ResamplerPlugin {
 
     /// Frames immediately available from complete buffered input chunks.
     /// This is a scheduling estimate, not a destination-capacity bound.
+    #[must_use]
     pub fn available_output_frames(&self, input_frames: usize) -> usize {
         if self.is_unity_passthrough() {
             return input_frames;
@@ -382,8 +384,7 @@ impl ResamplerPlugin {
         } else {
             self.resampler
                 .as_ref()
-                .map(Resampler::output_frames_max)
-                .unwrap_or(0)
+                .map_or(0, Resampler::output_frames_max)
         }
     }
 
@@ -391,7 +392,8 @@ impl ResamplerPlugin {
         self.input_sample_rate == self.output_sample_rate && !self.dynamic_ratio
     }
 
-    /// Get the nominal resampling ratio (output_rate / input_rate)
+    /// Get the nominal resampling ratio (`output_rate` / `input_rate`)
+    #[must_use]
     pub fn ratio(&self) -> f64 {
         self.output_sample_rate / self.input_sample_rate
     }
@@ -400,27 +402,30 @@ impl ResamplerPlugin {
     ///
     /// Offline callers can trim this many leading frames after feeding enough
     /// zero tail to retain the complete time-aligned signal.
+    #[must_use]
     pub fn output_delay_frames(&self) -> usize {
         if self.is_unity_passthrough() {
             return 0;
         }
         self.resampler
             .as_ref()
-            .map(|resampler| resampler.output_delay())
-            .unwrap_or(self.quality.sinc_len() / 2)
+            .map_or(self.quality.sinc_len() / 2, rubato::Resampler::output_delay)
     }
 
-    /// Get the current effective resampling ratio (may differ from nominal when dynamic_ratio is used)
+    /// Get the current effective resampling ratio (may differ from nominal when `dynamic_ratio` is used)
+    #[must_use]
     pub fn current_ratio(&self) -> f64 {
         self.current_ratio
     }
 
     /// Get the current quality preset
+    #[must_use]
     pub fn quality(&self) -> ResamplerQuality {
         self.quality
     }
 
     /// Check if dynamic ratio is enabled
+    #[must_use]
     pub fn is_dynamic_ratio(&self) -> bool {
         self.dynamic_ratio
     }
@@ -703,7 +708,7 @@ impl Plugin for ResamplerPlugin {
             if !self.dynamic_ratio {
                 return Err("Cannot change ratio when dynamic_ratio is disabled".to_string());
             }
-            self.set_ratio(v as f64, true)?;
+            self.set_ratio(f64::from(v), true)?;
             return Ok(());
         } else if id == self.param_cutoff_smoothing {
             let v = value
@@ -869,13 +874,13 @@ impl Plugin for ResamplerPlugin {
             if self.residual_frames == chunk_size {
                 let input_adapter =
                     SequentialSliceOfVecs::new(&self.residual_input, self.num_channels, chunk_size)
-                        .map_err(|e| format!("Input adapter error: {:?}", e))?;
+                        .map_err(|e| format!("Input adapter error: {e:?}"))?;
                 let mut output_adapter = SequentialSliceOfVecs::new_mut(
                     &mut self.output_buffer,
                     self.num_channels,
                     max_output_frames,
                 )
-                .map_err(|e| format!("Output adapter error: {:?}", e))?;
+                .map_err(|e| format!("Output adapter error: {e:?}"))?;
 
                 let candidate = self.endpoint.after_block(
                     resampler.input_frames_next(),
@@ -885,7 +890,7 @@ impl Plugin for ResamplerPlugin {
                 )?;
                 let (consumed, output_frames) = resampler
                     .process_into_buffer(&input_adapter, &mut output_adapter, None)
-                    .map_err(|e| format!("Resampling failed: {:?}", e))?;
+                    .map_err(|e| format!("Resampling failed: {e:?}"))?;
                 debug_assert_eq!(consumed, chunk_size);
                 self.endpoint = candidate;
                 self.cutoffs.select(resampler, self.current_ratio);

@@ -29,13 +29,13 @@ pub(super) struct DynEqBand {
     pub(super) sidechain_bp_hp: Vec<Biquad>,
     /// Lowpass filter per channel (upper bound of sidechain BPF)
     pub(super) sidechain_bp_lp: Vec<Biquad>,
-    /// The actual EQ biquad per channel — held at target_gain_db (static coefficients).
+    /// The actual EQ biquad per channel — held at `target_gain_db` (static coefficients).
     /// Gain modulation is applied as a dry/wet blend, not via coefficient updates.
     pub(super) eq_filters: Vec<Biquad>,
     /// Prepared full-target non-peak coefficients (shelves and tilt). Peak
     /// bands keep the original coefficient-owning `Biquad::process` path.
     non_peak_coefficients: Option<BiquadCoefficients<f64>>,
-    /// One DynamicsCore per channel
+    /// One `DynamicsCore` per channel
     pub(super) cores: Vec<DynamicsCore>,
 }
 
@@ -56,7 +56,7 @@ impl DynEqBand {
             .map(|_| {
                 Biquad::new(
                     BiquadFilterType::Highpass,
-                    f_low as f64,
+                    f64::from(f_low),
                     sample_rate,
                     std::f64::consts::FRAC_1_SQRT_2,
                     0.0,
@@ -68,7 +68,7 @@ impl DynEqBand {
             .map(|_| {
                 Biquad::new(
                     BiquadFilterType::Lowpass,
-                    f_high as f64,
+                    f64::from(f_high),
                     sample_rate,
                     std::f64::consts::FRAC_1_SQRT_2,
                     0.0,
@@ -80,9 +80,9 @@ impl DynEqBand {
             .map(|_| {
                 Biquad::new(
                     BiquadFilterType::Peak,
-                    frequency as f64,
+                    f64::from(frequency),
                     sample_rate,
-                    q as f64,
+                    f64::from(q),
                     0.0, // starts at 0 dB (passthrough)
                 )
             })
@@ -177,17 +177,17 @@ impl DynEqBand {
         let effective = self.frequency.min(Self::max_frequency(sample_rate));
         let valid = match self.shape {
             DynEqShape::Tilt => design_tilt_coefficients(
-                effective as f64,
+                f64::from(effective),
                 sample_rate,
-                self.target_gain_db as f64,
+                f64::from(self.target_gain_db),
             )
             .is_some(),
             _ => design_shelf_coefficients(
                 self.shape,
-                effective as f64,
+                f64::from(effective),
                 sample_rate,
-                self.target_gain_db as f64,
-                self.shelf_slope as f64,
+                f64::from(self.target_gain_db),
+                f64::from(self.shelf_slope),
             )
             .is_some(),
         };
@@ -217,7 +217,7 @@ impl DynEqBand {
                 for hp in &mut self.sidechain_bp_hp {
                     *hp = Biquad::new(
                         BiquadFilterType::Highpass,
-                        f_low as f64,
+                        f64::from(f_low),
                         sample_rate,
                         std::f64::consts::FRAC_1_SQRT_2,
                         0.0,
@@ -226,7 +226,7 @@ impl DynEqBand {
                 for lp in &mut self.sidechain_bp_lp {
                     *lp = Biquad::new(
                         BiquadFilterType::Lowpass,
-                        f_high as f64,
+                        f64::from(f_high),
                         sample_rate,
                         std::f64::consts::FRAC_1_SQRT_2,
                         0.0,
@@ -237,7 +237,7 @@ impl DynEqBand {
                 for lp in &mut self.sidechain_bp_lp {
                     *lp = Biquad::new(
                         BiquadFilterType::Lowpass,
-                        frequency as f64,
+                        f64::from(frequency),
                         sample_rate,
                         std::f64::consts::FRAC_1_SQRT_2,
                         0.0,
@@ -248,7 +248,7 @@ impl DynEqBand {
                 for hp in &mut self.sidechain_bp_hp {
                     *hp = Biquad::new(
                         BiquadFilterType::Highpass,
-                        frequency as f64,
+                        f64::from(frequency),
                         sample_rate,
                         std::f64::consts::FRAC_1_SQRT_2,
                         0.0,
@@ -270,27 +270,27 @@ impl DynEqBand {
                 for eq in &mut self.eq_filters {
                     *eq = Biquad::new(
                         BiquadFilterType::Peak,
-                        frequency as f64,
+                        f64::from(frequency),
                         sample_rate,
-                        self.q as f64,
-                        self.target_gain_db as f64,
+                        f64::from(self.q),
+                        f64::from(self.target_gain_db),
                     );
                 }
             }
             DynEqShape::Tilt => {
                 self.non_peak_coefficients = design_tilt_coefficients(
-                    frequency as f64,
+                    f64::from(frequency),
                     sample_rate,
-                    self.target_gain_db as f64,
+                    f64::from(self.target_gain_db),
                 );
                 // These Biquads carry per-channel recurrence state. Tilt
                 // coefficients are supplied by process_with_coefficients.
                 for eq in &mut self.eq_filters {
                     *eq = Biquad::new(
                         BiquadFilterType::Peak,
-                        frequency as f64,
+                        f64::from(frequency),
                         sample_rate,
-                        self.q as f64,
+                        f64::from(self.q),
                         0.0,
                     );
                 }
@@ -298,19 +298,19 @@ impl DynEqBand {
             shape => {
                 self.non_peak_coefficients = design_shelf_coefficients(
                     shape,
-                    frequency as f64,
+                    f64::from(frequency),
                     sample_rate,
-                    self.target_gain_db as f64,
-                    self.shelf_slope as f64,
+                    f64::from(self.target_gain_db),
+                    f64::from(self.shelf_slope),
                 );
                 // These Biquads carry per-channel recurrence state. Shelf
                 // coefficients are supplied by process_with_coefficients.
                 for eq in &mut self.eq_filters {
                     *eq = Biquad::new(
                         BiquadFilterType::Peak,
-                        frequency as f64,
+                        f64::from(frequency),
                         sample_rate,
-                        self.q as f64,
+                        f64::from(self.q),
                         0.0,
                     );
                 }

@@ -23,7 +23,7 @@ pub struct ChannelState {
     pub dimmed: bool,
 }
 
-/// Configuration parameters for ChannelMuteSoloPlugin
+/// Configuration parameters for `ChannelMuteSoloPlugin`
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChannelMuteSoloParams {
     #[serde(default = "default_enabled")]

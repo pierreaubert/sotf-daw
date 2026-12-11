@@ -66,8 +66,7 @@ impl AbnormalityReport {
         if self.has_clipping {
             if let Some(error_db) = self.clipping_error_db {
                 println!(
-                    "  - Clipping detected (peak: {:.2} dBFS, {:.2} dB above threshold)",
-                    error_db, error_db
+                    "  - Clipping detected (peak: {error_db:.2} dBFS, {error_db:.2} dB above threshold)"
                 );
             } else {
                 println!("  - Clipping detected (values >= 1.0 or <= -1.0)");
@@ -209,10 +208,10 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
     let (mut audio_data, channels, sample_rate) = load_audio_file(&args.file)?;
     let mut num_frames = audio_data.len() / channels;
     let duration = num_frames as f32 / sample_rate as f32;
-    println!("  Channels: {}", channels);
-    println!("  Sample rate: {} Hz", sample_rate);
-    println!("  Frames: {}", num_frames);
-    println!("  Duration: {:.2}s", duration);
+    println!("  Channels: {channels}");
+    println!("  Sample rate: {sample_rate} Hz");
+    println!("  Frames: {num_frames}");
+    println!("  Duration: {duration:.2}s");
 
     // Extract 30 seconds from middle if file is long enough
     const MAX_DURATION_SEC: f32 = 30.0;
@@ -225,13 +224,12 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
         let end_sample = end_frame * channels;
 
         println!(
-            "  Extracting middle {:.1}s segment (frames {} to {} of {})...",
-            MAX_DURATION_SEC, start_frame, end_frame, num_frames
+            "  Extracting middle {MAX_DURATION_SEC:.1}s segment (frames {start_frame} to {end_frame} of {num_frames})..."
         );
 
         audio_data = audio_data[start_sample..end_sample].to_vec();
         num_frames = audio_data.len() / channels;
-        println!("  Using {} frames for fuzzing\n", num_frames);
+        println!("  Using {num_frames} frames for fuzzing\n");
     } else {
         println!();
     }
@@ -263,8 +261,7 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
         && channels != 2
     {
         return Err(format!(
-            "Upmixer requires stereo (2-channel) input, but the file has {} channels",
-            channels
+            "Upmixer requires stereo (2-channel) input, but the file has {channels} channels"
         ));
     }
 
@@ -274,7 +271,7 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
 
     let mut audio_versions = Vec::new();
     for &target_rate in &TARGET_RATES {
-        println!("  Resampling to {} Hz...", target_rate);
+        println!("  Resampling to {target_rate} Hz...");
         let resampled = resample_audio(&audio_data, channels, sample_rate, target_rate);
         audio_versions.push((target_rate, Arc::new(resampled)));
     }
@@ -288,7 +285,7 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
             .unwrap()
             .as_secs()
     });
-    println!("Seed: {}", base_seed);
+    println!("Seed: {base_seed}");
 
     // Progress counter for parallel execution
     let progress = AtomicUsize::new(0);
@@ -327,7 +324,7 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
             let fuzzer = match get_fuzzer(&args.plugin, *test_sample_rate) {
                 Ok(f) => f,
                 Err(e) => {
-                    eprintln!("\nError creating fuzzer: {}", e);
+                    eprintln!("\nError creating fuzzer: {e}");
                     setup_failures.fetch_add(1, Ordering::Relaxed);
                     return None;
                 }
@@ -339,7 +336,7 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
             // Build host and add plugin
             let mut host = DawHost::new(channels, *test_sample_rate);
             if let Err(e) = host.add_plugin(plugin) {
-                eprintln!("\nError adding plugin: {}", e);
+                eprintln!("\nError adding plugin: {e}");
                 setup_failures.fetch_add(1, Ordering::Relaxed);
                 return None;
             }
@@ -364,7 +361,7 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
                     let output_slice = &mut output_worker
                         [pos * output_channels..(pos + frames_to_process) * output_channels];
                     if let Err(e) = host_worker.process(input_slice, output_slice) {
-                        eprintln!("\nError processing audio: {}", e);
+                        eprintln!("\nError processing audio: {e}");
                         return;
                     }
                     pos += frames_to_process;
@@ -372,30 +369,27 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
                 let _ = tx.send(output_worker);
             });
 
-            let mut output = match rx.recv_timeout(std::time::Duration::from_secs(15)) {
-                Ok(out) => out,
-                Err(_) => {
-                    let mut param_desc = format!("{} @{}Hz", params_desc, test_sample_rate);
-                    param_desc.push_str(" [TIMEOUT]");
-                    let report = detect_abnormalities(
-                        &[],
-                        i,
-                        param_desc,
-                        args.max_value,
-                        args.max_dc_offset,
-                        true,
-                    );
+            let mut output = if let Ok(out) = rx.recv_timeout(std::time::Duration::from_secs(15)) { out } else {
+                let mut param_desc = format!("{params_desc} @{test_sample_rate}Hz");
+                param_desc.push_str(" [TIMEOUT]");
+                let report = detect_abnormalities(
+                    &[],
+                    i,
+                    param_desc,
+                    args.max_value,
+                    args.max_dc_offset,
+                    true,
+                );
 
-                    // Print immediately when found
-                    let stdout = std::io::stdout();
-                    let mut handle = stdout.lock();
-                    writeln!(handle, "\n[ISSUE FOUND] Iteration {}", report.iteration).ok();
-                    writeln!(handle, "  Parameters: {}", report.parameters).ok();
-                    writeln!(handle, "  - Processing TIMEOUT (possible infinite loop)").ok();
-                    drop(handle);
+                // Print immediately when found
+                let stdout = std::io::stdout();
+                let mut handle = stdout.lock();
+                writeln!(handle, "\n[ISSUE FOUND] Iteration {}", report.iteration).ok();
+                writeln!(handle, "  Parameters: {}", report.parameters).ok();
+                writeln!(handle, "  - Processing TIMEOUT (possible infinite loop)").ok();
+                drop(handle);
 
-                    return Some(report);
-                }
+                return Some(report);
             };
 
             // Apply gain compensation to isolate numerical issues from gain changes
@@ -403,9 +397,9 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
             let gain_compensation_db = normalize_output(&mut output);
 
             // Build parameter description with all details for debugging
-            let mut param_desc = format!("{} @{}Hz", params_desc, test_sample_rate);
+            let mut param_desc = format!("{params_desc} @{test_sample_rate}Hz");
             if gain_compensation_db > 0.1 {
-                param_desc.push_str(&format!(" (normalized -{:.1}dB)", gain_compensation_db));
+                param_desc.push_str(&format!(" (normalized -{gain_compensation_db:.1}dB)"));
             }
             let report = detect_abnormalities(
                 &output,
@@ -446,8 +440,7 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
                     if let Some(error_db) = report.clipping_error_db {
                         writeln!(
                             handle,
-                            "  - Clipping detected (peak: {:.2} dBFS, {:.2} dB above threshold)",
-                            error_db, error_db
+                            "  - Clipping detected (peak: {error_db:.2} dBFS, {error_db:.2} dB above threshold)"
                         )
                         .ok();
                     } else {
@@ -480,7 +473,7 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
     println!("Total iterations: {}", args.iterations);
     println!("Issues found: {}", issues_found.len());
     let setup_failures = setup_failures.load(Ordering::Relaxed);
-    println!("Setup failures: {}", setup_failures);
+    println!("Setup failures: {setup_failures}");
 
     if !issues_found.is_empty() {
         println!("\nBreakdown of issues:");
@@ -494,28 +487,28 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
         let timeout_count = issues_found.iter().filter(|r| r.has_timeout).count();
 
         if timeout_count > 0 {
-            println!("  - Timeouts (deadlocks): {}", timeout_count);
+            println!("  - Timeouts (deadlocks): {timeout_count}");
         }
         if nan_count > 0 {
-            println!("  - NaN values: {}", nan_count);
+            println!("  - NaN values: {nan_count}");
         }
         if inf_count > 0 {
-            println!("  - Inf values: {}", inf_count);
+            println!("  - Inf values: {inf_count}");
         }
         if extreme_count > 0 {
-            println!("  - Extreme values: {}", extreme_count);
+            println!("  - Extreme values: {extreme_count}");
         }
         if dc_count > 0 {
-            println!("  - DC offset: {}", dc_count);
+            println!("  - DC offset: {dc_count}");
         }
         if clip_count > 0 {
-            println!("  - Clipping: {}", clip_count);
+            println!("  - Clipping: {clip_count}");
         }
         if denormal_count > 0 {
-            println!("  - Denormals: {}", denormal_count);
+            println!("  - Denormals: {denormal_count}");
         }
         if silent_count > 0 {
-            println!("  - Silent output: {}", silent_count);
+            println!("  - Silent output: {silent_count}");
         }
     } else if setup_failures == 0 {
         println!("\nNo issues detected. Plugin appears stable.");

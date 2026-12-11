@@ -6,9 +6,9 @@ use gpui::*;
 pub trait ParamSectionStyle {
     /// Apply base param section styling (rounded, background, border) without padding
     fn param_section_base(self, theme: &PluginViewTheme) -> Self;
-    /// Apply param section styling with standard p_3 padding
+    /// Apply param section styling with standard `p_3` padding
     fn param_section_style(self, theme: &PluginViewTheme) -> Self;
-    /// Apply param section styling with larger p_4 padding
+    /// Apply param section styling with larger `p_4` padding
     fn param_section_style_lg(self, theme: &PluginViewTheme) -> Self;
 }
 

@@ -74,6 +74,7 @@ impl<Output> std::fmt::Debug for InferenceReader<Output> {
 
 impl<Output> InferenceReader<Output> {
     /// Returns whether the worker is alive and has not begun shutdown.
+    #[must_use]
     pub fn worker_alive(&self) -> bool {
         self.shared.alive.load(Ordering::Acquire) && !self.shared.shutdown.load(Ordering::Acquire)
     }

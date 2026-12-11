@@ -1,7 +1,7 @@
 //! Stress Tests for Audio Engine
 //!
 //! Tests that stress the audio engine under heavy load and edge cases.
-//! All tests require BlackHole virtual audio device to avoid playing sound on real devices.
+//! All tests require `BlackHole` virtual audio device to avoid playing sound on real devices.
 
 mod common;
 

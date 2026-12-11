@@ -26,11 +26,11 @@ fn diffuse(time: f64, position: f64) -> f64 {
     // a linear array. Each plane wave has distinct deterministic excitation.
     (0..7)
         .map(|ray| {
-            let cosine = (2.0 * ray as f64 + 1.0) / 7.0 - 1.0;
+            let cosine = (2.0 * f64::from(ray) + 1.0) / 7.0 - 1.0;
             let t = time - position * cosine / 343.0;
-            let f = 311.0 + ray as f64 * 271.0;
-            ((std::f64::consts::TAU * f * t + ray as f64 * 0.39).sin()
-                + (std::f64::consts::TAU * (f + 113.0) * t + ray as f64 * 0.93).cos())
+            let f = 311.0 + f64::from(ray) * 271.0;
+            ((std::f64::consts::TAU * f * t + f64::from(ray) * 0.39).sin()
+                + (std::f64::consts::TAU * (f + 113.0) * t + f64::from(ray) * 0.93).cos())
                 * 0.025
         })
         .sum()
@@ -42,7 +42,7 @@ fn fixture(rate: u32, mics: usize, scene: Scene) -> (Vec<f32>, Vec<f32>, Vec<f32
     let mut target = vec![0.0; frames];
     let mut uniform = vec![0.0; frames];
     for n in 0..frames {
-        let t = n as f64 / rate as f64;
+        let t = n as f64 / f64::from(rate);
         let angle = if matches!(scene, Scene::Motion | Scene::Mixed | Scene::NoiseThenTarget) {
             3.0 * (std::f64::consts::TAU * 0.5 * t).sin()
         } else {
@@ -57,7 +57,7 @@ fn fixture(rate: u32, mics: usize, scene: Scene) -> (Vec<f32>, Vec<f32>, Vec<f32
             );
             let position = x + if faulty { sign * 0.001 } else { 0.0 };
             let time = t - if faulty {
-                sign * 0.05 / rate as f64
+                sign * 0.05 / f64::from(rate)
             } else {
                 0.0
             };

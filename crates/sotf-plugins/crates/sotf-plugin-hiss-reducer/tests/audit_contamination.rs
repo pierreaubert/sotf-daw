@@ -14,7 +14,7 @@ fn noise(frames: usize, mut seed: u32) -> Vec<f32> {
     (0..frames)
         .map(|_| {
             seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-            (0.003 * (seed as f64 / u32::MAX as f64 * 2.0 - 1.0)) as f32
+            (0.003 * (f64::from(seed) / f64::from(u32::MAX) * 2.0 - 1.0)) as f32
         })
         .collect()
 }
@@ -89,7 +89,7 @@ fn spectral_reference(input: &[f32], bin: usize) -> f64 {
         total += re * re + im * im;
         windows += 1;
     }
-    total / windows as f64
+    total / f64::from(windows)
 }
 
 fn attenuation(input: &[f32], output: &[f32], delay: usize, high: bool) -> f64 {

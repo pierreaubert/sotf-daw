@@ -39,8 +39,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config_file = PathBuf::from(&args[2]);
 
     println!("=== Config Watcher Demo ===");
-    println!("Audio file: {}", audio_file);
-    println!("Config file: {:?}", config_file);
+    println!("Audio file: {audio_file}");
+    println!("Config file: {config_file:?}");
     println!("Process ID: {}", std::process::id());
     println!();
 
@@ -66,9 +66,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let engine = AudioEngine::new(config)?;
 
     // Play the file
-    println!("Playing: {}", audio_file);
+    println!("Playing: {audio_file}");
     println!();
-    println!("Try editing {:?} to trigger a hot-reload!", config_file);
+    println!("Try editing {config_file:?} to trigger a hot-reload!");
     println!("Or send SIGHUP: kill -HUP {}", std::process::id());
     println!("Send SIGTERM or Ctrl-C to shutdown");
     println!();

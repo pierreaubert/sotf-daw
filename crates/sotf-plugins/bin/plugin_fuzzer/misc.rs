@@ -50,7 +50,7 @@ pub(super) fn normalize_output(output: &mut [f32]) -> f32 {
 }
 
 pub(super) fn load_audio_file(path: &PathBuf) -> Result<(Vec<f32>, usize, u32), String> {
-    let file = File::open(path).map_err(|e| format!("Failed to open file: {}", e))?;
+    let file = File::open(path).map_err(|e| format!("Failed to open file: {e}"))?;
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
 
     let mut hint = Hint::new();
@@ -70,7 +70,7 @@ pub(super) fn load_audio_file(path: &PathBuf) -> Result<(Vec<f32>, usize, u32), 
 
     let mut format = probe
         .probe(&hint, mss, format_opts, metadata_opts)
-        .map_err(|e| format!("Failed to probe file: {}", e))?;
+        .map_err(|e| format!("Failed to probe file: {e}"))?;
 
     let track = format
         .default_track(TrackType::Audio)
@@ -90,7 +90,7 @@ pub(super) fn load_audio_file(path: &PathBuf) -> Result<(Vec<f32>, usize, u32), 
 
     let mut decoder = codecs
         .make_audio_decoder(&codec_params, &decoder_opts)
-        .map_err(|e| format!("Failed to create decoder: {}", e))?;
+        .map_err(|e| format!("Failed to create decoder: {e}"))?;
 
     let channels_info = codec_params.channels.as_ref().ok_or("No channel info")?;
     let channels = channels_info.count();
@@ -104,7 +104,7 @@ pub(super) fn load_audio_file(path: &PathBuf) -> Result<(Vec<f32>, usize, u32), 
             Ok(None) => break,
             Err(SymphoniaError::IoError(_)) => break,
             Err(SymphoniaError::ResetRequired) => break,
-            Err(e) => return Err(format!("Failed to read packet: {}", e)),
+            Err(e) => return Err(format!("Failed to read packet: {e}")),
         };
 
         if packet.track_id != track_id {
@@ -127,7 +127,7 @@ pub(super) fn load_audio_file(path: &PathBuf) -> Result<(Vec<f32>, usize, u32), 
                         for frame in 0..duration {
                             for ch in 0..channels_count {
                                 audio_data.push(
-                                    buf.plane(ch).expect("decoded channel")[frame] as f32 / 128.0
+                                    f32::from(buf.plane(ch).expect("decoded channel")[frame]) / 128.0
                                         - 1.0,
                                 );
                             }
@@ -137,7 +137,7 @@ pub(super) fn load_audio_file(path: &PathBuf) -> Result<(Vec<f32>, usize, u32), 
                         for frame in 0..duration {
                             for ch in 0..channels_count {
                                 audio_data.push(
-                                    buf.plane(ch).expect("decoded channel")[frame] as f32 / 32768.0
+                                    f32::from(buf.plane(ch).expect("decoded channel")[frame]) / 32768.0
                                         - 1.0,
                                 );
                             }
@@ -169,7 +169,7 @@ pub(super) fn load_audio_file(path: &PathBuf) -> Result<(Vec<f32>, usize, u32), 
                         for frame in 0..duration {
                             for ch in 0..channels_count {
                                 audio_data.push(
-                                    buf.plane(ch).expect("decoded channel")[frame] as f32 / 128.0,
+                                    f32::from(buf.plane(ch).expect("decoded channel")[frame]) / 128.0,
                                 );
                             }
                         }
@@ -178,7 +178,7 @@ pub(super) fn load_audio_file(path: &PathBuf) -> Result<(Vec<f32>, usize, u32), 
                         for frame in 0..duration {
                             for ch in 0..channels_count {
                                 audio_data.push(
-                                    buf.plane(ch).expect("decoded channel")[frame] as f32 / 32768.0,
+                                    f32::from(buf.plane(ch).expect("decoded channel")[frame]) / 32768.0,
                                 );
                             }
                         }
@@ -233,7 +233,7 @@ pub(super) fn resample_audio(
     }
 
     let num_frames = audio_data.len() / channels;
-    let ratio = to_rate as f64 / from_rate as f64;
+    let ratio = f64::from(to_rate) / f64::from(from_rate);
     let new_num_frames = (num_frames as f64 * ratio).ceil() as usize;
     let mut resampled = vec![0.0f32; new_num_frames * channels];
 

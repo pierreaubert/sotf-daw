@@ -8,9 +8,9 @@
 //! which contradicts a color stage, and the remaining three are monitoring or
 //! detector-topology details that stay at core defaults.
 //!
-//! Param indices: 0=threshold, 1=release, 2=lookahead, 3=soft, 4=true_peak,
-//! 5=mix, 6=analog_model, 7=analog_drive, 8=analog_color, 9=analog_character,
-//! 10=analog_trim.
+//! Param indices: 0=threshold, 1=release, 2=lookahead, 3=soft, `4=true_peak`,
+//! 5=mix, `6=analog_model`, `7=analog_drive`, `8=analog_color`, `9=analog_character`,
+//! `10=analog_trim`.
 //!
 //! The threshold ceiling is a final emitted-output promise at fully wet mix:
 //! the plugin clamps emitted samples to the threshold after color and trim.
@@ -214,7 +214,8 @@ pub const CORE_KEYS: &[&str] = &[
     "mix",
 ];
 
-/// Resolve a model display string (or snake_case/lowercase alias) to its id.
+/// Resolve a model display string (or `snake_case/lowercase` alias) to its id.
+#[must_use]
 pub fn model_id_for_name(name: &str) -> Option<u32> {
     MODEL_NAMES
         .iter()
@@ -234,17 +235,17 @@ impl PluginParamDef for AnalogLimiterPluginParams {
 
     fn param_value(&self, index: usize) -> Option<f64> {
         match index {
-            0 => Some(self.threshold as f64),
-            1 => Some(self.release as f64),
-            2 => Some(self.lookahead as f64),
+            0 => Some(f64::from(self.threshold)),
+            1 => Some(f64::from(self.release)),
+            2 => Some(f64::from(self.lookahead)),
             3 => Some(if self.soft { 1.0 } else { 0.0 }),
             4 => Some(if self.true_peak { 1.0 } else { 0.0 }),
-            5 => Some(self.mix as f64),
-            6 => model_id_for_name(&self.analog_model).map(|id| id as f64),
-            7 => Some(self.analog_drive as f64),
-            8 => Some(self.analog_color as f64),
-            9 => Some(self.analog_character as f64),
-            10 => Some(self.analog_trim as f64),
+            5 => Some(f64::from(self.mix)),
+            6 => model_id_for_name(&self.analog_model).map(f64::from),
+            7 => Some(f64::from(self.analog_drive)),
+            8 => Some(f64::from(self.analog_color)),
+            9 => Some(f64::from(self.analog_character)),
+            10 => Some(f64::from(self.analog_trim)),
             _ => None,
         }
     }
@@ -286,7 +287,7 @@ mod tests {
             let expected = match spec.param_type {
                 ParamType::Float { default, .. } => default,
                 ParamType::Int { default, .. } => default as f64,
-                ParamType::Bool { default, .. } => default as u8 as f64,
+                ParamType::Bool { default, .. } => f64::from(u8::from(default)),
                 ParamType::Choice { default_index, .. } => default_index as f64,
                 ParamType::FilePath => unreachable!(),
             };

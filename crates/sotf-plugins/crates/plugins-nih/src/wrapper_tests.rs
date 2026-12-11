@@ -148,14 +148,14 @@ fn check_routing<P: Plugin + ClapPlugin + TestProcess>(
         // SAFETY: all slices have `frames` samples and live through the callback.
         unsafe {
             buffer.set_slices(frames, |slices| {
-                slices.extend(main.iter_mut().map(Vec::as_mut_slice))
+                slices.extend(main.iter_mut().map(Vec::as_mut_slice));
             });
         }
         let mut aux_buffer = Buffer::default();
         // SAFETY: auxiliary storage is distinct and lives through the callback.
         unsafe {
             aux_buffer.set_slices(frames, |slices| {
-                slices.extend(aux_data.iter_mut().map(Vec::as_mut_slice))
+                slices.extend(aux_data.iter_mut().map(Vec::as_mut_slice));
             });
         }
         let mut aux_input = if inputs > main_inputs {
@@ -254,7 +254,7 @@ fn native_upmixer_surround_layouts_preserve_each_host_bed_channel() {
                 // SAFETY: each vector owns a distinct channel for this callback.
                 unsafe {
                     buffer.set_slices(frames, |slices| {
-                        slices.extend(channels.iter_mut().map(Vec::as_mut_slice))
+                        slices.extend(channels.iter_mut().map(Vec::as_mut_slice));
                     });
                 }
                 let mut aux = AuxiliaryBuffers {
@@ -351,7 +351,7 @@ fn ambisonics_default_waveform_bytes() -> Vec<u8> {
     // SAFETY: every channel owns FRAMES samples for the full callback.
     unsafe {
         buffer.set_slices(FRAMES, |slices| {
-            slices.extend(channels.iter_mut().map(Vec::as_mut_slice))
+            slices.extend(channels.iter_mut().map(Vec::as_mut_slice));
         });
     }
     let mut auxiliary = AuxiliaryBuffers {
@@ -595,7 +595,7 @@ fn saturation_restores_all_modes_and_oversampling_with_actual_host_latency() {
         fn plugin_api(&self) -> PluginApi {
             PluginApi::Clap
         }
-        fn execute(&self, _: ()) {}
+        fn execute(&self, (): ()) {}
         fn set_latency_samples(&self, value: u32) {
             self.0.set(value);
         }
@@ -657,7 +657,7 @@ fn saturation_callback_reads_and_updates_continuous_controls_without_allocating(
     // SAFETY: disjoint channel slices have 257 samples and outlive the callback.
     unsafe {
         buffer.set_slices(257, |slices| {
-            slices.extend(samples.iter_mut().map(Vec::as_mut_slice))
+            slices.extend(samples.iter_mut().map(Vec::as_mut_slice));
         });
     }
     let mut auxiliary = AuxiliaryBuffers {
@@ -721,7 +721,7 @@ fn oversampled_native_callbacks_fit_small_and_large_negotiated_buffers() {
             // SAFETY: disjoint channel slices have max_frames samples and outlive processing.
             unsafe {
                 buffer.set_slices(max_frames, |slices| {
-                    slices.extend(samples.iter_mut().map(Vec::as_mut_slice))
+                    slices.extend(samples.iter_mut().map(Vec::as_mut_slice));
                 });
             }
             let mut auxiliary = AuxiliaryBuffers {
@@ -753,7 +753,7 @@ fn limiter_restored_lookahead_and_isp_report_actual_latency() {
         fn plugin_api(&self) -> PluginApi {
             PluginApi::Clap
         }
-        fn execute(&self, _: ()) {}
+        fn execute(&self, (): ()) {}
         fn set_latency_samples(&self, value: u32) {
             self.0.set(value);
         }
@@ -857,7 +857,7 @@ fn structural_restore_while_active_requires_reactivation_without_realtime_alloca
     // SAFETY: both disjoint channel slices have 17 samples and outlive processing.
     unsafe {
         buffer.set_slices(17, |slices| {
-            slices.extend(samples.iter_mut().map(Vec::as_mut_slice))
+            slices.extend(samples.iter_mut().map(Vec::as_mut_slice));
         });
     }
     let mut auxiliary = AuxiliaryBuffers {
@@ -909,7 +909,7 @@ fn analog_limiter_model_restore_requires_reactivation_without_realtime_allocatio
     // SAFETY: both disjoint channel slices have 17 samples and outlive processing.
     unsafe {
         buffer.set_slices(17, |slices| {
-            slices.extend(samples.iter_mut().map(Vec::as_mut_slice))
+            slices.extend(samples.iter_mut().map(Vec::as_mut_slice));
         });
     }
     let mut auxiliary = AuxiliaryBuffers {
@@ -1042,7 +1042,7 @@ fn gate_modes_restore_through_native_activation_with_independent_gain_caps() {
             params: restored_params(
                 "Gate",
                 &[
-                    ("mode", mode as f64),
+                    ("mode", f64::from(mode)),
                     ("max_boost_db", 6.0),
                     ("range_db", 6.0),
                     ("threshold", -30.0),
@@ -1068,7 +1068,7 @@ fn gate_modes_restore_through_native_activation_with_independent_gain_caps() {
         // SAFETY: Both disjoint channel slices have 257 samples and outlive processing.
         unsafe {
             buffer.set_slices(257, |slices| {
-                slices.extend(samples.iter_mut().map(Vec::as_mut_slice))
+                slices.extend(samples.iter_mut().map(Vec::as_mut_slice));
             });
         }
         let mut auxiliary = AuxiliaryBuffers {
@@ -1114,7 +1114,7 @@ fn gate_stereo_only_layout_defers_external_key_state() {
     let layout = GateModeWrapper::AUDIO_IO_LAYOUTS[0];
     assert_eq!(layout.main_input_channels.unwrap().get(), 2);
     assert_eq!(layout.main_output_channels.unwrap().get(), 2);
-    assert!(layout.aux_input_ports.is_empty());
+    assert_eq!(layout.aux_input_ports, []);
     let mut wrapper = GateModeWrapper {
         params: restored_params("Gate", &[("mode", 2.0), ("sidechain_external", 1.0)]),
         ..Default::default()
@@ -1215,7 +1215,7 @@ fn ambisonics_native_metadata_covers_truthful_layouts_and_role_maps() {
                 Some(expected_name.as_str()),
                 "VST3 slot {target} must carry its canonical DSP name"
             );
-            assert!(layout.aux_input_ports.is_empty());
+            assert_eq!(layout.aux_input_ports, []);
             assert_eq!(
                 <AmbisonicsWrapper as Vst3Plugin>::vst3_bus_arrangement(index, true, 0),
                 Some(expected_input_mask),
@@ -1407,7 +1407,7 @@ fn ambisonics_vst3_and_clap_process_selected_full_input_vectors() {
             // SAFETY: the host channel slices are disjoint and remain live through process().
             unsafe {
                 buffer.set_slices(FRAMES, |slices| {
-                    slices.extend(host_channels.iter_mut().map(Vec::as_mut_slice))
+                    slices.extend(host_channels.iter_mut().map(Vec::as_mut_slice));
                 });
             }
             let mut auxiliary = AuxiliaryBuffers {
@@ -1538,7 +1538,7 @@ fn bandsplit_clap_layouts_route_all_selected_band_major_channels() {
             // SAFETY: each output bus channel owns a disjoint slice for the callback.
             unsafe {
                 buffer.set_slices(frames, |slices| {
-                    slices.extend(channels.iter_mut().map(Vec::as_mut_slice))
+                    slices.extend(channels.iter_mut().map(Vec::as_mut_slice));
                 });
             }
             let mut auxiliary = AuxiliaryBuffers {
@@ -1857,7 +1857,7 @@ fn check_custom_wrapper_process(
     // SAFETY: the host channel slices are disjoint and remain live through process().
     unsafe {
         buffer.set_slices(FRAMES, |slices| {
-            slices.extend(host_channels.iter_mut().map(Vec::as_mut_slice))
+            slices.extend(host_channels.iter_mut().map(Vec::as_mut_slice));
         });
     }
     let mut auxiliary = AuxiliaryBuffers {
@@ -2148,7 +2148,7 @@ mod upmixer_latency_tests {
         fn plugin_api(&self) -> PluginApi {
             self.api
         }
-        fn execute(&self, _: ()) {}
+        fn execute(&self, (): ()) {}
         fn set_latency_samples(&self, samples: u32) {
             self.latency.set(samples);
             self.notifications.set(self.notifications.get() + 1);
@@ -2235,7 +2235,7 @@ mod upmixer_latency_tests {
         // through the synchronous callback; the buffer is dropped before its backing vectors.
         unsafe {
             buffer.set_slices(17, |slices| {
-                slices.extend(audio.iter_mut().map(Vec::as_mut_slice))
+                slices.extend(audio.iter_mut().map(Vec::as_mut_slice));
             });
         }
         let mut aux = AuxiliaryBuffers {

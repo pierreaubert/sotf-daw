@@ -204,7 +204,7 @@ fn immediate_bypass_is_exact_and_reentry_has_no_stale_history() {
                 plugin
                     .process_in_place(&mut bypass, &ProcessContext::new(rate, 1))
                     .unwrap();
-                assert!(bypass == [0.2, -0.1]);
+                assert_eq!(bypass, [0.2, -0.1]);
                 largest_jump = largest_jump
                     .max((bypass[0] - previous[0]).abs())
                     .max((bypass[1] - previous[1]).abs());

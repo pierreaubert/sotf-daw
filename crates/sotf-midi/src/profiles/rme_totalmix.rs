@@ -1,8 +1,8 @@
-//! RME UFX+ / TotalMix FX MIDI control profile
+//! RME UFX+ / `TotalMix` FX MIDI control profile
 //!
-//! Provides comprehensive control over RME TotalMix FX via MIDI.
+//! Provides comprehensive control over RME `TotalMix` FX via MIDI.
 //!
-//! TotalMix uses a matrix layout with 3 rows:
+//! `TotalMix` uses a matrix layout with 3 rows:
 //! - Top row: Input channels
 //! - Middle row: Playback channels
 //! - Bottom row: Output channels
@@ -38,7 +38,7 @@ use crate::error::{MidiError, Result};
 use crate::manager::MidiManager;
 use crate::message::MidiMessage;
 
-/// TotalMix row selection
+/// `TotalMix` row selection
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TotalMixRow {
     /// Input channels (top row)
@@ -51,6 +51,7 @@ pub enum TotalMixRow {
 
 impl TotalMixRow {
     /// Get the base MIDI channel for this row
+    #[must_use]
     pub fn base_channel(&self) -> u8 {
         match self {
             TotalMixRow::Input => 0,    // Channels 1-4 (MIDI 0-3)
@@ -60,7 +61,7 @@ impl TotalMixRow {
     }
 }
 
-/// RME TotalMix FX profile
+/// RME `TotalMix` FX profile
 pub struct RMETotalMixProfile;
 
 impl RMETotalMixProfile {
@@ -73,7 +74,7 @@ impl RMETotalMixProfile {
     pub const MAIN_VOLUME_CC: u8 = 7;
     pub const MAIN_VOLUME_CHANNEL: u8 = 0;
 
-    /// Mackie-flavored note/CC bases. TotalMix speaks its own dialect on
+    /// Mackie-flavored note/CC bases. `TotalMix` speaks its own dialect on
     /// its bank channels (notably SELECT starts at 0, unlike canonical
     /// MCU), so these stay pinned here rather than tracking the surfaces
     /// module's canonical map.
@@ -82,7 +83,8 @@ impl RMETotalMixProfile {
     pub const MACKIE_SELECT_NOTE_START: u8 = 0;
     pub const MACKIE_PAN_CC_START: u8 = 16;
 
-    /// Create a device profile for RME TotalMix FX
+    /// Create a device profile for RME `TotalMix` FX
+    #[must_use]
     pub fn create_profile() -> DeviceProfile {
         let mut profile = DeviceProfile::new("RME UFX+ TotalMix FX".to_string());
         profile.description = Some("Complete MIDI control for RME TotalMix FX".to_string());
@@ -107,8 +109,9 @@ impl RMETotalMixProfile {
     /// Calculate MIDI channel for a specific bank within a row
     ///
     /// # Arguments
-    /// * `row` - The TotalMix row (Input/Playback/Output)
+    /// * `row` - The `TotalMix` row (Input/Playback/Output)
     /// * `bank` - Bank number (0-3, each bank has 16 faders)
+    #[must_use]
     pub fn channel_for_bank(row: TotalMixRow, bank: u8) -> u8 {
         debug_assert!(bank <= 3, "TotalMix bank must be 0-3, got {bank}");
         row.base_channel() + bank.min(3)
@@ -118,6 +121,7 @@ impl RMETotalMixProfile {
     ///
     /// # Arguments
     /// * `fader_index` - Fader index within the bank (0-15)
+    #[must_use]
     pub fn cc_for_fader(fader_index: u8) -> u8 {
         debug_assert!(
             fader_index < Self::FADERS_PER_BANK,
@@ -126,32 +130,34 @@ impl RMETotalMixProfile {
         Self::FADER_CC_START + fader_index.min(15)
     }
 
-    /// Convert a global fader index to (bank, fader_in_bank)
+    /// Convert a global fader index to (bank, `fader_in_bank`)
     ///
     /// # Arguments
     /// * `global_index` - Global fader index (0-63)
     ///
     /// # Returns
-    /// (bank_number, fader_index_in_bank)
+    /// (`bank_number`, `fader_index_in_bank`)
+    #[must_use]
     pub fn fader_to_bank(global_index: u8) -> (u8, u8) {
         let bank = global_index / Self::FADERS_PER_BANK;
         let fader = global_index % Self::FADERS_PER_BANK;
         (bank, fader)
     }
 
-    /// Build a Mackie Control momentary button press (NoteOn then NoteOff).
+    /// Build a Mackie Control momentary button press (`NoteOn` then `NoteOff`).
+    #[must_use]
     pub fn mackie_button_press(channel: u8, note: u8) -> [MidiMessage; 2] {
         crate::surfaces::mackie::button_press(channel, note)
     }
 }
 
-/// High-level control interface for TotalMix FX
+/// High-level control interface for `TotalMix` FX
 pub struct TotalMixControl<'a> {
     manager: &'a mut MidiManager,
 }
 
 impl<'a> TotalMixControl<'a> {
-    /// Create a new TotalMix control interface
+    /// Create a new `TotalMix` control interface
     pub fn new(manager: &'a mut MidiManager) -> Result<Self> {
         Ok(Self { manager })
     }
@@ -167,8 +173,7 @@ impl<'a> TotalMixControl<'a> {
         validate_bank(bank)?;
         if fader > 15 {
             return Err(MidiError::InvalidMessage(format!(
-                "Fader must be 0-15, got {}",
-                fader
+                "Fader must be 0-15, got {fader}"
             )));
         }
 
@@ -191,8 +196,7 @@ impl<'a> TotalMixControl<'a> {
     pub fn set_fader_global(&self, row: TotalMixRow, global_index: u8, value: u8) -> Result<()> {
         if global_index > 63 {
             return Err(MidiError::InvalidMessage(format!(
-                "Global index must be 0-63, got {}",
-                global_index
+                "Global index must be 0-63, got {global_index}"
             )));
         }
 
@@ -278,7 +282,7 @@ impl<'a> TotalMixControl<'a> {
         })
     }
 
-    /// Recall a TotalMix snapshot
+    /// Recall a `TotalMix` snapshot
     ///
     /// # Arguments
     /// * `snapshot` - Snapshot number (0-127)
@@ -311,8 +315,7 @@ impl<'a> TotalMixControl<'a> {
 fn validate_bank(bank: u8) -> Result<()> {
     if bank > 3 {
         return Err(MidiError::InvalidMessage(format!(
-            "Bank must be 0-3, got {}",
-            bank
+            "Bank must be 0-3, got {bank}"
         )));
     }
     Ok(())
@@ -321,8 +324,7 @@ fn validate_bank(bank: u8) -> Result<()> {
 fn validate_mackie_channel(channel: u8) -> Result<()> {
     if channel > 7 {
         return Err(MidiError::InvalidMessage(format!(
-            "Mackie channel must be 0-7, got {}",
-            channel
+            "Mackie channel must be 0-7, got {channel}"
         )));
     }
     Ok(())

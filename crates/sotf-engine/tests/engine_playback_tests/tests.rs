@@ -110,7 +110,7 @@ fn test_playback_volume_commands() {
 
     for &vol in &volumes {
         let result = playback.send_command(PlaybackCommand::SetVolume(vol));
-        assert!(result.is_ok(), "Failed to set volume to {}", vol);
+        assert!(result.is_ok(), "Failed to set volume to {vol}");
     }
 }
 
@@ -353,7 +353,7 @@ fn receives_frames_transport_proof() {
     );
 }
 
-/// Note: This test is skipped when using virtual audio devices like BlackHole
+/// Note: This test is skipped when using virtual audio devices like `BlackHole`
 /// because virtual devices don't have real-time timing constraints and may not
 /// trigger underrun events the same way real hardware does.
 #[test]
@@ -389,7 +389,7 @@ fn test_playback_detects_underrun() {
         .iter()
         .find(|e| matches!(e, ThreadEvent::ProcessingError(_)))
     {
-        panic!("Audio thread error during test: {}", e);
+        panic!("Audio thread error during test: {e}");
     }
 
     let underruns = events
@@ -651,9 +651,7 @@ fn test_playback_different_sample_rates() {
                         || e.contains("device")
                         || e.contains("rate")
                         || e.contains("host"),
-                    "Error should be audio-related for {} Hz: {}",
-                    sr,
-                    e
+                    "Error should be audio-related for {sr} Hz: {e}"
                 );
             }
         }
@@ -697,9 +695,7 @@ fn test_playback_different_channel_counts() {
                         || e.contains("device")
                         || e.contains("channel")
                         || e.contains("host"),
-                    "Error should be audio-related for {} channels: {}",
-                    channels,
-                    e
+                    "Error should be audio-related for {channels} channels: {e}"
                 );
             }
         }

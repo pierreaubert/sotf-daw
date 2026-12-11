@@ -133,7 +133,7 @@ fn capture_pre_edit_lower_order_audio_arrays() {
                             TailLength::Finite(0)
                         };
                         assert_eq!(plugin.tail_length(), expected_tail);
-                        assert_eq!(plugin.drain_call_bound().map(|bound| bound.get()), Some(1));
+                        assert_eq!(plugin.drain_call_bound().map(std::num::NonZero::get), Some(1));
 
                         let output = render_program_and_silence(&mut plugin);
                         let mut drain_sentinel = [1.25_f32, -6.5_f32];

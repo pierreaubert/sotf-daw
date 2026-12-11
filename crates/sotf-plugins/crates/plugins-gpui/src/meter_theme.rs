@@ -41,6 +41,7 @@ pub struct MeterTheme {
 
 impl MeterTheme {
     /// Create meter theme from a [`PluginViewTheme`].
+    #[must_use]
     pub fn from_plugin_theme(theme: &PluginViewTheme) -> Self {
         Self {
             color_normal: theme.meter_normal,
@@ -62,6 +63,7 @@ impl MeterTheme {
     }
 
     /// Get color for a given fill ratio (0.0 to 1.0)
+    #[must_use]
     pub fn color_for_ratio(&self, ratio: f32) -> Rgba {
         if ratio >= self.critical_threshold {
             self.color_critical
@@ -85,6 +87,7 @@ pub struct TruePeakConfig {
 
 impl TruePeakConfig {
     #[allow(clippy::should_implement_trait)]
+    #[must_use]
     pub fn default() -> Self {
         Self {
             min_db: -60.0,
@@ -94,6 +97,7 @@ impl TruePeakConfig {
     }
 
     /// Convert dB value to fill ratio (0.0 to 1.0)
+    #[must_use]
     pub fn db_to_ratio(&self, db: f64) -> f32 {
         let normalized = (db - self.min_db) / (self.max_db - self.min_db);
         normalized.clamp(0.0, 1.0) as f32
@@ -114,6 +118,7 @@ pub struct LufsConfig {
 
 impl LufsConfig {
     #[allow(clippy::should_implement_trait)]
+    #[must_use]
     pub fn default() -> Self {
         Self {
             min_db: -60.0,
@@ -124,6 +129,7 @@ impl LufsConfig {
     }
 
     /// Convert dB value to fill ratio (0.0 to 1.0)
+    #[must_use]
     pub fn db_to_ratio(&self, db: f64) -> f32 {
         let normalized = (db - self.min_db) / (self.max_db - self.min_db);
         normalized.clamp(0.0, 1.0) as f32

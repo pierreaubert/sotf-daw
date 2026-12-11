@@ -50,6 +50,7 @@ impl MidiConfig {
     }
 
     /// Get a device profile by name
+    #[must_use]
     pub fn get_profile(&self, name: &str) -> Option<&DeviceProfile> {
         self.profiles.get(name)
     }
@@ -60,6 +61,7 @@ impl MidiConfig {
     }
 
     /// Get the active profile
+    #[must_use]
     pub fn active_profile(&self) -> Option<&DeviceProfile> {
         self.active_profile
             .as_ref()
@@ -94,6 +96,7 @@ pub struct DeviceProfile {
 
 impl DeviceProfile {
     /// Create a new device profile
+    #[must_use]
     pub fn new(name: String) -> Self {
         Self {
             name,
@@ -112,6 +115,7 @@ impl DeviceProfile {
     }
 
     /// Get the function mapped to a control number
+    #[must_use]
     pub fn get_mapping(&self, control: u8) -> Option<&String> {
         self.mappings.get(&control)
     }
@@ -159,29 +163,34 @@ impl Default for DeviceConfig {
 
 impl DeviceConfig {
     /// Create a new device configuration
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Set the MIDI channel
+    #[must_use]
     pub fn with_channel(mut self, channel: u8) -> Self {
         self.channel = Some(channel);
         self
     }
 
     /// Enable/disable sysex
+    #[must_use]
     pub fn with_sysex(mut self, enabled: bool) -> Self {
         self.sysex_enabled = enabled;
         self
     }
 
     /// Set manufacturer
+    #[must_use]
     pub fn with_manufacturer(mut self, manufacturer: String) -> Self {
         self.manufacturer = Some(manufacturer);
         self
     }
 
     /// Set model
+    #[must_use]
     pub fn with_model(mut self, model: String) -> Self {
         self.model = Some(model);
         self
@@ -193,6 +202,7 @@ impl DeviceConfig {
     }
 
     /// Get a custom setting
+    #[must_use]
     pub fn get_setting(&self, key: &str) -> Option<&serde_json::Value> {
         self.custom_settings.get(key)
     }

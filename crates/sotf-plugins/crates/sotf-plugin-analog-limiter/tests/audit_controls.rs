@@ -50,7 +50,7 @@ fn rejected_structural_batches_preserve_zero_color_eof_proof_and_audio() {
                 let mut a = make(rate, model);
                 let mut b = make(rate, model);
                 let source: Vec<f32> = (0..1026)
-                    .map(|i| 0.3 * (i as f64 * 0.137).sin() as f32)
+                    .map(|i| 0.3 * (f64::from(i) * 0.137).sin() as f32)
                     .collect();
                 for p in [&mut a, &mut b] {
                     let mut warm = source.clone();
@@ -110,20 +110,20 @@ fn scalar_validation_updates_and_current_model_snapshots_reuse_storage() {
         updates.push((ParameterId::from("true_peak"), ParameterValue::Bool(true)));
         for (id, value) in &updates {
             assert_no_allocs_or_deallocs("Analog Limiter live validation", || {
-                p.parametric_validate_parameter(id, value).unwrap()
+                p.parametric_validate_parameter(id, value).unwrap();
             });
             assert_no_allocs_or_deallocs("Analog Limiter live scalar setter", || {
-                p.set_parameter(id.clone(), value.clone()).unwrap()
+                p.set_parameter(id.clone(), value.clone()).unwrap();
             });
         }
         let values = updates.into_iter().collect();
         assert_no_allocs("Analog Limiter bulk numeric/bool setter", || {
-            p.apply_values(values).unwrap()
+            p.apply_values(values).unwrap();
         });
         let mut values = p.current_values();
         values.remove(&ParameterId::from("lookahead"));
         assert_no_allocs("Analog Limiter canonical live snapshot", || {
-            p.apply_values(values).unwrap()
+            p.apply_values(values).unwrap();
         });
         let mut audio = [0.1; 514];
         assert_no_allocs_or_deallocs("Analog Limiter populated process/reset", || {

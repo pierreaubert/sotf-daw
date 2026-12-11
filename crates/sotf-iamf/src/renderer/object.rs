@@ -61,6 +61,7 @@ impl ObjectRenderer {
     /// Create an object renderer for the given output layout.
     ///
     /// `input_channels`: number of source channels (1 for mono objects, 2 for stereo).
+    #[must_use]
     pub fn new(target: &SpeakerConfig, input_channels: usize) -> Self {
         let mut panner = VbapPanner::new(target.speakers, target.total_channels);
         let position = ObjectPosition::default();
@@ -90,6 +91,7 @@ impl ObjectRenderer {
     }
 
     /// Current object position.
+    #[must_use]
     pub fn position(&self) -> ObjectPosition {
         self.position
     }
@@ -130,46 +132,43 @@ impl ElementRenderer for ObjectRenderer {
 
         // For a mono object: substream_pcm[0] is length `num_frames` (1 ch/frame)
         // For a stereo object: substream_pcm[0] is interleaved, length `num_frames*2`
-        match self.input_channels {
-            1 => {
-                // Mono: single source panned to all speakers
-                let pcm = &substream_pcm[0];
-                for frame in 0..num_frames {
-                    let sample = if frame < pcm.len() { pcm[frame] } else { 0.0 };
-                    let scaled = sample * gain;
-                    let out_offset = frame * out_ch;
-                    for (ch, &g) in self.cached_gains.iter().enumerate() {
-                        if g != 0.0 {
-                            output[out_offset + ch] += scaled * g;
-                        }
+        if self.input_channels == 1 {
+            // Mono: single source panned to all speakers
+            let pcm = &substream_pcm[0];
+            for frame in 0..num_frames {
+                let sample = if frame < pcm.len() { pcm[frame] } else { 0.0 };
+                let scaled = sample * gain;
+                let out_offset = frame * out_ch;
+                for (ch, &g) in self.cached_gains.iter().enumerate() {
+                    if g != 0.0 {
+                        output[out_offset + ch] += scaled * g;
                     }
                 }
             }
-            _ => {
-                // Stereo (or more): first substream is interleaved L/R.
-                // Pan left channel with +Δaz and right channel with -Δaz
-                // where Δaz is a small offset to maintain stereo width while
-                // keeping the image centred on the declared object position.
-                // For simplicity we use the same VBAP gains for both channels
-                // (pans to the object position as a mono downmix with equal power).
-                // This is correct for object semantics: position is the anchor.
-                let pcm = &substream_pcm[0];
-                let src_ch = self.input_channels.min(2);
-                for frame in 0..num_frames {
-                    // Sum L+R to mono, normalised for equal power
-                    let inv_sqrt_src = 1.0 / (src_ch as f32).sqrt();
-                    let mut mono = 0.0_f32;
-                    for ch in 0..src_ch {
-                        let idx = frame * src_ch + ch;
-                        let s = if idx < pcm.len() { pcm[idx] } else { 0.0 };
-                        mono += s * inv_sqrt_src;
-                    }
-                    let scaled = mono * gain;
-                    let out_offset = frame * out_ch;
-                    for (ch, &g) in self.cached_gains.iter().enumerate() {
-                        if g != 0.0 {
-                            output[out_offset + ch] += scaled * g;
-                        }
+        } else {
+            // Stereo (or more): first substream is interleaved L/R.
+            // Pan left channel with +Δaz and right channel with -Δaz
+            // where Δaz is a small offset to maintain stereo width while
+            // keeping the image centred on the declared object position.
+            // For simplicity we use the same VBAP gains for both channels
+            // (pans to the object position as a mono downmix with equal power).
+            // This is correct for object semantics: position is the anchor.
+            let pcm = &substream_pcm[0];
+            let src_ch = self.input_channels.min(2);
+            for frame in 0..num_frames {
+                // Sum L+R to mono, normalised for equal power
+                let inv_sqrt_src = 1.0 / (src_ch as f32).sqrt();
+                let mut mono = 0.0_f32;
+                for ch in 0..src_ch {
+                    let idx = frame * src_ch + ch;
+                    let s = if idx < pcm.len() { pcm[idx] } else { 0.0 };
+                    mono += s * inv_sqrt_src;
+                }
+                let scaled = mono * gain;
+                let out_offset = frame * out_ch;
+                for (ch, &g) in self.cached_gains.iter().enumerate() {
+                    if g != 0.0 {
+                        output[out_offset + ch] += scaled * g;
                     }
                 }
             }

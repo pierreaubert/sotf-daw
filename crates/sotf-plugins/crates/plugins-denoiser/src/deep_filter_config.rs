@@ -1,4 +1,4 @@
-//! Structural configuration for optional DeepFilterNet speech enhancement.
+//! Structural configuration for optional `DeepFilterNet` speech enhancement.
 
 use serde::{Deserialize, Serialize};
 

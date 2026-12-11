@@ -1,9 +1,9 @@
 //! Layout Structural Invariant Tests
 //!
-//! Property-based assertions that hold for ALL plugins with a PluginLayout.
+//! Property-based assertions that hold for ALL plugins with a `PluginLayout`.
 //! These verify structural correctness regardless of specific layout details.
 //!
-//! Run: cargo test -p sotf-plugins --test layout_invariants
+//! Run: cargo test -p sotf-plugins --test `layout_invariants`
 
 use sotf_host::param_specs::{ParamSpec, ParamType};
 use sotf_host::plugin_layout::{ColumnRole, ControlSpec, ControlType, GroupOverflow, PluginLayout};

@@ -7,6 +7,7 @@ use std::ffi::OsString;
 ///
 /// IMPORTANT: This must match the Swift side in SharedMemory.swift which uses:
 /// `/tmp/sotf-{uid}/audio.shm`
+#[must_use]
 pub fn get_shared_memory_path() -> std::path::PathBuf {
     // SAFETY: `libc::getuid` is async-signal-safe, has no preconditions, and
     // cannot fail. It only reads the calling process's UID.
@@ -37,7 +38,7 @@ pub(super) fn shared_memory_path_from_env(
         return path.join("audio.shm");
     }
 
-    std::path::PathBuf::from(format!("/tmp/sotf-{}/audio.shm", uid))
+    std::path::PathBuf::from(format!("/tmp/sotf-{uid}/audio.shm"))
 }
 
 pub(super) fn fingerprint_to_u64(fingerprint: [u8; 8]) -> u64 {

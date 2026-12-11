@@ -1,5 +1,5 @@
 //! Host-owned launcher that runs the external plugin worker inside a Windows
-//! AppContainer via rappct.
+//! `AppContainer` via rappct.
 //!
 //! The engine supervisor spawns this binary (see
 //! `default_plugin_sandbox_launcher_command_for_backend`); it grants the
@@ -139,7 +139,7 @@ mod common {
             .ok_or_else(|| format!("missing value for {flag}"))
     }
 
-    /// AppContainer profile name derived from the plugin id. Profile names
+    /// `AppContainer` profile name derived from the plugin id. Profile names
     /// accept a narrow charset, so anything else becomes `_`; empty ids fall back.
     pub fn profile_name_for_plugin(plugin_id: &str) -> String {
         let mut sanitized = String::with_capacity(plugin_id.len());
@@ -172,7 +172,7 @@ mod common {
             if ch == '\\' {
                 backslashes += 1;
             } else if ch == '"' {
-                for _ in 0..backslashes * 2 + 1 {
+                for _ in 0..=(backslashes * 2) {
                     cmdline.push('\\');
                 }
                 cmdline.push('"');
@@ -500,7 +500,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     fn args(flags: &[&str]) -> LauncherArgs {
-        LauncherArgs::parse(flags.iter().map(|flag| flag.to_string())).unwrap()
+        LauncherArgs::parse(flags.iter().map(std::string::ToString::to_string)).unwrap()
     }
 
     #[test]
@@ -618,7 +618,7 @@ mod tests {
                 PathBuf::from("/tmp"),
             ]
         );
-        assert!(ancestor_dirs(Path::new("/")).is_empty());
+        assert_eq!(ancestor_dirs(Path::new("/")), [] as [std::path::PathBuf; 0]);
     }
 
     #[test]

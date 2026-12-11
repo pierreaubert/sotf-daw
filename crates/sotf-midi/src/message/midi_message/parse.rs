@@ -5,14 +5,13 @@ use super::super::misc::system_data_len;
 use super::super::misc::validate_data_bytes;
 use super::super::mmc::{MmcCommand, MmcResponse};
 use super::super::mtc::{MtcQuarterFrameKind, MtcTime};
-use super::super :: sysex :: { MasterControl } ;
 use crate::error::{MidiError, Result};
 use super::MidiMessage;
 
-/// Parse a SysEx buffer, recognizing typed MTC full-frame, MMC command,
+/// Parse a `SysEx` buffer, recognizing typed MTC full-frame, MMC command,
 /// and MMC response universal messages. Anything else — including
 /// malformed universal messages — stays a generic `SystemExclusive`,
-/// preserving the historical leniency of SysEx parsing.
+/// preserving the historical leniency of `SysEx` parsing.
 pub(super) fn parse_system_exclusive(payload: impl AsRef<[u8]> + Into<Vec<u8>>) -> MidiMessage {
     let bytes = payload.as_ref();
     if let Some((device, time)) = MtcTime::from_full_frame_bytes(bytes) {
@@ -124,12 +123,11 @@ pub(super) fn parse_system_message(bytes: &[u8]) -> Result<MidiMessage> {
     };
     if bytes.len() < 1 + data_len {
         return Err(MidiError::InvalidMessage(format!(
-            "System message 0x{:02X} too short",
-            status
+            "System message 0x{status:02X} too short"
         )));
     }
     let mut data = [0u8; 2];
-    data[..data_len].copy_from_slice(&bytes[1..1 + data_len]);
+    data[..data_len].copy_from_slice(&bytes[1..=data_len]);
     validate_data_bytes(&data[..data_len], "System message")?;
     Ok(MidiMessage::System {
         status,

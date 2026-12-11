@@ -24,7 +24,7 @@ impl CrossoverMode {
         } else if s.eq_ignore_ascii_case("both") {
             Ok(CrossoverMode::Both)
         } else {
-            Err(format!("Invalid output mode: {}", s))
+            Err(format!("Invalid output mode: {s}"))
         }
     }
 

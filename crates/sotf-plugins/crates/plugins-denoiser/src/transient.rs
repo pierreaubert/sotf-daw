@@ -63,6 +63,7 @@ impl TransientSuppressor {
         Ok(this)
     }
 
+    #[must_use]
     pub const fn latency_samples(&self) -> usize {
         LOOKAHEAD_SAMPLES
     }
@@ -196,7 +197,7 @@ impl TransientSuppressor {
             }
             let pre_median = median(pre);
             let post_median = median(post);
-            let baseline = 0.5 * (pre_median + post_median);
+            let baseline = f32::midpoint(pre_median, post_median);
             let candidate = self.sample(candidate_frame, ch, 0);
             let residual = (candidate - baseline).abs();
 
@@ -305,7 +306,7 @@ fn median<const N: usize>(values: [f32; N]) -> f32 {
     let mut keys = values.map(total_key);
     keys.sort_unstable();
     if N.is_multiple_of(2) {
-        0.5 * (from_total_key(keys[N / 2 - 1]) + from_total_key(keys[N / 2]))
+        f32::midpoint(from_total_key(keys[N / 2 - 1]), from_total_key(keys[N / 2]))
     } else {
         from_total_key(keys[N / 2])
     }
@@ -524,7 +525,7 @@ mod median_equivalence {
     fn check<const N: usize>(values: [f32; N]) {
         let mut sorted = values;
         sorted.sort_unstable_by(f32::total_cmp);
-        let expected = 0.5 * (sorted[N / 2 - 1] + sorted[N / 2]);
+        let expected = f32::midpoint(sorted[N / 2 - 1], sorted[N / 2]);
         assert_eq!(median(values).to_bits(), expected.to_bits());
     }
 

@@ -2,11 +2,10 @@
 
 use crate::error::{MidiError, Result};
 use serde::{Deserialize, Serialize};
-use super::decode;
 use super::check::check_group;
 use super::ump_message::UmpMessage;
 
-/// Complete/Start/Continue/End framing shared by SysEx7 and SysEx8.
+/// Complete/Start/Continue/End framing shared by `SysEx7` and `SysEx8`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SysexStatus {
     /// Single packet carries the whole payload.
@@ -21,6 +20,7 @@ pub enum SysexStatus {
 
 impl SysexStatus {
     /// Decode the status nibble.
+    #[must_use]
     pub fn decode(nibble: u8) -> Option<Self> {
         match nibble & 0x03 {
             0 => Some(Self::Complete),

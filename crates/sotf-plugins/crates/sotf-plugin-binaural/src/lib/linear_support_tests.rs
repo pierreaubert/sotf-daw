@@ -20,9 +20,7 @@ impl Drop for Fixture {
 pub(super) fn fixture(rate: u32, length: usize) -> (Fixture, SofaFile) {
     static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let sequence = SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let directory = std::env::var_os("SOTF_AUDIT_TMP")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
+    let directory = std::env::var_os("SOTF_AUDIT_TMP").map_or_else(std::env::temp_dir, PathBuf::from)
         .join(format!(
             "binaural-support-{}-{}-{sequence}",
             std::process::id(),

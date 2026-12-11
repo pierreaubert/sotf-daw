@@ -81,7 +81,7 @@ impl fmt::Display for DriverError {
             | Self::Timeout { message }
             | Self::Io { message }
             | Self::Other { message } => f.write_str(message),
-            Self::InvalidConfig { field, message } => write!(f, "{}: {}", field, message),
+            Self::InvalidConfig { field, message } => write!(f, "{field}: {message}"),
         }
     }
 }

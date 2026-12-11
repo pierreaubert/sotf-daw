@@ -104,7 +104,7 @@ fn channels_matches_constructor() {
 
 #[test]
 fn parameters_include_global_and_band_params() {
-    let f = Biquad::new(BiquadFilterType::Peak, 1000.0, SAMPLE_RATE as f64, 1.0, 0.0);
+    let f = Biquad::new(BiquadFilterType::Peak, 1000.0, f64::from(SAMPLE_RATE), 1.0, 0.0);
     let plugin = EqPlugin::new(1, vec![f]);
 
     let params = plugin.parametric_parameters();
@@ -152,8 +152,7 @@ fn empty_chain_is_exact_passthrough() {
         .fold(0.0f32, f32::max);
     assert!(
         max_error < 1e-5,
-        "empty EQ chain should pass through unchanged: max_error={}",
-        max_error
+        "empty EQ chain should pass through unchanged: max_error={max_error}"
     );
 }
 
@@ -198,15 +197,15 @@ fn compiled_biquad_bank_matches_regular_process() {
             Biquad::new(
                 BiquadFilterType::Highpass,
                 40.0,
-                SAMPLE_RATE as f64,
+                f64::from(SAMPLE_RATE),
                 0.707,
                 0.0,
             ),
-            Biquad::new(BiquadFilterType::Peak, 1000.0, SAMPLE_RATE as f64, 1.2, 3.0),
+            Biquad::new(BiquadFilterType::Peak, 1000.0, f64::from(SAMPLE_RATE), 1.2, 3.0),
             Biquad::new(
                 BiquadFilterType::Highshelf,
                 8000.0,
-                SAMPLE_RATE as f64,
+                f64::from(SAMPLE_RATE),
                 0.707,
                 -2.0,
             ),
@@ -246,8 +245,7 @@ fn compiled_biquad_bank_matches_regular_process() {
         .fold(0.0_f32, f32::max);
     assert!(
         max_error < 1e-6,
-        "compiled EQ output diverged from regular process: max_error={}",
-        max_error
+        "compiled EQ output diverged from regular process: max_error={max_error}"
     );
 }
 
@@ -276,8 +274,7 @@ fn plugin_adapter_exposes_plugin_trait() {
         .fold(0.0f32, f32::max);
     assert!(
         max_error < 1e-5,
-        "adapter passthrough failed: {}",
-        max_error
+        "adapter passthrough failed: {max_error}"
     );
 }
 
@@ -331,7 +328,7 @@ fn parameter_roundtrip_global_params() {
 
 #[test]
 fn parameter_roundtrip_band_params() {
-    let f = Biquad::new(BiquadFilterType::Peak, 1000.0, SAMPLE_RATE as f64, 1.0, 0.0);
+    let f = Biquad::new(BiquadFilterType::Peak, 1000.0, f64::from(SAMPLE_RATE), 1.0, 0.0);
     let mut plugin = EqPlugin::new(1, vec![f]);
     plugin.plugin_initialize(f64::from(SAMPLE_RATE)).unwrap();
 
@@ -363,8 +360,7 @@ fn parameter_roundtrip_band_params() {
     let got = plugin.parametric_get_parameter(&ParameterId::from("band_0_gain"));
     assert!(
         matches!(got, Some(ParameterValue::Float(v)) if (v - (-6.0)).abs() < 0.01),
-        "band gain round-trip drift: {:?}",
-        got
+        "band gain round-trip drift: {got:?}"
     );
 
     plugin
@@ -378,7 +374,7 @@ fn parameter_roundtrip_band_params() {
 
 #[test]
 fn topology_switch_to_svf_produces_finite_output() {
-    let f = Biquad::new(BiquadFilterType::Peak, 1000.0, SAMPLE_RATE as f64, 1.0, 6.0);
+    let f = Biquad::new(BiquadFilterType::Peak, 1000.0, f64::from(SAMPLE_RATE), 1.0, 6.0);
     let mut plugin = EqPlugin::new(2, vec![f]);
     plugin.plugin_initialize(f64::from(SAMPLE_RATE)).unwrap();
 
@@ -443,7 +439,7 @@ fn reset_returns_detinistic_state() {
     let f = Biquad::new(
         BiquadFilterType::Highpass,
         200.0,
-        SAMPLE_RATE as f64,
+        f64::from(SAMPLE_RATE),
         0.707,
         0.0,
     );
@@ -471,8 +467,7 @@ fn reset_returns_detinistic_state() {
         .fold(0.0f32, f32::max);
     assert!(
         max_error < 1e-5,
-        "reset should restore deterministic state: max_error={}",
-        max_error
+        "reset should restore deterministic state: max_error={max_error}"
     );
 }
 
@@ -493,7 +488,7 @@ fn invalid_oversampling_factor_errors() {
 
 #[test]
 fn odd_band_order_errors() {
-    let f = Biquad::new(BiquadFilterType::Peak, 1000.0, SAMPLE_RATE as f64, 1.0, 0.0);
+    let f = Biquad::new(BiquadFilterType::Peak, 1000.0, f64::from(SAMPLE_RATE), 1.0, 0.0);
     let mut plugin = EqPlugin::new(1, vec![f]);
     plugin.plugin_initialize(f64::from(SAMPLE_RATE)).unwrap();
 
@@ -517,7 +512,7 @@ fn unknown_parameter_errors() {
 
 #[test]
 fn new_per_channel_rejects_mismatched_channel_count() {
-    let f = Biquad::new(BiquadFilterType::Peak, 1000.0, SAMPLE_RATE as f64, 1.0, 0.0);
+    let f = Biquad::new(BiquadFilterType::Peak, 1000.0, f64::from(SAMPLE_RATE), 1.0, 0.0);
     let result = EqPlugin::new_per_channel(2, vec![vec![f]]);
     assert!(result.is_err(), "channel count mismatch should be rejected");
 }

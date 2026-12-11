@@ -24,13 +24,13 @@ pub struct DecodeMatrix {
     pub ambi_channels: usize,
     /// Number of output speakers
     pub speaker_count: usize,
-    /// Row-major decode matrix [speaker_count × ambi_channels]
+    /// Row-major decode matrix [`speaker_count` × `ambi_channels`]
     pub matrix: Vec<f32>,
     /// max-rE weights per ACN channel (applied to matrix columns)
     pub max_re_weights: Vec<f32>,
     /// Algorithm used to construct this matrix.
     pub algorithm: DecodeAlgorithm,
-    /// Number of virtual speakers used by AllRAD, or zero for mode matching.
+    /// Number of virtual speakers used by `AllRAD`, or zero for mode matching.
     pub virtual_speaker_count: usize,
     quality: DecodeQuality,
 }
@@ -70,9 +70,9 @@ pub struct DecoderExport {
     pub ambi_channels: usize,
     /// Output speaker channels including silent LFE rows.
     pub speaker_count: usize,
-    /// Virtual speakers used by AllRAD, or zero for mode matching.
+    /// Virtual speakers used by `AllRAD`, or zero for mode matching.
     pub virtual_speaker_count: usize,
-    /// Row-major coefficient matrix [speaker_count x ambi_channels].
+    /// Row-major coefficient matrix [`speaker_count` x `ambi_channels`].
     pub matrix: Vec<f32>,
     /// max-rE weights per ACN channel (all ones when unweighted).
     pub max_re_weights: Vec<f32>,
@@ -88,9 +88,9 @@ pub struct DecoderExport {
 
 /// Quality of the regularized design solve and composed decoder matrix.
 ///
-/// Mode matching solves the physical speaker geometry; AllRAD solves its virtual
+/// Mode matching solves the physical speaker geometry; `AllRAD` solves its virtual
 /// sphere before projecting to the physical speakers. Rank, singular values and
-/// reconstruction error describe that unweighted solve. A full AllRAD design
+/// reconstruction error describe that unweighted solve. A full `AllRAD` design
 /// rank does not certify physical layout coverage or rotation invariance.
 #[derive(Debug, Clone, Copy)]
 pub struct DecodeQuality {
@@ -128,7 +128,7 @@ impl DecodeMatrix {
         Self::build(order, speaker_config, true)
     }
 
-    /// Build a true AllRAD decoder: virtual-sphere mode matching followed by
+    /// Build a true `AllRAD` decoder: virtual-sphere mode matching followed by
     /// setup-time VBAP projection to the physical layout.
     pub fn build_allrad(
         order: usize,
@@ -215,7 +215,7 @@ impl DecodeMatrix {
 
         quality.peak_coefficient = matrix
             .iter()
-            .map(|value| value.abs() as f64)
+            .map(|value| f64::from(value.abs()))
             .fold(0.0, f64::max);
         if quality.peak_coefficient > 8.0 || !quality.peak_coefficient.is_finite() {
             return Err(format!(
@@ -260,8 +260,8 @@ impl DecodeMatrix {
         let mut y_matrix = vec![0.0_f64; num_speakers * ambi_ch];
         let mut sh_buffer = vec![0.0_f64; ambi_ch];
         for (s, spk) in speakers.iter().enumerate() {
-            let az = deg_to_rad(spk.azimuth as f64);
-            let el = deg_to_rad(spk.elevation as f64);
+            let az = deg_to_rad(f64::from(spk.azimuth));
+            let el = deg_to_rad(f64::from(spk.elevation));
             spherical_harmonics_vector(order, az, el, &mut sh_buffer);
             let sh = &sh_buffer;
             for (n, &val) in sh.iter().enumerate() {
@@ -288,7 +288,7 @@ impl DecodeMatrix {
         }
         quality.peak_coefficient = matrix
             .iter()
-            .map(|value| value.abs() as f64)
+            .map(|value| f64::from(value.abs()))
             .fold(0.0, f64::max);
         if quality.peak_coefficient > 8.0 {
             return Err(format!(
@@ -376,7 +376,7 @@ impl DecodeMatrix {
         }
         quality.peak_coefficient = matrix
             .iter()
-            .map(|value| value.abs() as f64)
+            .map(|value| f64::from(value.abs()))
             .fold(0.0, f64::max);
         if quality.peak_coefficient > 8.0 {
             return Err(format!(
@@ -404,7 +404,7 @@ impl DecodeMatrix {
         })
     }
 
-    /// Build an AllRAD decoder for user-defined geometry.
+    /// Build an `AllRAD` decoder for user-defined geometry.
     ///
     /// Same virtual-sphere decode plus setup-time VBAP remap as
     /// [`DecodeMatrix::build_allrad`]; only the physical speaker source
@@ -497,7 +497,7 @@ impl DecodeMatrix {
 
         quality.peak_coefficient = matrix
             .iter()
-            .map(|value| value.abs() as f64)
+            .map(|value| f64::from(value.abs()))
             .fold(0.0, f64::max);
         if quality.peak_coefficient > 8.0 || !quality.peak_coefficient.is_finite() {
             return Err(format!(
@@ -521,6 +521,7 @@ impl DecodeMatrix {
     ///
     /// The returned [`DecoderExport`] is archival/comparison-only (see its
     /// docs); it cannot be imported back into a live decoder.
+    #[must_use]
     pub fn export(&self) -> DecoderExport {
         let quality = self.quality();
         DecoderExport {
@@ -541,8 +542,8 @@ impl DecodeMatrix {
     }
 
     /// Apply the decode matrix to a frame of Ambisonics input.
-    /// `input`: interleaved Ambisonics samples for one frame (length = ambi_channels)
-    /// `output`: speaker feeds for one frame (length = speaker_count)
+    /// `input`: interleaved Ambisonics samples for one frame (length = `ambi_channels`)
+    /// `output`: speaker feeds for one frame (length = `speaker_count`)
     #[inline]
     pub fn decode_frame(&self, input: &[f32], output: &mut [f32]) {
         debug_assert!(input.len() >= self.ambi_channels);
@@ -561,6 +562,7 @@ impl DecodeMatrix {
         }
     }
 
+    #[must_use]
     pub fn quality(&self) -> DecodeQuality {
         self.quality
     }
@@ -627,7 +629,7 @@ fn vbap_2d(physical: &[(usize, [f32; 3])], source_azimuth: f64, gains: &mut [f64
     }
     let mut entries: Vec<_> = physical
         .iter()
-        .map(|&(channel, vector)| (channel, (vector[0] as f64).atan2(vector[1] as f64)))
+        .map(|&(channel, vector)| (channel, f64::from(vector[0]).atan2(f64::from(vector[1]))))
         .collect();
     entries.sort_by(|a, b| a.1.total_cmp(&b.1));
 
@@ -677,9 +679,9 @@ fn vbap_2d(physical: &[(usize, [f32; 3])], source_azimuth: f64, gains: &mut [f64
             .iter()
             .min_by(|(_, a), (_, b)| {
                 let da =
-                    1.0 - (a[0] as f64 * source_azimuth.sin() + a[1] as f64 * source_azimuth.cos());
+                    1.0 - (f64::from(a[0]) * source_azimuth.sin() + f64::from(a[1]) * source_azimuth.cos());
                 let db =
-                    1.0 - (b[0] as f64 * source_azimuth.sin() + b[1] as f64 * source_azimuth.cos());
+                    1.0 - (f64::from(b[0]) * source_azimuth.sin() + f64::from(b[1]) * source_azimuth.cos());
                 da.total_cmp(&db)
             })
             .expect("physical is non-empty");
@@ -687,7 +689,7 @@ fn vbap_2d(physical: &[(usize, [f32; 3])], source_azimuth: f64, gains: &mut [f64
     }
 }
 
-/// Precomputed 3D spherical convex-hull (Delaunay) triangulation for AllRAD VBAP.
+/// Precomputed 3D spherical convex-hull (Delaunay) triangulation for `AllRAD` VBAP.
 ///
 /// Follows Zotter & Frank (2012): adds imaginary nadir/zenith vertices when the
 /// physical speaker layout leaves a polar cap open so the convex hull covers the
@@ -703,7 +705,7 @@ impl Vbap3dHull {
         let mut vertices: Vec<(Option<usize>, [f64; 3])> = physical
             .iter()
             .map(|&(ch, v)| {
-                let v64 = [v[0] as f64, v[1] as f64, v[2] as f64];
+                let v64 = [f64::from(v[0]), f64::from(v[1]), f64::from(v[2])];
                 let norm = (v64[0] * v64[0] + v64[1] * v64[1] + v64[2] * v64[2]).sqrt();
                 let unit = if norm > 1e-12 {
                     [v64[0] / norm, v64[1] / norm, v64[2] / norm]
@@ -824,9 +826,9 @@ impl Vbap3dHull {
             .iter()
             .max_by(|(_, a), (_, b)| {
                 let da =
-                    a[0] as f64 * source[0] + a[1] as f64 * source[1] + a[2] as f64 * source[2];
+                    f64::from(a[0]) * source[0] + f64::from(a[1]) * source[1] + f64::from(a[2]) * source[2];
                 let db =
-                    b[0] as f64 * source[0] + b[1] as f64 * source[1] + b[2] as f64 * source[2];
+                    f64::from(b[0]) * source[0] + f64::from(b[1]) * source[1] + f64::from(b[2]) * source[2];
                 da.total_cmp(&db)
             })
             .expect("physical is non-empty");
@@ -924,9 +926,9 @@ fn compute_max_re_weights(order: usize) -> Vec<f64> {
     weights
 }
 
-/// Compute the mode-matching decode matrix D [speakers × ambi_ch].
+/// Compute the mode-matching decode matrix D [speakers × `ambi_ch`].
 ///
-/// D = Y × (YᵀY + εI)⁻¹ where Y[s][n] = SH_n(speaker_s_position).
+/// D = Y × (`YᵀY` + εI)⁻¹ where Y[s][n] = `SH_n(speaker_s_position)`.
 ///
 /// Tikhonov regularization (εI) handles rank-deficient layouts, e.g. 5.1 where
 /// all speakers sit at elevation 0° making the Z-harmonic column zero.
@@ -1049,8 +1051,8 @@ mod tests {
 
         // Check that total energy is non-zero and reasonable
         let energy: f32 = output.iter().map(|s| s * s).sum();
-        assert!(energy > 0.1, "Energy should be significant, got {}", energy);
-        assert!(energy < 10.0, "Energy should not explode, got {}", energy);
+        assert!(energy > 0.1, "Energy should be significant, got {energy}");
+        assert!(energy < 10.0, "Energy should not explode, got {energy}");
     }
 
     #[test]
@@ -1077,9 +1079,7 @@ mod tests {
         for (i, &level) in non_lfe.iter().enumerate() {
             assert!(
                 level > 0.01,
-                "Speaker {} should have positive output for omni signal, got {}",
-                i,
-                level
+                "Speaker {i} should have positive output for omni signal, got {level}"
             );
         }
     }
@@ -1192,8 +1192,8 @@ mod tests {
             for el_deg in (-75..=75).step_by(15) {
                 spherical_harmonics_vector(
                     3,
-                    deg_to_rad(az_deg as f64),
-                    deg_to_rad(el_deg as f64),
+                    deg_to_rad(f64::from(az_deg)),
+                    deg_to_rad(f64::from(el_deg)),
                     &mut encoded,
                 );
                 let input: Vec<f32> = encoded.iter().map(|value| *value as f32).collect();
@@ -1265,8 +1265,8 @@ mod tests {
             for elevation in (-80..=80).step_by(20) {
                 spherical_harmonics_vector(
                     3,
-                    deg_to_rad(azimuth as f64),
-                    deg_to_rad(elevation as f64),
+                    deg_to_rad(f64::from(azimuth)),
+                    deg_to_rad(f64::from(elevation)),
                     &mut encoded,
                 );
                 let input: Vec<f32> = encoded.iter().map(|value| *value as f32).collect();

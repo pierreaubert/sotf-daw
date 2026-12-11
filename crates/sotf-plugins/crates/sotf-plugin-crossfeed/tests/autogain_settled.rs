@@ -1,4 +1,4 @@
-//! Independent settled absolute-level checks for crossfeed AutoGain (V2).
+//! Independent settled absolute-level checks for crossfeed `AutoGain` (V2).
 //!
 //! Frozen bounds (fixed before execution, never loosened after output):
 //! - converged output loudness within +-0.5 dB of the absolute target for

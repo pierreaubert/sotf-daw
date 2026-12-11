@@ -35,10 +35,10 @@ fn load_wav(path: &Path) -> Vec<f32> {
         WavReader::new(reader).unwrap_or_else(|_| panic!("Failed to read WAV: {}", path.display()));
 
     let samples: Vec<f32> = if wav.spec().sample_format == SampleFormat::Float {
-        wav.into_samples::<f32>().filter_map(|s| s.ok()).collect()
+        wav.into_samples::<f32>().filter_map(std::result::Result::ok).collect()
     } else {
         wav.into_samples::<i32>()
-            .filter_map(|s| s.ok())
+            .filter_map(std::result::Result::ok)
             .map(|s| s as f32 / 32767.0)
             .collect()
     };
@@ -220,7 +220,7 @@ fn generate_test_signal(name: &str) -> Vec<f32> {
                 data[i * 2 + 1] = sample * 0.98;
             }
         }
-        _ => panic!("Unknown signal: {}", name),
+        _ => panic!("Unknown signal: {name}"),
     }
 
     data
@@ -229,7 +229,7 @@ fn generate_test_signal(name: &str) -> Vec<f32> {
 fn get_golden_path(config: &str, signal: &str) -> std::path::PathBuf {
     std::path::PathBuf::from(GOLDEN_DIR)
         .join(config)
-        .join(format!("{}.wav", signal))
+        .join(format!("{signal}.wav"))
 }
 
 // ============================================================================
@@ -362,7 +362,7 @@ fn test_upmixer_all_configs_produce_output() {
         let output = process_upmixer_signal(&mut plugin, "multisine");
 
         let energy: f32 = output.iter().map(|x| x * x).sum();
-        assert!(energy > 0.0, "Config {} produced no output", config);
+        assert!(energy > 0.0, "Config {config} produced no output");
     }
 }
 
@@ -382,8 +382,7 @@ fn test_upmixer_no_clipping() {
     let max_sample = output.iter().fold(0.0_f32, |m, &x| m.max(x.abs()));
     assert!(
         max_sample <= 1.0,
-        "Output clipped: max sample = {}",
-        max_sample
+        "Output clipped: max sample = {max_sample}"
     );
 }
 
@@ -404,8 +403,7 @@ fn test_upmixer_silence_input() {
     // Allow some tolerance for FFT edge effects
     assert!(
         energy < 1.0,
-        "Silence input produced significant output: {}",
-        energy
+        "Silence input produced significant output: {energy}"
     );
 }
 
@@ -445,7 +443,6 @@ fn test_upmixer_stereo_imaging_preserved() {
     let ratio = energy_left / energy_right.max(1e-9);
     assert!(
         (ratio - 1.0).abs() < 0.5,
-        "Mono input produced asymmetric output: ratio = {}",
-        ratio
+        "Mono input produced asymmetric output: ratio = {ratio}"
     );
 }

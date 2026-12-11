@@ -48,7 +48,7 @@ pub struct MultibandExpanderPluginParams {
     pub lookahead_ms: f32,
     #[serde(default)]
     pub bands: Vec<BandExpanderParams>,
-    /// Processing mode: "time_domain" (default) or "spectral"
+    /// Processing mode: "`time_domain`" (default) or "spectral"
     #[serde(default = "default_processing_mode")]
     pub processing_mode: String,
     /// Single-band alias: auto-compensate for gain reduction (applied to band 0)

@@ -26,7 +26,7 @@ fn soft_clip_adaa_matches_numerical_interval_integral_from_cold_start() {
     // Simpson quadrature integrates the continuous waveshaper between adjacent
     // driven samples, independently of the implementation's antiderivative.
     let input: Vec<f32> = (0..4096)
-        .map(|i| (0.7 * (i as f64 * 0.731).sin()) as f32)
+        .map(|i| (0.7 * (f64::from(i) * 0.731).sin()) as f32)
         .collect();
     for rate in [44_100, 48_000, 96_000, 192_000] {
         let mut processor = plugin("Soft Clip", rate, true, false);
@@ -39,7 +39,7 @@ fn soft_clip_adaa_matches_numerical_interval_integral_from_cold_start() {
             let current = f64::from(sample) * 8.0;
             let mut sum = previous.tanh() + current.tanh();
             for step in 1..128 {
-                let x = previous + (current - previous) * step as f64 / 128.0;
+                let x = previous + (current - previous) * f64::from(step) / 128.0;
                 sum += if step % 2 == 0 { 2.0 } else { 4.0 } * x.tanh();
             }
             let expected = sum / (3.0 * 128.0 * 8.0_f64.tanh());

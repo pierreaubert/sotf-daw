@@ -228,6 +228,7 @@ const CROSSOVER_MIN_HZ: f32 = 20.0;
 /// let high = skewed_sensitivity(10.0, 1.0, 1, 2);
 /// assert!(low > 10.0 && high < 10.0);
 /// ```
+#[must_use]
 pub fn skewed_sensitivity(base: f32, skew: f32, band: usize, bands: usize) -> f32 {
     let base = canonical_sensitivity(base);
     if bands < 2 {
@@ -251,7 +252,7 @@ fn canonical_sensitivity(sensitivity: f32) -> f32 {
 fn median<const N: usize>(mut values: [f32; N]) -> f32 {
     values.sort_unstable_by(f32::total_cmp);
     if N.is_multiple_of(2) {
-        0.5 * (values[N / 2 - 1] + values[N / 2])
+        f32::midpoint(values[N / 2 - 1], values[N / 2])
     } else {
         values[N / 2]
     }
@@ -259,7 +260,7 @@ fn median<const N: usize>(mut values: [f32; N]) -> f32 {
 
 fn median_16(mut values: [f32; 16]) -> f32 {
     values.sort_unstable_by(f32::total_cmp);
-    0.5 * (values[7] + values[8])
+    f32::midpoint(values[7], values[8])
 }
 
 /// Median over the first `values.len()` entries of a scratch slice.
@@ -271,7 +272,7 @@ fn median_prefix(values: &mut [f32]) -> f32 {
     values.sort_unstable_by(f32::total_cmp);
     let n = values.len();
     if n.is_multiple_of(2) {
-        0.5 * (values[n / 2 - 1] + values[n / 2])
+        f32::midpoint(values[n / 2 - 1], values[n / 2])
     } else {
         values[n / 2]
     }
@@ -445,7 +446,7 @@ impl PeriodTracker {
         let mut best_lag = MIN_PERIOD_SAMPLES;
         let mut best_norm = 0.0_f32;
         for lag in MIN_PERIOD_SAMPLES..=MAX_PERIOD_SAMPLES {
-            let norm = counts[lag] as f32 / energy;
+            let norm = f32::from(counts[lag]) / energy;
             if norm > best_norm {
                 best_norm = norm;
                 best_lag = lag;
@@ -616,6 +617,7 @@ impl RepairCore {
     }
 
     /// Reported latency: lookahead plus the configured repair width.
+    #[must_use]
     pub const fn latency_samples(&self) -> usize {
         LOOKAHEAD_SAMPLES + self.repair_width
     }
@@ -822,6 +824,7 @@ impl RepairCore {
     /// Read back a stored repair decision for input frame `frame`.
     ///
     /// Returns `false` for undecided frames and out-of-range channels.
+    #[must_use]
     pub fn decision_at(&self, frame: usize, ch: usize) -> bool {
         if ch >= self.channels {
             return false;
@@ -832,6 +835,7 @@ impl RepairCore {
     /// Read back a stored widenable flag for input frame `frame`.
     ///
     /// Returns `false` for undecided frames and out-of-range channels.
+    #[must_use]
     pub fn widenable_at(&self, frame: usize, ch: usize) -> bool {
         if ch >= self.channels {
             return false;
@@ -844,6 +848,7 @@ impl RepairCore {
     /// Unlike [`RepairCore::decision_at`], this reports the channel's own
     /// detection before linked-pair spreading. Returns `false` for
     /// undecided frames and out-of-range channels.
+    #[must_use]
     pub fn own_gated_at(&self, frame: usize, ch: usize) -> bool {
         if ch >= self.channels {
             return false;
@@ -859,6 +864,7 @@ impl RepairCore {
     /// consumers read the regime the frame was analyzed in at any
     /// repair width. Returns `false` for undecided frames and
     /// out-of-range channels.
+    #[must_use]
     pub fn guarded_at(&self, frame: usize, ch: usize) -> bool {
         if ch >= self.channels {
             return false;
@@ -1013,7 +1019,7 @@ impl RepairCore {
             }
             let pre_median = median(pre);
             let post_median = median(post);
-            let mut baseline = 0.5 * (pre_median + post_median);
+            let mut baseline = f32::midpoint(pre_median, post_median);
             let candidate_sample = self.offset_sample(slot, ch, 0);
             let mut residual = (candidate_sample - baseline).abs();
 
@@ -1684,12 +1690,14 @@ impl RepairCore {
 
     /// Read back a stored repair decision (white-box test hook).
     #[cfg(test)]
+    #[must_use]
     pub fn test_decision_at(&self, frame: usize, ch: usize) -> bool {
         self.decision_at(frame, ch)
     }
 
     /// Read back the period-tracker lock (white-box test hook).
     #[cfg(test)]
+    #[must_use]
     pub fn test_locked_period(&self) -> Option<usize> {
         self.tracker.locked_period
     }
@@ -1996,6 +2004,7 @@ impl OwnedEngine {
     }
 
     /// Reported latency: lookahead plus the configured repair width.
+    #[must_use]
     pub const fn latency_samples(&self) -> usize {
         LOOKAHEAD_SAMPLES + self.repair_width
     }
@@ -2417,6 +2426,7 @@ impl OwnedEngine {
     /// supervisor lock (`None` when never run, as in fullband mode where the
     /// supervisor stays idle). Test-only; compiled out of production.
     #[cfg(test)]
+    #[must_use]
     pub fn test_period_locks(&self) -> (Vec<Option<usize>>, Option<usize>) {
         let bands = (0..self.bands)
             .map(|band| self.cores[band].test_locked_period())
@@ -2632,7 +2642,7 @@ mod tests {
         let starts = [100_usize, 250, 400, 550, 700, 850];
         let mut corrupt = clean.clone();
         for (k, &at) in starts.iter().enumerate() {
-            for slot in &mut corrupt[at..at + k + 1] {
+            for slot in &mut corrupt[at..=(at + k)] {
                 *slot += 3.0;
             }
         }
@@ -2942,7 +2952,7 @@ mod tests {
                             pos - (frames_g - LOOKAHEAD_SAMPLES - 1),
                         ));
                     }
-                    let base = 0.5 * (pre_med + post_med);
+                    let base = f32::midpoint(pre_med, post_med);
                     let res = (corrupted[pos] - base).abs();
                     if core_res.to_bits() != res.to_bits() {
                         failures.push(format!(
@@ -3325,7 +3335,7 @@ mod tests {
             let mut corrupt: Vec<f32> =
                 (0..frames).map(|i| (i as f32 * 0.05).sin() * 0.3).collect();
             for (k, &at) in starts.iter().enumerate() {
-                for slot in &mut corrupt[at..at + k + 1] {
+                for slot in &mut corrupt[at..=(at + k)] {
                     *slot += 3.0;
                 }
             }
@@ -3530,7 +3540,7 @@ mod tests {
                 let veto_mixed = det_mixed.abs() > bar;
                 let veto_new = det_new.abs() > bar;
                 // R37 run/flat/form mirror (production verbatim).
-                let base = 0.5 * (pre_med + post_med);
+                let base = f32::midpoint(pre_med, post_med);
                 let cand_off = corrupted[pos] - base;
                 let mut run = 0_usize;
                 for sample in post.iter().take(n_sig) {
@@ -3707,7 +3717,7 @@ mod tests {
                         *dest = pair[1] - pair[0];
                     }
                     let slope = median(diffs);
-                    let base = 0.5 * (pre_med + post_med);
+                    let base = f32::midpoint(pre_med, post_med);
                     let siglen = if bands == 1 {
                         engine.cores[0].signal_len
                     } else {
@@ -3955,7 +3965,7 @@ mod tests {
                             *dest = pair[1] - pair[0];
                         }
                         let slope = median(diffs);
-                        let base = 0.5 * (pre_med + post_med);
+                        let base = f32::midpoint(pre_med, post_med);
                         let siglen = if bands == 1 {
                             engine.cores[0].signal_len
                         } else {
@@ -4139,7 +4149,7 @@ mod tests {
     }
 
     /// R44 corpus loader (mirrors `tests/corpus_quality.rs`: same
-    /// `SOTF_TEST_DATA_ROOT` contract, ID3v2 strip, 48 kHz stereo
+    /// `SOTF_TEST_DATA_ROOT` contract, `ID3v2` strip, 48 kHz stereo
     /// asserts, and fail-loud samples; duplicated because unit tests
     /// cannot import the integration target).
     fn r44_strip_id3v2(input: &[u8]) -> Result<&[u8], String> {
@@ -4532,7 +4542,7 @@ mod tests {
         let pre_med = median(pre);
         let post_med = median(post);
         let cand = core.input_sample(click, ch);
-        let base_m = 0.5 * (pre_med + post_med);
+        let base_m = f32::midpoint(pre_med, post_med);
         let res_m = (cand - base_m).abs();
         let mut diffs = [0.0_f32; LOOKAHEAD_SAMPLES - 1];
         for (dest, pair) in diffs.iter_mut().zip(pre.windows(2)) {
@@ -4792,7 +4802,7 @@ mod tests {
         assert_eq!(sparse.locked_period, None);
         assert_eq!(sparse.gate(1600), 1.0);
         // A lock goes stale without fresh triggers and falls back to 1.0.
-        for seq in 1600..1600 + 4 * 100 + 1 {
+        for seq in 1600..=(1600 + 4 * 100) {
             tracker.feed(false, seq);
         }
         assert_eq!(tracker.gate(2100), 1.0);
@@ -5377,7 +5387,7 @@ mod tests {
                 // the +-2 click footprints never touch an attack.
                 assert!(clicks.iter().all(|&c| c + 2 < drums_onset));
                 assert!(attacks.iter().all(|&a| a >= drums_onset));
-                assert!(!attacks.is_empty());
+                assert_ne!(attacks, [] as [usize; 0]);
                 let in_click_footprint =
                     |frame: usize| clicks.iter().any(|&c| frame.abs_diff(c) <= 2);
                 // Activation: pre-existing lock alive at drums onset
@@ -5450,7 +5460,7 @@ mod tests {
                 let mut train_repairs = 0_usize;
                 let mut strays = Vec::new();
                 for band in 0..bands {
-                    for sample in engine.cores[band].emit_log.iter() {
+                    for sample in &engine.cores[band].emit_log {
                         if !sample.repaired {
                             continue;
                         }
@@ -5544,7 +5554,7 @@ mod tests {
                     }
                     start += 100;
                 }
-                assert!(!attacks.is_empty());
+                assert_ne!(attacks, [] as [usize; 0]);
                 let mut engine = diag_engine(bands, rate, true, 5.0, 4000.0);
                 let latency = engine.latency_samples();
                 let mut out = Vec::new();
@@ -5685,7 +5695,7 @@ mod tests {
             post.copy_from_slice(&signal[at + 1..at + 1 + LOOKAHEAD_SAMPLES]);
             let pre_med = median(pre);
             let post_med = median(post);
-            let base = 0.5 * (pre_med + post_med);
+            let base = f32::midpoint(pre_med, post_med);
             let res = (signal[at] - base).abs();
             let mut diffs = [0.0_f32; LOOKAHEAD_SAMPLES - 1];
             // Diagnostic `pre` is oldest-first (signal order), so
@@ -5836,10 +5846,10 @@ mod tests {
                     }
                     start += 100;
                 }
-                for sample in drums.iter_mut() {
+                for sample in &mut drums {
                     *sample = -*sample;
                 }
-                assert!(!attacks.is_empty());
+                assert_ne!(attacks, [] as [usize; 0]);
                 let mut engine = diag_engine(bands, rate, true, 5.0, 4000.0);
                 let latency = engine.latency_samples();
                 let mut out = Vec::new();
@@ -5941,10 +5951,10 @@ mod tests {
         // veto itself is silent on clean-return clicks of any sign.
         // Genuine requirement: A1 recall/repair on known clicks.
         let (mut tone, mut corrupted) = guard_cell_3b(1.5);
-        for sample in tone.iter_mut() {
+        for sample in &mut tone {
             *sample = -*sample;
         }
-        for sample in corrupted.iter_mut() {
+        for sample in &mut corrupted {
             *sample = -*sample;
         }
         let mut engine = diag_engine(3, 96_000, true, 5.0, 4000.0);
@@ -6064,7 +6074,7 @@ mod tests {
                     }
                     start += 100;
                 }
-                assert!(!attacks.is_empty());
+                assert_ne!(attacks, [] as [usize; 0]);
                 let mut engine = diag_engine(bands, rate, false, 5.0, 4000.0);
                 let latency = engine.latency_samples();
                 let mut out = Vec::new();
@@ -6172,7 +6182,7 @@ mod tests {
                 }
                 start += 100;
             }
-            assert!(!attacks.is_empty());
+            assert_ne!(attacks, [] as [usize; 0]);
             let mut engine = diag_engine(1, rate, true, 5.0, 4000.0);
             let latency = engine.latency_samples();
             let mut out = Vec::new();
@@ -6327,7 +6337,7 @@ mod tests {
                     }
                     start += 100;
                 }
-                for slot in corrupted[quiet_on..quiet_on + width].iter_mut() {
+                for slot in &mut corrupted[quiet_on..quiet_on + width] {
                     *slot += 3.0;
                 }
                 let mut engine = diag_engine(bands, rate, true, 5.0, 4000.0);
@@ -6518,7 +6528,7 @@ mod tests {
             post.push(click);
             click += 100;
         }
-        assert!(!post.is_empty());
+        assert_ne!(post, [] as [usize; 0]);
         let mut engine = diag_engine(3, rate, true, 5.0, 4000.0);
         let latency = engine.latency_samples();
         let mut out = Vec::new();
@@ -6720,12 +6730,12 @@ mod tests {
                 sup.clean_scale[0],
                 sup.thresholds[0],
                 sup.residuals[0],
-                sup.pre_ok[0] as u8,
-                sup.shape_ok[0] as u8,
-                sup.own_gated[0] as u8,
-                sup.pending_repair[slot] as u8,
-                sup.pending_own_gated[slot] as u8,
-                sup.pending_widenable[slot] as u8,
+                u8::from(sup.pre_ok[0]),
+                u8::from(sup.shape_ok[0]),
+                u8::from(sup.own_gated[0]),
+                u8::from(sup.pending_repair[slot]),
+                u8::from(sup.pending_own_gated[slot]),
+                u8::from(sup.pending_widenable[slot]),
                 sup.pending_baseline[slot],
                 signed.abs(),
             );
@@ -6745,28 +6755,27 @@ mod tests {
                     core.clean_scale[0],
                     core.thresholds[0],
                     core.residuals[0],
-                    core.pre_ok[0] as u8,
-                    core.shape_ok[0] as u8,
-                    core.own_gated[0] as u8,
-                    core.pending_repair[slot] as u8,
-                    core.pending_own_gated[slot] as u8,
-                    core.pending_widenable[slot] as u8,
+                    u8::from(core.pre_ok[0]),
+                    u8::from(core.shape_ok[0]),
+                    u8::from(core.own_gated[0]),
+                    u8::from(core.pending_repair[slot]),
+                    u8::from(core.pending_own_gated[slot]),
+                    u8::from(core.pending_widenable[slot]),
                     core.pending_baseline[slot],
                     emit[band].dry,
                     emit[band].wet,
                     emit[band].mix,
-                    emit[band].repaired as u8,
+                    u8::from(emit[band].repaired),
                     share[band],
                     contrib,
-                    level_pass as u8,
-                    arm_joined as u8,
+                    u8::from(level_pass),
+                    u8::from(arm_joined),
                     signed.abs(),
                 );
             }
             let residue = (contrib_sum - signed).abs();
             eprintln!(
-                "[declick-diag] R30 stop={stop} core=sum contrib_sum={:+.6} signed={:+.6} residue={:.6}",
-                contrib_sum, signed, residue,
+                "[declick-diag] R30 stop={stop} core=sum contrib_sum={contrib_sum:+.6} signed={signed:+.6} residue={residue:.6}",
             );
             assert!(
                 residue < 1.0e-5,
@@ -7637,20 +7646,20 @@ mod tests {
                     sup.tracker.gate(stop as u64),
                     sup.test_locked_period(),
                     sup.tracker.last_trigger,
-                    sup_stamp as u8,
+                    u8::from(sup_stamp),
                     sup.clean_scale[0],
                     sup.thresholds[0],
                     sup.residuals[0],
-                    sup.pre_ok[0] as u8,
-                    sup.shape_ok[0] as u8,
-                    sup.own_gated[0] as u8,
-                    sup.pending_repair[slot] as u8,
-                    sup.pending_own_gated[slot] as u8,
-                    sup.pending_widenable[slot] as u8,
+                    u8::from(sup.pre_ok[0]),
+                    u8::from(sup.shape_ok[0]),
+                    u8::from(sup.own_gated[0]),
+                    u8::from(sup.pending_repair[slot]),
+                    u8::from(sup.pending_own_gated[slot]),
+                    u8::from(sup.pending_widenable[slot]),
                     sup.pending_baseline[slot],
                     signed.abs(),
                 );
-                let sup_wid_u8 = sup_wid as u8;
+                let sup_wid_u8 = u8::from(sup_wid);
                 let mut contrib_sum = 0.0_f32;
                 for band in 0..bands {
                     let core = &mut engine.cores[band];
@@ -7670,21 +7679,21 @@ mod tests {
                         core.tracker.gate(stop as u64),
                         core.test_locked_period(),
                         core.tracker.last_trigger,
-                        core.guarded_at(stop, 0) as u8,
+                        u8::from(core.guarded_at(stop, 0)),
                         core.clean_scale[0],
                         core.thresholds[0],
                         core.residuals[0],
-                        core.pre_ok[0] as u8,
-                        core.shape_ok[0] as u8,
-                        core.own_gated[0] as u8,
-                        core.pending_repair[slot] as u8,
-                        core.pending_own_gated[slot] as u8,
-                        core.pending_widenable[slot] as u8,
+                        u8::from(core.pre_ok[0]),
+                        u8::from(core.shape_ok[0]),
+                        u8::from(core.own_gated[0]),
+                        u8::from(core.pending_repair[slot]),
+                        u8::from(core.pending_own_gated[slot]),
+                        u8::from(core.pending_widenable[slot]),
                         core.pending_baseline[slot],
                         emit[band].dry,
                         emit[band].wet,
                         emit[band].mix,
-                        emit[band].repaired as u8,
+                        u8::from(emit[band].repaired),
                         share[band],
                         contrib,
                         cpre,
@@ -7695,8 +7704,7 @@ mod tests {
                 }
                 let residue = (contrib_sum - signed).abs();
                 eprintln!(
-                    "[declick-diag] R24 bands={bands} stop={stop} core=sum forced={forced} contrib_sum={:+.6} signed={:+.6} residue={:.6}",
-                    contrib_sum, signed, residue,
+                    "[declick-diag] R24 bands={bands} stop={stop} core=sum forced={forced} contrib_sum={contrib_sum:+.6} signed={signed:+.6} residue={residue:.6}",
                 );
                 assert!(
                     residue < 1.0e-5,
@@ -7895,7 +7903,7 @@ mod tests {
         engine.set_enabled_immediate(true);
         engine.set_link_channels(true);
         engine.set_audition_immediate(false);
-        for core in engine.cores.iter_mut() {
+        for core in &mut engine.cores {
             core.emit_log_enabled = true;
         }
         engine.supervisor.emit_log_enabled = true;
@@ -8226,7 +8234,7 @@ mod tests {
         engine.set_enabled_immediate(true);
         engine.set_link_channels(true);
         engine.set_audition_immediate(false);
-        for core in engine.cores.iter_mut() {
+        for core in &mut engine.cores {
             core.emit_log_enabled = true;
         }
         engine.supervisor.emit_log_enabled = true;
@@ -8740,7 +8748,7 @@ mod tests {
     /// flags and pre-context stats, so the widen/link forcing path reads
     /// without new production hooks: `decision`/`gated`/`widen` are
     /// post-link stores, while resid far below thresh with decision=true
-    /// proves forcing, and pre_resid vs thresh (random gate 1.0) recomputes
+    /// proves forcing, and `pre_resid` vs thresh (random gate 1.0) recomputes
     /// `pre_ok`. No bound assertions; run with `--nocapture`.
     #[test]
     fn diagnostic_r9_width3_link_widen() {
@@ -8865,7 +8873,7 @@ mod tests {
         for &stop in &stops_l {
             points_l.push((stop, true));
         }
-        points_l.sort();
+        points_l.sort_unstable();
         for &(target, is_stop) in &points_l {
             diag_advance(&mut engine_l, &signal_l, &mut out_l, target + latency_l);
             let sup_gate = engine_l.supervisor.tracker.gate(target as u64);
@@ -8931,7 +8939,7 @@ mod tests {
         for &stop in &stops_e {
             points_e.push((stop, true));
         }
-        points_e.sort();
+        points_e.sort_unstable();
         for &(target, is_stop) in &points_e {
             diag_advance(&mut engine_e, &signal_e, &mut out_e, target + latency_e);
             let sup_gate = engine_e.supervisor.tracker.gate(target as u64);
@@ -8976,7 +8984,7 @@ mod tests {
     /// width 3 periodic sens 5.0 xover 4kHz; ch0 grid plus probes plus
     /// EOF clicks, ch1 clean). Pass 1 renders corrupted fully and scans
     /// hot residuals with test parity (|dry - repaired| > 0.5, ch0
-    /// probes out), printing every hot (input, ch, is_loud) position so
+    /// probes out), printing every hot (input, ch, `is_loud`) position so
     /// the six false hots are identified, not assumed. Pass 2 stops a
     /// fresh engine at each false-hot input: gates/locks/lasts/cleans,
     /// per-core per-channel decisions (post-link stores; resid far
@@ -9047,7 +9055,7 @@ mod tests {
             hots.iter().filter(|h| !h.2).map(|h| (h.0, h.1)).collect();
         eprintln!("[declick-diag] P13 falses={falses:?}");
         let mut stop_inputs: Vec<usize> = falses.iter().map(|f| f.0).collect();
-        stop_inputs.sort();
+        stop_inputs.sort_unstable();
         stop_inputs.dedup();
         let hot_at = |input: usize| -> Vec<usize> {
             falses
@@ -9176,14 +9184,14 @@ mod tests {
                 let hot = (corr_p[site * 2 + ch] - out_t[(site + latency_p) * 2 + ch]).abs();
                 eprintln!(
                     "[declick-diag] P14 truesite={site} ch={ch} hot={hot:.6} sup_d={} sup_w={} b0_d={} b0_w={} b1_d={} b1_w={} b2_d={} b2_w={}",
-                    engine_t.supervisor.decision_at(site, ch) as u8,
-                    engine_t.supervisor.widenable_at(site, ch) as u8,
-                    engine_t.cores[0].decision_at(site, ch) as u8,
-                    engine_t.cores[0].widenable_at(site, ch) as u8,
-                    engine_t.cores[1].decision_at(site, ch) as u8,
-                    engine_t.cores[1].widenable_at(site, ch) as u8,
-                    engine_t.cores[2].decision_at(site, ch) as u8,
-                    engine_t.cores[2].widenable_at(site, ch) as u8,
+                    u8::from(engine_t.supervisor.decision_at(site, ch)),
+                    u8::from(engine_t.supervisor.widenable_at(site, ch)),
+                    u8::from(engine_t.cores[0].decision_at(site, ch)),
+                    u8::from(engine_t.cores[0].widenable_at(site, ch)),
+                    u8::from(engine_t.cores[1].decision_at(site, ch)),
+                    u8::from(engine_t.cores[1].widenable_at(site, ch)),
+                    u8::from(engine_t.cores[2].decision_at(site, ch)),
+                    u8::from(engine_t.cores[2].widenable_at(site, ch)),
                 );
             }
         }
@@ -9253,18 +9261,18 @@ mod tests {
                     "[declick-diag] P15 target={target} render={label} core={name} ch={ch} resid={:.6} thresh={:.6} preok={} shape={} own={} gated={} wid={} s_dec={} s_wid={} s_own={} base={:.6} dry={:.6} wet={:.6} rep={} eseq={}",
                     core.residuals[ch],
                     core.thresholds[ch],
-                    core.pre_ok[ch] as u8,
-                    core.shape_ok[ch] as u8,
-                    core.own_gated[ch] as u8,
-                    core.gated[ch] as u8,
-                    core.widenable[ch] as u8,
-                    core.pending_repair[slot] as u8,
-                    core.pending_widenable[slot] as u8,
-                    core.pending_own_gated[slot] as u8,
+                    u8::from(core.pre_ok[ch]),
+                    u8::from(core.shape_ok[ch]),
+                    u8::from(core.own_gated[ch]),
+                    u8::from(core.gated[ch]),
+                    u8::from(core.widenable[ch]),
+                    u8::from(core.pending_repair[slot]),
+                    u8::from(core.pending_widenable[slot]),
+                    u8::from(core.pending_own_gated[slot]),
                     core.pending_baseline[slot],
                     emit.dry,
                     emit.wet,
-                    emit.repaired as u8,
+                    u8::from(emit.repaired),
                     emit.emit,
                 );
             };
@@ -9304,7 +9312,7 @@ mod tests {
     /// Each line carries the tracker state (post-feed gate query --
     /// exact iff own=0 since feed(false) moves nothing; the query
     /// itself can only clear already-stale locks, as in production --
-    /// lock, last_trigger walk evidence), the level chain (clean floor,
+    /// lock, `last_trigger` walk evidence), the level chain (clean floor,
     /// threshold, residual), the decision chain (preok/shape/own,
     /// stored decision/own), the stored baseline, and the emission
     /// error at the stop. Derived predictions (to confirm, not
@@ -9403,12 +9411,12 @@ mod tests {
                         core.clean_scale[0],
                         core.thresholds[0],
                         core.residuals[0],
-                        core.pre_ok[0] as u8,
-                        core.shape_ok[0] as u8,
-                        core.own_gated[0] as u8,
-                        core.pending_repair[slot] as u8,
-                        core.pending_own_gated[slot] as u8,
-                        core.pending_widenable[slot] as u8,
+                        u8::from(core.pre_ok[0]),
+                        u8::from(core.shape_ok[0]),
+                        u8::from(core.own_gated[0]),
+                        u8::from(core.pending_repair[slot]),
+                        u8::from(core.pending_own_gated[slot]),
+                        u8::from(core.pending_widenable[slot]),
                         core.pending_baseline[slot],
                         err,
                     );
@@ -9582,16 +9590,16 @@ mod tests {
                 sup.clean_scale[0],
                 sup.thresholds[0],
                 sup.residuals[0],
-                sup.pre_ok[0] as u8,
-                sup.shape_ok[0] as u8,
-                sup.own_gated[0] as u8,
-                sup.pending_repair[slot] as u8,
-                sup.pending_own_gated[slot] as u8,
-                sup.pending_widenable[slot] as u8,
+                u8::from(sup.pre_ok[0]),
+                u8::from(sup.shape_ok[0]),
+                u8::from(sup.own_gated[0]),
+                u8::from(sup.pending_repair[slot]),
+                u8::from(sup.pending_own_gated[slot]),
+                u8::from(sup.pending_widenable[slot]),
                 sup.pending_baseline[slot],
                 signed.abs(),
             );
-            let sup_wid_u8 = sup_wid as u8;
+            let sup_wid_u8 = u8::from(sup_wid);
             let mut contrib_sum = 0.0_f32;
             for band in 0..bands {
                 let core = &mut engine.cores[band];
@@ -9608,17 +9616,17 @@ mod tests {
                     core.clean_scale[0],
                     core.thresholds[0],
                     core.residuals[0],
-                    core.pre_ok[0] as u8,
-                    core.shape_ok[0] as u8,
-                    core.own_gated[0] as u8,
-                    core.pending_repair[slot] as u8,
-                    core.pending_own_gated[slot] as u8,
-                    core.pending_widenable[slot] as u8,
+                    u8::from(core.pre_ok[0]),
+                    u8::from(core.shape_ok[0]),
+                    u8::from(core.own_gated[0]),
+                    u8::from(core.pending_repair[slot]),
+                    u8::from(core.pending_own_gated[slot]),
+                    u8::from(core.pending_widenable[slot]),
                     core.pending_baseline[slot],
                     emit[band].dry,
                     emit[band].wet,
                     emit[band].mix,
-                    emit[band].repaired as u8,
+                    u8::from(emit[band].repaired),
                     share[band],
                     contrib,
                     cpre,
@@ -9629,8 +9637,7 @@ mod tests {
             }
             let residue = (contrib_sum - signed).abs();
             eprintln!(
-                "[declick-diag] R21 stop={stop} core=sum contrib_sum={:+.6} signed={:+.6} residue={:.6}",
-                contrib_sum, signed, residue,
+                "[declick-diag] R21 stop={stop} core=sum contrib_sum={contrib_sum:+.6} signed={signed:+.6} residue={residue:.6}",
             );
             // R23 executable guardrail: post-shift contributions must
             // regroup to the signed error (a stale pre-shift read

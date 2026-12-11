@@ -4,7 +4,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index↔field mapping (PluginParamDef impl)
+//! - Index↔field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -93,7 +93,7 @@ pub const PARAMS: &[ParamSpec] = &[
 // UI Layout
 // ============================================================================
 
-/// Limiter: idx 0=threshold, 1=release, 2=lookahead, 3=soft_knee, 4=true_peak, 5=isp_mode, 6=dual_release, 7=mix, 8=link_amount, 9=feed_forward, 10=oversampling
+/// Limiter: idx 0=threshold, 1=release, 2=lookahead, `3=soft_knee`, `4=true_peak`, `5=isp_mode`, `6=dual_release`, 7=mix, `8=link_amount`, `9=feed_forward`, 10=oversampling
 ///
 /// ui.md Phase 3 pilot: the primary dynamics row (ceiling, release,
 /// gain-reduction feedback, output mix) is pinned visible at every width so
@@ -217,37 +217,48 @@ fn d_mix() -> f64 {
 
 /// Public default helpers used by `LimiterPluginParams` so its serde defaults
 /// come from the same `PARAMS` array used by `PluginParamDef`.
+#[must_use]
 pub fn default_threshold_db() -> f32 {
     d_threshold() as f32
 }
+#[must_use]
 pub fn default_release_ms() -> f32 {
     d_release() as f32
 }
+#[must_use]
 pub fn default_lookahead_ms() -> f32 {
     d_lookahead() as f32
 }
+#[must_use]
 pub fn default_soft() -> bool {
     d_soft()
 }
+#[must_use]
 pub fn default_true_peak() -> bool {
     d_true_peak()
 }
+#[must_use]
 pub fn default_isp_mode() -> bool {
     d_isp_mode()
 }
+#[must_use]
 pub fn default_dual_release() -> bool {
     d_dual_release()
 }
+#[must_use]
 pub fn default_mix() -> f32 {
     d_mix() as f32
 }
+#[must_use]
 pub fn default_link_amount() -> f32 {
     d_link_amount() as f32
 }
+#[must_use]
 pub fn default_feed_forward() -> bool {
     d_feed_forward()
 }
 
+#[must_use]
 pub fn default_oversampling() -> usize {
     pk(PARAMS, "oversampling").default_usize()
 }
@@ -329,8 +340,7 @@ mod tests {
         for i in 0..PARAMS.len() {
             assert!(
                 p.param_value(i).is_some(),
-                "param_value({}) returned None",
-                i
+                "param_value({i}) returned None"
             );
         }
         assert!(

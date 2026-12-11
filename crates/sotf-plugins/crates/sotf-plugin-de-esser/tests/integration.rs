@@ -54,8 +54,7 @@ fn parameter_roundtrip() {
         assert_eq!(
             got,
             Some(value.clone()),
-            "roundtrip failed for parameter {}",
-            id
+            "roundtrip failed for parameter {id}"
         );
     }
 }
@@ -178,9 +177,7 @@ fn reset_clears_state() {
     let output_rms = rms(&low);
     assert!(
         output_rms > input_rms * 0.9,
-        "reset should restore LF pass-through: input={:.4}, output={:.4}",
-        input_rms,
-        output_rms
+        "reset should restore LF pass-through: input={input_rms:.4}, output={output_rms:.4}"
     );
 }
 
@@ -216,9 +213,7 @@ fn wideband_reduces_sibilance() {
     let output_rms = rms(&buf[num_frames / 2..]);
     assert!(
         output_rms < input_rms * 0.5,
-        "8kHz signal should be reduced: input={:.4}, output={:.4}",
-        input_rms,
-        output_rms
+        "8kHz signal should be reduced: input={input_rms:.4}, output={output_rms:.4}"
     );
 }
 
@@ -254,9 +249,7 @@ fn low_frequency_passthrough() {
     let output_rms = rms(&buf[num_frames / 2..]);
     assert!(
         output_rms > input_rms * 0.9,
-        "200Hz signal should pass through: input={:.4}, output={:.4}",
-        input_rms,
-        output_rms
+        "200Hz signal should pass through: input={input_rms:.4}, output={output_rms:.4}"
     );
 }
 
@@ -290,9 +283,7 @@ fn split_band_attenuates_hf_passthrough_lf() {
     let output_hf_rms = rms(&hf[num_frames / 2..]);
     assert!(
         output_hf_rms < input_hf_rms * 0.7,
-        "split-band: 8kHz should be reduced: input={:.4}, output={:.4}",
-        input_hf_rms,
-        output_hf_rms
+        "split-band: 8kHz should be reduced: input={input_hf_rms:.4}, output={output_hf_rms:.4}"
     );
 
     plugin.reset();
@@ -302,9 +293,7 @@ fn split_band_attenuates_hf_passthrough_lf() {
     let output_lf_rms = rms(&lf[num_frames / 2..]);
     assert!(
         output_lf_rms > input_lf_rms * 0.85,
-        "split-band: 200Hz should pass through: input={:.4}, output={:.4}",
-        input_lf_rms,
-        output_lf_rms
+        "split-band: 200Hz should pass through: input={input_lf_rms:.4}, output={output_lf_rms:.4}"
     );
 }
 
@@ -404,15 +393,11 @@ fn stereo_channels_processed_independently() {
 
     assert!(
         output_low_rms > input_low_rms * 0.9,
-        "Low band should remain mostly untouched: input={:.4}, output={:.4}",
-        input_low_rms,
-        output_low_rms
+        "Low band should remain mostly untouched: input={input_low_rms:.4}, output={output_low_rms:.4}"
     );
     assert!(
         output_high_rms < input_high_rms * 0.7,
-        "High band should be reduced: input={:.4}, output={:.4}",
-        input_high_rms,
-        output_high_rms
+        "High band should be reduced: input={input_high_rms:.4}, output={output_high_rms:.4}"
     );
 }
 

@@ -41,17 +41,7 @@ impl PluginFuzzer for CompressorFuzzer {
         let plugin = MultibandCompressorPlugin::from_params(channels, params);
 
         let desc = format!(
-            "threshold={:.1}dB ratio={:.2}:1 attack={:.1}ms release={:.0}ms knee={:.1}dB makeup={:.1}dB mix={:.2} auto_makeup={} link={} sc_hpf={:.0}Hz",
-            threshold_db,
-            ratio,
-            attack_ms,
-            release_ms,
-            knee_db,
-            makeup_gain_db,
-            mix,
-            auto_makeup,
-            link_channels,
-            sidechain_hpf_hz
+            "threshold={threshold_db:.1}dB ratio={ratio:.2}:1 attack={attack_ms:.1}ms release={release_ms:.0}ms knee={knee_db:.1}dB makeup={makeup_gain_db:.1}dB mix={mix:.2} auto_makeup={auto_makeup} link={link_channels} sc_hpf={sidechain_hpf_hz:.0}Hz"
         );
 
         (Box::new(ParametricInPlacePluginAdapter::new(plugin)), desc)

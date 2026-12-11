@@ -161,7 +161,7 @@ fn clean_eq_complex_response_matches_independent_analog_prototypes() {
             input[0] = 1.0;
             let impulse = process(&mut make(1, rate, &p), rate, 1, &input, &[1, 257, 8192]);
             let mut probes: Vec<f64> = (0..41)
-                .map(|i| 20.0 * (f64::from(rate) * 0.49 / 20.0).powf(i as f64 / 40.0))
+                .map(|i| 20.0 * (f64::from(rate) * 0.49 / 20.0).powf(f64::from(i) / 40.0))
                 .collect();
             probes.extend(bands(&p).map(|b| b.0));
             for f in probes {
@@ -211,7 +211,7 @@ fn coefficient_steps_preserve_dfi_history_and_match_an_independent_live_referenc
                 _ => unreachable!(),
             }
             let input: Vec<f32> = (time..time + frames)
-                .map(|i| (0.17 * (TAU * 997.0 * i as f64 / f64::from(rate)).sin() + 0.01) as f32)
+                .map(|i| (0.17 * (TAU * 997.0 * f64::from(i) / f64::from(rate)).sin() + 0.01) as f32)
                 .collect();
             let actual = process(&mut plugin, rate, 1, &input, &[1, 31, 257]);
             let mut peak = 0.0_f32;
@@ -263,7 +263,7 @@ fn eq_precedes_color_and_flat_zero_color_nulls_for_every_model() {
             let input: Vec<f32> = (0..8197)
                 .flat_map(|i| {
                     let x =
-                        (0.31 * (i as f64 * 0.071).sin() + 0.07 * (i as f64 * 0.731).cos()) as f32;
+                        (0.31 * (f64::from(i) * 0.071).sin() + 0.07 * (f64::from(i) * 0.731).cos()) as f32;
                     [x, -x * 0.37]
                 })
                 .collect();

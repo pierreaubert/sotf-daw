@@ -118,7 +118,7 @@ fn engine_with(bands: &[BandConfig], mix: f32) -> EmbeddedAudioEngine {
         ..EngineConfig::default()
     };
     let (engine, diagnostics) = EmbeddedAudioEngine::new(&config).expect("engine build");
-    assert!(diagnostics.is_empty());
+    assert_eq!(diagnostics, [] as [sotf_audio::PluginBuildDiagnostic; 0]);
     engine
 }
 

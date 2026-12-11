@@ -15,12 +15,14 @@ pub(super) fn framed_tail(bytes: &[u8]) -> Option<&[u8]> {
 }
 
 /// Convert a 14-bit scale/octave value to cents offset (8192 = 0).
+#[must_use]
 pub fn scale_octave_14_cents(value: u16) -> f64 {
     (f64::from(value & 0x3FFF) - 8192.0) * 200.0 / 16384.0
 }
 
 /// Checksum over a dump message: XOR of every byte after `F0` up to the
 /// checksum field, masked to 7 bits.
+#[must_use]
 pub fn dump_checksum(bytes: &[u8]) -> u8 {
     bytes.iter().fold(0u8, |acc, byte| acc ^ byte) & 0x7F
 }

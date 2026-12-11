@@ -34,11 +34,11 @@ use crate::message::MidiMessage;
 pub struct LCXLTemplate {
     /// Template number (1-16)
     pub number: u8,
-    /// MIDI channel (0-15, usually template_number - 1)
+    /// MIDI channel (0-15, usually `template_number` - 1)
     pub channel: u8,
     /// CC numbers for knobs [row][column]
     pub knob_ccs: [[u8; 8]; 3],
-    /// CC numbers for faders \[fader_index\]
+    /// CC numbers for faders \[`fader_index`\]
     pub fader_ccs: [u8; 8],
     /// Whether this is a factory template
     pub is_factory: bool,
@@ -46,6 +46,7 @@ pub struct LCXLTemplate {
 
 impl LCXLTemplate {
     /// Create Factory Template 1 (default Ableton Live mixer control)
+    #[must_use]
     pub fn factory_1() -> Self {
         Self {
             number: 1,
@@ -61,6 +62,7 @@ impl LCXLTemplate {
     }
 
     /// Create Factory Template 2
+    #[must_use]
     pub fn factory_2() -> Self {
         let mut template = Self::factory_1();
         template.number = 2;
@@ -69,6 +71,7 @@ impl LCXLTemplate {
     }
 
     /// Create a custom template
+    #[must_use]
     pub fn custom(number: u8, channel: u8, knob_ccs: [[u8; 8]; 3], fader_ccs: [u8; 8]) -> Self {
         Self {
             number,
@@ -84,6 +87,7 @@ impl LCXLTemplate {
     /// # Arguments
     /// * `row` - Row index (0-2: top, middle, bottom)
     /// * `column` - Column index (0-7)
+    #[must_use]
     pub fn knob_cc(&self, row: u8, column: u8) -> Option<u8> {
         self.knob_ccs
             .get(row as usize)?
@@ -95,6 +99,7 @@ impl LCXLTemplate {
     ///
     /// # Arguments
     /// * `index` - Fader index (0-7)
+    #[must_use]
     pub fn fader_cc(&self, index: u8) -> Option<u8> {
         self.fader_ccs.get(index as usize).copied()
     }
@@ -146,6 +151,7 @@ impl LaunchControlXLProfile {
     pub const RIGHT_CC: u8 = 107;
 
     /// Create a device profile for Launch Control XL
+    #[must_use]
     pub fn create_profile() -> DeviceProfile {
         let mut profile = DeviceProfile::new("Novation Launch Control XL".to_string());
         profile.description = Some(
@@ -182,6 +188,7 @@ impl LaunchControlXLProfile {
     }
 
     /// Identify which control a MIDI message corresponds to
+    #[must_use]
     pub fn identify_control(msg: &MidiMessage, template: &LCXLTemplate) -> Option<String> {
         match msg {
             MidiMessage::ControlChange {
@@ -252,7 +259,7 @@ impl LaunchControlXLProfile {
         }
     }
 
-    /// Set button LED color (requires SysEx)
+    /// Set button LED color (requires `SysEx`)
     ///
     /// LED colors:
     /// - 12: Off
@@ -264,7 +271,8 @@ impl LaunchControlXLProfile {
     /// - 28: Green (low)
     /// - 60: Green (full)
     ///
-    /// Returns the SysEx message bytes
+    /// Returns the `SysEx` message bytes
+    #[must_use]
     pub fn set_button_led(button_note: u8, color: u8, template: u8) -> Vec<u8> {
         vec![
             0xF0, // SysEx start

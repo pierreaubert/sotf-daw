@@ -143,7 +143,7 @@ fn switching_stereo_preset_to_surround_keeps_stereo_features_dormant() {
         output.binaural_preview = true;
         output.auto_gain_enabled = true;
         subharmonic.enable_subharmonic_synth = true;
-        settings.set_param_value(index_of(PARAMS, "input_format"), format_index as f64);
+        settings.set_param_value(index_of(PARAMS, "input_format"), f64::from(format_index));
 
         let saved = serde_json::to_string(&settings).unwrap();
         let mut restored: PluginSettings = serde_json::from_str(&saved).unwrap();

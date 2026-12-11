@@ -51,7 +51,7 @@ fn corpus_file(name: &str) -> PathBuf {
     PathBuf::from(root).join("audio").join(name)
 }
 
-/// Strip a leading ID3v2 tag, returning the untouched remainder.
+/// Strip a leading `ID3v2` tag, returning the untouched remainder.
 ///
 /// Passthrough when the bytes do not start with `ID3` (plain WAV keeps
 /// the legacy path). Otherwise the header must be a well-formed v2.3 or
@@ -334,12 +334,10 @@ fn run_corpus_matrix(assert_repair: bool) {
         let (rate, channels, clean) = load_prefix(name);
         let frames = clean.len() / channels;
         let slots = quiet_slots(&clean, channels, frames, CLICKS_PER_FILE);
-        if slots.len() < CLICKS_PER_FILE {
-            panic!(
-                "[declick-corpus] {name}: only {} quiet slots (want {CLICKS_PER_FILE})",
-                slots.len()
-            );
-        }
+        assert!(slots.len() >= CLICKS_PER_FILE, 
+            "[declick-corpus] {name}: only {} quiet slots (want {CLICKS_PER_FILE})",
+            slots.len()
+        );
         for slot in &slots {
             let peak = |radius: usize| {
                 let lo = slot.saturating_sub(radius);

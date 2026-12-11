@@ -37,7 +37,7 @@ fn shadowing_matches_normalized_lateral_geometry_without_ipsilateral_changes() {
                         // Source unit vector in forward/left/up coordinates. Dotting with the
                         // physical left-ear axis determines ipsilateral and contralateral sides.
                         let leftness = az.to_radians().sin() * el.to_radians().cos();
-                        let shadow = if leftness > 0.0 { 1 } else { 0 };
+                        let shadow = usize::from(leftness > 0.0);
                         for (ear, spectrum) in output.iter().enumerate() {
                             for (k, h) in spectrum.iter().enumerate() {
                                 let q = leftness.abs();
@@ -200,7 +200,7 @@ fn image_sources_bridge_room_right_forward_to_sofa_forward_left() {
                         used[index] = true;
                         let lateral = az.to_radians().sin();
                         assert!(
-                            (f64::from(r.left_gain).powi(2) - (1.0 + lateral) * 0.5).abs() < 2.0e-6
+                            (f64::from(r.left_gain).powi(2) - f64::midpoint(1.0, lateral)).abs() < 2.0e-6
                         );
                         assert!(
                             (f64::from(r.right_gain).powi(2) - (1.0 - lateral) * 0.5).abs()
@@ -252,7 +252,7 @@ fn ssir_doa_and_fallback_pan_agree_on_positive_left() {
             .abs()
                 < 1.0e-4
         );
-        let expected_left = ((1.0 + a.sin()) * 0.5).sqrt();
+        let expected_left = f64::midpoint(1.0, a.sin()).sqrt();
         let expected_right = ((1.0 - a.sin()) * 0.5).sqrt();
         assert!(
             (f64::from(r.left_gain) - expected_left).abs() < 1.0e-6,
@@ -348,7 +348,7 @@ fn native_near_field_cues_follow_head_relative_source_side() {
             p.smoothing.head_yaw_deg.reset(-az);
             p.initialize(f64::from(rate)).unwrap();
             let state = p.state.load_full();
-            let shadow = if az > 0.0 { 1 } else { 0 };
+            let shadow = usize::from(az > 0.0);
             let mut maximum = 0.0_f64;
             for bin in [0, 1, 7, 17, 63, 128] {
                 let x = 2.0 * 0.0875 / 343.0

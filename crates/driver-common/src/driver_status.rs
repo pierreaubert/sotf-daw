@@ -19,7 +19,7 @@ pub struct DriverStatus {
     pub channel_count: u32,
     /// Current buffer size in frames.
     pub buffer_frames: u32,
-    /// Human-readable driver name (e.g. "macOS CoreAudio HAL", "PipeWire", "Windows APO").
+    /// Human-readable driver name (e.g. "macOS `CoreAudio` HAL", "`PipeWire`", "Windows APO").
     /// Static platform label. Keeping this borrowed avoids allocating on
     /// every status poll; platform drivers use compile-time names.
     pub driver_name: &'static str,
@@ -37,6 +37,7 @@ impl DriverStatus {
     /// set to downstream driver implementations.
     #[allow(clippy::too_many_arguments)]
     #[allow(clippy::too_many_arguments)]
+    #[must_use]
     pub const fn new(
         platform_supported: bool,
         driver_installed: bool,

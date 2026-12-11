@@ -25,18 +25,17 @@ fn test_loudness_monitor_performance_96khz() {
         plugin.process(&input, &mut output, &context).unwrap();
     }
     let duration = start.elapsed();
-    let avg_ms = duration.as_secs_f64() * 1000.0 / iterations as f64;
+    let avg_ms = duration.as_secs_f64() * 1000.0 / f64::from(iterations);
 
     // 1024 frames at 96kHz is ~10.67ms of audio
-    let budget_ms = (frame_size as f64 / sample_rate as f64) * 1000.0;
+    let budget_ms = (frame_size as f64 / f64::from(sample_rate)) * 1000.0;
 
     println!(
         "
-Performance Results (96kHz, {} channels):",
-        channels
+Performance Results (96kHz, {channels} channels):"
     );
-    println!("Average process time: {:.4} ms", avg_ms);
-    println!("Real-time budget:     {:.4} ms", budget_ms);
+    println!("Average process time: {avg_ms:.4} ms");
+    println!("Real-time budget:     {budget_ms:.4} ms");
     println!(
         "CPU usage (estimated): {:.2}%",
         (avg_ms / budget_ms) * 100.0
@@ -76,8 +75,8 @@ fn loudness_monitor_performance_matrix_scales_with_explicit_spatial_mode() {
                     for _ in 0..iterations {
                         plugin.process(&input, &mut output, &context).unwrap();
                     }
-                    let average = start.elapsed().as_secs_f64() / iterations as f64;
-                    let budget = frame_size as f64 / sample_rate as f64;
+                    let average = start.elapsed().as_secs_f64() / f64::from(iterations);
+                    let budget = frame_size as f64 / f64::from(sample_rate);
                     assert!(
                         average < budget,
                         "loudness monitor missed realtime: {sample_rate} Hz, {channels}ch, spatial={spatial}, frames={frame_size}, avg={average:.6}s budget={budget:.6}s"

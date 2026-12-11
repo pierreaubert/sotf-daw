@@ -154,7 +154,7 @@ const SWIFT_HAL_SAFETY_OFFSET_FRAMES: usize = 0;
 // Configuration
 // ============================================================================
 
-/// Configuration parameters for HalOutputPlugin
+/// Configuration parameters for `HalOutputPlugin`
 pub type HalOutputPluginParams = params::Params;
 
 /// Non-automatable transport state reported by [`HalOutputPlugin::telemetry`].
@@ -301,15 +301,18 @@ impl HalOutputPlugin {
     }
 
     /// Get the shared underrun counter (can be read from any thread)
+    #[must_use]
     pub fn underrun_counter(&self) -> Arc<AtomicU64> {
         Arc::clone(&self.underrun_counter)
     }
 
     /// Get the current underrun count
+    #[must_use]
     pub fn underrun_count(&self) -> u64 {
         self.underrun_counter.load(Ordering::Relaxed)
     }
 
+    #[must_use]
     pub fn telemetry(&self) -> HalOutputTelemetry {
         HalOutputTelemetry {
             version: HAL_OUTPUT_TELEMETRY_VERSION,

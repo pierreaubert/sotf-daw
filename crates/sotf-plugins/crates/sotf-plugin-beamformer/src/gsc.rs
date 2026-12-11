@@ -15,12 +15,12 @@ pub struct GscBeamformer {
     num_mics: usize,
     /// Fixed beamformer weights (real-valued delay-and-sum)
     fbf_weights: Vec<f32>,
-    /// Blocking matrix columns: [(num_mics-1) x num_mics] in flattened form
+    /// Blocking matrix columns: [(num_mics-1) x `num_mics`] in flattened form
     blocking_matrix: Vec<Vec<f32>>,
     /// NLMS weights and reference history use f64 so a finite f32 input cannot
     /// overflow the blocking projection or its squared reference power.
     adaptive_weights: Vec<Vec<f64>>,
-    /// Reference signal delay lines [(num_mics-1) x filter_length].
+    /// Reference signal delay lines [(num_mics-1) x `filter_length`].
     reference_buffers: Vec<Vec<f64>>,
     ref_write_pos: usize,
     filter_length: usize,
@@ -52,6 +52,7 @@ impl GscBeamformer {
     /// * `steering_delays` - Time delay per mic in samples (from look direction)
     /// * `filter_length` - NLMS filter length (default: 64)
     /// * `mu` - NLMS step size (default: 0.01)
+    #[must_use]
     pub fn new(num_mics: usize, steering_delays: &[f32], filter_length: usize, mu: f32) -> Self {
         Self::new_with_sample_rate(num_mics, steering_delays, filter_length, mu, 48_000.0)
     }
@@ -61,6 +62,7 @@ impl GscBeamformer {
     /// # Panics
     ///
     /// Panics if fewer than two microphones are requested.
+    #[must_use]
     pub fn new_with_sample_rate(
         num_mics: usize,
         steering_delays: &[f32],

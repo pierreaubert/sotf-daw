@@ -1,6 +1,6 @@
 //! Ambisonics native custom-geometry activation tests.
 //!
-//! Drives actual `DynamicParams` plus bridge AmbisonicsDecoder construction
+//! Drives actual `DynamicParams` plus bridge `AmbisonicsDecoder` construction
 //! through staging, negotiation, save, fresh restore, and bit-exact render.
 //! Geometries use exact standard angles so every role, mask, and permutation
 //! is pinned; wide layouts construct at the macro level and report their

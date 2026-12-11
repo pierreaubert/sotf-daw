@@ -3,21 +3,21 @@
 //! Wire map verified against the reverse-engineered HUI protocol document
 //! (device firmware 1.45, cross-checked with an independent HUI/MCU MIDI
 //! logger):
-//! - Header: `F0 00 00 66 05 00 ... F7` for all HUI SysEx.
-//! - Ping: NoteOn ch 0 note 0 velocity 0; reply velocity `0x7F`.
+//! - Header: `F0 00 00 66 05 00 ... F7` for all HUI `SysEx`.
+//! - Ping: `NoteOn` ch 0 note 0 velocity 0; reply velocity `0x7F`.
 //! - Scribble strips: command `0x10`, channel 0-7 (8 = SELECT ASSIGN),
 //!   4 characters each.
 //! - Main display: command `0x12`, up to four 10-character zones (0-7).
 //! - Timecode display: command `0x11`, 8 digits LSB-first, bit 4 (`0x10`)
 //!   adds the decimal point.
 //! - VU meters: Channel Pressure ch 0, data `(channel, side << 4 | level)`.
-//! - VPot rings: CC `0x10`-`0x1B` (`B0 1y vv`), channel/param 0-11.
+//! - `VPot` rings: CC `0x10`-`0x1B` (`B0 1y vv`), channel/param 0-11.
 //! - LEDs and switches: zone select CC `0x0C` then port CC `0x2C`
 //!   (`0x40`-flagged port byte = on); inbound uses zone select `0x0F`
 //!   plus port `0x2F` in the same framing.
 //! - Faders: CC pairs `B0 0z <hi>` + `B0 2z <lo>` (10-bit effective);
 //!   touch/release reuse zone select with zone `0z` and port `0x40`/`0x00`.
-//! - VPot rotation: `B0 4p vv` (params 0-12); jog: `B0 0D vv`.
+//! - `VPot` rotation: `B0 4p vv` (params 0-12); jog: `B0 0D vv`.
 //!   Deltas are inverted relative to MCU: below `0x40` counts down,
 //!   above counts up (`delta = vv - 0x40`).
 //! - Footswitches: zone `0x1D`, ports 0-1; relays/click/beep share the
@@ -33,13 +33,13 @@ use crate::error::{MidiError, Result};
 use crate::message::MidiMessage;
 use serde::{Deserialize, Serialize};
 
-/// HUI SysEx header: Mackie id, HUI device id, command-class byte.
+/// HUI `SysEx` header: Mackie id, HUI device id, command-class byte.
 pub const SYSEX_HEADER: [u8; 5] = [0x00, 0x00, 0x66, 0x05, 0x00];
-/// Scribble-strip SysEx command (4 characters per strip).
+/// Scribble-strip `SysEx` command (4 characters per strip).
 pub const CMD_SCRIBBLE: u8 = 0x10;
-/// Timecode-display SysEx command (8 digits, LSB first).
+/// Timecode-display `SysEx` command (8 digits, LSB first).
 pub const CMD_TIMECODE: u8 = 0x11;
-/// Main-display SysEx command (up to four 10-character zones).
+/// Main-display `SysEx` command (up to four 10-character zones).
 pub const CMD_MAIN_DISPLAY: u8 = 0x12;
 /// Scribble strip index addressing the SELECT ASSIGN readout.
 pub const SELECT_ASSIGN_STRIP: u8 = 8;
@@ -49,7 +49,7 @@ pub const MAX_ZONE: u8 = 0x1D;
 pub const ZONE_FOOTSWITCH: u8 = 0x1D;
 /// First VPot-ring CC (`B0 1y vv`); params 0-11 map to CC 0x10-0x1B.
 pub const RING_CC_START: u8 = 0x10;
-/// VPot rotation CC base (`B0 4p vv`); params 0-12.
+/// `VPot` rotation CC base (`B0 4p vv`); params 0-12.
 pub const VPOT_CC_START: u8 = 0x40;
 /// Jog-wheel CC.
 pub const JOG_CC: u8 = 0x0D;
@@ -62,8 +62,9 @@ pub const SWITCH_ZONE_CC: u8 = 0x0F;
 /// Inbound switch port CC.
 pub const SWITCH_PORT_CC: u8 = 0x2F;
 
-/// Ping request: NoteOn ch 0 note 0 velocity 0. The surface replies with
+/// Ping request: `NoteOn` ch 0 note 0 velocity 0. The surface replies with
 /// velocity `0x7F` (`ping_reply`); both sides repeat it to stay connected.
+#[must_use]
 pub fn ping() -> MidiMessage {
     MidiMessage::NoteOn {
         channel: 0,
@@ -72,7 +73,8 @@ pub fn ping() -> MidiMessage {
     }
 }
 
-/// Ping reply the host sends back: NoteOn ch 0 note 0 velocity `0x7F`.
+/// Ping reply the host sends back: `NoteOn` ch 0 note 0 velocity `0x7F`.
+#[must_use]
 pub fn ping_reply() -> MidiMessage {
     MidiMessage::NoteOn {
         channel: 0,
@@ -82,6 +84,7 @@ pub fn ping_reply() -> MidiMessage {
 }
 
 /// Whether a message is a HUI ping in either direction.
+#[must_use]
 pub fn is_ping(message: &MidiMessage) -> bool {
     matches!(
         message,
@@ -229,6 +232,7 @@ pub fn meter(channel: u8, side: HuiMeterSide, level: u8) -> Result<MidiMessage> 
 }
 
 /// Decode a VU meter update into `(channel, side, level)`.
+#[must_use]
 pub fn decode_meter(message: &MidiMessage) -> Option<(u8, HuiMeterSide, u8)> {
     match message {
         MidiMessage::PolyphonicAftertouch {
@@ -251,7 +255,7 @@ pub fn decode_meter(message: &MidiMessage) -> Option<(u8, HuiMeterSide, u8)> {
     }
 }
 
-/// Drive a VPot ring (`B0 1y vv`), channel/param 0-11. Values follow the
+/// Drive a `VPot` ring (`B0 1y vv`), channel/param 0-11. Values follow the
 /// documented rows (modes at `0x00`/`0x10`/`0x20`/`0x30` plus position,
 /// `0x40` lights the small LED); anything above `0x7B` is rejected.
 pub fn vpot_ring(param: u8, value: u8) -> Result<MidiMessage> {
@@ -369,6 +373,7 @@ pub struct HuiSwitchStream {
 
 impl HuiSwitchStream {
     /// Create an empty stream.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -416,6 +421,7 @@ pub struct HuiFaderStream {
 
 impl HuiFaderStream {
     /// Create an empty stream.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -442,13 +448,13 @@ impl HuiFaderStream {
                 self.pending_hi[zone] = Some(hi);
                 self.pending_lo[zone]
                     .take()
-                    .map(|lo| (zone as u8, (((hi as u16) << 7) | lo as u16) & 0x3FFF))
+                    .map(|lo| (zone as u8, ((u16::from(hi) << 7) | u16::from(lo)) & 0x3FFF))
             }
             Half::Lo(lo) => {
                 self.pending_lo[zone] = Some(lo);
                 self.pending_hi[zone]
                     .take()
-                    .map(|hi| (zone as u8, (((hi as u16) << 7) | lo as u16) & 0x3FFF))
+                    .map(|hi| (zone as u8, ((u16::from(hi) << 7) | u16::from(lo)) & 0x3FFF))
             }
         }
     }
@@ -460,9 +466,10 @@ enum Half {
     Lo(u8),
 }
 
-/// Decode VPot rotation (`B0 4p vv`, params 0-12) into `(param, delta)`.
+/// Decode `VPot` rotation (`B0 4p vv`, params 0-12) into `(param, delta)`.
 /// Encoding is inverted against MCU: values below `0x40` count down
 /// (`-vv`), values above count up (`vv - 0x40`); `0x40` never appears.
+#[must_use]
 pub fn decode_vpot(message: &MidiMessage) -> Option<(u8, i8)> {
     match message {
         MidiMessage::ControlChange {
@@ -484,7 +491,8 @@ pub fn decode_vpot(message: &MidiMessage) -> Option<(u8, i8)> {
 }
 
 /// Decode jog-wheel motion (`B0 0D vv`) with the same inverted delta
-/// encoding as VPot rotation.
+/// encoding as `VPot` rotation.
+#[must_use]
 pub fn decode_jog(message: &MidiMessage) -> Option<i8> {
     match message {
         MidiMessage::ControlChange {
@@ -505,6 +513,7 @@ pub fn decode_jog(message: &MidiMessage) -> Option<i8> {
 }
 
 /// Whether a message is the HUI reset command (MIDI status `0xFF`).
+#[must_use]
 pub fn is_system_reset(message: &MidiMessage) -> bool {
     matches!(message, MidiMessage::System { status: 0xFF, .. })
 }

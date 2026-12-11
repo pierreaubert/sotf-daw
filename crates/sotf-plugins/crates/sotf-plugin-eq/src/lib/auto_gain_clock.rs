@@ -1,4 +1,4 @@
-//! Prepared reference storage and causal base-rate AutoGain measurement intervals.
+//! Prepared reference storage and causal base-rate `AutoGain` measurement intervals.
 
 // Rust guideline compliant 2026-02-21
 use sotf_host::analyzer::RealTimeCache;
@@ -100,7 +100,7 @@ impl AutoGainClock {
         output: &mut [f32],
         channels: usize,
     ) {
-        debug_assert!(self.delay.is_empty());
+        debug_assert_eq!(self.delay, [] as [f32; 0]);
         compensate(
             &mut self.frames_into_interval,
             self.interval_frames,

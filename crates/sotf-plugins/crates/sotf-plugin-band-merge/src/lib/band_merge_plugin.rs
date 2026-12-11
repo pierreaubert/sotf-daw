@@ -88,7 +88,7 @@ pub struct BandMergePlugin {
     pub(super) output_channels: usize,
     pub(super) num_bands: usize,
     pub(super) param_bands: ParameterId,
-    /// Per-band gain in dB (up to MAX_BANDS).
+    /// Per-band gain in dB (up to `MAX_BANDS`).
     pub(super) band_gains_db: [f32; MAX_BANDS],
     /// Per-band linear gain (precomputed from dB).
     pub(super) band_gains_linear: [f32; MAX_BANDS],
@@ -105,7 +105,7 @@ pub struct BandMergePlugin {
     // ---- gain smoothing ----
     /// Per-band one-pole gain smoother to prevent zipper noise during automation.
     pub(super) band_gain_smoothers: [sotf_host::smoothing::Smoother; MAX_BANDS],
-    /// Sample rate, needed to reinitialise smoothers on initialize().
+    /// Sample rate, needed to reinitialise smoothers on `initialize()`.
     pub(super) sample_rate: f64,
     pub(super) initialized: bool,
 }
@@ -119,7 +119,7 @@ impl BandMergePlugin {
             return Err("Min 2 bands".into());
         }
         if bands > MAX_BANDS {
-            return Err(format!("Max {} bands", MAX_BANDS));
+            return Err(format!("Max {MAX_BANDS} bands"));
         }
         output_channels
             .checked_mul(bands)
@@ -212,8 +212,8 @@ impl BandMergePlugin {
                 .with_update_mode(pk(PARAMS, "bands").update_mode),
         ];
         for i in 0..self.num_bands {
-            let gain_id = format!("band_{}_gain_db", i);
-            let gain_label = format!("Band {} Gain (dB)", i);
+            let gain_id = format!("band_{i}_gain_db");
+            let gain_label = format!("Band {i} Gain (dB)");
             params.push(Parameter::new_float(
                 &gain_id,
                 &gain_label,
@@ -221,8 +221,8 @@ impl BandMergePlugin {
                 -60.0,
                 24.0,
             ));
-            let mute_id = format!("band_{}_mute", i);
-            let mute_label = format!("Band {} Mute", i);
+            let mute_id = format!("band_{i}_mute");
+            let mute_label = format!("Band {i} Mute");
             params.push(Parameter::new_bool(
                 &mute_id,
                 &mute_label,
@@ -288,7 +288,7 @@ impl Plugin for BandMergePlugin {
         if id == self.param_bands {
             let v = value.as_int().ok_or("val")? as usize;
             if !(2..=MAX_BANDS).contains(&v) {
-                return Err(format!("bands must be 2..={}", MAX_BANDS));
+                return Err(format!("bands must be 2..={MAX_BANDS}"));
             }
             if v != self.num_bands {
                 return Err(format!(
@@ -306,7 +306,7 @@ impl Plugin for BandMergePlugin {
                 {
                     let v = value
                         .as_float()
-                        .ok_or_else(|| format!("band_{}_gain_db must be a float", i))?;
+                        .ok_or_else(|| format!("band_{i}_gain_db must be a float"))?;
                     if !v.is_finite() || !(-60.0..=24.0).contains(&v) {
                         return Err(format!(
                             "band_{i}_gain_db must be finite and in [-60, 24], got {v}"
@@ -335,7 +335,7 @@ impl Plugin for BandMergePlugin {
             {
                 let v = value
                     .as_bool()
-                    .ok_or_else(|| format!("band_{}_mute must be a bool", i))?;
+                    .ok_or_else(|| format!("band_{i}_mute must be a bool"))?;
                 self.band_mutes[i] = v;
                 self.band_gain_smoothers[i].set_target(if v {
                     0.0
@@ -352,7 +352,7 @@ impl Plugin for BandMergePlugin {
                 return Ok(());
             }
         }
-        Err(format!("Unknown parameter: {}", id))
+        Err(format!("Unknown parameter: {id}"))
     }
     fn get_parameter(&self, id: &ParameterId) -> Option<ParameterValue> {
         if id == &self.param_bands {
@@ -476,8 +476,8 @@ impl Plugin for BandMergePlugin {
                         ref_sum += input_frame[band * out_ch + ch];
                     }
                     let error = sum - ref_sum;
-                    reference_energy += (ref_sum as f64) * (ref_sum as f64);
-                    error_energy += (error as f64) * (error as f64);
+                    reference_energy += f64::from(ref_sum) * f64::from(ref_sum);
+                    error_energy += f64::from(error) * f64::from(error);
                 }
             }
         }

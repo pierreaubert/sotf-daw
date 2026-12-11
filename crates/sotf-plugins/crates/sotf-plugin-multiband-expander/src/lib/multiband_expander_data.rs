@@ -8,6 +8,7 @@ pub struct MultibandExpanderData {
 }
 
 impl MultibandExpanderData {
+    #[must_use]
     pub fn new(num_bands: usize, channels: usize) -> Self {
         Self {
             attenuation_db: vec![0.0; num_bands * channels],

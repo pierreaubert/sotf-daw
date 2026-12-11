@@ -3,7 +3,7 @@
 //! Tests for different Windows audio backends: WASAPI, ASIO, and default.
 //! These tests verify that the engine works with different Windows audio APIs.
 //!
-//! Run with: cargo test --test windows_audio_tests --target x86_64-pc-windows-msvc
+//! Run with: cargo test --test `windows_audio_tests` --target x86_64-pc-windows-msvc
 //!
 //! Note: ASIO requires the ASIO feature to be enabled in cpal and ASIO drivers
 //! to be installed on the system.
@@ -251,7 +251,7 @@ mod tests {
 
         // Still test cpal on the current platform to verify it works
         let hosts = cpal::platform::available_hosts();
-        println!("Available hosts on this platform: {:?}", hosts);
+        println!("Available hosts on this platform: {hosts:?}");
 
         assert!(!hosts.is_empty(), "No hosts available");
     }

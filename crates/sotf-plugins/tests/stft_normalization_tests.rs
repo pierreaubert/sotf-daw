@@ -42,8 +42,7 @@ fn test_xtc_stft_roundtrip_gain() {
 
     assert!(
         max_diff < 1e-3,
-        "XTC STFT roundtrip gain mismatch: max_diff = {}",
-        max_diff
+        "XTC STFT roundtrip gain mismatch: max_diff = {max_diff}"
     );
 }
 
@@ -85,7 +84,6 @@ fn test_upmixer_stft_roundtrip_gain() {
 
     assert!(
         max_diff < 1e-3,
-        "Upmixer STFT roundtrip gain mismatch: max_diff = {}",
-        max_diff
+        "Upmixer STFT roundtrip gain mismatch: max_diff = {max_diff}"
     );
 }

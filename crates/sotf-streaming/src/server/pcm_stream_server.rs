@@ -55,14 +55,17 @@ impl PcmStreamServer {
         })
     }
 
+    #[must_use]
     pub fn handle(&self) -> PcmStreamHandle {
         self.handle.clone()
     }
 
+    #[must_use]
     pub fn local_addr(&self) -> SocketAddr {
         self.handle.local_addr()
     }
 
+    #[must_use]
     pub fn stats(&self) -> PcmStreamStats {
         self.handle.stats()
     }
@@ -73,8 +76,7 @@ impl PcmStreamServer {
             && let Err(e) = handle.join()
         {
             log::warn!(
-                "[PCM Stream] Server thread panicked during shutdown: {:?}",
-                e
+                "[PCM Stream] Server thread panicked during shutdown: {e:?}"
             );
         }
     }

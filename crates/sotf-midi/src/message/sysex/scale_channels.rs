@@ -28,6 +28,7 @@ impl ScaleChannels {
     }
 
     /// The addressed channels, 1-based, in ascending order.
+    #[must_use]
     pub fn channels(&self) -> Vec<u8> {
         let mut channels = Vec::new();
         for channel in 1..=7u8 {

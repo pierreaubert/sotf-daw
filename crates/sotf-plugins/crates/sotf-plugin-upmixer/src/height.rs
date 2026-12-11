@@ -198,7 +198,7 @@ impl UpmixerPlugin {
         }
     }
 
-    /// Smooth height_band_gains to reduce bin-to-bin and frame-to-frame variance
+    /// Smooth `height_band_gains` to reduce bin-to-bin and frame-to-frame variance
     ///
     /// This applies:
     /// 1. Spectral smoothing: 5-point sliding window average across adjacent bins
@@ -222,7 +222,7 @@ impl UpmixerPlugin {
                 smoothed[0] = self.height.height_band_gains[0];
             }
             2 => {
-                let s = (self.height.height_band_gains[0] + self.height.height_band_gains[1]) * 0.5;
+                let s = f32::midpoint(self.height.height_band_gains[0], self.height.height_band_gains[1]);
                 smoothed[0] = s;
                 smoothed[1] = s;
             }

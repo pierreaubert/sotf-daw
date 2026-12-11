@@ -68,7 +68,7 @@ mod tests {
                 for frame in 0..1_000_000 {
                     let actual = oscillator.next();
                     let expected =
-                        (std::f64::consts::TAU * (phase + frame as f64 * frequency / rate)).sin();
+                        (std::f64::consts::TAU * (phase + f64::from(frame) * frequency / rate)).sin();
                     maximum_error = maximum_error.max((f64::from(actual) - expected).abs());
                     assert!((f64::from(actual) - expected).abs() < 6e-8);
                     if frame < 8193 {

@@ -23,8 +23,7 @@ impl PluginFuzzer for SpectrumAnalyzerFuzzer {
             .expect("Failed to create SpectrumAnalyzerPlugin");
 
         let desc = format!(
-            "bins={} min_freq={:.0}Hz max_freq={:.0}Hz smoothing={:.2}",
-            num_bins, min_freq, max_freq, smoothing
+            "bins={num_bins} min_freq={min_freq:.0}Hz max_freq={max_freq:.0}Hz smoothing={smoothing:.2}"
         );
 
         (Box::new(plugin), desc)

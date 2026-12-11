@@ -379,5 +379,5 @@ fn parallel_server_starts_use_distinct_ports() {
         addrs.len()
     );
     let unique: HashSet<_> = addrs.iter().copied().collect();
-    assert_eq!(unique.len(), N, "servers reused a port: {addrs:?}",);
+    assert_eq!(unique.len(), N, "servers reused a port: {addrs:?}");
 }

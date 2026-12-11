@@ -141,7 +141,7 @@ fn curve(level_db: f64, threshold: f64, ratio: f64, knee: f64) -> f64 {
 }
 
 fn reduction(output: f32, input: f32) -> f64 {
-    -20.0 * (output as f64 / input as f64).log10()
+    -20.0 * (f64::from(output) / f64::from(input)).log10()
 }
 
 #[test]
@@ -160,14 +160,14 @@ fn range_caps_static_curve_before_makeup_mix_and_color() {
                         ..params()
                     };
                     let output = render(p, 48_000, &vec![level; 2048], &[127, 1, 251]);
-                    let raw = curve(level_db, -24.0, ratio as f64, knee as f64);
+                    let raw = curve(level_db, -24.0, f64::from(ratio), f64::from(knee));
                     let gr = if range == 120.0 {
                         raw
                     } else {
-                        raw.min(range as f64)
+                        raw.min(f64::from(range))
                     };
                     let expected = 0.4 + 0.6 * 10.0_f64.powf((2.0 - gr) / 20.0);
-                    let actual = output[2047] as f64 / level as f64;
+                    let actual = f64::from(output[2047]) / f64::from(level);
                     assert!(
                         (actual - expected).abs() < 5e-6,
                         "ratio={ratio} knee={knee} level={level_db} range={range}: {actual} != {expected}"
@@ -184,7 +184,7 @@ fn hold_keeps_reduction_then_resumes_original_release_at_each_rate() {
         for hold_ms in [0.0_f32, 1.75, 20.0] {
             for (ratio, knee, low) in [(4.0_f32, 0.0_f32, 0.01_f32), (2.0, 12.0, 0.08)] {
                 let high = sr as usize / 50;
-                let hold = (hold_ms as f64 * sr as f64 / 1000.0).round() as usize;
+                let hold = (f64::from(hold_ms) * f64::from(sr) / 1000.0).round() as usize;
                 let tail = sr as usize / 50;
                 let mut input = vec![1.0; high];
                 input.resize(high + hold + tail + 1, low);
@@ -198,9 +198,9 @@ fn hold_keeps_reduction_then_resumes_original_release_at_each_rate() {
                 assert_eq!(output, render(p, sr, &input, &[511, 13]));
                 for (offset, &sample) in output[high..].iter().enumerate() {
                     let released = (offset + 1).saturating_sub(hold);
-                    let env = low as f64
-                        + (1.0 - low as f64) * (-(released as f64) / (0.020 * sr as f64)).exp();
-                    let expected = curve(20.0 * env.log10(), -24.0, ratio as f64, knee as f64);
+                    let env = f64::from(low)
+                        + (1.0 - f64::from(low)) * (-(released as f64) / (0.020 * f64::from(sr))).exp();
+                    let expected = curve(20.0 * env.log10(), -24.0, f64::from(ratio), f64::from(knee));
                     assert!(
                         (reduction(sample, low) - expected).abs() < 0.002,
                         "sr={sr} hold={hold_ms} ratio={ratio} knee={knee} offset={offset}"

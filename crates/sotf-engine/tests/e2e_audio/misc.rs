@@ -36,19 +36,19 @@ pub(super) fn write_wav_file(
         sample_format: hound::SampleFormat::Float,
     };
     let mut writer =
-        WavWriter::create(path, spec).map_err(|e| format!("Failed to create WAV file: {}", e))?;
+        WavWriter::create(path, spec).map_err(|e| format!("Failed to create WAV file: {e}"))?;
     for &sample in samples {
         writer
             .write_sample(sample)
-            .map_err(|e| format!("Failed to write sample: {}", e))?;
+            .map_err(|e| format!("Failed to write sample: {e}"))?;
     }
     writer
         .finalize()
-        .map_err(|e| format!("Failed to finalize WAV file: {}", e))?;
+        .map_err(|e| format!("Failed to finalize WAV file: {e}"))?;
     Ok(())
 }
 
-/// Run a sweep loopback on a specific channel+rate and return (mean_spl, variation)
+/// Run a sweep loopback on a specific channel+rate and return (`mean_spl`, variation)
 fn sweep_end_frequency(sample_rate: u32) -> f32 {
     (sample_rate as f32 * 0.45).min(20_000.0)
 }
@@ -94,7 +94,7 @@ pub(super) fn sweep_loopback(
     // Parse CSV and compute statistics in 100 Hz through the valid sweep band.
     let analysis_max_freq = sweep_end_freq.min(10_000.0);
     let csv =
-        std::fs::read_to_string(&csv_file).map_err(|e| format!("Failed to read CSV: {}", e))?;
+        std::fs::read_to_string(&csv_file).map_err(|e| format!("Failed to read CSV: {e}"))?;
     let mut spl_values = Vec::new();
     for line in csv.lines().skip(1) {
         let parts: Vec<&str> = line.split(',').collect();

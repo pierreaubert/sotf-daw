@@ -4,7 +4,7 @@ use super::misc::single_channel_matrix_parameters;
 use super::types::{append_channel_dsp_graph_branch, plugin_stage};
 use roomeq_model::DspChainOutput;
 
-/// Build native playback from AutoEQ's resolved physical routing contract.
+/// Build native playback from `AutoEQ`'s resolved physical routing contract.
 /// Input processing precedes fan-out; each route retains its own transfer;
 /// physical-output processing follows summation at that destination.
 pub fn build_room_eq_plugin_graph_config(
@@ -27,7 +27,7 @@ pub fn build_room_eq_plugin_graph_config(
     Ok(config)
 }
 
-/// RoomEQ `delay` entries are alignment (routing) delays, but the optimizer
+/// `RoomEQ` `delay` entries are alignment (routing) delays, but the optimizer
 /// emits only `delay_ms`. Without explicit values the delay plugin falls
 /// back to its effect-style defaults (mix 0.5, feedback 0.3), which colors
 /// the corrected response with comb filtering. Fill absent effect
@@ -84,7 +84,7 @@ fn build_linear_room_eq_graph(
                         && plugin
                             .parameters
                             .get("invert")
-                            .and_then(|v| v.as_bool())
+                            .and_then(serde_json::Value::as_bool)
                             .unwrap_or(false))
             })
     });
@@ -155,14 +155,14 @@ fn build_linear_room_eq_graph(
                     gain_post_db[idx] += plugin
                         .parameters
                         .get("gain_db")
-                        .and_then(|v| v.as_f64())
+                        .and_then(serde_json::Value::as_f64)
                         .unwrap_or(0.0) as f32;
                 }
                 ("gain", _) => {
                     gain_pre_db[idx] += plugin
                         .parameters
                         .get("gain_db")
-                        .and_then(|v| v.as_f64())
+                        .and_then(serde_json::Value::as_f64)
                         .unwrap_or(0.0) as f32;
                 }
                 ("eq", "post_route") => {

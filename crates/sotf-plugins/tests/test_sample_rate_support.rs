@@ -47,10 +47,7 @@ fn assert_all_finite(buffer: &[f32], label: &str) {
     for (i, &s) in buffer.iter().enumerate() {
         assert!(
             s.is_finite(),
-            "{}: non-finite value at index {} (value: {})",
-            label,
-            i,
-            s
+            "{label}: non-finite value at index {i} (value: {s})"
         );
     }
 }
@@ -70,15 +67,13 @@ fn test_gain_multi_sample_rate() {
         let context = ProcessContext::new(sr, NUM_FRAMES);
 
         plugin.process(&input, &mut output, &context).unwrap();
-        assert_all_finite(&output, &format!("Gain@{}Hz", sr));
+        assert_all_finite(&output, &format!("Gain@{sr}Hz"));
 
         // -6dB should halve amplitude
         let peak = output.iter().map(|s| s.abs()).fold(0.0_f32, f32::max);
         assert!(
             peak < 0.4,
-            "Gain@{}Hz: -6dB should reduce 0.5 amplitude, peak={}",
-            sr,
-            peak
+            "Gain@{sr}Hz: -6dB should reduce 0.5 amplitude, peak={peak}"
         );
     }
 }
@@ -91,8 +86,8 @@ fn test_gain_multi_sample_rate() {
 fn test_eq_multi_sample_rate() {
     for &sr in &SAMPLE_RATES {
         let filters = vec![
-            Biquad::new(BiquadFilterType::Peak, 1000.0, sr as f64, 1.0, 6.0),
-            Biquad::new(BiquadFilterType::Lowshelf, 200.0, sr as f64, 0.707, -3.0),
+            Biquad::new(BiquadFilterType::Peak, 1000.0, f64::from(sr), 1.0, 6.0),
+            Biquad::new(BiquadFilterType::Lowshelf, 200.0, f64::from(sr), 0.707, -3.0),
         ];
 
         let mut plugin = ParametricPluginAdapter::new(EqPlugin::new(2, filters));
@@ -103,13 +98,12 @@ fn test_eq_multi_sample_rate() {
         let context = ProcessContext::new(sr, NUM_FRAMES);
 
         plugin.process(&input, &mut output, &context).unwrap();
-        assert_all_finite(&output, &format!("EQ@{}Hz", sr));
+        assert_all_finite(&output, &format!("EQ@{sr}Hz"));
 
         let output_energy: f32 = output.iter().map(|s| s * s).sum();
         assert!(
             output_energy > 0.0,
-            "EQ@{}Hz: output should not be silent",
-            sr
+            "EQ@{sr}Hz: output should not be silent"
         );
     }
 }
@@ -128,7 +122,7 @@ fn test_compressor_multi_sample_rate() {
         let context = ProcessContext::new(sr, NUM_FRAMES);
 
         plugin.process_in_place(&mut buffer, &context).unwrap();
-        assert_all_finite(&buffer, &format!("Compressor@{}Hz", sr));
+        assert_all_finite(&buffer, &format!("Compressor@{sr}Hz"));
     }
 }
 
@@ -146,7 +140,7 @@ fn test_gate_multi_sample_rate() {
         let context = ProcessContext::new(sr, NUM_FRAMES);
 
         plugin.process_in_place(&mut buffer, &context).unwrap();
-        assert_all_finite(&buffer, &format!("Gate@{}Hz", sr));
+        assert_all_finite(&buffer, &format!("Gate@{sr}Hz"));
     }
 }
 
@@ -164,7 +158,7 @@ fn test_limiter_multi_sample_rate() {
         let context = ProcessContext::new(sr, NUM_FRAMES);
 
         plugin.process_in_place(&mut buffer, &context).unwrap();
-        assert_all_finite(&buffer, &format!("Limiter@{}Hz", sr));
+        assert_all_finite(&buffer, &format!("Limiter@{sr}Hz"));
     }
 }
 
@@ -182,7 +176,7 @@ fn test_expander_multi_sample_rate() {
         let context = ProcessContext::new(sr, NUM_FRAMES);
 
         plugin.process_in_place(&mut buffer, &context).unwrap();
-        assert_all_finite(&buffer, &format!("Expander@{}Hz", sr));
+        assert_all_finite(&buffer, &format!("Expander@{sr}Hz"));
     }
 }
 
@@ -200,7 +194,7 @@ fn test_delay_multi_sample_rate() {
         let context = ProcessContext::new(sr, NUM_FRAMES);
 
         plugin.process_in_place(&mut buffer, &context).unwrap();
-        assert_all_finite(&buffer, &format!("Delay@{}Hz", sr));
+        assert_all_finite(&buffer, &format!("Delay@{sr}Hz"));
     }
 }
 
@@ -220,7 +214,7 @@ fn test_crossover_multi_sample_rate() {
 
         let mut output = vec![0.0f32; input.len()];
         lp.process(&input, &mut output, &context).unwrap();
-        assert_all_finite(&output, &format!("CrossoverLP@{}Hz", sr));
+        assert_all_finite(&output, &format!("CrossoverLP@{sr}Hz"));
 
         // Highpass crossover
         let mut hp = CrossoverPlugin::new(2, "LR24", 1000.0, "high").unwrap();
@@ -229,7 +223,7 @@ fn test_crossover_multi_sample_rate() {
         let input2 = generate_sine_stereo(sr, 440.0, 0.5, NUM_FRAMES);
         let mut output2 = vec![0.0f32; input2.len()];
         hp.process(&input2, &mut output2, &context).unwrap();
-        assert_all_finite(&output2, &format!("CrossoverHP@{}Hz", sr));
+        assert_all_finite(&output2, &format!("CrossoverHP@{sr}Hz"));
     }
 }
 
@@ -248,7 +242,7 @@ fn test_matrix_multi_sample_rate() {
         let context = ProcessContext::new(sr, NUM_FRAMES);
 
         plugin.process(&input, &mut output, &context).unwrap();
-        assert_all_finite(&output, &format!("Matrix@{}Hz", sr));
+        assert_all_finite(&output, &format!("Matrix@{sr}Hz"));
     }
 }
 
@@ -269,7 +263,7 @@ fn test_plugin_chain_multi_sample_rate() {
         let filters = vec![Biquad::new(
             BiquadFilterType::Peak,
             1000.0,
-            sr as f64,
+            f64::from(sr),
             1.0,
             3.0,
         )];
@@ -293,13 +287,12 @@ fn test_plugin_chain_multi_sample_rate() {
 
         host.settle_graph_mutations().unwrap();
         host.process(&input, &mut output).unwrap();
-        assert_all_finite(&output, &format!("Chain@{}Hz", sr));
+        assert_all_finite(&output, &format!("Chain@{sr}Hz"));
 
         let output_energy: f32 = output.iter().map(|s| s * s).sum();
         assert!(
             output_energy > 0.0,
-            "Chain@{}Hz: output should not be silent",
-            sr
+            "Chain@{sr}Hz: output should not be silent"
         );
     }
 }
@@ -331,7 +324,7 @@ fn test_dynamics_chain_multi_sample_rate() {
 
         host.settle_graph_mutations().unwrap();
         host.process(&input, &mut output).unwrap();
-        assert_all_finite(&output, &format!("DynamicsChain@{}Hz", sr));
+        assert_all_finite(&output, &format!("DynamicsChain@{sr}Hz"));
     }
 }
 
@@ -359,7 +352,7 @@ fn test_crossover_delay_chain_multi_sample_rate() {
         delay
             .process_in_place(&mut crossover_output, &context)
             .unwrap();
-        assert_all_finite(&crossover_output, &format!("CrossoverDelay@{}Hz", sr));
+        assert_all_finite(&crossover_output, &format!("CrossoverDelay@{sr}Hz"));
     }
 }
 
@@ -370,14 +363,14 @@ fn test_crossover_delay_chain_multi_sample_rate() {
 #[test]
 fn test_eq_near_nyquist() {
     for &sr in &SAMPLE_RATES {
-        let nyquist = sr as f64 / 2.0;
+        let nyquist = f64::from(sr) / 2.0;
         // Filter at 80% of Nyquist - should still work
         let freq = nyquist * 0.8;
 
         let filters = vec![Biquad::new(
             BiquadFilterType::Peak,
             freq,
-            sr as f64,
+            f64::from(sr),
             1.0,
             3.0,
         )];
@@ -390,7 +383,7 @@ fn test_eq_near_nyquist() {
         let context = ProcessContext::new(sr, NUM_FRAMES);
 
         plugin.process(&input, &mut output, &context).unwrap();
-        assert_all_finite(&output, &format!("EQ@{}Hz_near_nyquist", sr));
+        assert_all_finite(&output, &format!("EQ@{sr}Hz_near_nyquist"));
     }
 }
 

@@ -34,7 +34,6 @@ use super::types::EncryptedRecordRead;
 use super::validate::open_existing_shared_memory_file;
 #[cfg(test)]
 use super::validate::open_shared_memory_file;
-use crate::reader_state::ReaderIdentity;
 use memmap2::MmapRaw;
 use std::io;
 #[cfg(unix)]
@@ -168,8 +167,7 @@ impl SharedAudioBuffer {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!(
-                    "Invalid shared memory configuration: buffer_frames={}, channel_count={}",
-                    buffer_frames, channel_count
+                    "Invalid shared memory configuration: buffer_frames={buffer_frames}, channel_count={channel_count}"
                 ),
             ));
         }
@@ -178,8 +176,7 @@ impl SharedAudioBuffer {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!(
-                    "Shared memory configuration out of range: buffer_frames={}, channel_count={}",
-                    buffer_frames, channel_count
+                    "Shared memory configuration out of range: buffer_frames={buffer_frames}, channel_count={channel_count}"
                 ),
             ));
         }
@@ -359,7 +356,7 @@ impl SharedAudioBuffer {
     }
 
     /// Create or open a shared memory file sized for `max_channel_count` while
-    /// advertising `channel_count` as the current CoreAudio format.
+    /// advertising `channel_count` as the current `CoreAudio` format.
     pub fn create_or_open_with_capacity<P: AsRef<Path>>(
         path: P,
         sample_rate: u32,
@@ -480,6 +477,7 @@ impl SharedAudioBuffer {
     }
 
     /// Filesystem path backing this shared memory mapping.
+    #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -490,6 +488,7 @@ impl SharedAudioBuffer {
     /// this identity check, the daemon can keep reporting stale readiness from
     /// an orphaned mapping while new readers and the HAL process open a
     /// different file (or no file at all).
+    #[must_use]
     pub fn backing_file_is_current(&self) -> bool {
         let Ok(metadata) = std::fs::symlink_metadata(&self.path) else {
             return false;
@@ -630,8 +629,7 @@ impl SharedAudioBuffer {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!(
-                    "HAL channel_count {} is out of range 1..={}",
-                    channel_count, MAX_HAL_CHANNEL_COUNT
+                    "HAL channel_count {channel_count} is out of range 1..={MAX_HAL_CHANNEL_COUNT}"
                 ),
             ));
         }
@@ -722,7 +720,7 @@ impl SharedAudioBuffer {
         // 8-byte alignment required by `repr(C, align(8))`), and we just
         // checked the mapped length covers the full header. All accesses
         // through the returned reference are atomic operations.
-        let header = unsafe { &*(mmap.as_ptr() as *const SharedAudioHeader) };
+        let header = unsafe { &*mmap.as_ptr().cast::<SharedAudioHeader>() };
 
         if header.magic.load(Ordering::Acquire) != SHARED_MEMORY_MAGIC {
             return Err(io::Error::new(
@@ -736,8 +734,7 @@ impl SharedAudioBuffer {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 format!(
-                    "Incompatible shared memory version: {} (expected {})",
-                    version, SHARED_MEMORY_VERSION
+                    "Incompatible shared memory version: {version} (expected {SHARED_MEMORY_VERSION})"
                 ),
             ));
         }
@@ -750,8 +747,7 @@ impl SharedAudioBuffer {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 format!(
-                    "Invalid shared memory configuration: buffer_frames={}, channel_count={}, sample_rate={}",
-                    buffer_frames, channel_count, sample_rate
+                    "Invalid shared memory configuration: buffer_frames={buffer_frames}, channel_count={channel_count}, sample_rate={sample_rate}"
                 ),
             ));
         }
@@ -760,8 +756,7 @@ impl SharedAudioBuffer {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 format!(
-                    "Shared memory configuration out of range: buffer_frames={}, channel_count={}",
-                    buffer_frames, channel_count
+                    "Shared memory configuration out of range: buffer_frames={buffer_frames}, channel_count={channel_count}"
                 ),
             ));
         }
@@ -773,8 +768,7 @@ impl SharedAudioBuffer {
                 io::Error::new(
                     io::ErrorKind::InvalidData,
                     format!(
-                        "Shared memory geometry overflow: buffer_frames={}, channel_count={}, sample_rate={}",
-                        buffer_frames, channel_count, sample_rate
+                        "Shared memory geometry overflow: buffer_frames={buffer_frames}, channel_count={channel_count}, sample_rate={sample_rate}"
                     ),
                 )
             })?;
@@ -818,6 +812,7 @@ impl SharedAudioBuffer {
     /// out `&mut SharedAudioHeader` while the Swift HAL plugin concurrently
     /// reads the same struct was a Rust memory-model data race (undefined
     /// behaviour).
+    #[must_use]
     pub fn header(&self) -> &SharedAudioHeader {
         // SAFETY: We hold a valid mmap of at least
         // `size_of::<SharedAudioHeader>()` bytes (validated at construction).
@@ -825,20 +820,23 @@ impl SharedAudioBuffer {
         // alignment required by `repr(C, align(8))`. The returned reference
         // only exposes atomic operations on the fields, so any concurrent
         // store (from this process or from the Swift side) is well-defined.
-        unsafe { &*(self.mmap.as_ptr() as *const SharedAudioHeader) }
+        unsafe { &*self.mmap.as_ptr().cast::<SharedAudioHeader>() }
     }
 
     /// Check if the driver is ready
+    #[must_use]
     pub fn driver_ready(&self) -> bool {
         self.header().driver_ready.load(Ordering::Acquire) != 0
     }
 
     /// Check if IO is active
+    #[must_use]
     pub fn is_active(&self) -> bool {
         self.header().active.load(Ordering::Acquire) != 0
     }
 
     /// Check if configuration has changed
+    #[must_use]
     pub fn config_changed(&self) -> bool {
         self.header().config_changed.load(Ordering::Acquire) != 0
     }
@@ -849,6 +847,7 @@ impl SharedAudioBuffer {
     }
 
     /// Read the published engine readiness flag.
+    #[must_use]
     pub fn engine_ready(&self) -> bool {
         self.header().engine_ready.load(Ordering::Acquire) != 0
     }
@@ -950,6 +949,7 @@ impl SharedAudioBuffer {
     }
 
     /// Get sample rate
+    #[must_use]
     pub fn sample_rate(&self) -> u32 {
         self.header().sample_rate.load(Ordering::Acquire)
     }
@@ -959,6 +959,7 @@ impl SharedAudioBuffer {
     /// Generation 0 means neither side has published a volume yet; the
     /// scalar/muted values are then meaningless and callers must fall back
     /// to their own default.
+    #[must_use]
     pub fn output_volume(&self) -> (f32, bool, u32) {
         let state = self.header().volume_state.load(Ordering::Acquire);
         (
@@ -969,6 +970,7 @@ impl SharedAudioBuffer {
     }
 
     /// Atomically replace user volume and mute, returning the new generation.
+    #[must_use]
     pub fn set_output_volume(&self, volume: f32, muted: bool) -> u32 {
         self.patch_output_volume(Some(volume), Some(muted)).2
     }
@@ -979,6 +981,7 @@ impl SharedAudioBuffer {
     }
 
     /// Get buffer frame size
+    #[must_use]
     pub fn buffer_frames(&self) -> u32 {
         self.header().buffer_frames.load(Ordering::Acquire)
     }
@@ -1004,11 +1007,13 @@ impl SharedAudioBuffer {
     }
 
     /// Get channel count
+    #[must_use]
     pub fn channel_count(&self) -> u32 {
         self.header().channel_count.load(Ordering::Acquire)
     }
 
     /// Maximum channel count supported by this mapping at the current buffer size.
+    #[must_use]
     pub fn max_channel_count(&self) -> u32 {
         let buffer_frames = self.header().buffer_frames.load(Ordering::Acquire) as usize;
         if buffer_frames == 0 {
@@ -1028,15 +1033,11 @@ impl SharedAudioBuffer {
         let buffer_frames = self.header().buffer_frames.load(Ordering::Acquire) as usize;
         let sample_rate = self.header().sample_rate.load(Ordering::Acquire);
         let new_capacity =
-            match ring_capacity_samples(buffer_frames, channel_count as usize, sample_rate) {
-                Some(capacity) => capacity,
-                None => {
-                    log::warn!(
-                        "Requested channel_count {} overflowed capacity math",
-                        channel_count
-                    );
-                    return;
-                }
+            if let Some(capacity) = ring_capacity_samples(buffer_frames, channel_count as usize, sample_rate) { capacity } else {
+                log::warn!(
+                    "Requested channel_count {channel_count} overflowed capacity math"
+                );
+                return;
             };
 
         if new_capacity > self.max_audio_capacity {
@@ -1071,9 +1072,7 @@ impl SharedAudioBuffer {
         let Some(next_capacity) = ring_capacity_samples(next_frames, next_channels, next_rate)
         else {
             log::warn!(
-                "Rejecting shared-memory reconfiguration with overflowing geometry: {} frames, {} channels",
-                next_frames,
-                next_channels
+                "Rejecting shared-memory reconfiguration with overflowing geometry: {next_frames} frames, {next_channels} channels"
             );
             return;
         };
@@ -1132,6 +1131,7 @@ impl SharedAudioBuffer {
     // =========================================================================
 
     /// Check if encryption is enabled
+    #[must_use]
     pub fn is_encrypted(&self) -> bool {
         self.header().encrypted.load(Ordering::Acquire) != 0
     }
@@ -1215,6 +1215,7 @@ impl SharedAudioBuffer {
     }
 
     /// Get the key fingerprint.
+    #[must_use]
     pub fn key_fingerprint(&self) -> [u8; 8] {
         u64_to_fingerprint(self.header().key_fingerprint.load(Ordering::Acquire))
     }
@@ -1250,6 +1251,7 @@ impl SharedAudioBuffer {
     }
 
     /// Get the current frame counter (used as nonce base)
+    #[must_use]
     pub fn frame_counter(&self) -> u64 {
         self.header().frame_counter.load(Ordering::Acquire)
     }
@@ -1268,6 +1270,7 @@ impl SharedAudioBuffer {
     /// Atomically advance the frame counter unless it has reached `u64::MAX`.
     /// Returns `None` on exhaustion so a ChaCha20-Poly1305 nonce can never wrap
     /// and be reused under the same session key.
+    #[must_use]
     pub fn try_increment_frame_counter(&self) -> Option<u64> {
         let counter = &self.header().frame_counter;
         let mut current = counter.load(Ordering::Acquire);
@@ -1285,11 +1288,13 @@ impl SharedAudioBuffer {
         }
     }
 
+    #[must_use]
     pub fn increment_frame_counter(&self) -> u64 {
         self.try_increment_frame_counter().unwrap_or(u64::MAX)
     }
 
     /// Number of encrypted writes dropped because the ring lacked space.
+    #[must_use]
     pub fn encryption_overflow_count(&self) -> u64 {
         self.header()
             .encryption_overflow_count
@@ -1306,11 +1311,13 @@ impl SharedAudioBuffer {
     }
 
     /// Get the requested sample rate (set by the config change requester).
+    #[must_use]
     pub fn requested_sample_rate(&self) -> u32 {
         self.header().requested_sample_rate.load(Ordering::Acquire)
     }
 
     /// Get the requested buffer frames (set by the config change requester).
+    #[must_use]
     pub fn requested_buffer_frames(&self) -> u32 {
         self.header()
             .requested_buffer_frames
@@ -1318,6 +1325,7 @@ impl SharedAudioBuffer {
     }
 
     /// Get the requested channel count without changing live ring geometry.
+    #[must_use]
     pub fn requested_channel_count(&self) -> u32 {
         self.header()
             .requested_channel_count
@@ -1332,6 +1340,7 @@ impl SharedAudioBuffer {
     }
 
     /// Get the actual sample rate
+    #[must_use]
     pub fn actual_sample_rate(&self) -> u32 {
         self.header().actual_sample_rate.load(Ordering::Acquire)
     }
@@ -1344,11 +1353,13 @@ impl SharedAudioBuffer {
     }
 
     /// Get the actual buffer frames.
+    #[must_use]
     pub fn actual_buffer_frames(&self) -> u32 {
         self.header().actual_buffer_frames.load(Ordering::Acquire)
     }
 
     /// Get the config status (0=pending, 1=accepted, 2=negotiated, 3=error).
+    #[must_use]
     pub fn config_status(&self) -> u32 {
         self.header().config_status.load(Ordering::Acquire)
     }
@@ -1359,6 +1370,7 @@ impl SharedAudioBuffer {
     }
 
     /// Get the config source (1=HAL initiated, 2=Daemon initiated).
+    #[must_use]
     pub fn config_source(&self) -> u32 {
         self.header().config_source.load(Ordering::Acquire)
     }
@@ -1368,7 +1380,8 @@ impl SharedAudioBuffer {
         self.header().config_source.store(source, Ordering::Release);
     }
 
-    /// Get the config error code (only valid when config_status=3).
+    /// Get the config error code (only valid when `config_status=3`).
+    #[must_use]
     pub fn config_error_code(&self) -> u32 {
         self.header().config_error_code.load(Ordering::Acquire)
     }
@@ -1441,7 +1454,7 @@ impl SharedAudioBuffer {
         // SAFETY: `self.audio_offset` is validated to be within `mmap.len()`
         // at construction; the resulting pointer is valid for reads up to
         // `audio_capacity * size_of::<f32>()` bytes.
-        unsafe { self.mmap.as_ptr().add(self.audio_offset) as *const f32 }
+        unsafe { self.mmap.as_ptr().add(self.audio_offset).cast::<f32>() }
     }
 
     /// Get mutable pointer to audio data.
@@ -1450,7 +1463,7 @@ impl SharedAudioBuffer {
         // exclusive borrow on `self`, so no aliasing `*const` references to
         // the audio region exist in this process. The Swift side accesses
         // the ring through its own write_position/read_position discipline.
-        unsafe { self.mmap.as_mut_ptr().add(self.audio_offset) as *mut f32 }
+        unsafe { self.mmap.as_mut_ptr().add(self.audio_offset).cast::<f32>() }
     }
 
     pub(super) fn copy_audio_slots_to(&self, position: u64, slot_count: usize, output: &mut [f32]) {
@@ -1814,6 +1827,7 @@ impl SharedAudioBuffer {
     }
 
     /// Get available frames to read.
+    #[must_use]
     pub fn available_read_frames(&self) -> usize {
         let Some(mut commit) = self.try_read_commit() else {
             return 0;
@@ -1896,6 +1910,7 @@ impl SharedAudioBuffer {
     }
 
     /// Get available space to write (in frames).
+    #[must_use]
     pub fn available_write_frames(&self) -> usize {
         let header = self.header();
         let write_pos = header.write_position.load(Ordering::Acquire);
@@ -2379,7 +2394,7 @@ pub(super) fn load_initial_cipher(
             }
         }
         Err(e) => {
-            log::warn!("[HAL] Failed to load session key at init: {}", e);
+            log::warn!("[HAL] Failed to load session key at init: {e}");
             None
         }
     }

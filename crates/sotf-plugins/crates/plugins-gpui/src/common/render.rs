@@ -54,6 +54,7 @@ fn sanitize_audio_control_range(
 ///
 /// When `range_hint` is `Some("0.0 — 100.0")` and the row is selected,
 /// the range is displayed as muted text beneath the value.
+#[must_use]
 pub fn render_param_row(
     name: &str,
     value: &str,
@@ -134,6 +135,7 @@ pub fn render_param_row(
 }
 
 /// Render a parameter row with name, value, and optional MIDI assignment badge
+#[must_use]
 pub fn render_param_row_with_midi(
     name: &str,
     value: &str,
@@ -217,6 +219,7 @@ pub fn render_param_row_with_midi(
 }
 
 /// Render a small MIDI control badge (e.g., "K1", "F3") next to a parameter name
+#[must_use]
 pub fn render_midi_badge(
     assignment: &ParamAssignment,
     theme: &PluginViewTheme,
@@ -258,6 +261,7 @@ pub fn render_midi_badge(
 }
 
 /// Render a MIDI page indicator (e.g., "Page 1/3")
+#[must_use]
 pub fn render_midi_page_indicator(
     current_page: usize,
     total_pages: usize,
@@ -279,6 +283,7 @@ pub fn render_midi_page_indicator(
 }
 
 /// Render a section header (with bottom margin - use for bordered sections)
+#[must_use]
 pub fn render_section_header(title: &str, theme: &PluginViewTheme) -> impl IntoElement {
     div()
         .text_sm()
@@ -293,6 +298,7 @@ pub fn render_section_header(title: &str, theme: &PluginViewTheme) -> impl IntoE
 /// ```text
 /// DYNAMICS ─────────────────
 /// ```
+#[must_use]
 pub fn render_section_title(title: &str, theme: &PluginViewTheme) -> impl IntoElement {
     div()
         .flex()
@@ -310,11 +316,13 @@ pub fn render_section_title(title: &str, theme: &PluginViewTheme) -> impl IntoEl
 }
 
 /// Create a new parameter section container with flex column layout
+#[must_use]
 pub fn render_param_section(theme: &PluginViewTheme) -> Div {
     div().flex().flex_col().gap_2().param_section_style(theme)
 }
 
 /// Create a new parameter section container with flex column layout and larger padding
+#[must_use]
 pub fn render_param_section_lg(theme: &PluginViewTheme) -> Div {
     div()
         .flex()
@@ -324,6 +332,7 @@ pub fn render_param_section_lg(theme: &PluginViewTheme) -> Div {
 }
 
 /// Render keyboard hints for edit mode
+#[must_use]
 pub fn render_edit_hints(theme: &PluginViewTheme) -> impl IntoElement {
     div()
         .mt_4()
@@ -348,6 +357,7 @@ pub fn render_edit_hints(theme: &PluginViewTheme) -> impl IntoElement {
     clippy::too_many_arguments,
     reason = "UI render helper: one argument per visual/interaction state"
 )]
+#[must_use]
 pub fn render_toggle<H: PluginViewHost>(
     entity: Entity<H>,
     plugin_idx: usize,
@@ -378,6 +388,7 @@ pub fn render_toggle<H: PluginViewHost>(
 
 /// Render a toggle button without label (just the switch)
 /// Uses `Entity<H>` for direct state updates via `PluginViewHost`
+#[must_use]
 pub fn render_toggle_button<H: PluginViewHost>(
     entity: Entity<H>,
     plugin_idx: usize,
@@ -405,6 +416,7 @@ pub fn render_toggle_button<H: PluginViewHost>(
 }
 
 /// Render a value with unit and color coding
+#[must_use]
 pub fn render_colored_value(
     value: f64,
     unit: &str,
@@ -427,7 +439,7 @@ pub fn render_colored_value(
         .text_sm()
         .font_weight(FontWeight::BOLD)
         .text_color(color)
-        .child(format!("{:+.1}{}", value, unit))
+        .child(format!("{value:+.1}{unit}"))
 }
 
 /// Render a vertical slider with label, value, drag support and enhanced visual feedback
@@ -436,6 +448,7 @@ pub fn render_colored_value(
     clippy::too_many_arguments,
     reason = "UI render helper: one argument per visual/interaction state"
 )]
+#[must_use]
 pub fn render_vertical_slider<H: PluginViewHost>(
     entity: Entity<H>,
     plugin_idx: usize,
@@ -470,6 +483,7 @@ pub fn render_vertical_slider<H: PluginViewHost>(
 /// Render a vertical slider with custom height
 /// Uses `Entity<H>` for direct state updates via `PluginViewHost`
 #[allow(clippy::too_many_arguments)]
+#[must_use]
 pub fn render_vertical_slider_sized<H: PluginViewHost>(
     entity: Entity<H>,
     plugin_idx: usize,
@@ -543,6 +557,7 @@ pub fn render_vertical_slider_sized<H: PluginViewHost>(
 /// Render a vertical slider with tick marks, custom height, and enhanced visual feedback
 /// Uses `Entity<H>` for direct state updates via `PluginViewHost`
 #[allow(clippy::too_many_arguments)]
+#[must_use]
 pub fn render_vertical_slider_with_ticks<H: PluginViewHost>(
     entity: Entity<H>,
     plugin_idx: usize,
@@ -613,6 +628,7 @@ pub fn render_vertical_slider_with_ticks<H: PluginViewHost>(
 }
 
 /// Render a simple transfer curve visualization (input vs output)
+#[must_use]
 pub fn render_transfer_curve(
     threshold_db: f64,
     ratio: f64,
@@ -624,6 +640,7 @@ pub fn render_transfer_curve(
 }
 
 /// Render a transfer curve visualization with custom width
+#[must_use]
 pub fn render_transfer_curve_sized(
     threshold_db: f64,
     ratio: f64,
@@ -641,6 +658,7 @@ pub fn render_transfer_curve_sized(
 /// When `input_level_db` is provided, draws an animated operating point dot
 /// on the curve.
 #[allow(clippy::too_many_arguments)]
+#[must_use]
 pub fn render_transfer_curve_with_level(
     threshold_db: f64,
     ratio: f64,
@@ -701,6 +719,7 @@ pub fn render_transfer_curve_with_level(
 /// The curve itself is rendered by `TransferCurveElement` and wrapped in
 /// a div with drag event handlers.
 #[allow(clippy::too_many_arguments)]
+#[must_use]
 pub fn render_interactive_transfer_curve<H: PluginViewHost>(
     entity: Entity<H>,
     plugin_idx: usize,
@@ -755,7 +774,7 @@ pub fn render_interactive_transfer_curve<H: PluginViewHost>(
                                 0, // param_idx unused for transfer curve drag
                                 start_y,
                                 threshold_db,
-                                start_x as f64,
+                                f64::from(start_x),
                                 ratio,
                             );
                         });
@@ -787,14 +806,14 @@ pub fn render_interactive_transfer_curve<H: PluginViewHost>(
 
                         // Vertical drag → threshold (drag up = higher threshold)
                         let new_threshold =
-                            (start_threshold - dy as f64 * 0.3).clamp(threshold_min, threshold_max);
+                            (start_threshold - f64::from(dy) * 0.3).clamp(threshold_min, threshold_max);
 
                         host.set_plugin_param(plugin_idx, threshold_param_idx, new_threshold);
 
                         // Horizontal drag → ratio (drag right = higher ratio)
                         if !is_limiter {
                             let new_ratio =
-                                (start_ratio + dx as f64 * 0.05).clamp(ratio_min, ratio_max);
+                                (start_ratio + f64::from(dx) * 0.05).clamp(ratio_min, ratio_max);
                             host.set_plugin_param(plugin_idx, ratio_param_idx, new_ratio);
                         }
                     });
@@ -819,7 +838,7 @@ pub fn render_interactive_transfer_curve<H: PluginViewHost>(
                             ScrollDelta::Lines(d) => -(d.y) * 1.0,
                         };
                         let new_threshold =
-                            (threshold_db + delta as f64).clamp(threshold_min, threshold_max);
+                            (threshold_db + f64::from(delta)).clamp(threshold_min, threshold_max);
                         host.set_plugin_param(plugin_idx, threshold_param_idx, new_threshold);
                     });
                 })
@@ -899,6 +918,7 @@ pub fn render_dynamics_layout(
     clippy::too_many_arguments,
     reason = "UI render helper: one argument per visual/interaction state"
 )]
+#[must_use]
 pub fn render_knob<H: PluginViewHost>(
     entity: Entity<H>,
     plugin_idx: usize,
@@ -935,6 +955,7 @@ pub fn render_knob<H: PluginViewHost>(
     clippy::too_many_arguments,
     reason = "UI render helper: one argument per visual/interaction state"
 )]
+#[must_use]
 pub fn render_knob_sized<H: PluginViewHost>(
     entity: Entity<H>,
     plugin_idx: usize,

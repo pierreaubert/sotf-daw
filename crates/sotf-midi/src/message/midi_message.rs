@@ -3,8 +3,6 @@
 
 use super::misc::channel_voice_data_len;
 use super::misc::required_data_bytes;
-use super::misc::system_data_len;
-use super::misc::validate_data_bytes;
 use super::mmc::{MmcCommand, MmcResponse};
 use super::mtc::{MtcQuarterFrameKind, MtcTime};
 use super::sysex::{
@@ -60,7 +58,7 @@ pub enum MidiMessage {
     /// has its own typed variant below.
     System { status: u8, data: [u8; 2], len: u8 },
 
-    /// MTC full-frame SysEx (`F0 7F <device> 01 01 <hr> <mn> <sc> <fr> F7`).
+    /// MTC full-frame `SysEx` (`F0 7F <device> 01 01 <hr> <mn> <sc> <fr> F7`).
     MtcFullFrame { device: u8, time: MtcTime },
 
     /// MTC quarter-frame message (`F1 <type-nibble value-nibble>`).
@@ -71,7 +69,7 @@ pub enum MidiMessage {
         value: u8,
     },
 
-    /// MMC command (Universal Real Time SysEx Sub-ID#1 `06`).
+    /// MMC command (Universal Real Time `SysEx` Sub-ID#1 `06`).
     ///
     /// Commands whose parameters exceed 7-bit length framing (track
     /// bitmaps over 125 bytes, information fields over 127 bytes, steps
@@ -79,7 +77,7 @@ pub enum MidiMessage {
     /// the wire and encode as empty rather than panicking.
     Mmc { device: u8, command: MmcCommand },
 
-    /// MMC response (Universal Real Time SysEx Sub-ID#1 `07`).
+    /// MMC response (Universal Real Time `SysEx` Sub-ID#1 `07`).
     MmcResponse {
         device: u8,
         state: u8,
@@ -174,7 +172,7 @@ pub enum MidiMessage {
 }
 
 impl MidiMessage {
-    /// Decode a complete SysEx transfer, reusing its bytes for unrecognized messages.
+    /// Decode a complete `SysEx` transfer, reusing its bytes for unrecognized messages.
     pub(crate) fn from_sysex_buffer(bytes: Vec<u8>) -> Self {
         parse::parse_system_exclusive(bytes)
     }
@@ -193,8 +191,7 @@ impl MidiMessage {
         // Reject data-only bytes — these would silently be parsed as Raw otherwise.
         if status & 0x80 == 0 {
             return Err(MidiError::InvalidMessage(format!(
-                "First byte 0x{:02X} is not a status byte (high bit must be set); running-status data without a status byte cannot be parsed standalone",
-                status
+                "First byte 0x{status:02X} is not a status byte (high bit must be set); running-status data without a status byte cannot be parsed standalone"
             )));
         }
         let message_type = status & 0xF0;
@@ -271,7 +268,7 @@ impl MidiMessage {
                 let data = required_data_bytes(bytes, 2, "Pitch Bend")?;
                 let lsb = data[0];
                 let msb = data[1];
-                let value = ((msb as u16) << 7) | (lsb as u16);
+                let value = (u16::from(msb) << 7) | u16::from(lsb);
                 Ok(MidiMessage::PitchBend { channel, value })
             }
             0xF0 => {
@@ -309,14 +306,12 @@ impl MidiMessage {
         })?;
         if status & 0x80 == 0 {
             return Err(MidiError::InvalidMessage(format!(
-                "running_status 0x{:02X} is not a valid status byte",
-                status
+                "running_status 0x{status:02X} is not a valid status byte"
             )));
         }
         let data_len = channel_voice_data_len(status).ok_or_else(|| {
             MidiError::InvalidMessage(format!(
-                "running_status 0x{:02X} is not a channel-voice status",
-                status
+                "running_status 0x{status:02X} is not a channel-voice status"
             ))
         })?;
         if bytes.len() < data_len {
@@ -329,8 +324,8 @@ impl MidiMessage {
         }
         let mut buf = [0u8; 3];
         buf[0] = status;
-        buf[1..1 + data_len].copy_from_slice(&bytes[..data_len]);
-        Self::from_bytes(&buf[..1 + data_len])
+        buf[1..=data_len].copy_from_slice(&bytes[..data_len]);
+        Self::from_bytes(&buf[..=data_len])
     }
 
     /// Write the MIDI message bytes into `out`, returning the number of bytes written.
@@ -484,6 +479,7 @@ impl MidiMessage {
     }
 
     /// Convert the MIDI message to raw bytes
+    #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
         match self {
             MidiMessage::NoteOff {
@@ -615,6 +611,7 @@ impl MidiMessage {
     }
 
     /// Get a human-readable description of the message
+    #[must_use]
     pub fn description(&self) -> String {
         match self {
             MidiMessage::NoteOff {
@@ -622,14 +619,14 @@ impl MidiMessage {
                 note,
                 velocity,
             } => {
-                format!("Note Off: ch={}, note={}, vel={}", channel, note, velocity)
+                format!("Note Off: ch={channel}, note={note}, vel={velocity}")
             }
             MidiMessage::NoteOn {
                 channel,
                 note,
                 velocity,
             } => {
-                format!("Note On: ch={}, note={}, vel={}", channel, note, velocity)
+                format!("Note On: ch={channel}, note={note}, vel={velocity}")
             }
             MidiMessage::PolyphonicAftertouch {
                 channel,
@@ -637,8 +634,7 @@ impl MidiMessage {
                 pressure,
             } => {
                 format!(
-                    "Poly Aftertouch: ch={}, note={}, pressure={}",
-                    channel, note, pressure
+                    "Poly Aftertouch: ch={channel}, note={note}, pressure={pressure}"
                 )
             }
             MidiMessage::ControlChange {
@@ -647,18 +643,17 @@ impl MidiMessage {
                 value,
             } => {
                 format!(
-                    "Control Change: ch={}, cc={}, val={}",
-                    channel, controller, value
+                    "Control Change: ch={channel}, cc={controller}, val={value}"
                 )
             }
             MidiMessage::ProgramChange { channel, program } => {
-                format!("Program Change: ch={}, prog={}", channel, program)
+                format!("Program Change: ch={channel}, prog={program}")
             }
             MidiMessage::ChannelAftertouch { channel, pressure } => {
-                format!("Channel Aftertouch: ch={}, pressure={}", channel, pressure)
+                format!("Channel Aftertouch: ch={channel}, pressure={pressure}")
             }
             MidiMessage::PitchBend { channel, value } => {
-                format!("Pitch Bend: ch={}, val={}", channel, value)
+                format!("Pitch Bend: ch={channel}, val={value}")
             }
             MidiMessage::MtcFullFrame { device, time } => {
                 format!(
@@ -667,10 +662,10 @@ impl MidiMessage {
                 )
             }
             MidiMessage::MtcQuarterFrame { kind, value } => {
-                format!("MTC Quarter Frame: {:?}={}", kind, value)
+                format!("MTC Quarter Frame: {kind:?}={value}")
             }
             MidiMessage::Mmc { device, command } => {
-                format!("MMC: dev={:#04X} {:?}", device, command)
+                format!("MMC: dev={device:#04X} {command:?}")
             }
             MidiMessage::MmcResponse {
                 device,
@@ -685,7 +680,7 @@ impl MidiMessage {
                 )
             }
             MidiMessage::IdentityRequest { device } => {
-                format!("Identity Request: dev={:#04X}", device)
+                format!("Identity Request: dev={device:#04X}")
             }
             MidiMessage::IdentityReply {
                 device,
@@ -695,15 +690,14 @@ impl MidiMessage {
                 ..
             } => {
                 format!(
-                    "Identity Reply: dev={:#04X} {:?} family={:#06X} model={:#06X}",
-                    device, manufacturer, family, model
+                    "Identity Reply: dev={device:#04X} {manufacturer:?} family={family:#06X} model={model:#06X}"
                 )
             }
             MidiMessage::GmSystem { device, mode } => {
-                format!("GM System: dev={:#04X} {:?}", device, mode)
+                format!("GM System: dev={device:#04X} {mode:?}")
             }
             MidiMessage::MasterControl { device, control } => {
-                format!("Master Control: dev={:#04X} {:?}", device, control)
+                format!("Master Control: dev={device:#04X} {control:?}")
             }
             MidiMessage::MtsSingleNote {
                 device,
@@ -719,13 +713,13 @@ impl MidiMessage {
                 )
             }
             MidiMessage::MtsScaleOctave { device, .. } => {
-                format!("MTS Scale/Octave: dev={:#04X}", device)
+                format!("MTS Scale/Octave: dev={device:#04X}")
             }
             MidiMessage::MtsScaleOctave14 { device, .. } => {
-                format!("MTS Scale/Octave 14-bit: dev={:#04X}", device)
+                format!("MTS Scale/Octave 14-bit: dev={device:#04X}")
             }
             MidiMessage::MtsBulkRequest { device, program } => {
-                format!("MTS Bulk Request: dev={:#04X} program={}", device, program)
+                format!("MTS Bulk Request: dev={device:#04X} program={program}")
             }
             MidiMessage::MtsBulkRequestBank {
                 device,
@@ -733,8 +727,7 @@ impl MidiMessage {
                 program,
             } => {
                 format!(
-                    "MTS Bulk Request: dev={:#04X} bank={} program={}",
-                    device, bank, program
+                    "MTS Bulk Request: dev={device:#04X} bank={bank} program={program}"
                 )
             }
             MidiMessage::MtsBulkDump { device, dump } => {
@@ -753,7 +746,7 @@ impl MidiMessage {
                 format!("SysEx: {} bytes", data.len())
             }
             MidiMessage::System { status, len, .. } => {
-                format!("System: status=0x{:02X}, data_len={}", status, len)
+                format!("System: status=0x{status:02X}, data_len={len}")
             }
             MidiMessage::Raw { data } => {
                 format!("Raw: {} bytes", data.len())

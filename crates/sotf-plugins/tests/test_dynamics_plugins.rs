@@ -47,8 +47,7 @@ fn test_dynamics_chain() {
     let max_output = output.iter().map(|&x| x.abs()).fold(0.0_f32, f32::max);
     assert!(
         max_output <= 1.0,
-        "Full chain should prevent clipping: max = {}",
-        max_output
+        "Full chain should prevent clipping: max = {max_output}"
     );
 
     // Check that quiet part is attenuated

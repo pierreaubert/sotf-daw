@@ -1,4 +1,4 @@
-//! AutoGain measurement compatibility against the independent generic analyzer.
+//! `AutoGain` measurement compatibility against the independent generic analyzer.
 // Rust guideline compliant 2026-02-21
 use sotf_host::analyzer::LoudnessData;
 use sotf_host::analyzer_loudness_monitor::LoudnessMonitor;

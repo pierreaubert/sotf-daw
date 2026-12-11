@@ -271,7 +271,7 @@ impl PluginParamDef for Params {
             8 => Some(self.curve_low),
             9 => Some(self.curve_mid),
             10 => Some(self.curve_high),
-            11 => Some(self.link_mode as f64),
+            11 => Some(f64::from(self.link_mode)),
             12 => Some(if self.transient_guard { 1.0 } else { 0.0 }),
             _ => None,
         }

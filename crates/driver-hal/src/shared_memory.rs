@@ -132,7 +132,7 @@ pub struct SharedAudioHeader {
     pub config_status: AtomicU32,
     /// Config source: 1=HAL initiated, 2=Daemon initiated
     pub config_source: AtomicU32,
-    /// Error code if config_status=3
+    /// Error code if `config_status=3`
     pub config_error_code: AtomicU32,
     /// Reserved version 7 mute word; version 8 uses `volume_state`.
     pub output_muted: AtomicU32,

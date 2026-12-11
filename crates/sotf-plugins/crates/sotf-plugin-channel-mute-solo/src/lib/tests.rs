@@ -166,7 +166,7 @@ fn test_params_spec_fade_ms_default_matches_dsp_default() {
     );
 }
 
-/// Fix 2.3: from_params with fewer channel_states than channels should pad with defaults.
+/// Fix 2.3: `from_params` with fewer `channel_states` than channels should pad with defaults.
 #[test]
 fn test_from_params_fewer_channel_states_pads_defaults() {
     let params = ChannelMuteSoloParams {
@@ -187,7 +187,7 @@ fn test_from_params_fewer_channel_states_pads_defaults() {
     assert!(!plugin.get_channel_state(1).unwrap().muted);
 }
 
-/// Fix 2.3: from_params with more channel_states than channels should truncate.
+/// Fix 2.3: `from_params` with more `channel_states` than channels should truncate.
 #[test]
 fn test_from_params_more_channel_states_truncates() {
     let params = ChannelMuteSoloParams {
@@ -219,7 +219,7 @@ fn test_from_params_more_channel_states_truncates() {
     assert!(plugin.get_channel_state(2).is_none());
 }
 
-/// Fix 2.4: process_in_place buffer length mismatch must panic in debug (via debug_assert).
+/// Fix 2.4: `process_in_place` buffer length mismatch must panic in debug (via `debug_assert`).
 /// In release builds we just verify it processes normally when the length is correct.
 #[test]
 fn test_process_correct_buffer_length_succeeds() {
@@ -230,8 +230,8 @@ fn test_process_correct_buffer_length_succeeds() {
     assert!(result.is_ok());
 }
 
-/// Fix 3.2: lazy rebuild — parameters() channel_states JSON must reflect current state after
-/// set_channel_state() mutates mute/solo/dim flags.
+/// Fix 3.2: lazy rebuild — `parameters()` `channel_states` JSON must reflect current state after
+/// `set_channel_state()` mutates mute/solo/dim flags.
 #[test]
 fn test_lazy_rebuild_reflects_current_state_after_mute_toggle() {
     let mut plugin = ChannelMuteSoloPlugin::new(2, true);
@@ -253,9 +253,9 @@ fn test_lazy_rebuild_reflects_current_state_after_mute_toggle() {
     );
 }
 
-/// Per-channel set_parameter (mute_N / solo_N / dim_N) must work via set_parameter interface.
-/// validate_parameter currently rejects these because they are not in cached_parameters.
-/// This test documents the fix: per-channel params must be skipped in validate_parameter.
+/// Per-channel `set_parameter` (`mute_N` / `solo_N` / `dim_N`) must work via `set_parameter` interface.
+/// `validate_parameter` currently rejects these because they are not in `cached_parameters`.
+/// This test documents the fix: per-channel params must be skipped in `validate_parameter`.
 #[test]
 fn test_per_channel_set_parameter_mute_works() {
     let mut plugin = ChannelMuteSoloPlugin::new(2, true);
@@ -268,7 +268,7 @@ fn test_per_channel_set_parameter_mute_works() {
     );
 }
 
-/// Fix 3.3: set_channel_states should accept a borrowed slice to avoid needless Vec allocation.
+/// Fix 3.3: `set_channel_states` should accept a borrowed slice to avoid needless Vec allocation.
 #[test]
 fn test_set_channel_states_accepts_slice() {
     let mut plugin = ChannelMuteSoloPlugin::new(2, true);
@@ -944,7 +944,7 @@ fn adapter_updates_defer_descriptor_refresh_without_reallocating_ids() {
     assert!(states[3].muted);
 }
 
-/// Bug fix: set_channel_state must return an error for out-of-bounds channel.
+/// Bug fix: `set_channel_state` must return an error for out-of-bounds channel.
 #[test]
 fn test_set_channel_state_oob_returns_error() {
     let mut plugin = ChannelMuteSoloPlugin::new(2, true);

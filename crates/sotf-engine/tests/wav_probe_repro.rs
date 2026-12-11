@@ -76,7 +76,7 @@ fn probe_24ch_float32() {
 
 /// Check whether symphonia preserves channel order through the decoder
 /// for a hound-written multichannel float WAV (which writes
-/// WAVE_FORMAT_EXTENSIBLE with channel_mask=0). If channels come out
+/// `WAVE_FORMAT_EXTENSIBLE` with `channel_mask=0`). If channels come out
 /// reordered, the recording probe's per-channel timing analysis will
 /// see signals on physically wrong outputs.
 #[test]
@@ -99,7 +99,7 @@ fn channel_order_preserved_through_symphonia_6ch() {
     let mut writer = WavWriter::create(path, spec).unwrap();
     for _ in 0..frames {
         for ch in 0..channels {
-            writer.write_sample(0.1_f32 * (ch as f32 + 1.0)).unwrap();
+            writer.write_sample(0.1_f32 * (f32::from(ch) + 1.0)).unwrap();
         }
     }
     writer.finalize().unwrap();

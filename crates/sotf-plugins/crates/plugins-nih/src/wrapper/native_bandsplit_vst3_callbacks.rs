@@ -1,4 +1,4 @@
-//! Exercise BandSplit discovery, compatibility, and audio routing at the VST3 ABI.
+//! Exercise `BandSplit` discovery, compatibility, and audio routing at the VST3 ABI.
 //!
 //! The `vst3_com::vtable` expansion behind `#[VST3]` emits a trailing
 //! semicolon (rust-lang/rust#79813); allowed here because the fix belongs
@@ -44,7 +44,7 @@ fn new_interfaces() -> Interfaces {
     unsafe {
         let mut pointer = std::ptr::null_mut();
         assert_eq!(
-            wrapper.query_interface(&<dyn IAudioProcessor>::IID, &mut pointer),
+            wrapper.query_interface(&<dyn IAudioProcessor>::IID, &raw mut pointer),
             kResultOk
         );
         let processor = VstPtr::<dyn IAudioProcessor>::owned(pointer.cast()).unwrap();
@@ -62,7 +62,7 @@ fn set_processing_setup(processor: &VstPtr<dyn IAudioProcessor>) {
         sample_rate: 48_000.0,
     };
     // SAFETY: `setup` stays live for the synchronous ABI call.
-    assert_eq!(unsafe { processor.setup_processing(&setup) }, kResultOk);
+    assert_eq!(unsafe { processor.setup_processing(&raw const setup) }, kResultOk);
 }
 
 fn reference_split(
@@ -166,24 +166,24 @@ fn process_wide_bus_block(
         silence_flags: 0,
         buffers: output_bus_channels[index].as_mut_ptr(),
     });
-    let mut process = process_data(&mut input_bus, 1, output_buses.as_mut_ptr(), 4);
+    let mut process = process_data(&raw mut input_bus, 1, output_buses.as_mut_ptr(), 4);
     // SAFETY: the input and all four declared output buses point to distinct, live test buffers;
     // inactive buses retain canary storage and are not consumed by the wrapper.
-    let status = unsafe { processor.process(&mut process) };
+    let status = unsafe { processor.process(&raw mut process) };
     assert_eq!(status, expected_status, "{stage}");
 
     assert_output_guards(&output_channels);
     if expected_status == kResultOk {
         assert_output_region_is(&output_channels[num_bands * 2..], 0.0);
         assert!(output_channels[..num_bands * 2].iter().all(|channel| {
-            channel[1..FRAMES + 1]
+            channel[1..=FRAMES]
                 .iter()
                 .all(|sample| sample.is_finite())
         }));
         assert!(
             output_channels[..num_bands * 2]
                 .iter()
-                .any(|channel| channel[1..FRAMES + 1].iter().any(|sample| *sample != 0.0))
+                .any(|channel| channel[1..=FRAMES].iter().any(|sample| *sample != 0.0))
         );
     } else {
         assert_eq!(expected_status, kResultFalse, "unsupported expected status");
@@ -212,20 +212,20 @@ fn process_legacy_packed_block(processor: &VstPtr<dyn IAudioProcessor>) -> Vec<f
         silence_flags: 0,
         buffers: output_pointers.as_mut_ptr(),
     };
-    let mut process = process_data(&mut input_bus, 1, &mut output_bus, 1);
+    let mut process = process_data(&raw mut input_bus, 1, &raw mut output_bus, 1);
     // SAFETY: the packed output has four distinct guarded channels and the input is stereo.
-    unsafe { assert_eq!(processor.process(&mut process), kResultOk) };
+    unsafe { assert_eq!(processor.process(&raw mut process), kResultOk) };
 
     assert_output_guards(&output_channels);
     assert!(output_channels.iter().all(|channel| {
-        channel[1..FRAMES + 1]
+        channel[1..=FRAMES]
             .iter()
             .all(|sample| sample.is_finite())
     }));
     assert!(
         output_channels
             .iter()
-            .any(|channel| channel[1..FRAMES + 1].iter().any(|sample| *sample != 0.0))
+            .any(|channel| channel[1..=FRAMES].iter().any(|sample| *sample != 0.0))
     );
     let mut interleaved = Vec::with_capacity(FRAMES * 4);
     for frame in 0..FRAMES {
@@ -281,7 +281,7 @@ fn assert_output_guards(channels: &[Vec<f32>]) {
 
 fn assert_output_region_is(channels: &[Vec<f32>], expected: f32) {
     assert!(channels.iter().all(|channel| {
-        channel[1..FRAMES + 1]
+        channel[1..=FRAMES]
             .iter()
             .all(|sample| *sample == expected)
     }));
@@ -365,7 +365,7 @@ impl IBStream for TestMemoryStream {
             // SAFETY: the VST3 caller supplied writable storage for `requested` bytes and `count`
             // is bounded by both the source and destination regions.
             unsafe {
-                std::ptr::copy_nonoverlapping(bytes.as_ptr().add(cursor), buffer.cast(), count)
+                std::ptr::copy_nonoverlapping(bytes.as_ptr().add(cursor), buffer.cast(), count);
             };
         }
         self.cursor.set(cursor + count);
@@ -400,7 +400,7 @@ impl IBStream for TestMemoryStream {
             // SAFETY: the VST3 caller supplied readable storage for `count` bytes and the vector
             // has been resized to hold the complete write.
             unsafe {
-                std::ptr::copy_nonoverlapping(buffer.cast(), bytes.as_mut_ptr().add(cursor), count)
+                std::ptr::copy_nonoverlapping(buffer.cast(), bytes.as_mut_ptr().add(cursor), count);
             };
         }
         self.cursor.set(end);
@@ -493,7 +493,7 @@ fn vst3_bandsplit_discovery_and_legacy_packed_layout_keep_four_bus_slots() {
                     MediaTypes::kAudio as i32,
                     BusDirections::kOutput as i32,
                     index,
-                    &mut info
+                    &raw mut info
                 ),
                 kResultOk
             );
@@ -506,7 +506,7 @@ fn vst3_bandsplit_discovery_and_legacy_packed_layout_keep_four_bus_slots() {
                 processor.get_bus_arrangement(
                     BusDirections::kOutput as i32,
                     index,
-                    &mut arrangement
+                    &raw mut arrangement
                 ),
                 kResultOk
             );
@@ -518,7 +518,7 @@ fn vst3_bandsplit_discovery_and_legacy_packed_layout_keep_four_bus_slots() {
         let mut input = STEREO;
         let mut output = LEGACY_PACKED;
         assert_eq!(
-            processor.set_bus_arrangements(&mut input, 1, &mut output, 1),
+            processor.set_bus_arrangements(&raw mut input, 1, &raw mut output, 1),
             kResultOk
         );
         assert_eq!(
@@ -530,7 +530,7 @@ fn vst3_bandsplit_discovery_and_legacy_packed_layout_keep_four_bus_slots() {
                 MediaTypes::kAudio as i32,
                 BusDirections::kOutput as i32,
                 0,
-                &mut info
+                &raw mut info
             ),
             kResultOk
         );
@@ -538,7 +538,7 @@ fn vst3_bandsplit_discovery_and_legacy_packed_layout_keep_four_bus_slots() {
         assert_eq!(bus_name(&info), "Bands 1+2 (legacy packed)");
         let mut arrangement = 0;
         assert_eq!(
-            processor.get_bus_arrangement(BusDirections::kOutput as i32, 0, &mut arrangement),
+            processor.get_bus_arrangement(BusDirections::kOutput as i32, 0, &raw mut arrangement),
             kResultOk
         );
         assert_eq!(arrangement, LEGACY_PACKED);
@@ -548,7 +548,7 @@ fn vst3_bandsplit_discovery_and_legacy_packed_layout_keep_four_bus_slots() {
                     MediaTypes::kAudio as i32,
                     BusDirections::kOutput as i32,
                     index,
-                    &mut info
+                    &raw mut info
                 ),
                 kResultOk
             );
@@ -566,7 +566,7 @@ fn vst3_bandsplit_discovery_and_legacy_packed_layout_keep_four_bus_slots() {
                 processor.get_bus_arrangement(
                     BusDirections::kOutput as i32,
                     index,
-                    &mut arrangement
+                    &raw mut arrangement
                 ),
                 kResultOk
             );
@@ -576,7 +576,7 @@ fn vst3_bandsplit_discovery_and_legacy_packed_layout_keep_four_bus_slots() {
         // A near match is rejected. Compatibility is limited to the exact old packed arrangement.
         let mut near_miss = LEGACY_PACKED ^ (1 << 7);
         assert_eq!(
-            processor.set_bus_arrangements(&mut input, 1, &mut near_miss, 1),
+            processor.set_bus_arrangements(&raw mut input, 1, &raw mut near_miss, 1),
             kResultFalse
         );
     }
@@ -605,7 +605,7 @@ fn vst3_bandsplit_legacy_packed_process_preserves_old_audio_and_silences_reserve
         let mut input_arrangement = STEREO;
         let mut output_arrangement = LEGACY_PACKED;
         assert_eq!(
-            processor.set_bus_arrangements(&mut input_arrangement, 1, &mut output_arrangement, 1),
+            processor.set_bus_arrangements(&raw mut input_arrangement, 1, &raw mut output_arrangement, 1),
             kResultOk
         );
         assert_eq!(
@@ -638,10 +638,10 @@ fn vst3_bandsplit_legacy_packed_process_preserves_old_audio_and_silences_reserve
         silence_flags: 0,
         buffers: output_pointers.as_mut_ptr(),
     };
-    let mut process = process_data(&mut input_bus, 1, &mut output_bus, 1);
+    let mut process = process_data(&raw mut input_bus, 1, &raw mut output_bus, 1);
     let expected = reference_block(reference.as_mut(), &interleaved_input, 4);
     // SAFETY: input/output channel allocations outlive this callback and are disjoint.
-    unsafe { assert_eq!(processor.process(&mut process), kResultOk) };
+    unsafe { assert_eq!(processor.process(&raw mut process), kResultOk) };
     assert_bus_matches(&output_channels, 0, &expected, 0, 4, 4);
     assert!(
         output_channels
@@ -705,7 +705,7 @@ fn vst3_bandsplit_legacy_packed_process_preserves_old_audio_and_silences_reserve
     process.outputs = output_buses.as_mut_ptr();
     // SAFETY: every bus has a width-sized pointer array; inactive buses contain null sample
     // pointers, and active bus 0 plus reserved bus 3 have valid disjoint buffers.
-    unsafe { assert_eq!(processor.process(&mut process), kResultOk) };
+    unsafe { assert_eq!(processor.process(&raw mut process), kResultOk) };
     assert_bus_matches(&output_channels, 0, &expected, 0, 4, 4);
     assert_output_region_is(&reserved_channels, 0.0);
     assert_output_guards(&output_channels);
@@ -752,7 +752,7 @@ fn vst3_bandsplit_legacy_packed_routes_band_three_and_four_to_declared_aux_buses
         let mut input_arrangement = STEREO;
         let mut output_arrangement = LEGACY_PACKED;
         assert_eq!(
-            processor.set_bus_arrangements(&mut input_arrangement, 1, &mut output_arrangement, 1),
+            processor.set_bus_arrangements(&raw mut input_arrangement, 1, &raw mut output_arrangement, 1),
             kResultOk
         );
         for bus_index in 0..3 {
@@ -805,7 +805,7 @@ fn vst3_bandsplit_legacy_packed_routes_band_three_and_four_to_declared_aux_buses
         },
     ];
     let mut process = process_data(
-        &mut input_bus,
+        &raw mut input_bus,
         1,
         output_buses.as_mut_ptr(),
         output_buses.len() as i32,
@@ -813,7 +813,7 @@ fn vst3_bandsplit_legacy_packed_routes_band_three_and_four_to_declared_aux_buses
 
     // SAFETY: main and auxiliary output buffers are separate guarded allocations and match the
     // legacy layout's declared 4+2+2 active channels.
-    unsafe { assert_eq!(processor.process(&mut process), kResultOk) };
+    unsafe { assert_eq!(processor.process(&raw mut process), kResultOk) };
     assert_bus_matches(&main_channels, 0, &expected, 0, 8, 4);
     assert_bus_matches(&band_three_channels, 0, &expected, 4, 8, 2);
     assert_bus_matches(&band_four_channels, 0, &expected, 6, 8, 2);
@@ -945,14 +945,14 @@ fn vst3_bandsplit_sparse_four_bus_route_preserves_saved_band_count_across_reacti
                 },
             ];
             let mut process = process_data(
-                &mut input_bus,
+                &raw mut input_bus,
                 1,
                 output_buses.as_mut_ptr(),
                 if sparse_bus.is_some() { 4 } else { 1 },
             );
             // SAFETY: active output buffers are disjoint. For the four-band case, inactive buses
             // 1 and 2 have null pointer arrays while bus 3 has two valid guarded channels.
-            unsafe { assert_eq!(processor.process(&mut process), kResultOk) };
+            unsafe { assert_eq!(processor.process(&raw mut process), kResultOk) };
             assert_bus_matches(&output_channels, 0, &expected, 0, num_bands * 2, 2);
             if sparse_bus.is_some() {
                 assert_bus_matches(&output_channels, 2, &expected, 6, num_bands * 2, 2);
@@ -1137,9 +1137,9 @@ fn vst3_old_full_state_without_band_count_migrates_populated_wide_instance() {
             let mut output_arrangement = LEGACY_PACKED;
             assert_eq!(
                 processor.set_bus_arrangements(
-                    &mut input_arrangement,
+                    &raw mut input_arrangement,
                     1,
-                    &mut output_arrangement,
+                    &raw mut output_arrangement,
                     1
                 ),
                 kResultOk

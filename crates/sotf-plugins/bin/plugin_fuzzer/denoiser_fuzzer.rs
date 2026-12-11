@@ -29,14 +29,7 @@ impl PluginFuzzer for DenoiserFuzzer {
         let plugin = DenoiserPlugin::from_params(channels, params);
 
         let desc = format!(
-            "reduction={:.1}dB floor={:.1}dB smooth={:.2} attack={:.1}ms release={:.0}ms low_lat={} poly={}",
-            reduction_db,
-            floor_db,
-            smoothing,
-            attack_ms,
-            release_ms,
-            low_latency,
-            polyphonic_detection
+            "reduction={reduction_db:.1}dB floor={floor_db:.1}dB smooth={smoothing:.2} attack={attack_ms:.1}ms release={release_ms:.0}ms low_lat={low_latency} poly={polyphonic_detection}"
         );
 
         (Box::new(ParametricInPlacePluginAdapter::new(plugin)), desc)

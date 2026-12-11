@@ -36,7 +36,7 @@ fn prepared_factory_hosts_keep_meter_boundaries_causal_across_callback_partition
                 let x = if n < 1000 {
                     0.0
                 } else {
-                    0.5 * (std::f64::consts::TAU * 1000.0 * (n - 1000) as f64 / f64::from(rate))
+                    0.5 * (std::f64::consts::TAU * 1000.0 * f64::from(n - 1000) / f64::from(rate))
                         .cos() as f32
                 };
                 [x, x]
@@ -111,7 +111,7 @@ fn dry_settling_and_metering_share_one_clock_through_the_host() {
                 0.0,
                 "settled dry must publish zero at the same boundary"
             );
-            assert!(output[output.len() - 512..] == input[input.len() - 512..]);
+            assert_eq!(output[output.len() - 512..], input[input.len() - 512..]);
             rendered.push(output);
         }
         assert!(

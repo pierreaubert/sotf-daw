@@ -103,7 +103,7 @@ fn all_parameters_roundtrip() {
             .set_parameter(ParameterId::from(id), value.clone())
             .unwrap();
         let got = plugin.get_parameter(&ParameterId::from(id));
-        assert_eq!(got, Some(value.clone()), "roundtrip failed for {}", id);
+        assert_eq!(got, Some(value.clone()), "roundtrip failed for {id}");
     }
 }
 

@@ -86,6 +86,7 @@ pub struct AnalogCompressorPlugin {
 }
 
 impl AnalogCompressorPlugin {
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         let channels = channels.max(1);
         let params = AnalogCompressorPluginParams::default();

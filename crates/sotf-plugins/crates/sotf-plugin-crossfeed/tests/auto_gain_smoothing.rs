@@ -1,4 +1,4 @@
-//! Real crossfeed audio must honor AutoGain smoothing at a fixed meter schedule.
+//! Real crossfeed audio must honor `AutoGain` smoothing at a fixed meter schedule.
 // Rust guideline compliant 2026-02-21
 use sotf_host::{ParameterId, ParameterValue, ParametricInPlacePlugin, ProcessContext};
 use sotf_plugin_crossfeed::{CrossfeedMode, CrossfeedPlugin, CrossfeedPluginParams};

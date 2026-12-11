@@ -32,8 +32,7 @@ fn test_resampler_basic_usage() {
     resampler.process(&input, &mut output, &context).unwrap();
 
     println!(
-        "Resampled {} frames to max {} frames",
-        num_frames, max_output_frames
+        "Resampled {num_frames} frames to max {max_output_frames} frames"
     );
     println!("Ratio: {:.4}", resampler.ratio());
 
@@ -71,8 +70,7 @@ fn test_resampler_downsampling() {
     resampler.process(&input, &mut output, &context).unwrap();
 
     println!(
-        "Downsampling: {} -> max {} frames",
-        num_frames, max_output_frames
+        "Downsampling: {num_frames} -> max {max_output_frames} frames"
     );
 
     // Check output
@@ -113,8 +111,7 @@ fn test_resampler_surround_sound() {
     resampler.process(&input, &mut output, &context).unwrap();
 
     println!(
-        "5.1 Surround: {} -> max {} frames",
-        num_frames, max_output_frames
+        "5.1 Surround: {num_frames} -> max {max_output_frames} frames"
     );
 
     // Verify each channel
@@ -124,7 +121,7 @@ fn test_resampler_surround_sound() {
         let rms: f32 =
             channel_samples.iter().map(|x| x * x).sum::<f32>() / channel_samples.len() as f32;
         println!("Channel {} RMS: {:.4}", ch, rms.sqrt());
-        assert!(rms.sqrt() > 0.05, "Channel {} should have signal", ch);
+        assert!(rms.sqrt() > 0.05, "Channel {ch} should have signal");
     }
 }
 
@@ -154,7 +151,7 @@ fn test_resampler_multiple_blocks() {
         let context = ProcessContext::new(44100, num_frames);
         resampler.process(&input, &mut output, &context).unwrap();
 
-        println!("Block {}: processed successfully", block);
+        println!("Block {block}: processed successfully");
     }
 
     // All blocks processed without errors

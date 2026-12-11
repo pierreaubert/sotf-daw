@@ -1,4 +1,4 @@
-//! Actual DeepFilterNet2 preparation, pinned-runtime consistency, and pristine reset.
+//! Actual `DeepFilterNet2` preparation, pinned-runtime consistency, and pristine reset.
 #![cfg(feature = "deep-filter")]
 
 use deep_filter_runtime::tract::{DfParams, DfTract, RuntimeParams};

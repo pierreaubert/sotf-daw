@@ -47,11 +47,12 @@ pub struct MidiMapping {
     pub current_page: usize,
     /// Total number of pages
     pub total_pages: usize,
-    /// Manual overrides: param_index -> control_id (take priority over auto-map)
+    /// Manual overrides: `param_index` -> `control_id` (take priority over auto-map)
     pub manual_overrides: HashMap<usize, String>,
 }
 
 impl MidiMapping {
+    #[must_use]
     pub fn new(controller_name: String, plugin_type: String) -> Self {
         Self {
             controller_name,
@@ -64,6 +65,7 @@ impl MidiMapping {
     }
 
     /// Get bindings for the current page
+    #[must_use]
     pub fn active_bindings(&self) -> Vec<&ControlBinding> {
         self.bindings
             .iter()
@@ -72,6 +74,7 @@ impl MidiMapping {
     }
 
     /// Find the binding for a given control ID on the current page
+    #[must_use]
     pub fn binding_for_control(&self, control_id: &str) -> Option<&ControlBinding> {
         self.bindings
             .iter()
@@ -79,6 +82,7 @@ impl MidiMapping {
     }
 
     /// Find the binding for a given parameter index on the current page.
+    #[must_use]
     pub fn binding_for_param(
         &self,
         plugin_index: usize,
@@ -107,9 +111,9 @@ impl MidiMapping {
 /// Per-parameter MIDI overlay info for UI display
 #[derive(Debug, Clone)]
 pub struct MidiOverlay {
-    /// Per param_index: assignment info (if mapped)
+    /// Per `param_index`: assignment info (if mapped)
     pub assignments: HashMap<usize, ParamAssignment>,
-    /// If in learn mode, which param_index is waiting for MIDI input
+    /// If in learn mode, which `param_index` is waiting for MIDI input
     pub learn_target: Option<usize>,
     /// Name of the connected controller (if any)
     pub controller_name: Option<String>,
@@ -133,6 +137,7 @@ pub struct ParamAssignment {
 }
 
 impl MidiOverlay {
+    #[must_use]
     pub fn empty() -> Self {
         Self {
             assignments: HashMap::new(),
@@ -144,6 +149,7 @@ impl MidiOverlay {
     }
 
     /// Whether a MIDI controller is connected and has mappings
+    #[must_use]
     pub fn has_controller(&self) -> bool {
         self.controller_name.is_some()
     }
@@ -154,8 +160,9 @@ impl MidiOverlay {
 // =============================================================================
 
 /// Convert a MIDI value (0-127) to a parameter value
+#[must_use]
 pub fn midi_to_param(midi_value: u8, min: f64, max: f64, scaling: ValueScaling) -> f64 {
-    let norm = midi_value as f64 / 127.0;
+    let norm = f64::from(midi_value) / 127.0;
     match scaling {
         ValueScaling::Linear => min + norm * (max - min),
         ValueScaling::Logarithmic => {
@@ -179,9 +186,9 @@ pub fn midi_to_param(midi_value: u8, min: f64, max: f64, scaling: ValueScaling) 
             if n <= 1 {
                 return min;
             }
-            let step_index = ((norm * n as f64).floor() as u8).min(n - 1);
-            let step_size = (max - min) / (n - 1) as f64;
-            min + step_index as f64 * step_size
+            let step_index = ((norm * f64::from(n)).floor() as u8).min(n - 1);
+            let step_size = (max - min) / f64::from(n - 1);
+            min + f64::from(step_index) * step_size
         }
         ValueScaling::Relative => {
             // Relative encoding: this returns a delta, not an absolute value.
@@ -189,15 +196,16 @@ pub fn midi_to_param(midi_value: u8, min: f64, max: f64, scaling: ValueScaling) 
             if midi_value == 0 || midi_value == 64 {
                 0.0
             } else if midi_value < 64 {
-                midi_value as f64
+                f64::from(midi_value)
             } else {
-                midi_value as f64 - 128.0
+                f64::from(midi_value) - 128.0
             }
         }
     }
 }
 
 /// Convert a parameter value to a MIDI value (0-127)
+#[must_use]
 pub fn param_to_midi(param_value: f64, min: f64, max: f64, scaling: ValueScaling) -> u8 {
     match scaling {
         ValueScaling::Linear => {
@@ -220,7 +228,7 @@ pub fn param_to_midi(param_value: f64, min: f64, max: f64, scaling: ValueScaling
             (norm.clamp(0.0, 1.0) * 127.0).round() as u8
         }
         ValueScaling::Toggle => {
-            if param_value > (min + max) / 2.0 {
+            if param_value > f64::midpoint(min, max) {
                 127
             } else {
                 0
@@ -230,9 +238,9 @@ pub fn param_to_midi(param_value: f64, min: f64, max: f64, scaling: ValueScaling
             if n <= 1 || (max - min).abs() < f64::EPSILON {
                 return 0;
             }
-            let step_size = (max - min) / (n - 1) as f64;
+            let step_size = (max - min) / f64::from(n - 1);
             let step_index = ((param_value - min) / step_size).round() as u8;
-            let norm = step_index as f64 / (n - 1) as f64;
+            let norm = f64::from(step_index) / f64::from(n - 1);
             (norm.clamp(0.0, 1.0) * 127.0).round() as u8
         }
         ValueScaling::Relative => {
@@ -243,6 +251,7 @@ pub fn param_to_midi(param_value: f64, min: f64, max: f64, scaling: ValueScaling
 }
 
 /// Apply a relative encoder delta to a current parameter value
+#[must_use]
 pub fn apply_relative_delta(current: f64, delta: f64, min: f64, max: f64, step: f64) -> f64 {
     (current + delta * step).clamp(min, max)
 }

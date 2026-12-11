@@ -27,10 +27,12 @@ pub enum StabilityEvidenceState {
 }
 
 impl StabilityEvidenceState {
+    #[must_use]
     pub const fn is_satisfied(self) -> bool {
         matches!(self, Self::Covered(_) | Self::NotApplicable(_))
     }
 
+    #[must_use]
     pub const fn evidence_or_reason(self) -> &'static str {
         match self {
             Self::Covered(value) | Self::Pending(value) | Self::NotApplicable(value) => value,
@@ -50,6 +52,7 @@ pub struct PluginStabilityEvidence {
 }
 
 impl PluginStabilityEvidence {
+    #[must_use]
     pub const fn is_complete(self) -> bool {
         self.dsp_reference.is_satisfied()
             && self.parameter_preset.is_satisfied()
@@ -60,6 +63,7 @@ impl PluginStabilityEvidence {
             && self.listening.is_satisfied()
     }
 
+    #[must_use]
     pub fn pending_gates(self) -> Vec<&'static str> {
         [
             ("dsp_reference", self.dsp_reference),
@@ -109,6 +113,7 @@ pub enum PluginSupportedInputLayouts {
 }
 
 impl PluginSupportedInputLayouts {
+    #[must_use]
     pub fn supports(self, channels: usize) -> Option<bool> {
         match self {
             Self::Enumerated(widths) => Some(widths.contains(&channels)),
@@ -124,6 +129,7 @@ pub enum PluginDefaultChannelOutput {
 }
 
 impl PluginDefaultChannelOutput {
+    #[must_use]
     pub const fn channels(self, input_channels: usize) -> usize {
         match self {
             Self::PreservesInput => input_channels,
@@ -229,14 +235,17 @@ pub struct PluginCatalogEntry {
 }
 
 impl PluginCatalogEntry {
+    #[must_use]
     pub const fn is_ready_for_stable(self) -> bool {
         self.evidence.is_complete()
     }
 
+    #[must_use]
     pub const fn is_generic_app_plugin(self) -> bool {
         matches!(self.metadata.picker, PluginPickerExposure::Generic)
     }
 
+    #[must_use]
     pub const fn is_allowed_in_ab_compare(self) -> bool {
         self.metadata.allowed_in_ab_compare
     }
@@ -1427,6 +1436,7 @@ pub const PLUGIN_CATALOG: &[PluginCatalogEntry] = &[
     ),
 ];
 
+#[must_use]
 pub fn catalog_entry(plugin_type: &str) -> Option<&'static PluginCatalogEntry> {
     PLUGIN_CATALOG.iter().find(|entry| {
         entry
@@ -1458,6 +1468,7 @@ pub fn ab_compare_catalog_entries() -> impl Iterator<Item = &'static PluginCatal
         .filter(|entry| entry.is_allowed_in_ab_compare())
 }
 
+#[must_use]
 pub fn plugin_stability_summary() -> PluginStabilitySummary {
     let mut summary = PluginStabilitySummary {
         plugins: PLUGIN_CATALOG.len(),

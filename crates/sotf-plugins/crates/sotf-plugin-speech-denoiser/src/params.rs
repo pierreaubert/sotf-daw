@@ -1,7 +1,7 @@
 //! Speech denoiser parameter schema and defaults.
 //!
 //! Single source of truth for the `enabled`, `strength`, and `model`
-//! parameters: ParamSpec entries, UI layout, serializable v2 state, and the
+//! parameters: `ParamSpec` entries, UI layout, serializable v2 state, and the
 //! index mapping used by automation. Index 0 (`enabled`) keeps its v1
 //! identity and default; `strength` and `model` were appended without
 //! reordering older entries.

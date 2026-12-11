@@ -301,8 +301,7 @@ fn dimmed_channel_is_attenuated() {
     let attenuation_db = 20.0 * (buffer[(frames - 1) * 2].abs() / dc).max(1e-12).log10();
     assert!(
         (attenuation_db - -20.0).abs() < 0.5,
-        "dimmed channel should be near -20 dB, got {}",
-        attenuation_db
+        "dimmed channel should be near -20 dB, got {attenuation_db}"
     );
     assert!(
         (buffer[(frames - 1) * 2 + 1] - dc).abs() < 1e-4,

@@ -30,7 +30,7 @@ pub(super) fn stereo_spatial_cue(
 /// For a band of frequency bins, computes:
 /// - directness = max(positive real L/R correlation, signed level-imbalance magnitude)
 /// - Diffuseness psi = 1 - directness, clamped to [0, 1]
-/// - direct_gain = sqrt(1 - psi), ambient_gain = sqrt(psi)
+/// - `direct_gain` = sqrt(1 - psi), `ambient_gain` = sqrt(psi)
 ///
 /// The returned base gains satisfy direct^2 + ambient^2 = 1 before user boost controls.
 #[inline]
@@ -102,14 +102,14 @@ pub(super) fn update_diffuseness_state(
         return *smoothed_diffuseness;
     }
 
-    if !*initialized {
-        *smoothed_diffuseness = analysis.diffuseness;
-        *initialized = true;
-        analysis.diffuseness
-    } else {
+    if *initialized {
         let smoothed =
             smooth_diffuseness(*smoothed_diffuseness, analysis.diffuseness, smoothing_scale);
         *smoothed_diffuseness = smoothed;
         smoothed
+    } else {
+        *smoothed_diffuseness = analysis.diffuseness;
+        *initialized = true;
+        analysis.diffuseness
     }
 }

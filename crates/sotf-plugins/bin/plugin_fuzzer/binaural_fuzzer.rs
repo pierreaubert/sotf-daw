@@ -28,8 +28,7 @@ impl PluginFuzzer for BinauralFuzzer {
         );
 
         let desc = format!(
-            "ext={:.2} near={:.2} dfeq={} fft={}",
-            externalization, near_field_strength, diffuse_field_eq, fft_size
+            "ext={externalization:.2} near={near_field_strength:.2} dfeq={diffuse_field_eq} fft={fft_size}"
         );
 
         (Box::new(plugin), desc)

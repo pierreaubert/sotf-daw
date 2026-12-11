@@ -29,23 +29,23 @@ pub(super) struct SpectralState {
     pub(super) synthesis_gains: Vec<f32>,
     pub(super) fft_size: usize,
     pub(super) hop_size: usize,
-    /// Number of frequency bins = fft_size / 2 + 1
+    /// Number of frequency bins = `fft_size` / 2 + 1
     pub(super) num_bins: usize,
 
     /// Per-channel FFT processor (forward + inverse)
     pub(super) fft_processors: Vec<RealFftProcessor>,
 
-    /// Hann analysis window (length = fft_size)
+    /// Hann analysis window (length = `fft_size`)
     pub(super) analysis_window: Vec<f32>,
 
-    /// Combined COLA normalization + 1/fft_size scale factor.
+    /// Combined COLA normalization + `1/fft_size` scale factor.
     /// For 75% overlap dual-windowing Hann: 1/(1.5 * N)
     pub(super) output_scale: f32,
 
     // --- Input staging ---
-    /// Per-channel linear input ring buffer [fft_size] – linear shift pattern
+    /// Per-channel linear input ring buffer [`fft_size`] – linear shift pattern
     pub(super) input_buffers: Vec<Vec<f32>>,
-    /// How many valid samples are in the tail of each input_buffer
+    /// How many valid samples are in the tail of each `input_buffer`
     pub(super) input_fill: usize,
 
     // --- Envelope state ---
@@ -60,8 +60,8 @@ pub(super) struct SpectralState {
     pub(super) band_info: Vec<SpectralBandInfo>,
 
     // --- OLA output accumulator ---
-    /// Flat interleaved ring buffer: [ch0_f0, ch1_f0, ch0_f1, ...]
-    /// Size: 4 * fft_size frames × channels
+    /// Flat interleaved ring buffer: [`ch0_f0`, `ch1_f0`, `ch0_f1`, ...]
+    /// Size: 4 * `fft_size` frames × channels
     pub(super) output_accumulator: Vec<f32>,
     /// Power-of-2 frame count (kept for documentation; mask is derived from this)
     pub(super) _output_accumulator_frames: usize,
@@ -85,23 +85,23 @@ pub(super) struct SpectralState {
 
     // --- Dry-path latency compensation ---
     /// Interleaved circular delay buffer for the dry signal.
-    /// Delays dry by fft_size frames so dry and wet are time-aligned
+    /// Delays dry by `fft_size` frames so dry and wet are time-aligned
     /// before the wet/dry mix, preventing comb-filter notches.
-    /// Size: fft_size * channels floats; cursor wraps at that size.
+    /// Size: `fft_size` * channels floats; cursor wraps at that size.
     pub(super) dry_delay_buf: Vec<f32>,
-    /// Write/read cursor into dry_delay_buf (in floats, not frames).
+    /// Write/read cursor into `dry_delay_buf` (in floats, not frames).
     pub(super) dry_delay_pos: usize,
-    /// Total size of dry_delay_buf in floats (= fft_size * channels).
+    /// Total size of `dry_delay_buf` in floats (= `fft_size` * channels).
     pub(super) dry_delay_len: usize,
 
     // --- Temporary working buffers ---
-    /// Scratch for windowed time-domain [fft_size]
+    /// Scratch for windowed time-domain [`fft_size`]
     pub(super) windowed_buf: Vec<f32>,
-    /// Frequency-domain scratch [num_bins]
+    /// Frequency-domain scratch [`num_bins`]
     pub(super) freq_scratch: Vec<Complex<f32>>,
     /// Maximum unnormalized bin magnitude across channels for linked detection.
     pub(super) linked_bin_norms: Vec<f32>,
-    /// IFFT output [fft_size]
+    /// IFFT output [`fft_size`]
     pub(super) ifft_buf: Vec<f32>,
 }
 
@@ -198,7 +198,7 @@ impl SpectralState {
     /// Map each FFT bin to the band that covers its center frequency.
     ///
     /// `crossover_frequencies` has `num_bands - 1` entries in ascending order.
-    /// Bin k has center frequency k * sample_rate / fft_size.
+    /// Bin k has center frequency k * `sample_rate` / `fft_size`.
     pub(super) fn compute_bin_to_band(
         fft_size: usize,
         num_bins: usize,
@@ -244,7 +244,7 @@ impl SpectralState {
     /// Recompute per-band hop-rate attack/release coefficients.
     ///
     /// Time constants are expressed in samples at sample rate, but here we use
-    /// the hop period (hop_size / sample_rate) as the "sample period" so the
+    /// the hop period (`hop_size` / `sample_rate`) as the "sample period" so the
     /// time constants are preserved in perceptual terms.
     pub(super) fn update_band_coefficients(
         &mut self,

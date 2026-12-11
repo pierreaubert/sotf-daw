@@ -134,12 +134,12 @@ fn coherent_probe_cycles(sample_rate: u32, cutoffs_hz: &[f64]) -> Vec<usize> {
         cycles.insert(center.saturating_sub(2));
         cycles.insert(center + 2);
         if split + 1 < cutoffs_hz.len() {
-            cycles.insert(nearest((cutoff_hz + cutoffs_hz[split + 1]) * 0.5));
+            cycles.insert(nearest(f64::midpoint(cutoff_hz, cutoffs_hz[split + 1])));
         }
     }
     cycles.insert(nearest(cutoffs_hz[0] * 0.5));
     cycles.insert(nearest(
-        (cutoffs_hz[cutoffs_hz.len() - 1] + f64::from(sample_rate) * 0.5) * 0.5,
+        f64::midpoint(cutoffs_hz[cutoffs_hz.len() - 1], f64::from(sample_rate) * 0.5),
     ));
     cycles
         .into_iter()

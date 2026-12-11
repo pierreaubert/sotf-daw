@@ -36,7 +36,7 @@ fn benchmark_timeline_processor(c: &mut Criterion) {
     let mut group = c.benchmark_group("timeline_processor");
 
     for &frames in &[4096, 16384, 65536] {
-        let dir = std::env::temp_dir().join(format!("sotf_timeline_bench_{}", frames));
+        let dir = std::env::temp_dir().join(format!("sotf_timeline_bench_{frames}"));
         let src = create_test_wav(&dir, frames, 48000, 1);
 
         group.bench_with_input(

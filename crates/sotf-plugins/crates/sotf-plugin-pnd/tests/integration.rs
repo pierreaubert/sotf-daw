@@ -11,7 +11,7 @@ fn integration_plugin_info_and_channels() {
     assert_eq!(plugin.output_channels(), 2);
     let info = plugin.info();
     assert_eq!(info.name, "Pitch Drift Corrector");
-    assert!(!info.version.is_empty());
+    assert_ne!(info.version, "");
 }
 
 #[test]

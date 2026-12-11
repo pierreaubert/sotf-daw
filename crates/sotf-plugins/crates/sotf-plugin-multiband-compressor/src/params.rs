@@ -1,8 +1,8 @@
 //! Multiband Compressor plugin parameter definitions — single source of truth for spec arrays.
 //!
 //! This file owns:
-//! - Global parameter specs (GLOBAL_PARAMS)
-//! - Per-band template specs (BAND_TEMPLATE)
+//! - Global parameter specs (`GLOBAL_PARAMS`)
+//! - Per-band template specs (`BAND_TEMPLATE`)
 //! - UI layout (LAYOUT)
 //!
 //! Multiband Compressor has dynamic per-band params, so there is no static
@@ -416,12 +416,12 @@ pub const BAND_TEMPLATE: &[ParamSpec] = &[
 // UI Layout
 // ============================================================================
 
-/// Multiband Compressor: GLOBAL_PARAMS 0-22, BAND_TEMPLATE 0-11 per band.
+/// Multiband Compressor: `GLOBAL_PARAMS` 0-22, `BAND_TEMPLATE` 0-11 per band.
 /// Global: 0=bands, 1=preset, 2-5=crossovers, 6=threshold, 7=ratio,
-/// 8=attack, 9=release, 10=knee, 11=mix, 12=link_channels, 13=lookahead, 14=ms_mode,
-/// 15=sidechain_tilt_db, 16=link_amount, 17=range_db, 18=hold_ms,
-/// 19=sidechain_hpf_hz, 20=sidechain_hpf_order, 21=detection_mode,
-/// 22=sidechain_hpf_enabled
+/// 8=attack, 9=release, 10=knee, 11=mix, `12=link_channels`, 13=lookahead, `14=ms_mode`,
+/// `15=sidechain_tilt_db`, `16=link_amount`, `17=range_db`, `18=hold_ms`,
+/// `19=sidechain_hpf_hz`, `20=sidechain_hpf_order`, `21=detection_mode`,
+/// `22=sidechain_hpf_enabled`
 pub const LAYOUT: PluginLayout = PluginLayout {
     config: &[
         ControlSpec::knob(0),      // num_bands
@@ -484,14 +484,17 @@ pub const LAYOUT: PluginLayout = PluginLayout {
 // Public default helpers for runtime parameter structs
 // ============================================================================
 
+#[must_use]
 pub fn default_num_bands() -> usize {
     pk(GLOBAL_PARAMS, "num_bands").default_usize()
 }
 
+#[must_use]
 pub fn default_crossover_preset() -> i32 {
     pk(GLOBAL_PARAMS, "crossover_preset").default_i32()
 }
 
+#[must_use]
 pub fn default_crossover_frequencies() -> Vec<f32> {
     vec![
         pk(GLOBAL_PARAMS, "crossover_freq_1").default_f64() as f32,
@@ -501,98 +504,122 @@ pub fn default_crossover_frequencies() -> Vec<f32> {
     ]
 }
 
+#[must_use]
 pub fn default_threshold_db() -> f32 {
     pk(PARAMS, "threshold").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_ratio() -> f32 {
     pk(PARAMS, "ratio").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_attack_ms() -> f32 {
     pk(PARAMS, "attack").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_release_ms() -> f32 {
     pk(PARAMS, "release").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_knee_db() -> f32 {
     pk(PARAMS, "knee").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_range_db() -> f32 {
     pk(PARAMS, "range_db").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_hold_ms() -> f32 {
     pk(PARAMS, "hold_ms").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_link_channels() -> bool {
     pk(PARAMS, "link_channels").default_bool()
 }
 
+#[must_use]
 pub fn default_mix() -> f32 {
     pk(PARAMS, "mix").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_per_band_lookahead_ms() -> f32 {
     pk(GLOBAL_PARAMS, "per_band_lookahead_ms").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_ms_mode() -> bool {
     pk(GLOBAL_PARAMS, "ms_mode").default_bool()
 }
 
+#[must_use]
 pub fn default_sidechain_tilt_db() -> f32 {
     pk(GLOBAL_PARAMS, "sidechain_tilt_db").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_link_amount() -> f32 {
     pk(GLOBAL_PARAMS, "link_amount").default_f64() as f32
 }
 
+#[must_use]
 pub fn default_makeup_gain() -> Option<f32> {
     None
 }
 
+#[must_use]
 pub fn default_auto_makeup() -> Option<bool> {
     None
 }
 
+#[must_use]
 pub fn default_measured_auto_makeup() -> Option<bool> {
     None
 }
 
+#[must_use]
 pub fn default_sidechain_hpf_hz() -> Option<f32> {
     None
 }
 
+#[must_use]
 pub fn default_sidechain_hpf_order() -> Option<String> {
     None
 }
 
+#[must_use]
 pub fn default_sidechain_hpf_enabled() -> Option<bool> {
     None
 }
 
+#[must_use]
 pub fn default_detection_mode() -> Option<String> {
     None
 }
 
+#[must_use]
 pub fn default_lookahead_ms() -> Option<f32> {
     None
 }
 
+#[must_use]
 pub fn default_program_dependent_release() -> Option<bool> {
     None
 }
 
+#[must_use]
 pub fn default_sidechain_external() -> Option<bool> {
     None
 }
 
+#[must_use]
 pub fn default_active() -> bool {
     pk(BAND_TEMPLATE, "active").default_bool()
 }

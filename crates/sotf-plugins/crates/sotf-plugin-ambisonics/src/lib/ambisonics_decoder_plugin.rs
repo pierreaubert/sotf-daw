@@ -44,9 +44,9 @@ pub struct AmbisonicsDecoderPlugin {
     pub(super) crossover: Option<Lr4Crossover<f32>>,
     pub(super) lf_ambi_frame: [f32; MAX_AMBI_CHANNELS],
     pub(super) hf_ambi_frame: [f32; MAX_AMBI_CHANNELS],
-    /// Per-frame LF decode output scratch (length = output_channels)
+    /// Per-frame LF decode output scratch (length = `output_channels`)
     pub(super) lf_frame: Vec<f32>,
-    /// Per-frame HF decode output scratch (length = output_channels)
+    /// Per-frame HF decode output scratch (length = `output_channels`)
     pub(super) hf_frame: Vec<f32>,
     pub(super) sample_rate: f64,
     has_input: bool,
@@ -362,7 +362,7 @@ impl Plugin for AmbisonicsDecoderPlugin {
                     .ok_or_else(|| format!("algorithm choice index {index} is out of range"))?;
                 *algorithm != self.algorithm
             }
-            _ => return Err(format!("Unknown parameter: {}", id)),
+            _ => return Err(format!("Unknown parameter: {id}")),
         };
         if changed {
             return Err(format!(
@@ -637,11 +637,13 @@ impl Plugin for AmbisonicsDecoderPlugin {
 }
 
 impl AmbisonicsDecoderPlugin {
+    #[must_use]
     pub fn dual_band_scratch_samples(&self) -> usize {
         self.lf_ambi_frame.len() + self.hf_ambi_frame.len()
     }
 
     /// Returns the user-defined layout, or `None` for named targets.
+    #[must_use]
     pub fn custom_layout(&self) -> Option<&CustomLayout> {
         self.custom_layout.as_ref()
     }
@@ -657,6 +659,7 @@ impl AmbisonicsDecoderPlugin {
     /// (a `Some` there would misclassify the decoder as an analyzer).
     ///
     /// [`new_custom`]: Self::new_custom
+    #[must_use]
     pub fn custom_config(&self) -> Option<CustomDecoderConfig> {
         let layout = self.custom_layout.clone()?;
         Some(CustomDecoderConfig {
@@ -766,7 +769,7 @@ mod tests {
 
         // All outputs should be zero for zero input
         for s in &output {
-            assert!(s.abs() < 1e-10, "Expected silence, got {}", s);
+            assert!(s.abs() < 1e-10, "Expected silence, got {s}");
         }
     }
 

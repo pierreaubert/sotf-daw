@@ -368,7 +368,7 @@ fn empty_and_zero_delay_streams_do_not_invent_tail_samples() {
                     .unwrap(),
                 PluginDrainResult::COMPLETE
             );
-            assert!(feed(plugin.as_mut(), rate, &[], 1).is_empty());
+            assert_eq!(feed(plugin.as_mut(), rate, &[], 1), [] as [f32; 0]);
             plugin
                 .set_parameter(ParameterId::from("release"), ParameterValue::Float(50.0))
                 .unwrap();

@@ -164,12 +164,12 @@ fn independent_tilt_reference(
     release_ms: f64,
     linked: bool,
 ) -> (Vec<f32>, Vec<f64>) {
-    let coefficients = independent_tilt_coefficients(pivot, sample_rate as f64, target_gain_db);
+    let coefficients = independent_tilt_coefficients(pivot, f64::from(sample_rate), target_gain_db);
     let mut eq = vec![DirectFormState::default(); channels];
     let core_count = if linked { 1 } else { channels };
     let mut envelope = vec![0.0_f64; core_count];
-    let attack_coefficient = (-1.0 / (attack_ms * 0.001 * sample_rate as f64)).exp();
-    let release_coefficient = (-1.0 / (release_ms * 0.001 * sample_rate as f64)).exp();
+    let attack_coefficient = (-1.0 / (attack_ms * 0.001 * f64::from(sample_rate))).exp();
+    let release_coefficient = (-1.0 / (release_ms * 0.001 * f64::from(sample_rate))).exp();
     let mut output = vec![0.0_f32; input.len()];
     let mut proportions = Vec::with_capacity(input.len() / channels);
     let mut per_channel = vec![0.0_f64; channels];
@@ -256,7 +256,7 @@ fn tilt_coefficients_match_independent_analog_prototype() {
                 assert!(coefficients.a1.abs() < 1.0);
 
                 for index in 1..=256 {
-                    let frequency = 0.1 * ((sample_rate * 0.499 / 0.1).powf(index as f64 / 256.0));
+                    let frequency = 0.1 * ((sample_rate * 0.499 / 0.1).powf(f64::from(index) / 256.0));
                     let actual = digital_response(&coefficients, frequency, sample_rate);
                     let expected = analog_tilt_response(gain_db, pivot, frequency, sample_rate);
                     assert!(actual.re.is_finite() && actual.im.is_finite());
@@ -304,7 +304,7 @@ fn tilt_coefficients_match_independent_analog_prototype() {
                     let direction = -gain_db.signum();
                     for index in 1..=512 {
                         let frequency =
-                            0.1 * ((sample_rate * 0.499 / 0.1).powf(index as f64 / 512.0));
+                            0.1 * ((sample_rate * 0.499 / 0.1).powf(f64::from(index) / 512.0));
                         let current_db = 20.0
                             * digital_response(&coefficients, frequency, sample_rate)
                                 .magnitude()
@@ -340,7 +340,7 @@ fn held_tilt_proportions_match_independent_recurrence() {
     let mut input = vec![0.0_f32; frames * channels];
     for frame in 0..frames {
         for channel in 0..channels {
-            let phase = frame as f64 / sample_rate as f64;
+            let phase = frame as f64 / f64::from(sample_rate);
             let low = (2.0 * std::f64::consts::PI * (180.0 + channel as f64 * 37.0) * phase).sin();
             let high =
                 (2.0 * std::f64::consts::PI * (6_200.0 + channel as f64 * 350.0) * phase).sin();
@@ -349,7 +349,7 @@ fn held_tilt_proportions_match_independent_recurrence() {
     }
 
     for target_gain_db in [-12.0_f64, 12.0] {
-        let coefficients = independent_tilt_coefficients(pivot, sample_rate as f64, target_gain_db);
+        let coefficients = independent_tilt_coefficients(pivot, f64::from(sample_rate), target_gain_db);
         for proportion in proportions {
             let mut band =
                 DynEqBand::new(channels, sample_rate, pivot as f32, 0.707, 0.0, 3.0, 80.0);
@@ -458,7 +458,7 @@ fn public_tilt_process_matches_independent_full_band_reference() {
         } else {
             (base_amplitude * 0.08, base_amplitude)
         };
-        let phase = 2.0 * std::f64::consts::PI * 1_000.0 * frame as f64 / sample_rate as f64;
+        let phase = 2.0 * std::f64::consts::PI * 1_000.0 * frame as f64 / f64::from(sample_rate);
         input[frame * channels] = (left_amplitude * phase.sin()) as f32;
         input[frame * channels + 1] = (right_amplitude * phase.sin()) as f32;
     }
@@ -652,7 +652,7 @@ fn tilt_ignores_q_and_shelf_slope() {
     let input: Vec<f32> = (0..frames)
         .map(|frame| {
             (0.4_f64
-                * (2.0 * std::f64::consts::PI * 440.0 * frame as f64 / sample_rate as f64).sin())
+                * (2.0 * std::f64::consts::PI * 440.0 * frame as f64 / f64::from(sample_rate)).sin())
                 as f32
         })
         .collect();
@@ -725,7 +725,7 @@ fn tilt_dc_step_attack_release_timing() {
         .unwrap();
     let step_level = 0.5_f32;
     let static_gr =
-        reference_compression_gain_reduction(20.0 * (step_level as f64).log10(), -20.0, 20.0, 0.0)
+        reference_compression_gain_reduction(20.0 * f64::from(step_level).log10(), -20.0, 20.0, 0.0)
             as f32;
     let mut attack_trajectory = Vec::new();
     for _ in 0..(sample_rate as usize / 4) {

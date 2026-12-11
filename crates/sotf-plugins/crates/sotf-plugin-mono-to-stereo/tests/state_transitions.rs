@@ -43,7 +43,7 @@ fn initialized_preset_identity_is_immediate_and_allocation_free() {
             .process(&input, &mut output, &ProcessContext::new(48_000, input.len()))
             .unwrap();
     });
-    for (frame, sample) in output.chunks_exact(2).zip(input) {
+    for (frame, sample) in output.as_chunks::<2>().0.iter().zip(input) {
         assert_eq!(frame[0].to_bits(), sample.to_bits());
         assert_eq!(frame[1].to_bits(), sample.to_bits());
     }

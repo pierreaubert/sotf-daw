@@ -45,8 +45,8 @@ fn descriptor_metadata_matches_spec() {
         );
         let expected_default = spec.default_f64();
         let actual_default = match descriptor.default_value {
-            ParameterValue::Float(v) => v as f64,
-            ParameterValue::Int(v) => v as f64,
+            ParameterValue::Float(v) => f64::from(v),
+            ParameterValue::Int(v) => f64::from(v),
             ParameterValue::Bool(v) => f64::from(u8::from(v)),
             ParameterValue::String(_) => continue,
         };

@@ -12,7 +12,7 @@ fn daw_external_clock_processes_sample_offset_automation_without_a_device() {
         ..EngineConfig::default()
     };
     let (mut engine, diagnostics) = EmbeddedAudioEngine::new(&config).unwrap();
-    assert!(diagnostics.is_empty());
+    assert_eq!(diagnostics, [] as [sotf_audio::PluginBuildDiagnostic; 0]);
     assert_eq!(engine.max_block_frames(), 8);
 
     engine
@@ -46,7 +46,7 @@ fn embedded_automation_rejects_structural_parameters_from_both_facades() {
         ..EngineConfig::default()
     };
     let (mut engine, diagnostics) = EmbeddedAudioEngine::new(&config).unwrap();
-    assert!(diagnostics.is_empty());
+    assert_eq!(diagnostics, [] as [sotf_audio::PluginBuildDiagnostic; 0]);
 
     let error = engine
         .set_plugin_parameter_at(0, "speaker_config", ParameterValue::Int(3), 0)

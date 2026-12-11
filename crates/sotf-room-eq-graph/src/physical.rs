@@ -1,4 +1,4 @@
-//! Native lowering of AutoEQ's resolved physical-routing contract.
+//! Native lowering of `AutoEQ`'s resolved physical-routing contract.
 //!
 //! Source processing is shared before fan-out. Distinct route transfers are
 //! never collapsed by source index; physical-output processing follows fan-in.
@@ -9,7 +9,7 @@ use sotf_audio::engine::{PluginGraphConfig, PluginGraphEdgeConfig, PluginGraphNo
 use super::identity::identity_matrix_parameters;
 use super::misc::single_channel_matrix_parameters;
 
-/// Validate the RoomEQ runtime protection contract without accepting plugin defaults.
+/// Validate the `RoomEQ` runtime protection contract without accepting plugin defaults.
 fn validate_sub_limiter(plugin: &roomeq_model::PluginConfigWrapper) -> anyhow::Result<()> {
     let ceiling = plugin.parameters["threshold_db"]
         .as_f64()
@@ -344,7 +344,7 @@ mod tests {
                             vec![PluginConfigWrapper {
                                 plugin_type: "delay".into(),
                                 parameters: json!({
-                                    "delay_ms": latency as f64 * 1000.0 / sample_rate as f64,
+                                    "delay_ms": latency as f64 * 1000.0 / f64::from(sample_rate),
                                     "label": "room_eq_limiter_latency", "room_eq_stage": "post_route"
                                 }),
                             }],
@@ -472,7 +472,7 @@ mod tests {
                     output_index: 0,
                     gain_db: -3.0,
                     polarity_inverted: false,
-                    delay_ms: 120_000.0 / sample_rate as f64,
+                    delay_ms: 120_000.0 / f64::from(sample_rate),
                     crossover: None,
                 },
                 PhysicalRoute {
@@ -480,7 +480,7 @@ mod tests {
                     output_index: 0,
                     gain_db: -6.0,
                     polarity_inverted: true,
-                    delay_ms: 36_000.0 / sample_rate as f64,
+                    delay_ms: 36_000.0 / f64::from(sample_rate),
                     crossover: None,
                 },
                 PhysicalRoute {
@@ -658,7 +658,7 @@ mod tests {
                             .unwrap();
                     }
                     host.build().unwrap();
-                    let omega = std::f64::consts::TAU * 1000.0 / sample_rate as f64;
+                    let omega = std::f64::consts::TAU * 1000.0 / f64::from(sample_rate);
                     let amp = |db: f64| 10.0_f64.powf(db / 20.0);
                     let mut worst = 0.0_f64;
                     // Warm up the EQ, then compare the streamed PCM to an analytic
@@ -686,7 +686,7 @@ mod tests {
                             let sub2 =
                                 crossover_scalar * 0.1 * amp(-2.0 - 9.0 - 3.0) * (omega * n).sin();
                             for (channel, expected) in [sub1, sub2, 0.0].into_iter().enumerate() {
-                                let actual = output[frame * width + channel] as f64;
+                                let actual = f64::from(output[frame * width + channel]);
                                 assert!(actual.is_finite());
                                 worst = worst.max((actual - expected).abs());
                             }

@@ -257,7 +257,7 @@ fn invalid_drain_capacity_is_transactional_before_and_during_drain() {
     let mut b = Vec::new();
     finish(&mut actual, &mut a);
     finish(&mut reference, &mut b);
-    assert!(a == b);
+    assert_eq!(a, b);
 }
 
 #[test]
@@ -296,7 +296,7 @@ fn drain_lifecycle_empty_silent_completed_and_reset() {
     let mut fresh = finite_decoder(&[0.7, -0.3], &[0.4, 0.2]);
     let mut expected = process_partitioned(&mut fresh, &[1.0, 0.2], &[1]);
     finish(&mut fresh, &mut expected);
-    assert!(actual == expected);
+    assert_eq!(actual, expected);
 }
 
 #[test]

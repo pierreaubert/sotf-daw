@@ -21,6 +21,7 @@ pub struct BulkTuningDump {
 impl BulkTuningDump {
     /// Compute the wire checksum: XOR over everything after `F0`
     /// (`7E device 08 01`, program, name, frequency data).
+    #[must_use]
     pub fn computed_checksum(&self, device: u8) -> u8 {
         let mut bytes = vec![0x7E, device & 0x7F, 0x08, 0x01, self.program & 0x7F];
         bytes.extend_from_slice(&self.name.map(|byte| byte & 0x7F));

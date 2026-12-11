@@ -12,7 +12,7 @@ pub(super) fn add_image_reflections(
     sample_rate: f64,
     channel_reflections: &mut Vec<Reflection>,
 ) {
-    for (img_pos, wall_idx) in images.iter() {
+    for (img_pos, wall_idx) in images {
         let dx = img_pos[0] - listener[0];
         let dy = img_pos[1] - listener[1];
         let dz = img_pos[2] - listener[2];
@@ -58,7 +58,7 @@ pub(super) fn ssir_result_to_reflections(
 
     // Skip the direct sound segment (index 0) — it's handled by the main HRTF path.
     // Convert each early reflection segment into a Reflection.
-    let direct_toa = result.direct_sound().map(|ds| ds.toa_sample).unwrap_or(0);
+    let direct_toa = result.direct_sound().map_or(0, |ds| ds.toa_sample);
 
     let rate_ratio = engine_sample_rate / f64::from(wav_sample_rate);
 
@@ -74,13 +74,11 @@ pub(super) fn ssir_result_to_reflections(
         // Gain: peak amplitude of this reflection relative to direct sound
         let direct_amp = omni_rir
             .get(direct_toa)
-            .map(|&s| s.abs())
-            .unwrap_or(1.0)
+            .map_or(1.0, |&s| s.abs())
             .max(1e-12);
         let reflection_amp = omni_rir
             .get(segment.toa_sample)
-            .map(|&s| s.abs())
-            .unwrap_or(0.0);
+            .map_or(0.0, |&s| s.abs());
         let gain = (reflection_amp / direct_amp).min(1.0);
 
         // DOA: from SSIR analysis or default to front

@@ -22,7 +22,7 @@ fn make_tone_from(
         .map(|frame| {
             let absolute = start_frame + frame;
             let phase =
-                2.0 * std::f64::consts::PI * frequency * absolute as f64 / sample_rate as f64;
+                2.0 * std::f64::consts::PI * frequency * absolute as f64 / f64::from(sample_rate);
             (amplitude * phase.sin()) as f32
         })
         .collect()

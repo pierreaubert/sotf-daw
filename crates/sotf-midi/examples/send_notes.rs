@@ -40,7 +40,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     // Connect to the device
-    println!("\nConnecting to device {}...", device_index);
+    println!("\nConnecting to device {device_index}...");
     manager.connect_output(device_index)?;
     println!("Connected! Playing a C major scale...\n");
 
@@ -50,7 +50,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let velocity = 100;
 
     for &note in &scale {
-        println!("Playing note {}", note);
+        println!("Playing note {note}");
 
         // Note on
         manager.send_message(&MidiMessage::NoteOn {

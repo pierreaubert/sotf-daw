@@ -2,7 +2,7 @@
 //!
 //! Reference: an f64 analytic DTFT of the declared periodic squared
 //! four-term Blackman-Harris windowed sinc (window definition per
-//! scipy.signal.windows.blackmanharris; table layout per SOTF_FORK.md),
+//! scipy.signal.windows.blackmanharris; table layout per `SOTF_FORK.md`),
 //! transcribed independently of production taps. A second, algorithmically
 //! independent f64 direct-convolution reference (512-tap single
 //! Blackman-Harris, 2-8x longer than production) cross-checks end-to-end
@@ -149,7 +149,7 @@ fn render_static(
 }
 
 /// Coherent least-squares tone fit: gain, residual, and total energy in dB.
-/// Same windowing as spectral_accuracy.rs: 200 ms well inside the stream.
+/// Same windowing as `spectral_accuracy.rs`: 200 ms well inside the stream.
 fn measure(
     output: &[f32],
     channels: usize,
@@ -159,7 +159,7 @@ fn measure(
 ) -> (f64, f64, f64) {
     let offset = rate as usize / 10;
     let count = rate as usize / 5;
-    let samples = (0..count).map(|frame| output[(offset + frame) * channels + channel] as f64);
+    let samples = (0..count).map(|frame| f64::from(output[(offset + frame) * channels + channel]));
     let (sin_sum, cos_sum) =
         samples
             .clone()
@@ -206,7 +206,7 @@ fn analytic_model_quantifies_transition_width_ripple_and_stopband() {
             ));
             let mut ripple: f64 = 0.0;
             for point in 0..24 {
-                let fraction = 0.05 * (flat / 0.05).powf(point as f64 / 23.0);
+                let fraction = 0.05 * (flat / 0.05).powf(f64::from(point) / 23.0);
                 let gain = analytic_db(
                     taps,
                     phases,
@@ -221,16 +221,16 @@ fn analytic_model_quantifies_transition_width_ripple_and_stopband() {
             let mut cross60: Option<f64> = None;
             let mut previous = analytic_db(taps, phases, ratio.min(1.0), 0.0, input_rate);
             for step in 1..=steps {
-                let freq = f64::from(input_rate) / 2.0 * step as f64 / steps as f64;
+                let freq = f64::from(input_rate) / 2.0 * f64::from(step) / f64::from(steps);
                 let gain = analytic_db(taps, phases, ratio.min(1.0), freq, input_rate);
                 // Linear interpolation between 6 Hz scan samples.
                 if cross3.is_none() && gain < -3.0 {
-                    let base = freq - f64::from(input_rate) / 2.0 / steps as f64;
+                    let base = freq - f64::from(input_rate) / 2.0 / f64::from(steps);
                     let weight = (-3.0 - previous) / (gain - previous);
                     cross3 = Some(base + weight * (freq - base));
                 }
                 if cross60.is_none() && gain < -60.0 {
-                    let base = freq - f64::from(input_rate) / 2.0 / steps as f64;
+                    let base = freq - f64::from(input_rate) / 2.0 / f64::from(steps);
                     let weight = (-60.0 - previous) / (gain - previous);
                     cross60 = Some(base + weight * (freq - base));
                 }
@@ -370,7 +370,7 @@ fn independent_direct_sinc_reference_agrees_on_rational_ratios() {
     // hide errors. Fast is excluded by its narrower documented flat
     // band and stays covered by the spectral suite.
     for (input_rate, output_rate) in [(44_100, 48_000), (48_000, 44_100)] {
-        let ratio = output_rate as f64 / input_rate as f64;
+        let ratio = f64::from(output_rate) / f64::from(input_rate);
         // Report-only near-cutoff sweep point, beyond flat-band claims.
         let edge = f64::from(input_rate.min(output_rate)) / 2.0 * 0.9;
         let frequencies = [1_000.0, 5_000.0, edge];

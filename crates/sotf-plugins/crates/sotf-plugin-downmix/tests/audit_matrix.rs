@@ -228,7 +228,7 @@ fn lfe_filter_and_omission_match_independent_complex_reference() {
     const ANALYSIS: usize = 8192;
     for rate in [44_100, 48_000, 96_000] {
         for cycles in [5, 21, 171] {
-            let frequency = cycles as f64 * f64::from(rate) / ANALYSIS as f64;
+            let frequency = f64::from(cycles) * f64::from(rate) / ANALYSIS as f64;
             let u = Complex64::new(
                 0.0,
                 (std::f64::consts::PI * frequency / f64::from(rate)).tan()
@@ -240,7 +240,7 @@ fn lfe_filter_and_omission_match_independent_complex_reference() {
                 let mut plugin = make(Some("5.1"), 6, itu, ltrt, rate);
                 let mut input = vec![0.0; FRAMES * 6];
                 for frame in 0..FRAMES {
-                    input[frame * 6 + 3] = (std::f64::consts::TAU * cycles as f64 * frame as f64
+                    input[frame * 6 + 3] = (std::f64::consts::TAU * f64::from(cycles) * frame as f64
                         / ANALYSIS as f64)
                         .cos() as f32;
                 }
@@ -252,7 +252,7 @@ fn lfe_filter_and_omission_match_independent_complex_reference() {
                     let mut measured = Complex64::new(0.0, 0.0);
                     for frame in FRAMES - ANALYSIS..FRAMES {
                         let phase =
-                            -std::f64::consts::TAU * cycles as f64 * frame as f64 / ANALYSIS as f64;
+                            -std::f64::consts::TAU * f64::from(cycles) * frame as f64 / ANALYSIS as f64;
                         measured += Complex64::from_polar(2.0 / ANALYSIS as f64, phase)
                             * f64::from(output[frame * 2 + channel]);
                     }

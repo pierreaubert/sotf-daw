@@ -53,7 +53,7 @@ pub(super) fn accept_pending_clients(
                     );
                     continue;
                 }
-                log::debug!("[PCM Stream] Connection from {}", peer);
+                log::debug!("[PCM Stream] Connection from {peer}");
                 let tx = client_tx.clone();
                 let stats = Arc::clone(&stats);
                 let guard = ConnectionGuard(Arc::clone(&stats));
@@ -65,12 +65,12 @@ pub(super) fn accept_pending_clients(
                         handle_client(stream, tx, stats, client_queue_capacity);
                     })
                 {
-                    log::warn!("[PCM Stream] Failed to spawn client handler: {}", e);
+                    log::warn!("[PCM Stream] Failed to spawn client handler: {e}");
                 }
             }
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
             Err(e) => {
-                log::warn!("[PCM Stream] Accept failed: {}", e);
+                log::warn!("[PCM Stream] Accept failed: {e}");
                 break;
             }
         }
@@ -92,7 +92,7 @@ pub(super) fn handle_client(
     let request = match read_http_request(&mut stream) {
         Ok(request) => request,
         Err(e) => {
-            log::debug!("[PCM Stream] Failed to read request: {}", e);
+            log::debug!("[PCM Stream] Failed to read request: {e}");
             return;
         }
     };

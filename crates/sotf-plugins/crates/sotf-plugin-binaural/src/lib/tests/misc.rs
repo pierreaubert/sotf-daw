@@ -2,7 +2,7 @@ use super::super::hrtf;
 use sotf_host::sofa::SofaFile;
 use sotf_host::sofa::SourcePosition;
 
-/// Create a minimal synthetic SofaFile for testing (no file I/O needed)
+/// Create a minimal synthetic `SofaFile` for testing (no file I/O needed)
 fn make_test_sofa(sample_rate: f64, ir_length: usize, num_measurements: usize) -> SofaFile {
     let mut positions = Vec::with_capacity(num_measurements);
     let mut impulse_responses = Vec::with_capacity(num_measurements * 2 * ir_length);
@@ -72,8 +72,7 @@ fn test_resample_sofa_upsample() {
     let energy: f32 = ir_left.iter().map(|x| x * x).sum();
     assert!(
         energy > 0.1,
-        "Resampled IR energy ({}) should be non-trivial",
-        energy
+        "Resampled IR energy ({energy}) should be non-trivial"
     );
 }
 

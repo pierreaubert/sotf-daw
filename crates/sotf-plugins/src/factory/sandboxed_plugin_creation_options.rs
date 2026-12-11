@@ -59,11 +59,13 @@ impl SandboxedPluginCreationOptions {
         }
     }
 
+    #[must_use]
     pub fn with_backend(mut self, backend: PluginSandboxLaunchBackend) -> Self {
         self.sandbox_launch_backend = backend;
         self
     }
 
+    #[must_use]
     pub fn with_launcher(mut self, launcher: Option<ExternalPluginWorkerCommand>) -> Self {
         self.sandbox_launcher_command = launcher;
         self

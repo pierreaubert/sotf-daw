@@ -322,7 +322,7 @@ fn realtime_controls_and_disabled_intervals_follow_an_independent_active_clock()
                 }
                 4 | 5 => {
                     off = events[event].1 == 4;
-                    let mode = if off { 0 } else { 1 };
+                    let mode = i32::from(!off);
                     set(&mut candidate, "mode", ParameterValue::Int(mode));
                     set(&mut raw, "mode", ParameterValue::Int(mode));
                 }

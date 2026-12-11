@@ -118,7 +118,7 @@ fn stable_poles(coefficients: &math_audio_iir_fir::BiquadCoefficients<f64>) -> b
     let discriminant = coefficients.a1 * coefficients.a1 - 4.0 * coefficients.a2;
     if discriminant >= 0.0 {
         let root = discriminant.sqrt();
-        let pole_a = (-coefficients.a1 + root) * 0.5;
+        let pole_a = f64::midpoint(-coefficients.a1, root);
         let pole_b = (-coefficients.a1 - root) * 0.5;
         pole_a.abs() < 1.0 && pole_b.abs() < 1.0
     } else {
@@ -155,7 +155,7 @@ fn shelf_coefficients_match_independent_prewarped_analog_reference() {
 
                         for index in 1..=256 {
                             let frequency =
-                                0.1 * ((sample_rate * 0.499 / 0.1).powf(index as f64 / 256.0));
+                                0.1 * ((sample_rate * 0.499 / 0.1).powf(f64::from(index) / 256.0));
                             let actual = digital_response(&coefficients, frequency, sample_rate);
                             let expected = analog_prewarped_response(
                                 shape,
@@ -206,7 +206,7 @@ fn shelf_coefficients_match_independent_prewarped_analog_reference() {
                             };
                             for index in 1..=1024 {
                                 let frequency =
-                                    0.1 * ((sample_rate * 0.499 / 0.1).powf(index as f64 / 1024.0));
+                                    0.1 * ((sample_rate * 0.499 / 0.1).powf(f64::from(index) / 1024.0));
                                 let current_db = 20.0
                                     * digital_response(&coefficients, frequency, sample_rate)
                                         .magnitude()
@@ -349,7 +349,7 @@ fn butterworth_detector_coefficients(
     let alpha = omega.sin() * std::f64::consts::FRAC_1_SQRT_2;
     let (b0, b1, b2) = match shape {
         DynEqShape::LowShelf => ((1.0 - cosine) * 0.5, 1.0 - cosine, (1.0 - cosine) * 0.5),
-        DynEqShape::HighShelf => ((1.0 + cosine) * 0.5, -(1.0 + cosine), (1.0 + cosine) * 0.5),
+        DynEqShape::HighShelf => (f64::midpoint(1.0, cosine), -(1.0 + cosine), f64::midpoint(1.0, cosine)),
         DynEqShape::Peak => panic!("Peak has no single shelf detector"),
         DynEqShape::Tilt => panic!("Tilt has no single shelf detector"),
     };
@@ -407,20 +407,20 @@ fn independent_dynamic_reference(
     dynamics: ReferenceDynamics,
 ) -> (Vec<f32>, Vec<f64>) {
     let detector_coefficients =
-        butterworth_detector_coefficients(dynamics.shape, dynamics.corner, sample_rate as f64);
+        butterworth_detector_coefficients(dynamics.shape, dynamics.corner, f64::from(sample_rate));
     let eq_coefficients = analog_prewarped_coefficients(
         dynamics.shape,
         dynamics.target_gain_db,
         dynamics.slope,
         dynamics.corner,
-        sample_rate as f64,
+        f64::from(sample_rate),
     );
     let mut detector = vec![DirectFormState::default(); channels];
     let mut eq = vec![DirectFormState::default(); channels];
     let core_count = if dynamics.linked { 1 } else { channels };
     let mut envelope = vec![0.0_f64; core_count];
-    let attack_coefficient = (-1.0 / (dynamics.attack_ms * 0.001 * sample_rate as f64)).exp();
-    let release_coefficient = (-1.0 / (dynamics.release_ms * 0.001 * sample_rate as f64)).exp();
+    let attack_coefficient = (-1.0 / (dynamics.attack_ms * 0.001 * f64::from(sample_rate))).exp();
+    let release_coefficient = (-1.0 / (dynamics.release_ms * 0.001 * f64::from(sample_rate))).exp();
     let mut output = vec![0.0_f32; input.len()];
     let mut proportions = Vec::with_capacity(input.len() / channels);
 
@@ -431,7 +431,7 @@ fn independent_dynamic_reference(
             detected[channel] = detector[channel]
                 .process(
                     &detector_coefficients,
-                    input[frame * channels + channel] as f64,
+                    f64::from(input[frame * channels + channel]),
                 )
                 .abs();
         }
@@ -495,7 +495,7 @@ fn independent_dynamic_reference(
         for channel in 0..channels {
             let index = frame * channels + channel;
             let dry = input[index];
-            let equalized = eq[channel].process(&eq_coefficients, dry as f64) as f32;
+            let equalized = eq[channel].process(&eq_coefficients, f64::from(dry)) as f32;
             output[index] = dry + (equalized - dry) * per_channel_proportion[channel] as f32;
         }
         proportions.push(frame_proportion);
@@ -668,7 +668,7 @@ fn public_process_matches_independent_linked_and_unlinked_shelf_dynamics() {
         } else {
             (base_amplitude * 0.08, base_amplitude)
         };
-        let phase = 2.0 * std::f64::consts::PI * 1_000.0 * frame as f64 / sample_rate as f64;
+        let phase = 2.0 * std::f64::consts::PI * 1_000.0 * frame as f64 / f64::from(sample_rate);
         input[frame * channels] = (left_amplitude * phase.sin()) as f32;
         input[frame * channels + 1] = (right_amplitude * phase.sin()) as f32;
     }
@@ -877,7 +877,7 @@ fn public_mixed_peak_and_shelf_bands_keep_serial_audio_and_dry_detection() {
     let mut peak_audio = (0..peak_frames)
         .map(|frame| {
             (0.6_f64
-                * (2.0 * std::f64::consts::PI * 1_000.0 * frame as f64 / sample_rate as f64).sin())
+                * (2.0 * std::f64::consts::PI * 1_000.0 * frame as f64 / f64::from(sample_rate)).sin())
                 as f32
         })
         .collect::<Vec<_>>();
@@ -953,7 +953,7 @@ fn public_mixed_peak_and_shelf_bands_keep_serial_audio_and_dry_detection() {
     let mut isolation_audio = (0..isolation_frames)
         .map(|frame| {
             (0.08_f64
-                * (2.0 * std::f64::consts::PI * 1_000.0 * frame as f64 / sample_rate as f64).sin())
+                * (2.0 * std::f64::consts::PI * 1_000.0 * frame as f64 / f64::from(sample_rate)).sin())
                 as f32
         })
         .collect::<Vec<_>>();
@@ -1084,7 +1084,7 @@ fn held_shelf_proportions_match_independent_full_waveform_recurrence() {
     let mut input = vec![0.0_f32; frames * channels];
     for frame in 0..frames {
         for channel in 0..channels {
-            let phase = frame as f64 / sample_rate as f64;
+            let phase = frame as f64 / f64::from(sample_rate);
             let low = (2.0 * std::f64::consts::PI * (180.0 + channel as f64 * 37.0) * phase).sin();
             let high =
                 (2.0 * std::f64::consts::PI * (6_200.0 + channel as f64 * 350.0) * phase).sin();
@@ -1099,7 +1099,7 @@ fn held_shelf_proportions_match_independent_full_waveform_recurrence() {
                 target_gain_db,
                 slope,
                 corner,
-                sample_rate as f64,
+                f64::from(sample_rate),
             );
             for proportion in proportions {
                 let mut band = DynEqBand::new(
@@ -1177,7 +1177,7 @@ fn shape_specific_detector_passes_its_side_and_rejects_the_other_side() {
             .map(|frame| {
                 (0.8_f64
                     * (2.0 * std::f64::consts::PI * signal_frequency * frame as f64
-                        / sample_rate as f64)
+                        / f64::from(sample_rate))
                         .sin()) as f32
             })
             .collect::<Vec<_>>();
@@ -1269,7 +1269,7 @@ fn public_shelf_process_preserves_both_sides_of_the_zero_gain_boundary() {
         let input = (0..frames)
             .map(|frame| {
                 (0.6_f64
-                    * (2.0 * std::f64::consts::PI * frequency * frame as f64 / sample_rate as f64)
+                    * (2.0 * std::f64::consts::PI * frequency * frame as f64 / f64::from(sample_rate))
                         .sin()) as f32
             })
             .collect::<Vec<_>>();

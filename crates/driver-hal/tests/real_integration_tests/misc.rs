@@ -16,7 +16,7 @@ fn get_real_socket_path() -> PathBuf {
 
     // Fallback to UID-based path
     let uid = unsafe { libc::getuid() };
-    PathBuf::from(format!("/tmp/sotf-{}/daemon.sock", uid))
+    PathBuf::from(format!("/tmp/sotf-{uid}/daemon.sock"))
 }
 
 /// Check if the HAL driver is installed
@@ -38,7 +38,7 @@ fn test_real_daemon_connection() {
     let socket_path = get_real_socket_path();
 
     if !socket_path.exists() {
-        eprintln!("Daemon socket not found at {:?}", socket_path);
+        eprintln!("Daemon socket not found at {socket_path:?}");
         eprintln!("Start the daemon with: cargo run --bin sotf-daemon --features hal");
         panic!("Daemon not running");
     }
@@ -51,7 +51,7 @@ fn test_real_daemon_connection() {
         .set_read_timeout(Some(Duration::from_secs(5)))
         .expect("Failed to set timeout");
 
-    println!("Connected to daemon at {:?}", socket_path);
+    println!("Connected to daemon at {socket_path:?}");
 }
 
 /// Test sending status command to daemon
@@ -59,9 +59,7 @@ fn test_real_daemon_connection() {
 #[ignore = "Requires daemon running"]
 fn test_real_daemon_status_command() {
     let socket_path = get_real_socket_path();
-    if !socket_path.exists() {
-        panic!("Daemon not running");
-    }
+    assert!(socket_path.exists(), "Daemon not running");
 
     let mut stream = UnixStream::connect(&socket_path).expect("Failed to connect");
     stream
@@ -70,7 +68,7 @@ fn test_real_daemon_status_command() {
 
     // Send status command
     let command = r#"{"command": "status"}"#;
-    writeln!(stream, "{}", command).expect("Failed to send command");
+    writeln!(stream, "{command}").expect("Failed to send command");
 
     // Read response
     let mut reader = BufReader::new(&stream);
@@ -91,10 +89,10 @@ fn test_real_daemon_status_command() {
 
     if let Some(data) = json.get("data") {
         if let Some(state) = data.get("state") {
-            println!("Daemon state: {}", state);
+            println!("Daemon state: {state}");
         }
         if let Some(volume) = data.get("volume") {
-            println!("Volume: {}", volume);
+            println!("Volume: {volume}");
         }
     }
 }
@@ -104,9 +102,7 @@ fn test_real_daemon_status_command() {
 #[ignore = "Requires daemon running"]
 fn test_real_daemon_hal_status() {
     let socket_path = get_real_socket_path();
-    if !socket_path.exists() {
-        panic!("Daemon not running");
-    }
+    assert!(socket_path.exists(), "Daemon not running");
 
     let mut stream = UnixStream::connect(&socket_path).expect("Failed to connect");
     stream
@@ -115,7 +111,7 @@ fn test_real_daemon_hal_status() {
 
     // Send HAL status command
     let command = r#"{"command": "hal_status"}"#;
-    writeln!(stream, "{}", command).expect("Failed to send command");
+    writeln!(stream, "{command}").expect("Failed to send command");
 
     // Read response
     let mut reader = BufReader::new(&stream);
@@ -131,13 +127,13 @@ fn test_real_daemon_hal_status() {
     if let Some(data) = json.get("data") {
         println!("HAL Status:");
         if let Some(installed) = data.get("driver_installed") {
-            println!("  Driver installed: {}", installed);
+            println!("  Driver installed: {installed}");
         }
         if let Some(available) = data.get("buffer_initialized") {
-            println!("  Buffer available: {}", available);
+            println!("  Buffer available: {available}");
         }
         if let Some(platform) = data.get("platform_supported") {
-            println!("  Platform supported: {}", platform);
+            println!("  Platform supported: {platform}");
         }
     }
 }
@@ -147,9 +143,7 @@ fn test_real_daemon_hal_status() {
 #[ignore = "Requires daemon running"]
 fn test_real_daemon_encryption_status() {
     let socket_path = get_real_socket_path();
-    if !socket_path.exists() {
-        panic!("Daemon not running");
-    }
+    assert!(socket_path.exists(), "Daemon not running");
 
     let mut stream = UnixStream::connect(&socket_path).expect("Failed to connect");
     stream
@@ -158,7 +152,7 @@ fn test_real_daemon_encryption_status() {
 
     // Send encryption status command
     let command = r#"{"command": "encryption_status"}"#;
-    writeln!(stream, "{}", command).expect("Failed to send command");
+    writeln!(stream, "{command}").expect("Failed to send command");
 
     // Read response
     let mut reader = BufReader::new(&stream);
@@ -174,13 +168,13 @@ fn test_real_daemon_encryption_status() {
     if let Some(data) = json.get("data") {
         println!("Encryption Status:");
         if let Some(enabled) = data.get("enabled") {
-            println!("  Enabled: {}", enabled);
+            println!("  Enabled: {enabled}");
         }
         if let Some(fingerprint) = data.get("fingerprint") {
-            println!("  Key fingerprint: {}", fingerprint);
+            println!("  Key fingerprint: {fingerprint}");
         }
         if let Some(path) = data.get("key_path") {
-            println!("  Key path: {}", path);
+            println!("  Key path: {path}");
         }
     }
 }
@@ -190,9 +184,7 @@ fn test_real_daemon_encryption_status() {
 #[ignore = "Requires daemon running"]
 fn test_real_daemon_list_devices() {
     let socket_path = get_real_socket_path();
-    if !socket_path.exists() {
-        panic!("Daemon not running");
-    }
+    assert!(socket_path.exists(), "Daemon not running");
 
     let mut stream = UnixStream::connect(&socket_path).expect("Failed to connect");
     stream
@@ -201,7 +193,7 @@ fn test_real_daemon_list_devices() {
 
     // Send list devices command
     let command = r#"{"command": "list_devices"}"#;
-    writeln!(stream, "{}", command).expect("Failed to send command");
+    writeln!(stream, "{command}").expect("Failed to send command");
 
     // Read response
     let mut reader = BufReader::new(&stream);
@@ -221,10 +213,10 @@ fn test_real_daemon_list_devices() {
             if let Some(name) = device.get("name") {
                 let is_default = device
                     .get("is_default")
-                    .and_then(|v| v.as_bool())
+                    .and_then(serde_json::Value::as_bool)
                     .unwrap_or(false);
                 let marker = if is_default { " (default)" } else { "" };
-                println!("  - {}{}", name, marker);
+                println!("  - {name}{marker}");
             }
         }
     }
@@ -242,14 +234,10 @@ fn test_real_full_pipeline() {
     use driver_hal::SharedAudioBuffer;
 
     // Check prerequisites
-    if !is_hal_driver_installed() {
-        panic!("HAL driver not installed");
-    }
+    assert!(is_hal_driver_installed(), "HAL driver not installed");
 
     let socket_path = get_real_socket_path();
-    if !socket_path.exists() {
-        panic!("Daemon not running");
-    }
+    assert!(socket_path.exists(), "Daemon not running");
 
     let shm_path = get_real_shm_path();
     if !shm_path.exists() {
@@ -269,7 +257,7 @@ fn test_real_full_pipeline() {
     reader.read_line(&mut response).unwrap();
 
     let status: serde_json::Value = serde_json::from_str(&response).unwrap();
-    println!("Daemon status: {:?}", status);
+    println!("Daemon status: {status:?}");
 
     // Open shared memory and read audio
     let buffer = SharedAudioBuffer::open(&shm_path).expect("Failed to open shared memory");
@@ -298,13 +286,13 @@ fn test_real_full_pipeline() {
                 .map(|s| s.abs())
                 .fold(0.0f32, f32::max);
 
-            println!("Block {}: {} frames, peak={:.4}", i, frames_read, max_abs);
+            println!("Block {i}: {frames_read} frames, peak={max_abs:.4}");
         }
 
         std::thread::sleep(Duration::from_millis(10));
     }
 
-    println!("\nTotal frames read: {}", total_frames_read);
+    println!("\nTotal frames read: {total_frames_read}");
 
     if total_frames_read == 0 {
         eprintln!("No audio data received - ensure audio is playing through the SotF device");
@@ -316,15 +304,13 @@ fn test_real_full_pipeline() {
 #[ignore = "Requires daemon running - stress test"]
 fn test_real_daemon_rapid_connections() {
     let socket_path = get_real_socket_path();
-    if !socket_path.exists() {
-        panic!("Daemon not running");
-    }
+    assert!(socket_path.exists(), "Daemon not running");
 
     let num_connections = 100;
     let mut successes = 0;
     let mut failures = 0;
 
-    println!("Testing {} rapid connections...", num_connections);
+    println!("Testing {num_connections} rapid connections...");
 
     for i in 0..num_connections {
         match UnixStream::connect(&socket_path) {
@@ -346,27 +332,25 @@ fn test_real_daemon_rapid_connections() {
             Err(e) => {
                 failures += 1;
                 if failures <= 5 {
-                    eprintln!("Connection {} failed: {}", i, e);
+                    eprintln!("Connection {i} failed: {e}");
                 }
             }
         }
     }
 
-    println!("Results: {} successes, {} failures", successes, failures);
+    println!("Results: {successes} successes, {failures} failures");
 
     // Allow some failures due to resource limits, but most should succeed
     assert!(
         successes >= num_connections * 9 / 10,
-        "Too many connection failures: {}/{}",
-        failures,
-        num_connections
+        "Too many connection failures: {failures}/{num_connections}"
     );
 }
 
 /// Run all real integration tests in order
 ///
 /// This is useful for manual testing to see the full picture.
-/// Run with: cargo test -p driver-hal --test real_integration_tests run_all_real_tests -- --ignored --nocapture
+/// Run with: cargo test -p driver-hal --test `real_integration_tests` `run_all_real_tests` -- --ignored --nocapture
 #[test]
 #[ignore = "Meta-test that runs other tests"]
 fn run_all_real_tests() {

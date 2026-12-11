@@ -295,6 +295,7 @@ impl NoiseProfileData {
     }
 
     /// Returns true when a measured spectrum is present and valid.
+    #[must_use]
     pub fn has_measured_spectrum(&self) -> bool {
         self.spectral.is_some()
     }
@@ -328,6 +329,7 @@ impl Default for ReductionCurve {
 
 impl ReductionCurve {
     /// Clamps one curve control point, repairing non-finite input to 1.0.
+    #[must_use]
     pub fn canonicalize(value: f32) -> f32 {
         if value.is_finite() {
             value.clamp(0.0, 1.0)
@@ -337,6 +339,7 @@ impl ReductionCurve {
     }
 
     /// Returns true when the curve keeps full reduction everywhere.
+    #[must_use]
     pub fn is_flat(&self) -> bool {
         self.low == 1.0 && self.mid == 1.0 && self.high == 1.0
     }
@@ -345,6 +348,7 @@ impl ReductionCurve {
     ///
     /// Interpolation is linear in log frequency between the fixed anchors
     /// and clamps outside them, so anchor values reproduce exactly.
+    #[must_use]
     pub fn gain_at(&self, freq_hz: f32) -> f32 {
         if !freq_hz.is_finite() || freq_hz <= CURVE_ANCHOR_HZ[0] {
             return self.low;
@@ -405,6 +409,7 @@ pub struct CaptureState {
 
 impl CaptureState {
     /// Creates an idle capture engine with buffers for `channels`.
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         Self {
             active: false,
@@ -467,16 +472,19 @@ impl CaptureState {
     }
 
     /// Returns true while a capture is accumulating.
+    #[must_use]
     pub fn is_active(&self) -> bool {
         self.active
     }
 
     /// Returns true once the capture target has been reached.
+    #[must_use]
     pub fn is_complete(&self) -> bool {
         self.active && self.target_frames > 0 && self.frames >= self.target_frames
     }
 
     /// Returns capture progress in 0.0..=1.0 (0.0 while idle).
+    #[must_use]
     pub fn progress(&self) -> f32 {
         if !self.active || self.target_frames == 0 {
             return 0.0;
@@ -485,16 +493,19 @@ impl CaptureState {
     }
 
     /// Returns the frames accumulated toward the current target.
+    #[must_use]
     pub fn frames_accumulated(&self) -> u64 {
         self.frames
     }
 
     /// Returns the armed capture target in frames (0 while never armed).
+    #[must_use]
     pub fn target_frames(&self) -> u64 {
         self.target_frames
     }
 
     /// Returns the full spectral windows analyzed so far (0 while idle).
+    #[must_use]
     pub fn spectral_hops_accumulated(&self) -> u64 {
         self.spectral.hops_analyzed()
     }

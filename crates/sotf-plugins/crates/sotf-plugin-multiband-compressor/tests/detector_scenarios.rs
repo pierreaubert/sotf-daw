@@ -49,7 +49,7 @@ fn db_to_linear(db: f64) -> f64 {
 }
 
 fn peak_db(samples: &[f32]) -> f64 {
-    let peak = samples.iter().map(|s| s.abs()).fold(0.0f32, f32::max) as f64;
+    let peak = f64::from(samples.iter().map(|s| s.abs()).fold(0.0f32, f32::max));
     linear_to_db(peak)
 }
 

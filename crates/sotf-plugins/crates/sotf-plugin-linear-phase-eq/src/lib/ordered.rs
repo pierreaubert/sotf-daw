@@ -197,7 +197,7 @@ fn process_mid_side_stage(
         }
         let l = f64::from(left_sample);
         let r = f64::from(right_sample);
-        let mid = (0.5 * (l + r)) as f32;
+        let mid = f64::midpoint(l, r) as f32;
         let side = (0.5 * (l - r)) as f32;
         // The selected domain runs through the stage-FIR engine, the other
         // through its identity engine, so both stay delay-aligned.
@@ -291,7 +291,7 @@ pub(super) fn channel_cascade_response(
         let selected = stage_dtft(&stage.fir, frequency_hz, sample_rate) * stream;
         match stage.placement {
             LinearPhaseEqBandPlacement::Stereo => {
-                for value in state.iter_mut() {
+                for value in &mut state {
                     *value *= selected;
                 }
             }
@@ -340,7 +340,7 @@ fn apply_mid_side_response(
         }
         let l = state[*left];
         let r = state[*right];
-        let mid = Complex::new((l.re + r.re) * 0.5, (l.im + r.im) * 0.5);
+        let mid = Complex::new(f64::midpoint(l.re, r.re), f64::midpoint(l.im, r.im));
         let side = Complex::new((l.re - r.re) * 0.5, (l.im - r.im) * 0.5);
         let (mid, side) = if mid_selected {
             (mid * selected, side * identity)

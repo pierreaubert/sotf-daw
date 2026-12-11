@@ -300,7 +300,7 @@ fn independent_single_band_peak_oracle(input: &[f32]) -> Vec<f32> {
     let mut output = Vec::with_capacity(input.len());
 
     for &sample in input {
-        peak_envelope = (sample as f64).abs().max(detector_release * peak_envelope);
+        peak_envelope = f64::from(sample).abs().max(detector_release * peak_envelope);
         let detector_db = 20.0 * peak_envelope.max(1.0e-10).log10();
         let target = match state {
             GateState::Open => {
@@ -333,7 +333,7 @@ fn independent_single_band_peak_oracle(input: &[f32]) -> Vec<f32> {
             attenuation_attack
         };
         attenuation = target + coeff * (attenuation - target);
-        output.push((sample as f64 * 10.0_f64.powf(-attenuation / 20.0)) as f32);
+        output.push((f64::from(sample) * 10.0_f64.powf(-attenuation / 20.0)) as f32);
     }
     output
 }
@@ -408,8 +408,8 @@ fn broadband_and_multiband_detectors_make_distinct_two_tone_decisions() {
                 let frame = start + offset;
                 let phase = std::f64::consts::TAU * 5_000.0 * frame as f64 / 48_000.0;
                 (
-                    sin_sum + sample as f64 * phase.sin(),
-                    cos_sum + sample as f64 * phase.cos(),
+                    sin_sum + f64::from(sample) * phase.sin(),
+                    cos_sum + f64::from(sample) * phase.cos(),
                 )
             },
         );
@@ -672,7 +672,7 @@ fn test_spectral_vs_time_domain_attenuation() {
 
 /// Regression: spectral mode with more than 5 bands must not panic.
 ///
-/// Before the fix the hop function used a fixed [BandInfo; 5] array; any
+/// Before the fix the hop function used a fixed [`BandInfo`; 5] array; any
 /// bin assigned to band index >= 5 would be an out-of-bounds access.
 #[test]
 fn test_spectral_mode_more_than_5_bands_no_panic() {
@@ -781,7 +781,7 @@ fn test_measured_auto_makeup_stereo_no_jitter() {
     );
 }
 
-/// Regression: initialize() must call reset() so old envelope state doesn't
+/// Regression: `initialize()` must call `reset()` so old envelope state doesn't
 /// leak across sample-rate changes or re-initialization.
 #[test]
 fn test_initialize_clears_state() {
@@ -810,7 +810,7 @@ fn test_initialize_clears_state() {
 
 /// Regression: dry/wet mix must not produce comb-filter artifacts when
 /// lookahead is active. We verify that with mix=0 (dry only) the output
-/// equals the input delayed by lookahead_samples, not the undelayed input.
+/// equals the input delayed by `lookahead_samples`, not the undelayed input.
 #[test]
 fn test_lookahead_dry_path_is_latency_compensated() {
     let la_ms = 5.0f32;
@@ -2678,7 +2678,7 @@ fn test_multiband_expander_data() {
     assert_eq!(data.crossover_frequencies.len(), 2);
 
     let default = MultibandExpanderData::default();
-    assert!(default.attenuation_db.is_empty());
+    assert_eq!(default.attenuation_db, [] as [f32; 0]);
 
     let mut data = MultibandExpanderData::new(2, 1);
     data.update(&[1.0, 2.0], &[true, false], &[-10.0, -20.0], &[500.0]);
@@ -2824,14 +2824,14 @@ fn conventional_ratio_matches_independent_transfer_curve() {
                             input, threshold, ratio, knee, range,
                         );
                         let expected = conventional_expander_output_db(
-                            input as f64,
-                            threshold as f64,
-                            ratio as f64,
-                            knee as f64,
-                            range as f64,
+                            f64::from(input),
+                            f64::from(threshold),
+                            f64::from(ratio),
+                            f64::from(knee),
+                            f64::from(range),
                         );
                         assert!(
-                            ((input - attenuation) as f64 - expected).abs() < 2.0e-5,
+                            (f64::from(input - attenuation) - expected).abs() < 2.0e-5,
                             "input={input}, threshold={threshold}, ratio={ratio}, knee={knee}, range={range}: output={}, expected={expected}",
                             input - attenuation
                         );
@@ -2867,8 +2867,8 @@ fn conventional_ratio_matches_single_and_multiband_settled_audio() {
                         &ProcessContext::new(f64::from(rate), frames),
                     )
                     .unwrap();
-                let filtered_input = unity_output[unity_output.len() - 1] as f64;
-                assert!((20.0 * (filtered_input / input as f64).log10()).abs() < 0.01);
+                let filtered_input = f64::from(unity_output[unity_output.len() - 1]);
+                assert!((20.0 * (filtered_input / f64::from(input)).log10()).abs() < 0.01);
                 for ratio in [1.0_f32, 2.0, 4.0, 20.0] {
                     let mut params = non_unity_peak_params(num_bands);
                     params.ratio = ratio;
@@ -2882,7 +2882,7 @@ fn conventional_ratio_matches_single_and_multiband_settled_audio() {
                     let expected = conventional_expander_output_db(
                         20.0 * filtered_input.log10(),
                         -20.0,
-                        ratio as f64,
+                        f64::from(ratio),
                         0.0,
                         80.0,
                     );
@@ -2891,7 +2891,7 @@ fn conventional_ratio_matches_single_and_multiband_settled_audio() {
                         .process_in_place(&mut buffer, &ProcessContext::new(rate, frames))
                         .unwrap();
                     for sample in &buffer[buffer.len() - channels..] {
-                        let actual = 20.0 * (*sample as f64).abs().log10();
+                        let actual = 20.0 * f64::from(*sample).abs().log10();
                         assert!(
                             (actual - expected).abs() < 0.03,
                             "rate={rate}, bands={num_bands}, channels={channels}, ratio={ratio}: {actual} != {expected}"
@@ -2916,7 +2916,7 @@ fn conventional_ratio_matches_spectral_coherent_tone_oracle() {
                 // transient by 60 dB * exp(-12) < 0.0004 dB, then allow 2N
                 // samples of transform support before measuring four periods.
                 let release_samples =
-                    (12.0 * params.release_ms as f64 * 0.001 * rate as f64).ceil() as usize;
+                    (12.0 * f64::from(params.release_ms) * 0.001 * f64::from(rate)).ceil() as usize;
                 let frames = release_samples.div_ceil(FFT_SIZE) * FFT_SIZE + 6 * FFT_SIZE;
                 params.processing_mode = "spectral".to_string();
                 params.sidechain_hpf_hz = None;
@@ -2966,12 +2966,12 @@ fn conventional_ratio_matches_spectral_coherent_tone_oracle() {
                 let gain = |level: f64| {
                     let input_db = 20.0 * level.log10();
                     let output_db =
-                        conventional_expander_output_db(input_db, -20.0, ratio as f64, 0.0, 60.0);
+                        conventional_expander_output_db(input_db, -20.0, f64::from(ratio), 0.0, 60.0);
                     10.0_f64.powf((output_db - input_db) / 20.0)
                 };
                 let expected_gain = (2.0 * gain(amplitude) + gain(amplitude / 2.0)) / 3.0;
                 let rms = |signal: &[f32]| {
-                    (signal.iter().map(|x| (*x as f64).powi(2)).sum::<f64>() / signal.len() as f64)
+                    (signal.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / signal.len() as f64)
                         .sqrt()
                 };
                 let actual_gain =
@@ -2994,7 +2994,7 @@ fn spectral_expander_consumes_every_input_sample_across_callback_partitions() {
     params.sidechain_hpf_hz = None;
     let input: Vec<f32> = (0..12_317)
         .map(|frame| {
-            let t = frame as f64 / 48_000.0;
+            let t = f64::from(frame) / 48_000.0;
             let level = if frame < 4096 { 0.2 } else { 0.015 };
             (level
                 * ((std::f64::consts::TAU * 997.0 * t).sin()

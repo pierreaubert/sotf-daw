@@ -15,6 +15,7 @@ pub struct DriverConfigRequest {
 
 impl DriverConfigRequest {
     /// Wrap an event from a driver without a request mailbox.
+    #[must_use]
     pub const fn untracked(config: DriverConfig) -> Self {
         Self {
             request_id: 0,

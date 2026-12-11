@@ -2,7 +2,7 @@
 //!
 //! `audio.shm` is a 32-byte rendezvous record, never an audio mmap. The audio
 //! object is allocated once with `shm_open`, immediately unlinked, and passed
-//! through SCM_RIGHTS. Darwin rejects every later truncate of that object.
+//! through `SCM_RIGHTS`. Darwin rejects every later truncate of that object.
 
 // Rust guideline compliant 2026-02-21
 
@@ -138,7 +138,7 @@ fn peer_uid(stream: &UnixStream) -> io::Result<u32> {
     let (mut uid, mut gid) = (0, 0);
     // SAFETY: getpeereid writes two initialized scalar outputs for a valid
     // borrowed socket. It retains no pointer and does not take FD ownership.
-    if unsafe { libc::getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) } != 0 {
+    if unsafe { libc::getpeereid(stream.as_raw_fd(), &raw mut uid, &raw mut gid) } != 0 {
         return Err(io::Error::last_os_error());
     }
     Ok(uid)
@@ -156,7 +156,7 @@ fn coreaudiod_uid() -> io::Result<u32> {
             record.as_mut_ptr(),
             storage.as_mut_ptr().cast(),
             storage.len(),
-            &mut result,
+            &raw mut result,
         )
     };
     if status != 0 {

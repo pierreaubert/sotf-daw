@@ -38,8 +38,7 @@ fn test_rejects_mismatched_buffer_size() {
     let err = plugin.process_in_place(&mut buffer, &context).unwrap_err();
     assert!(
         err.contains("Buffer size mismatch"),
-        "Expected buffer mismatch error, got: {}",
-        err
+        "Expected buffer mismatch error, got: {err}"
     );
 }
 
@@ -187,9 +186,7 @@ fn test_formant_preservation_floors_gains_at_peaks() {
     assert!(
         energy_on >= energy_off * 0.9,
         "Formant preservation should retain at least as much energy as no-preservation. \
-         on={}, off={}",
-        energy_on,
-        energy_off
+         on={energy_on}, off={energy_off}"
     );
 
     // Verify the FormantPreserver fields are accessible and contain valid data
@@ -198,7 +195,7 @@ fn test_formant_preservation_floors_gains_at_peaks() {
     let max_env = preserver
         .envelope
         .iter()
-        .cloned()
+        .copied()
         .fold(f32::NEG_INFINITY, f32::max);
     assert!(
         max_env > 0.0 || max_env.is_finite(),

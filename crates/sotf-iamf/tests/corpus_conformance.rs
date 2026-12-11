@@ -168,7 +168,7 @@ fn pcm_51_reference_decodes() {
     let (surround, total51, ch51) = decode_all(&bytes, Some("5.1"), 512);
     assert_eq!((ch51, total51), (6, 256));
     let c = 0.707;
-    for (stereo_frame, surround_frame) in stereo.chunks_exact(2).zip(surround.chunks_exact(6)) {
+    for (stereo_frame, surround_frame) in stereo.as_chunks::<2>().0.iter().zip(surround.chunks_exact(6)) {
         let left = surround_frame[0] + c * (surround_frame[2] + surround_frame[4]);
         let right = surround_frame[1] + c * (surround_frame[2] + surround_frame[5]);
         assert!(

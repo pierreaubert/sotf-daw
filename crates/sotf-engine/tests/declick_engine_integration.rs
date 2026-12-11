@@ -264,7 +264,7 @@ fn declick_typed_settings_converter_and_factory_carry_all_nine_controls() {
 
     // Non-default save shape converts key-for-key with exact values.
     let settings: PluginSettings = serde_json::from_value(nondefault_settings_json(false)).unwrap();
-    let config = settings.to_plugin_config(RATE as f64);
+    let config = settings.to_plugin_config(f64::from(RATE));
     assert_eq!(config.plugin_type, "declick");
     for (key, expected) in [
         ("enabled", serde_json::json!(true)),
@@ -284,7 +284,7 @@ fn declick_typed_settings_converter_and_factory_carry_all_nine_controls() {
     let saved = serde_json::to_value(&settings).unwrap();
     let reloaded: PluginSettings = serde_json::from_value(saved).unwrap();
     assert_eq!(
-        reloaded.to_plugin_config(RATE as f64).parameters,
+        reloaded.to_plugin_config(f64::from(RATE)).parameters,
         config.parameters
     );
 
@@ -297,7 +297,7 @@ fn declick_typed_settings_converter_and_factory_carry_all_nine_controls() {
     via_accessors.set_param_value(6, 0.5);
     via_accessors.set_param_value(7, WIDTH as f64);
     assert_eq!(
-        via_accessors.to_plugin_config(RATE as f64).parameters,
+        via_accessors.to_plugin_config(f64::from(RATE)).parameters,
         config.parameters
     );
 
@@ -383,7 +383,7 @@ fn render_factory_plugin(
 #[test]
 fn declick_factory_audio_and_eof_match_manual_oracle() {
     let settings: PluginSettings = serde_json::from_value(nondefault_settings_json(false)).unwrap();
-    let config = settings.to_plugin_config(RATE as f64);
+    let config = settings.to_plugin_config(f64::from(RATE));
     let (corrupted, clean, is_click) = stereo_fixture();
 
     // Each arm derives its expected latency from its known typed controls
@@ -400,7 +400,7 @@ fn declick_factory_audio_and_eof_match_manual_oracle() {
     let residual_settings: PluginSettings =
         serde_json::from_value(nondefault_settings_json(true)).unwrap();
     let residual = render(
-        &residual_settings.to_plugin_config(RATE as f64).parameters,
+        &residual_settings.to_plugin_config(f64::from(RATE)).parameters,
         LATENCY,
     );
     check_residual(
@@ -428,11 +428,11 @@ fn declick_factory_audio_and_eof_match_manual_oracle() {
     .unwrap();
     // Legacy three-key and explicit neutral arms: repair_width 0 -> 8.
     let legacy_rendered = render(
-        &legacy.to_plugin_config(RATE as f64).parameters,
+        &legacy.to_plugin_config(f64::from(RATE)).parameters,
         LEGACY_LATENCY,
     );
     let neutral_rendered = render(
-        &neutral.to_plugin_config(RATE as f64).parameters,
+        &neutral.to_plugin_config(f64::from(RATE)).parameters,
         LEGACY_LATENCY,
     );
     assert_eq!(legacy_rendered.len(), (FRAMES + LEGACY_LATENCY) * CHANNELS);
@@ -442,7 +442,7 @@ fn declick_factory_audio_and_eof_match_manual_oracle() {
 #[test]
 fn declick_daw_host_chain_renders_and_drains_with_manual_oracle() {
     let settings: PluginSettings = serde_json::from_value(nondefault_settings_json(false)).unwrap();
-    let config = settings.to_plugin_config(RATE as f64);
+    let config = settings.to_plugin_config(f64::from(RATE));
     let (corrupted, clean, is_click) = stereo_fixture();
 
     let render = |parameters: &serde_json::Value| {
@@ -479,7 +479,7 @@ fn declick_daw_host_chain_renders_and_drains_with_manual_oracle() {
 
     let residual_settings: PluginSettings =
         serde_json::from_value(nondefault_settings_json(true)).unwrap();
-    let residual = render(&residual_settings.to_plugin_config(RATE as f64).parameters);
+    let residual = render(&residual_settings.to_plugin_config(f64::from(RATE)).parameters);
     check_residual(
         "host residual",
         &residual,
@@ -515,7 +515,7 @@ fn declick_daw_host_chain_renders_and_drains_with_manual_oracle() {
 #[test]
 fn declick_embedded_engine_renders_tail_and_reports_geometry() {
     let settings: PluginSettings = serde_json::from_value(nondefault_settings_json(false)).unwrap();
-    let config = settings.to_plugin_config(RATE as f64);
+    let config = settings.to_plugin_config(f64::from(RATE));
     let engine_config = EngineConfig {
         frame_size: 512,
         input_channels: CHANNELS,
@@ -525,7 +525,7 @@ fn declick_embedded_engine_renders_tail_and_reports_geometry() {
         ..EngineConfig::default()
     };
     let (mut engine, diagnostics) = EmbeddedAudioEngine::new(&engine_config).unwrap();
-    assert!(diagnostics.is_empty());
+    assert_eq!(diagnostics, [] as [sotf_audio::PluginBuildDiagnostic; 0]);
     assert_eq!(engine.latency_samples(), LATENCY);
     assert_eq!(engine.output_channels(), CHANNELS);
     assert_eq!(engine.max_block_frames(), 512);
@@ -554,7 +554,7 @@ fn declick_engine_rejections_preserve_history_and_structural_params_rebuild() {
         "Declick": { "enabled": true, "sensitivity": 2.0, "link_channels": true }
     }))
     .unwrap();
-    let legacy_config = legacy.to_plugin_config(RATE as f64);
+    let legacy_config = legacy.to_plugin_config(f64::from(RATE));
     let engine_config = EngineConfig {
         frame_size: 512,
         input_channels: CHANNELS,
@@ -660,7 +660,7 @@ fn declick_engine_rejections_preserve_history_and_structural_params_rebuild() {
     // fresh latency plus audible, EOF-complete new-mode rendering.
     let rebuilt_settings: PluginSettings =
         serde_json::from_value(nondefault_settings_json(false)).unwrap();
-    let rebuilt_config = rebuilt_settings.to_plugin_config(RATE as f64);
+    let rebuilt_config = rebuilt_settings.to_plugin_config(f64::from(RATE));
     let rebuilt_engine_config = EngineConfig {
         frame_size: 512,
         input_channels: CHANNELS,
@@ -674,7 +674,7 @@ fn declick_engine_rejections_preserve_history_and_structural_params_rebuild() {
     };
     let (mut rebuilt, rebuilt_diagnostics) =
         EmbeddedAudioEngine::new(&rebuilt_engine_config).unwrap();
-    assert!(rebuilt_diagnostics.is_empty());
+    assert_eq!(rebuilt_diagnostics, [] as [sotf_audio::PluginBuildDiagnostic; 0]);
     assert_eq!(rebuilt.latency_samples(), LATENCY);
     let mut rebuilt_out = Vec::new();
     let mut rebuilt_position = 0_u64;
@@ -712,7 +712,7 @@ fn declick_clean_controls_preserve_transparency_at_engine_scope() {
         "Declick": { "enabled": true, "sensitivity": 2.0, "link_channels": true }
     }))
     .unwrap();
-    let legacy_config = legacy.to_plugin_config(RATE as f64);
+    let legacy_config = legacy.to_plugin_config(f64::from(RATE));
     let legacy_out = render_factory_plugin(
         &legacy_config.plugin_type,
         &legacy_config.parameters,
@@ -729,7 +729,7 @@ fn declick_clean_controls_preserve_transparency_at_engine_scope() {
     );
 
     let settings: PluginSettings = serde_json::from_value(nondefault_settings_json(false)).unwrap();
-    let config = settings.to_plugin_config(RATE as f64);
+    let config = settings.to_plugin_config(f64::from(RATE));
     let output = render_factory_plugin(&config.plugin_type, &config.parameters, &control, LATENCY);
     assert_eq!(output.len(), (SPAN + CONTEXT + LATENCY) * CHANNELS);
     let mut worst = 0.0_f32;

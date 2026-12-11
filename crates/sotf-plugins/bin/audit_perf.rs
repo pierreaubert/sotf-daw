@@ -470,7 +470,7 @@ fn main() -> Result<(), String> {
     println!(
         "{}",
         json!({"kind": "metadata", "os": std::env::consts::OS,
-        "arch": std::env::consts::ARCH, "logical_cpus": std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0),
+        "arch": std::env::consts::ARCH, "logical_cpus": std::thread::available_parallelism().map_or(0, std::num::NonZero::get),
         "package_version": env!("CARGO_PKG_VERSION"), "release": !cfg!(debug_assertions)})
     );
     let mut failed = false;

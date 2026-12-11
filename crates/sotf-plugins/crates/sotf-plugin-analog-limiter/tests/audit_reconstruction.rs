@@ -59,10 +59,10 @@ fn near_nyquist_color_changes_preserve_samples_but_do_not_certify_true_peak() {
                     plugin.initialize(f64::from(rate)).unwrap();
                     let input: Vec<f32> = (0..4099)
                         .flat_map(|i| {
-                            let x = (1.1 * (TAU * frequency * i as f64 + phase).sin()) as f32;
+                            let x = (1.1 * (TAU * frequency * f64::from(i) + phase).sin()) as f32;
                             [
                                 x,
-                                (0.7 * (TAU * (frequency - 0.017) * i as f64 - phase).cos()) as f32,
+                                (0.7 * (TAU * (frequency - 0.017) * f64::from(i) - phase).cos()) as f32,
                             ]
                         })
                         .collect();

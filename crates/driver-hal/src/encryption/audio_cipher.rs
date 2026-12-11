@@ -15,13 +15,14 @@ pub struct AudioCipher {
 }
 
 impl AudioCipher {
-    /// Create a new AudioCipher from a 256-bit key
+    /// Create a new `AudioCipher` from a 256-bit key
     ///
     /// # Arguments
     /// * `key` - 32-byte (256-bit) encryption key
     ///
     /// # Returns
-    /// A new AudioCipher instance with the computed key fingerprint
+    /// A new `AudioCipher` instance with the computed key fingerprint
+    #[must_use]
     pub fn new(key: &[u8; 32]) -> Self {
         // The fixed-size input already satisfies ChaCha20-Poly1305's key
         // length requirement, so construct the typed key without a fallible
@@ -43,6 +44,7 @@ impl AudioCipher {
     }
 
     /// Get the key fingerprint (first 8 bytes of SHA256 of key)
+    #[must_use]
     pub fn fingerprint(&self) -> &[u8; 8] {
         &self.fingerprint
     }
@@ -66,12 +68,14 @@ impl AudioCipher {
     /// across sessions. This function does NOT panic on reuse (no detection
     /// is implemented in the AEAD layer); the previous doc comment was
     /// misleading and has been corrected.
+    #[must_use]
     pub fn encrypt(&self, samples: &[f32], frame_counter: u64) -> Vec<u8> {
         self.try_encrypt(samples, frame_counter).unwrap_or_default()
     }
 
     /// Fallible allocation-based encryption variant for callers that need to
     /// surface an AEAD failure instead of returning an empty payload.
+    #[must_use]
     pub fn try_encrypt(&self, samples: &[f32], frame_counter: u64) -> Option<Vec<u8>> {
         // Convert samples to bytes
         let plaintext = samples_to_bytes(samples);
@@ -94,6 +98,7 @@ impl AudioCipher {
     ///
     /// # Returns
     /// Decrypted samples if authentication succeeds, None if tampered
+    #[must_use]
     pub fn decrypt(&self, ciphertext: &[u8], frame_counter: u64) -> Option<Vec<f32>> {
         // Create nonce from frame counter
         let mut nonce_bytes = [0u8; 12];
@@ -108,6 +113,7 @@ impl AudioCipher {
     }
 
     /// Calculate the ciphertext size for a given number of samples
+    #[must_use]
     pub fn ciphertext_size(sample_count: usize) -> usize {
         sample_count * std::mem::size_of::<f32>() + AUTH_TAG_SIZE
     }

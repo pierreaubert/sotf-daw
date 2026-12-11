@@ -12,6 +12,7 @@ use crate::layout::{ControllerLayout, MidiControlId, PhysicalControl, PhysicalCo
 use crate::profiles::xone_k2::XoneK2Profile;
 
 /// Create the Xone:K2 controller layout
+#[must_use]
 pub fn xone_k2_layout() -> ControllerLayout {
     let mut controls = Vec::new();
 

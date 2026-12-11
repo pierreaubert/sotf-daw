@@ -22,11 +22,11 @@ fn mvdr_learned_close_interference_preserves_target_without_white_noise_boost() 
             for angle in [-45.0, 0.0, 45.0] {
                 let d: Vec<_> = bins
                     .iter()
-                    .map(|&bin| direction(mics, spacing, bin as f64 * 93.75, angle))
+                    .map(|&bin| direction(mics, spacing, f64::from(bin) * 93.75, angle))
                     .collect();
                 let interference: Vec<_> = bins
                     .iter()
-                    .map(|&bin| direction(mics, spacing, bin as f64 * 93.75, angle + 5.0))
+                    .map(|&bin| direction(mics, spacing, f64::from(bin) * 93.75, angle + 5.0))
                     .collect();
                 let steering: Vec<Vec<_>> = d
                     .iter()
@@ -58,7 +58,7 @@ fn mvdr_learned_close_interference_preserves_target_without_white_noise_boost() 
                         .iter()
                         .map(|c| Complex::new(f64::from(c.re), f64::from(c.im)))
                         .collect();
-                    let energy = w.iter().map(|c| c.norm_sqr()).sum::<f64>();
+                    let energy = w.iter().map(nalgebra::Complex::norm_sqr).sum::<f64>();
                     assert!(energy <= 1.0 + 1e-6, "MVDR white-noise boost: {energy}");
                     let target: Complex<f64> = w.iter().zip(&d[k]).map(|(w, d)| w.conj() * d).sum();
                     assert!((target - Complex::new(1.0, 0.0)).norm() < 2e-5);
@@ -121,7 +121,7 @@ fn superdirective_weights_bound_white_noise_and_steering_error() {
                     let w = &weights[bin];
                     let response: Complex<f64> = w.iter().zip(&d).map(|(w, d)| w.conj() * d).sum();
                     assert!((response - Complex::new(1.0, 0.0)).norm() < 2e-4);
-                    let energy = w.iter().map(|w| w.norm_sqr()).sum::<f64>();
+                    let energy = w.iter().map(nalgebra::Complex::norm_sqr).sum::<f64>();
                     let wng = -10.0 * energy.log10();
                     minimum_wng = minimum_wng.min(wng);
                     if wng < -1e-4 {

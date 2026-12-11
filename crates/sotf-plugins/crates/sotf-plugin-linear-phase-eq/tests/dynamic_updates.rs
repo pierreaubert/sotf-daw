@@ -91,7 +91,7 @@ fn rms(output: &[f32], from: usize, to: usize) -> f64 {
             count += 1;
         }
     }
-    (sum / count as f64).sqrt()
+    (sum / f64::from(count)).sqrt()
 }
 
 #[test]

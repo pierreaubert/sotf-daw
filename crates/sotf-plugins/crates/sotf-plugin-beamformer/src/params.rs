@@ -4,7 +4,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index<->field mapping (PluginParamDef impl)
+//! - Index<->field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -181,8 +181,8 @@ impl PluginParamDef for Params {
     fn param_value(&self, index: usize) -> Option<f64> {
         match index {
             0 => Some(self.num_mics as f64),
-            1 => Some(self.mic_spacing_cm as f64),
-            2 => Some(self.steer_angle_deg as f64),
+            1 => Some(f64::from(self.mic_spacing_cm)),
+            2 => Some(f64::from(self.steer_angle_deg)),
             3 => Some(self.beamformer_type as f64),
             _ => None,
         }
@@ -223,8 +223,7 @@ mod tests {
         for i in 0..PARAMS.len() {
             assert!(
                 p.param_value(i).is_some(),
-                "param_value({}) returned None",
-                i
+                "param_value({i}) returned None"
             );
         }
         assert!(

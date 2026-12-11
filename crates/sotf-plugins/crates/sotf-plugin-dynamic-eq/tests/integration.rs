@@ -55,8 +55,7 @@ fn global_parameter_roundtrip() {
         assert_eq!(
             got,
             Some(value.clone()),
-            "roundtrip failed for parameter {}",
-            id
+            "roundtrip failed for parameter {id}"
         );
     }
 }
@@ -79,8 +78,7 @@ fn per_band_parameter_roundtrip() {
         assert_eq!(
             got,
             Some(value.clone()),
-            "roundtrip failed for parameter {}",
-            id
+            "roundtrip failed for parameter {id}"
         );
     }
 }
@@ -188,9 +186,7 @@ fn reset_clears_state() {
     let output_rms = rms(&quiet);
     assert!(
         output_rms > input_rms * 0.95,
-        "reset should restore clean state: input={:.4}, output={:.4}",
-        input_rms,
-        output_rms
+        "reset should restore clean state: input={input_rms:.4}, output={output_rms:.4}"
     );
 }
 
@@ -239,10 +235,7 @@ fn dynamic_eq_attenuates_triggered_band() {
     let ratio = output_rms / input_rms;
     assert!(
         ratio > 1.5 && ratio < 5.0,
-        "triggered dynamic EQ band should amplify output: input={:.4}, output={:.4}, ratio={:.2}",
-        input_rms,
-        output_rms,
-        ratio
+        "triggered dynamic EQ band should amplify output: input={input_rms:.4}, output={output_rms:.4}, ratio={ratio:.2}"
     );
 }
 

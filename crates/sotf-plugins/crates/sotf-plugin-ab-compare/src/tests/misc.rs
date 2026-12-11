@@ -574,8 +574,7 @@ fn test_difference_mode_identical_paths_silence() {
     let rms: f32 = output.iter().map(|s| s * s).sum::<f32>() / output.len() as f32;
     assert!(
         rms < 1e-6,
-        "Difference of identical paths should be ~silence, RMS={}",
-        rms
+        "Difference of identical paths should be ~silence, RMS={rms}"
     );
 }
 
@@ -614,7 +613,6 @@ fn test_difference_mode_a_sine_b_silence() {
     let ratio = output_rms / input_rms;
     assert!(
         (ratio - 1.0).abs() < 0.1,
-        "Difference output should match A when B≈0, RMS ratio={}",
-        ratio
+        "Difference output should match A when B≈0, RMS ratio={ratio}"
     );
 }

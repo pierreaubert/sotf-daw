@@ -13,7 +13,7 @@ fn fixture(frames: usize, channels: usize) -> Vec<f32> {
         .map(|sample| {
             let frame = sample / channels;
             let channel = sample % channels;
-            let phase = std::f64::consts::TAU * 997.0 * frame as f64 / SAMPLE_RATE as f64
+            let phase = std::f64::consts::TAU * 997.0 * frame as f64 / f64::from(SAMPLE_RATE)
                 + channel as f64 * 0.13;
             (0.2 * phase.sin()) as f32
         })

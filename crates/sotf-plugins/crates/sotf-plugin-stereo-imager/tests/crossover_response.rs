@@ -65,7 +65,7 @@ fn zero_width_in_every_band_removes_broadband_side() {
         .iter()
         .zip(input.as_chunks::<2>().0)
     {
-        let mid = (original[0] + original[1]) * 0.5;
+        let mid = f32::midpoint(original[0], original[1]);
         assert!(
             (actual[0] - mid).abs() < 1e-7 && (actual[1] - mid).abs() < 1e-7,
             "all band widths zero must retain only mid: {actual:?} versus {mid}"
@@ -79,7 +79,7 @@ fn mono_bass_does_not_amplify_side_at_the_crossover() {
         let frames = sample_rate as usize;
         let input: Vec<f32> = (0..frames)
             .flat_map(|frame| {
-                let side = (std::f64::consts::TAU * 250.0 * frame as f64 / sample_rate as f64).sin()
+                let side = (std::f64::consts::TAU * 250.0 * frame as f64 / f64::from(sample_rate)).sin()
                     as f32
                     * 0.25;
                 [side, -side]
@@ -413,7 +413,7 @@ fn transparent_intervals_keep_crossover_history_for_wet_reentry() {
         reference.initialize(48_000.0).unwrap();
         let history: Vec<f32> = (0..8192)
             .flat_map(|frame| {
-                let side = (frame as f64 * 0.013).sin() as f32 * 0.3;
+                let side = (f64::from(frame) * 0.013).sin() as f32 * 0.3;
                 [side, -side]
             })
             .collect();

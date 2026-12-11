@@ -1,4 +1,4 @@
-//! AutoGain follows accepted audio frames and cannot use a later input suffix.
+//! `AutoGain` follows accepted audio frames and cannot use a later input suffix.
 // Rust guideline compliant 2026-02-21
 use sotf_host::{Plugin, ProcessContext};
 use sotf_plugin_eq::{EqPlugin, EqPluginParams};

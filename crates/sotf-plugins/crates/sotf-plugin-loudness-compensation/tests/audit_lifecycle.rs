@@ -232,7 +232,7 @@ fn manual_response_curves_match_independent_rbj_equations_at_rate_extremes() {
     for rate in [16_000, 48_000, 192_000] {
         for (bass, treble) in [(12.0, 6.0), (-12.0, -6.0)] {
             for cycles in [2, 5, 17, 83, 733, 3201] {
-                let frequency = cycles as f64 * f64::from(rate) / WINDOW as f64;
+                let frequency = f64::from(cycles) * f64::from(rate) / WINDOW as f64;
                 let expected = shelf(rate, 100.0, bass / 2.0, frequency, false).powi(2)
                     * shelf(rate, 8000.0, treble / 2.0, frequency, true).powi(2);
                 let mut plugin = prepared(
@@ -249,7 +249,7 @@ fn manual_response_curves_match_independent_rbj_equations_at_rate_extremes() {
                 let frames = rate as usize / 2 + WINDOW;
                 let input: Vec<_> = (0..frames)
                     .flat_map(|i| {
-                        let sample = (std::f64::consts::TAU * cycles as f64 * i as f64
+                        let sample = (std::f64::consts::TAU * f64::from(cycles) * i as f64
                             / WINDOW as f64)
                             .cos() as f32
                             * 0.001;
@@ -261,7 +261,7 @@ fn manual_response_curves_match_independent_rbj_equations_at_rate_extremes() {
                 let mut im = 0.0;
                 for frame in frames - WINDOW..frames {
                     let angle =
-                        -std::f64::consts::TAU * cycles as f64 * frame as f64 / WINDOW as f64;
+                        -std::f64::consts::TAU * f64::from(cycles) * frame as f64 / WINDOW as f64;
                     let sample = f64::from(output[frame * 2]);
                     re += sample * angle.cos();
                     im += sample * angle.sin();

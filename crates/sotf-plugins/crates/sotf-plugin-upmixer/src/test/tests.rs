@@ -260,9 +260,7 @@ mod upmixer_tests {
         let high_alpha = plugin.steering.steering_alphas[num_bands.saturating_sub(2)];
         assert!(
             high_alpha > low_alpha,
-            "Expected higher-band steering alpha to be larger than low-band (low={}, high={})",
-            low_alpha,
-            high_alpha
+            "Expected higher-band steering alpha to be larger than low-band (low={low_alpha}, high={high_alpha})"
         );
     }
 
@@ -297,13 +295,11 @@ mod upmixer_tests {
         let coh1_smooth = plugin.steering.smoothed_coherence[band_idx];
         assert!(
             coh1_inst > 0.5,
-            "Instant coherence should be high for correlated signal: {}",
-            coh1_inst
+            "Instant coherence should be high for correlated signal: {coh1_inst}"
         );
         assert!(
             coh1_smooth > 0.0,
-            "Smoothed coherence should be positive: {}",
-            coh1_smooth
+            "Smoothed coherence should be positive: {coh1_smooth}"
         );
 
         // Use phase-inverted signal to create strong incoherence
@@ -322,17 +318,13 @@ mod upmixer_tests {
         // Instant coherence should drop
         assert!(
             coh2_inst < coh1_inst,
-            "Instant coherence should drop: {} vs {}",
-            coh2_inst,
-            coh1_inst
+            "Instant coherence should drop: {coh2_inst} vs {coh1_inst}"
         );
         // Median-filtered smoothed coherence should be higher than instant
         // (median of ring buffer with mostly high values + one low value is still high)
         assert!(
             coh2_smooth > coh2_inst,
-            "Smoothed coherence ({}) should be higher than instant ({}) due to median filtering",
-            coh2_smooth,
-            coh2_inst
+            "Smoothed coherence ({coh2_smooth}) should be higher than instant ({coh2_inst}) due to median filtering"
         );
     }
 
@@ -452,9 +444,7 @@ mod upmixer_tests {
 
         assert!(
             energy_spread_1 < energy_spread_0,
-            "Center energy should decrease when center_spread=1.0 (got {} vs {})",
-            energy_spread_1,
-            energy_spread_0
+            "Center energy should decrease when center_spread=1.0 (got {energy_spread_1} vs {energy_spread_0})"
         );
     }
 
@@ -487,7 +477,7 @@ mod upmixer_tests {
         }
 
         // Clear time_out_channels first
-        for ch_buf in plugin.main_buffers.time_out_channels.iter_mut() {
+        for ch_buf in &mut plugin.main_buffers.time_out_channels {
             ch_buf.fill(0.0);
         }
 
@@ -502,7 +492,7 @@ mod upmixer_tests {
             .take(plugin.core.num_output_channels)
         {
             for &sample in
-                plugin.hr_buffers.hr_time_out_channels[ch][..plugin.fft.hr_fft_size].iter()
+                &plugin.hr_buffers.hr_time_out_channels[ch][..plugin.fft.hr_fft_size]
             {
                 *energy += sample.powi(2);
             }
@@ -512,8 +502,7 @@ mod upmixer_tests {
         // Expect FL/FR/C to have some energy, LFE/surrounds to be near zero.
         assert!(
             energies[0] > 0.0 || energies[1] > 0.0 || energies[2] > 0.0,
-            "Front speakers should have non-zero HF direct energy from HR path: {:?}",
-            energies
+            "Front speakers should have non-zero HF direct energy from HR path: {energies:?}"
         );
 
         // LFE and surrounds should stay effectively silent in HR path
@@ -525,9 +514,7 @@ mod upmixer_tests {
         {
             assert!(
                 energy < 1e-6,
-                "Non-front channel {} should be near zero in HR path (got {})",
-                ch,
-                energy
+                "Non-front channel {ch} should be near zero in HR path (got {energy})"
             );
         }
     }
@@ -605,8 +592,7 @@ mod upmixer_tests {
         // A correct COLA implementation will have 0 zero blocks.
         assert_eq!(
             zero_blocks, 0,
-            "HR path output contains completely silent {} sample blocks. This indicates the 50% duty cycle framing bug.",
-            hr_hop
+            "HR path output contains completely silent {hr_hop} sample blocks. This indicates the 50% duty cycle framing bug."
         );
     }
 
@@ -640,8 +626,7 @@ mod upmixer_tests {
         // log::info!("Max abs value with zero gains: {}", max_abs);
         assert!(
             max_abs < 0.05,
-            "With all gains at 0, output should be effectively silent (<-26dB), but max abs = {}",
-            max_abs
+            "With all gains at 0, output should be effectively silent (<-26dB), but max abs = {max_abs}"
         );
     }
 
@@ -901,10 +886,7 @@ mod upmixer_tests {
             */
             assert!(
                 non_zero_samples > total_output_samples / 2,
-                "Buffer size {}: Too many zero samples, got {} non-zero out of {} total",
-                buffer_size,
-                non_zero_samples,
-                total_output_samples
+                "Buffer size {buffer_size}: Too many zero samples, got {non_zero_samples} non-zero out of {total_output_samples} total"
             );
         }
     }
@@ -1008,8 +990,7 @@ mod upmixer_tests {
 
         assert_eq!(
             gap_count, 0,
-            "Found {} gaps in output after initial latency",
-            gap_count
+            "Found {gap_count} gaps in output after initial latency"
         );
     }
 
@@ -1110,8 +1091,7 @@ mod upmixer_tests {
                 // Skip LFE (channel 3) as it only gets low frequencies
                 assert!(
                     energy >= 0.0,
-                    "Channel {} should have non-negative energy",
-                    ch
+                    "Channel {ch} should have non-negative energy"
                 );
             }
         }
@@ -1166,9 +1146,7 @@ mod upmixer_tests {
             let summed = low + high;
             assert!(
                 (summed.norm() - 1.0).abs() < 3e-3,
-                "LR4 crossover complex sum is not near unity at bin {}: {:?}",
-                idx,
-                summed
+                "LR4 crossover complex sum is not near unity at bin {idx}: {summed:?}"
             );
         }
 
@@ -1215,15 +1193,11 @@ mod upmixer_tests {
             let mag_r = plugin.decorrelation.decorrelation_filter_right[i].norm();
             assert!(
                 (mag_l - 1.0).abs() < 1e-6,
-                "Left decorrelator magnitude not 1 at bin {}: {}",
-                i,
-                mag_l
+                "Left decorrelator magnitude not 1 at bin {i}: {mag_l}"
             );
             assert!(
                 (mag_r - 1.0).abs() < 1e-6,
-                "Right decorrelator magnitude not 1 at bin {}: {}",
-                i,
-                mag_r
+                "Right decorrelator magnitude not 1 at bin {i}: {mag_r}"
             );
         }
 
@@ -1279,8 +1253,7 @@ mod upmixer_tests {
         }
         assert!(
             max_mask < 0.2,
-            "Height mask should be small for coherent input, got max {}",
-            max_mask
+            "Height mask should be small for coherent input, got max {max_mask}"
         );
     }
 
@@ -1321,8 +1294,7 @@ mod upmixer_tests {
 
         assert!(
             max_mask_hf > 0.1,
-            "Height mask should be noticeable for diffuse HF input, got max {}",
-            max_mask_hf
+            "Height mask should be noticeable for diffuse HF input, got max {max_mask_hf}"
         );
     }
 
@@ -1698,7 +1670,7 @@ mod upmixer_tests {
         plugin.initialize(44100.0).unwrap();
         plugin.safety.safety_cap_db = -1.0;
 
-        for ch_buf in plugin.main_buffers.time_out_channels.iter_mut() {
+        for ch_buf in &mut plugin.main_buffers.time_out_channels {
             ch_buf.fill(1.0);
         }
 
@@ -1900,10 +1872,7 @@ mod upmixer_tests {
         // With center_spread = 0, most direct energy should be in the Center channel.
         assert!(
             center_energy > front_left_energy && center_energy > front_right_energy,
-            "Center energy ({}) should be greater than front L/R energy (L={}, R={}) for mono input with center_spread=0.0",
-            center_energy,
-            front_left_energy,
-            front_right_energy
+            "Center energy ({center_energy}) should be greater than front L/R energy (L={front_left_energy}, R={front_right_energy}) for mono input with center_spread=0.0"
         );
 
         // The combined energy of ambient-driven channels (surround + height) should be
@@ -1913,16 +1882,13 @@ mod upmixer_tests {
 
         assert!(
             ambient_energy < direct_energy * 0.1,
-            "Ambient energy ({}) should be less than 10% of direct energy ({}) for a mono signal.",
-            ambient_energy,
-            direct_energy
+            "Ambient energy ({ambient_energy}) should be less than 10% of direct energy ({direct_energy}) for a mono signal."
         );
 
         // LFE energy should be low as the input frequency (440Hz) is above the cutoff (120Hz).
         assert!(
             lfe_energy < total_energy * 0.01,
-            "LFE energy ({}) should be negligible for a 440Hz sine wave.",
-            lfe_energy
+            "LFE energy ({lfe_energy}) should be negligible for a 440Hz sine wave."
         );
     }
 
@@ -1982,14 +1948,11 @@ mod upmixer_tests {
         // --- Assertions ---
         assert!(
             env_after_transient > env_after_quiet,
-            "hr_transient_env should be higher after a transient ({}) than after quiet baseline ({})",
-            env_after_transient,
-            env_after_quiet
+            "hr_transient_env should be higher after a transient ({env_after_transient}) than after quiet baseline ({env_after_quiet})"
         );
         assert!(
             env_after_transient > 0.1,
-            "hr_transient_env ({}) should be significant after transient",
-            env_after_transient
+            "hr_transient_env ({env_after_transient}) should be significant after transient"
         );
     }
 
@@ -2139,15 +2102,13 @@ mod upmixer_tests {
             let norm = plugin.main_buffers.direct[i].norm();
             assert!(
                 norm < 1e-10,
-                "direct[{}] should be zero after silence frame, got norm={}",
-                i,
-                norm,
+                "direct[{i}] should be zero after silence frame, got norm={norm}",
             );
         }
     }
 
     /// Bug 2 regression: `safety_cap_db == 0.0` was treated as "disabled" because
-    /// the guard used strict `> 0.0`. With SAFETY_CAP_DB_MIN = 0.0, a setting of
+    /// the guard used strict `> 0.0`. With `SAFETY_CAP_DB_MIN` = 0.0, a setting of
     /// 0.0 dB means "cap at unity" (tightest possible limiting). Verify that hot
     /// signal is capped.
     #[test]
@@ -2213,8 +2174,7 @@ mod upmixer_tests {
         // Allow headroom for one-pole smoothing overshoot.
         assert!(
             peak < 1.5,
-            "Output peak should be capped near 1.0 with safety_cap_db=0.0, got {}",
-            peak,
+            "Output peak should be capped near 1.0 with safety_cap_db=0.0, got {peak}",
         );
     }
 
@@ -2377,8 +2337,7 @@ mod upmixer_tests {
         // plus any sub-harmonic content at ~40Hz)
         assert!(
             lfe_energy > 0.01,
-            "LFE channel should have energy with 80Hz input, got {}",
-            lfe_energy,
+            "LFE channel should have energy with 80Hz input, got {lfe_energy}",
         );
     }
 
@@ -2439,12 +2398,12 @@ mod upmixer_tests {
     /// - Source 2 panned hard right: L=0, R=sin(3kHz)
     ///
     /// When these are mixed (L=sin(1kHz), R=sin(3kHz)), the stereo covariance matrix has:
-    ///   cov_xx = E[L^2] ≈ 0.5,  cov_yy = E[R^2] ≈ 0.5,  cov_xy ≈ 0  (uncorrelated)
+    ///   `cov_xx` = E[L^2] ≈ 0.5,  `cov_yy` = E[R^2] ≈ 0.5,  `cov_xy` ≈ 0  (uncorrelated)
     ///
     /// Both eigenvalues are approximately equal (lambda1 ≈ lambda2 ≈ 0.5), so
     /// lambda2/lambda1 ≈ 1.0, which is well above the threshold of 0.1.
     ///
-    /// Expected: `direct2` contains non-zero content when multi_source_extraction is enabled.
+    /// Expected: `direct2` contains non-zero content when `multi_source_extraction` is enabled.
     #[test]
     fn test_multi_source_extraction_captures_secondary() {
         let fft_size = 2048;
@@ -2479,14 +2438,13 @@ mod upmixer_tests {
         let spec_size = fft_size / 2 + 1;
         let direct2_energy: f32 = plugin.spectral.direct2[bandpass_bin..spec_size]
             .iter()
-            .map(|c| c.norm_sqr())
+            .map(rustfft::num_complex::Complex::norm_sqr)
             .sum();
 
         assert!(
             direct2_energy > 0.0,
             "direct2 should capture the secondary source when multi_source_extraction is enabled, \
-             but energy in upmix region was {:.6}",
-            direct2_energy
+             but energy in upmix region was {direct2_energy:.6}"
         );
 
         // Also verify the feature flag works: disabling should yield zero direct2
@@ -2495,7 +2453,7 @@ mod upmixer_tests {
 
         let direct2_energy_disabled: f32 = plugin.spectral.direct2[bandpass_bin..spec_size]
             .iter()
-            .map(|c| c.norm_sqr())
+            .map(rustfft::num_complex::Complex::norm_sqr)
             .sum();
 
         assert_eq!(
@@ -2504,7 +2462,7 @@ mod upmixer_tests {
         );
     }
 
-    /// Verify that multi_source_threshold gates correctly:
+    /// Verify that `multi_source_threshold` gates correctly:
     /// with a single mono source (L=R), lambda2/lambda1 << 1, so direct2 stays zero.
     #[test]
     fn test_multi_source_extraction_gated_for_mono() {
@@ -2538,7 +2496,7 @@ mod upmixer_tests {
         let spec_size = fft_size / 2 + 1;
         let direct2_energy: f32 = plugin.spectral.direct2[bandpass_bin..spec_size]
             .iter()
-            .map(|c| c.norm_sqr())
+            .map(rustfft::num_complex::Complex::norm_sqr)
             .sum();
 
         // For a pure mono source, lambda2/lambda1 should be near 0 (both L and R carry the same signal)
@@ -2546,12 +2504,11 @@ mod upmixer_tests {
         assert!(
             direct2_energy < 1e-3,
             "direct2 should be near-zero for a pure mono (coherent L=R) source, \
-             but energy was {:.6}",
-            direct2_energy
+             but energy was {direct2_energy:.6}"
         );
     }
 
-    /// Verify set_parameter/get_parameter round-trip for multi_source_extraction parameters.
+    /// Verify `set_parameter/get_parameter` round-trip for `multi_source_extraction` parameters.
     #[test]
     fn test_multi_source_extraction_parameters() {
         let mut plugin = UpmixerPlugin::new(
@@ -2619,10 +2576,10 @@ mod upmixer_tests {
 
     /// BUG 1: LFE crossover normalization breaks LR4 phase alignment.
     ///
-    /// A true LR4 crossover has the property that |low_h| + |high_h| = 1 (magnitude
+    /// A true LR4 crossover has the property that |`low_h`| + |`high_h`| = 1 (magnitude
     /// sum, not power sum). At the crossover frequency, each path is -6dB (0.5),
     /// so |low|² + |high|² = 0.5, not 1.0. The current normalization divides by
-    /// sqrt(|low_h|² + |high_h|²), which at crossover is sqrt(0.5) ≈ 0.707. This
+    /// `sqrt(|low_h|²` + |`high_h|²`), which at crossover is sqrt(0.5) ≈ 0.707. This
     /// boosts both paths by ~6dB at crossover, creating a gain bump. Away from
     /// crossover, the normalization factor varies with frequency, distorting the
     /// natural LR4 response curve.
@@ -2679,8 +2636,8 @@ mod upmixer_tests {
             // Get plugin gains (cast f32 -> f64 for comparison)
             let plugin_low = plugin.spectral.lfe_low_gains[bin];
             let plugin_high = plugin.spectral.mains_high_gains[bin];
-            let plugin_low_f64 = Complex::new(plugin_low.re as f64, plugin_low.im as f64);
-            let plugin_high_f64 = Complex::new(plugin_high.re as f64, plugin_high.im as f64);
+            let plugin_low_f64 = Complex::new(f64::from(plugin_low.re), f64::from(plugin_low.im));
+            let plugin_high_f64 = Complex::new(f64::from(plugin_high.re), f64::from(plugin_high.im));
 
             // Compare magnitudes
             let low_mag_diff = (plugin_low_f64.norm() - raw_low_h.norm()).abs();
@@ -2731,21 +2688,21 @@ mod upmixer_tests {
              low_diff={:.2e} high_diff={:.2e}",
             worst_bin,
             worst_f,
-            (plugin_low.norm() as f64 - raw_low_h.norm()).abs(),
-            (plugin_high.norm() as f64 - raw_high_h.norm()).abs(),
+            (f64::from(plugin_low.norm()) - raw_low_h.norm()).abs(),
+            (f64::from(plugin_high.norm()) - raw_high_h.norm()).abs(),
         );
     }
 
-    /// BUG 2: VOICE_END_BIN range in centroid computation includes Nyquist bin.
+    /// BUG 2: `VOICE_END_BIN` range in centroid computation includes Nyquist bin.
     ///
-    /// When voice_end_bin equals spectrum_size - 1 (the Nyquist bin), the inclusive
-    /// range voice_start_bin..=voice_end_bin includes the Nyquist bin which has zero
-    /// energy. The voice_end_bin is clamped to `spectrum_size - 1` by the `.min()` in
-    /// recache_bin_indices. With a high voice_freq_max_hz, this clamping kicks in and
+    /// When `voice_end_bin` equals `spectrum_size` - 1 (the Nyquist bin), the inclusive
+    /// range `voice_start_bin..=voice_end_bin` includes the Nyquist bin which has zero
+    /// energy. The `voice_end_bin` is clamped to `spectrum_size - 1` by the `.min()` in
+    /// `recache_bin_indices`. With a high `voice_freq_max_hz`, this clamping kicks in and
     /// includes the Nyquist bin unnecessarily.
     ///
-    /// This test sets voice_freq_max_hz very high so that the clamping activates,
-    /// and verifies that cached_voice_end_bin does NOT equal the Nyquist bin index.
+    /// This test sets `voice_freq_max_hz` very high so that the clamping activates,
+    /// and verifies that `cached_voice_end_bin` does NOT equal the Nyquist bin index.
     #[test]
     fn test_voice_end_bin_does_not_reach_nyquist() {
         let mut plugin = UpmixerPlugin::new(
@@ -2779,7 +2736,7 @@ mod upmixer_tests {
 
     /// BUG 3: Sub-harmonic synthesis envelope tracks post-synthesis LFE output.
     ///
-    /// The sub-harmonic synthesis iterates over time_out_channels[lfe_idx] sample-by-
+    /// The sub-harmonic synthesis iterates over `time_out_channels`[`lfe_idx`] sample-by-
     /// sample, using the LFE output as the envelope source. Because the LFE output
     /// already contains the previously synthesized sub-harmonic content, the envelope
     /// follower tracks a feedback loop rather than the raw input bass energy.
@@ -2825,8 +2782,7 @@ mod upmixer_tests {
         let amp_env_after_bass = plugin.subharmonic.subharmonic_amp_envelope;
         assert!(
             amp_env_after_bass > 0.1,
-            "Amp envelope should be charged after bass: {}",
-            amp_env_after_bass
+            "Amp envelope should be charged after bass: {amp_env_after_bass}"
         );
 
         // Phase 2: Send silence. The LFE output from the crossover should be zero
@@ -2858,26 +2814,24 @@ mod upmixer_tests {
 
         assert!(
             amp_env_after_silence <= expected_with_pure_release,
-            "Sub-harmonic amp envelope after 2 blocks of silence: {:.4} \
-             (expected ≤ {:.4} with pure release decay). \
+            "Sub-harmonic amp envelope after 2 blocks of silence: {amp_env_after_silence:.4} \
+             (expected ≤ {expected_with_pure_release:.4} with pure release decay). \
              The envelope is higher than expected because the sub-harmonic \
              synthesis tracks the LFE output (which contains sub-harmonic energy) \
              instead of the input bass energy. This self-reinforcement extends \
-             the envelope beyond the configured release time.",
-            amp_env_after_silence,
-            expected_with_pure_release
+             the envelope beyond the configured release time."
         );
     }
 
     /// BUG 4: direct2 secondary source DOA uses per-ERB-band angle, not per-bin.
     ///
-    /// The DOA angle for the secondary source (doa2_band) is computed once per ERB
+    /// The DOA angle for the secondary source (`doa2_band`) is computed once per ERB
     /// band from the eigenvector magnitudes, then applied to every bin within that
     /// band. For standard ERB mode (~40-50 bands), low-frequency bands can span
     /// hundreds of Hz, and the DOA angle can vary significantly within a band.
     /// This causes spatial smearing of the secondary source.
     ///
-    /// This test verifies that the number of unique DOA values in direct2_doa_per_bin
+    /// This test verifies that the number of unique DOA values in `direct2_doa_per_bin`
     /// is bounded by the number of ERB bands (not the number of bins with energy).
     /// A per-bin DOA implementation would produce as many unique values as bins.
     #[test]

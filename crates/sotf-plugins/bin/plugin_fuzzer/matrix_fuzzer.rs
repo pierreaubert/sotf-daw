@@ -37,7 +37,7 @@ impl PluginFuzzer for MatrixFuzzer {
                 &matrix[..matrix.len().min(8)]
             )
         } else {
-            format!("{}x{} matrix (truncated)", channels, channels)
+            format!("{channels}x{channels} matrix (truncated)")
         };
 
         (Box::new(plugin), desc)

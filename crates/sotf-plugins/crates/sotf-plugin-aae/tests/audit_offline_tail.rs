@@ -74,7 +74,7 @@ fn export_tail(host: &mut DawHost, frames: usize, fade_frames: usize, parts: &[u
                 0.0
             } else if fade_frames > 1 && index >= frames - fade_frames {
                 let phase = (index - (frames - fade_frames)) as f64 / (fade_frames - 1) as f64;
-                (0.5 * (1.0 + (std::f64::consts::PI * phase).cos())) as f32
+                f64::midpoint(1.0, (std::f64::consts::PI * phase).cos()) as f32
             } else {
                 1.0
             };

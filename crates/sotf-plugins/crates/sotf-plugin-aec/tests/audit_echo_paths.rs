@@ -21,7 +21,7 @@ fn noise(length: usize, mut seed: u32) -> Vec<f32> {
             seed ^= seed << 13;
             seed ^= seed >> 17;
             seed ^= seed << 5;
-            low = 0.65 * low + 0.35 * (seed as f64 / u32::MAX as f64 * 2.0 - 1.0) as f32;
+            low = 0.65 * low + 0.35 * (f64::from(seed) / f64::from(u32::MAX) * 2.0 - 1.0) as f32;
             low * 0.6
         })
         .collect()
@@ -47,11 +47,11 @@ fn fixture(rate: u32, scene: Scene) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
     let mut echo = Vec::with_capacity(length);
     let mut target = Vec::with_capacity(length);
     for n in 0..length {
-        let time = n as f64 / rate as f64;
+        let time = n as f64 / f64::from(rate);
         let delay = if matches!(scene, Scene::DelayJump) && time >= 3.0 {
-            rate as f64 * 0.019
+            f64::from(rate) * 0.019
         } else {
-            rate as f64 * 0.007
+            f64::from(rate) * 0.007
         };
         let drift = if let Scene::Drift(ppm) = scene {
             n as f64 * f64::from(ppm) * 1e-6
@@ -59,7 +59,7 @@ fn fixture(rate: u32, scene: Scene) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
             0.0
         };
         let mut e = 0.55 * delayed(&reference, n as f64 - delay - drift)
-            - 0.17 * delayed(&reference, n as f64 - delay - drift - rate as f64 * 0.003);
+            - 0.17 * delayed(&reference, n as f64 - delay - drift - f64::from(rate) * 0.003);
         if matches!(scene, Scene::Nonlinear) {
             e = (3.0 * e).tanh() / 3.0;
         }

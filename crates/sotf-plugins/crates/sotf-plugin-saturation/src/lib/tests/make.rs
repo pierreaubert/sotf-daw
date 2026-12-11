@@ -50,14 +50,12 @@ fn test_soft_clip_limits_output() {
     let peak = buffer.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
     assert!(
         peak <= 1.05, // ADAA + DC blocker tolerance
-        "Soft clip output should be bounded: peak={}",
-        peak
+        "Soft clip output should be bounded: peak={peak}"
     );
     // Output should not be silent
     assert!(
         peak > 0.1,
-        "Soft clip should produce non-trivial output: peak={}",
-        peak
+        "Soft clip should produce non-trivial output: peak={peak}"
     );
 }
 
@@ -87,13 +85,11 @@ fn test_tape_saturation() {
     let peak = buffer.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
     assert!(
         peak <= 0.55, // tolerance
-        "Tape output should be bounded around 0.5: peak={}",
-        peak
+        "Tape output should be bounded around 0.5: peak={peak}"
     );
     assert!(
         peak > 0.1,
-        "Tape should produce non-trivial output: peak={}",
-        peak
+        "Tape should produce non-trivial output: peak={peak}"
     );
 }
 
@@ -170,7 +166,7 @@ fn test_oversampling_processes() {
 
         // All samples should be finite
         for (i, &s) in buffer.iter().enumerate() {
-            assert!(s.is_finite(), "sample {} not finite: {}", i, s);
+            assert!(s.is_finite(), "sample {i} not finite: {s}");
         }
     }
 }
@@ -214,8 +210,8 @@ fn test_exciter_with_oversampling_processes() {
     }
 }
 
-/// Bug 2.1: low_buf / high_buf not resized with dry_buf.
-/// A block larger than DEFAULT_BUF_SIZE must not panic in exciter mode.
+/// Bug 2.1: `low_buf` / `high_buf` not resized with `dry_buf`.
+/// A block larger than `DEFAULT_BUF_SIZE` must not panic in exciter mode.
 #[test]
 fn test_exciter_large_block_no_panic() {
     let channels = 2;
@@ -238,16 +234,16 @@ fn test_exciter_large_block_no_panic() {
     let ctx = make_context(num_frames);
     // Must not panic
     let result = plugin.process_in_place(&mut buffer, &ctx);
-    assert!(result.is_ok(), "Large block should not panic: {:?}", result);
+    assert!(result.is_ok(), "Large block should not panic: {result:?}");
     // Output must be finite
     for (i, &s) in buffer.iter().enumerate() {
-        assert!(s.is_finite(), "sample {} not finite: {}", i, s);
+        assert!(s.is_finite(), "sample {i} not finite: {s}");
     }
 }
 
 /// Bug 1.1: Tube ADAA must not change harmonic character vs direct path.
 /// When ADAA is on/off for Tube mode with tone != 1.0, the output should
-/// be identical (we now use direct tube() in both cases).
+/// be identical (we now use direct `tube()` in both cases).
 #[test]
 fn test_tube_adaa_matches_direct_when_tone_not_one() {
     let num_frames = 512;
@@ -334,14 +330,12 @@ fn test_drive_smoother_ramps_across_block() {
     let last = buffer[num_frames - 1];
     assert!(
         (first - last).abs() > 1e-4,
-        "Drive ramp should produce different values at start ({}) and end ({}) of block",
-        first,
-        last
+        "Drive ramp should produce different values at start ({first}) and end ({last}) of block"
     );
 }
 
 /// Bug 1.3: Dynamic saturation must modulate drive (not post-gain).
-/// With dynamic_amount > 0 and a loud signal, output should reflect
+/// With `dynamic_amount` > 0 and a loud signal, output should reflect
 /// drive modulation rather than post-distortion multiplication.
 /// Key invariant: with mix=1, dry=0 → wet drive > 0 → output finite and bounded.
 #[test]
@@ -370,18 +364,16 @@ fn test_dynamic_saturation_bounded_no_pumping() {
     plugin.process_in_place(&mut buffer, &ctx).unwrap();
 
     for (i, &s) in buffer.iter().enumerate() {
-        assert!(s.is_finite(), "sample {} not finite: {}", i, s);
+        assert!(s.is_finite(), "sample {i} not finite: {s}");
         // tanh-based soft_clip bounds output to (-1, 1) regardless of drive
         assert!(
             s.abs() <= 1.05,
-            "dynamic saturation output out of bounds at sample {}: {}",
-            i,
-            s
+            "dynamic saturation output out of bounds at sample {i}: {s}"
         );
     }
 }
 
-/// Bug 2.4: flush_denormals_inplace must only operate on [..total] samples.
+/// Bug 2.4: `flush_denormals_inplace` must only operate on [..total] samples.
 /// Verify that processing a small block inside a larger allocation does not
 /// corrupt or panic on the samples outside the valid range.
 #[test]
@@ -406,7 +398,7 @@ fn test_flush_denormals_limited_to_valid_samples() {
     let extra = 16;
     let mut buffer = vec![0.1f32; total + extra];
     let sentinel = 1234.5678f32;
-    for s in buffer[total..].iter_mut() {
+    for s in &mut buffer[total..] {
         *s = sentinel;
     }
 
@@ -419,8 +411,7 @@ fn test_flush_denormals_limited_to_valid_samples() {
     for (i, &s) in buffer[total..].iter().enumerate() {
         assert_eq!(
             s, sentinel,
-            "sample beyond valid range at offset {} was modified",
-            i
+            "sample beyond valid range at offset {i} was modified"
         );
     }
 }

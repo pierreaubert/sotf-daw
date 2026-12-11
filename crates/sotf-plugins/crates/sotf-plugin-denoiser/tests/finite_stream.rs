@@ -132,8 +132,8 @@ fn pnd_and_multi_resolution_follow_source_time_independent_of_callbacks() {
                             1 => 659.25,
                             _ => 987.77,
                         };
-                        0.2 * (std::f64::consts::TAU * frequency * i as f64 / 48000.).sin() as f32
-                            + 0.02 * (i as f64 * 1.719).cos() as f32
+                        0.2 * (std::f64::consts::TAU * frequency * f64::from(i) / 48000.).sin() as f32
+                            + 0.02 * (f64::from(i) * 1.719).cos() as f32
                     })
                     .collect();
                 let a = process(

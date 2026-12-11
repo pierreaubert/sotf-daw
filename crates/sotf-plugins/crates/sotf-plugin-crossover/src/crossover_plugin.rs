@@ -99,7 +99,7 @@ pub struct CrossoverPlugin {
     /// Pre-allocated scratch buffers
     pub(super) low_buf: Vec<f32>,
     pub(super) high_buf: Vec<f32>,
-    /// Flat buffer for multi-way band outputs: [band0_ch0..band0_chN, band1_ch0..band1_chN, ...]
+    /// Flat buffer for multi-way band outputs: [`band0_ch0..band0_chN`, `band1_ch0..band1_chN`, ...]
     pub(super) band_flat: Vec<f32>,
 
     /// When non-empty, the plugin runs in per-channel mode: each channel is
@@ -190,7 +190,7 @@ impl CrossoverPlugin {
             for &frequency in &all_freqs {
                 validate_cutoff_frequency(frequency, sr)?;
             }
-            all_freqs.sort_by(|a, b| a.total_cmp(b));
+            all_freqs.sort_by(f32::total_cmp);
             if all_freqs.windows(2).any(|pair| pair[0] == pair[1]) {
                 return Err("crossover frequencies must be unique".into());
             }
@@ -288,7 +288,7 @@ impl CrossoverPlugin {
     /// (lowpass / highpass / mute). The plugin remains 1-input / 1-output
     /// per channel; output channel count equals input channel count.
     ///
-    /// Used by the RoomEQ factored graph to encode all per-channel HP or LP
+    /// Used by the `RoomEQ` factored graph to encode all per-channel HP or LP
     /// route filters in a single multichannel node.
     pub fn new_per_channel(
         crossover_type: &str,
@@ -371,6 +371,7 @@ impl CrossoverPlugin {
     }
 
     /// True when the plugin is configured with independent per-channel cutoffs.
+    #[must_use]
     pub fn is_per_channel(&self) -> bool {
         !self.channel_frequencies_hz.is_empty()
     }
@@ -660,6 +661,7 @@ impl CrossoverPlugin {
 
     /// Report the persistent FIR DSP payload before the graph is admitted.
     /// Returns `None` for LR/per-channel instances.
+    #[must_use]
     pub fn fir_memory_report(&self) -> Option<FirMemoryReport> {
         if self.kind != CrossoverKind::LinearPhase || self.is_per_channel() {
             return None;
@@ -709,9 +711,9 @@ impl CrossoverPlugin {
         })
     }
 
-    /// Parse "frequency_N" into an extra smoother index (0-based).
-    /// "frequency_2" -> Some(0), "frequency_3" -> Some(1), etc.
-    /// Returns None for indices < 2 to prevent aliasing "frequency_1" onto index 0.
+    /// Parse "`frequency_N`" into an extra smoother index (0-based).
+    /// "`frequency_2`" -> Some(0), "`frequency_3`" -> Some(1), etc.
+    /// Returns None for indices < 2 to prevent aliasing "`frequency_1`" onto index 0.
     pub(super) fn parse_extra_freq_index(s: &str) -> Option<usize> {
         s.strip_prefix("frequency_")
             .and_then(|idx_str| idx_str.parse::<usize>().ok())
@@ -1182,7 +1184,7 @@ impl Plugin for CrossoverPlugin {
             self.rebuild_cached_parameters();
             Ok(())
         } else {
-            Err(format!("Unknown parameter: {}", id))
+            Err(format!("Unknown parameter: {id}"))
         }
     }
 
@@ -1267,7 +1269,7 @@ impl Plugin for CrossoverPlugin {
             } else {
                 // Mutate the stored values so `get_parameter` and serialization
                 // reflect the clamped legacy LR24 realization.
-                for freq in self.channel_frequencies_hz.iter_mut() {
+                for freq in &mut self.channel_frequencies_hz {
                     *freq = freq.min(nyquist_limit);
                 }
                 self.per_channel_lr4 = self
@@ -1657,11 +1659,11 @@ impl Plugin for CrossoverPlugin {
         }
         self.fir_multiband
             .as_ref()
-            .map(|mb| mb.latency_samples())
+            .map(sotf_host::MultibandFirCrossover::latency_samples)
             .or_else(|| {
                 self.fir_crossover_2way
                     .as_ref()
-                    .map(|xo| xo.latency_samples())
+                    .map(sotf_host::FirCrossover::latency_samples)
             })
             .unwrap_or(0)
     }

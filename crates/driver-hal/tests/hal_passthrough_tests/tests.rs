@@ -46,7 +46,7 @@ fn test_hal_shared_memory_passthrough_bit_exact() {
             }
         }
     }
-    assert_eq!(mismatches, 0, "Found {} bit-for-bit mismatches", mismatches);
+    assert_eq!(mismatches, 0, "Found {mismatches} bit-for-bit mismatches");
 }
 
 #[test]
@@ -167,8 +167,7 @@ fn test_hal_with_eq_zero_gain_passthrough() {
         assert_eq!(
             orig.to_bits(),
             read.to_bits(),
-            "First read mismatch at sample {}",
-            i
+            "First read mismatch at sample {i}"
         );
     }
 
@@ -184,8 +183,7 @@ fn test_hal_with_eq_zero_gain_passthrough() {
         assert_eq!(
             read.to_bits(),
             processed.to_bits(),
-            "EQ processing mismatch at sample {}",
-            i
+            "EQ processing mismatch at sample {i}"
         );
     }
 
@@ -203,8 +201,7 @@ fn test_hal_with_eq_zero_gain_passthrough() {
             mismatches += 1;
             if mismatches <= 5 {
                 eprintln!(
-                    "Pipeline sample {}: original={:.10}, final={:.10}",
-                    i, orig, final_sample
+                    "Pipeline sample {i}: original={orig:.10}, final={final_sample:.10}"
                 );
             }
         }
@@ -212,8 +209,7 @@ fn test_hal_with_eq_zero_gain_passthrough() {
 
     assert_eq!(
         mismatches, 0,
-        "Full pipeline (HAL read -> EQ zero-gain -> HAL write -> read) should be bit-exact, found {} mismatches",
-        mismatches
+        "Full pipeline (HAL read -> EQ zero-gain -> HAL write -> read) should be bit-exact, found {mismatches} mismatches"
     );
 }
 
@@ -261,8 +257,7 @@ fn test_eq_zero_gain_with_silence() {
     for (i, &sample) in output_audio.iter().enumerate() {
         assert_eq!(
             sample, 0.0,
-            "Silence should remain silence, sample {} = {}",
-            i, sample
+            "Silence should remain silence, sample {i} = {sample}"
         );
         assert_eq!(
             sample.to_bits(),
@@ -307,10 +302,7 @@ fn test_volume_control_global_gain() {
         let expected = orig * expected_gain;
         assert!(
             (processed - expected).abs() < 0.001,
-            "Sample {}: expected {}, got {}",
-            i,
-            expected,
-            processed
+            "Sample {i}: expected {expected}, got {processed}"
         );
     }
 }
@@ -362,11 +354,7 @@ fn test_volume_control_per_channel() {
         // Note: They started equal, so right should be ~half of left
         assert!(
             (right - left * gain_r).abs() < 0.01,
-            "Frame {}: right channel should be ~{:.1}x of left, got L={}, R={}",
-            i,
-            gain_r,
-            left,
-            right
+            "Frame {i}: right channel should be ~{gain_r:.1}x of left, got L={left}, R={right}"
         );
     }
 }
@@ -489,8 +477,7 @@ fn test_eq_zero_gain_preserves_full_scale() {
         assert_eq!(
             input.to_bits(),
             output.to_bits(),
-            "Full-scale sample {} should be preserved exactly",
-            i
+            "Full-scale sample {i} should be preserved exactly"
         );
     }
 }

@@ -33,7 +33,7 @@ fn closed_form_gain(curve: &ReductionCurve, freq_hz: f64) -> f64 {
     if freq_hz >= anchors[2] {
         return gains[2];
     }
-    let segment = if freq_hz < anchors[1] { 0 } else { 1 };
+    let segment = usize::from(freq_hz >= anchors[1]);
     let position =
         (freq_hz / anchors[segment]).ln() / (anchors[segment + 1] / anchors[segment]).ln();
     gains[segment] + position * (gains[segment + 1] - gains[segment])
@@ -92,7 +92,7 @@ fn log_interpolation_matches_closed_form() {
     let mut worst = 0.0f64;
     let mut worst_freq = 0.0;
     for step in 0..400 {
-        let freq = 20.0 * (20000.0f64 / 20.0).powf(step as f64 / 399.0);
+        let freq = 20.0 * (20000.0f64 / 20.0).powf(f64::from(step) / 399.0);
         let error = (f64::from(curve.gain_at(freq as f32)) - closed_form_gain(&curve, freq)).abs();
         if error > worst {
             worst = error;

@@ -23,7 +23,7 @@ proptest! {
     /// INVARIANT: a syntactically valid ICY title is parsed back exactly.
     #[test]
     fn icy_title_roundtrip(title in simple_icy_value_strategy()) {
-        let raw = format!("StreamTitle='{}';", title);
+        let raw = format!("StreamTitle='{title}';");
         let meta = IcyMetadata::parse(raw.as_bytes());
         let expected = if title.is_empty() { None } else { Some(title) };
         prop_assert_eq!(meta.stream_title, expected, "title round-trip failed for {:?}", raw);
@@ -33,7 +33,7 @@ proptest! {
     /// INVARIANT: a syntactically valid ICY URL is parsed back exactly.
     #[test]
     fn icy_url_roundtrip(url in simple_icy_value_strategy()) {
-        let raw = format!("StreamUrl='{}';", url);
+        let raw = format!("StreamUrl='{url}';");
         let meta = IcyMetadata::parse(raw.as_bytes());
         let expected = if url.is_empty() { None } else { Some(url) };
         prop_assert_eq!(meta.stream_url, expected, "url round-trip failed for {:?}", raw);
@@ -46,7 +46,7 @@ proptest! {
         title in simple_icy_value_strategy(),
         url in simple_icy_value_strategy()
     ) {
-        let raw = format!("StreamTitle='{}';StreamUrl='{}';", title, url);
+        let raw = format!("StreamTitle='{title}';StreamUrl='{url}';");
         let meta = IcyMetadata::parse(raw.as_bytes());
         let expected_title = if title.is_empty() { None } else { Some(title) };
         let expected_url = if url.is_empty() { None } else { Some(url) };

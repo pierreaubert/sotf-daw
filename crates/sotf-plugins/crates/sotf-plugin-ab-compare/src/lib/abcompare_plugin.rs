@@ -86,7 +86,7 @@ enum PathTopology {
     /// Empty, single-plugin, rack, or linear-graph path.
     Linear,
     /// Connected single-source/single-sink DAG with direct edges. The host's
-    /// graph-drain scheduler composes branches; ABCompare keeps its per-child
+    /// graph-drain scheduler composes branches; `ABCompare` keeps its per-child
     /// black-box staging and cursor pairing on the composed host output.
     Dag,
     /// Multi-sink graph the factory joins behind one transparent output
@@ -574,7 +574,7 @@ impl ABComparePlugin {
     }
 
     /// Set the external plugin factory, enabling all plugin types in sub-racks.
-    /// Call this after construction but before initialize() or processing.
+    /// Call this after construction but before `initialize()` or processing.
     pub fn set_plugin_factory(&mut self, factory: sotf_host::PluginFactoryFn) {
         self.plugin_factory = Some(factory);
     }
@@ -645,7 +645,7 @@ impl ABComparePlugin {
             .map(|_| {
                 Biquad::new(
                     BiquadFilterType::Highpass,
-                    band_mask_low_hz as f64,
+                    f64::from(band_mask_low_hz),
                     sample_rate,
                     q,
                     0.0,
@@ -656,7 +656,7 @@ impl ABComparePlugin {
             .map(|_| {
                 Biquad::new(
                     BiquadFilterType::Lowpass,
-                    band_mask_high_hz as f64,
+                    f64::from(band_mask_high_hz),
                     sample_rate,
                     q,
                     0.0,
@@ -668,7 +668,7 @@ impl ABComparePlugin {
             .checked_mul(num_channels)
             .ok_or_else(|| "A/B Compare process staging size overflow".to_string())?;
         let mut process_queues = [Vec::new(), Vec::new()];
-        for queue in process_queues.iter_mut() {
+        for queue in &mut process_queues {
             queue.try_reserve_exact(queue_samples).map_err(|error| {
                 format!("A/B Compare process staging allocation failed: {error}")
             })?;
@@ -1024,7 +1024,7 @@ impl ABComparePlugin {
             for f in &mut self.band_mask_hp {
                 f.update_params(
                     BiquadFilterType::Highpass,
-                    self.band_mask_low_hz as f64,
+                    f64::from(self.band_mask_low_hz),
                     sr,
                     q,
                     0.0,
@@ -1033,7 +1033,7 @@ impl ABComparePlugin {
             for f in &mut self.band_mask_lp {
                 f.update_params(
                     BiquadFilterType::Lowpass,
-                    self.band_mask_high_hz as f64,
+                    f64::from(self.band_mask_high_hz),
                     sr,
                     q,
                     0.0,
@@ -1045,7 +1045,7 @@ impl ABComparePlugin {
                 .map(|_| {
                     Biquad::new(
                         BiquadFilterType::Highpass,
-                        self.band_mask_low_hz as f64,
+                        f64::from(self.band_mask_low_hz),
                         sr,
                         q,
                         0.0,
@@ -1056,7 +1056,7 @@ impl ABComparePlugin {
                 .map(|_| {
                     Biquad::new(
                         BiquadFilterType::Lowpass,
-                        self.band_mask_high_hz as f64,
+                        f64::from(self.band_mask_high_hz),
                         sr,
                         q,
                         0.0,
@@ -1072,7 +1072,7 @@ impl ABComparePlugin {
         for filter in &mut self.band_mask_hp {
             *filter = Biquad::new(
                 BiquadFilterType::Highpass,
-                self.band_mask_low_hz as f64,
+                f64::from(self.band_mask_low_hz),
                 sample_rate,
                 q,
                 0.0,
@@ -1081,7 +1081,7 @@ impl ABComparePlugin {
         for filter in &mut self.band_mask_lp {
             *filter = Biquad::new(
                 BiquadFilterType::Lowpass,
-                self.band_mask_high_hz as f64,
+                f64::from(self.band_mask_high_hz),
                 sample_rate,
                 q,
                 0.0,
@@ -1136,7 +1136,7 @@ impl ABComparePlugin {
             (rho, 2.0 * (1.0 + rho) / separation)
         } else if disc > 0.0 {
             let root = disc.sqrt();
-            let lambda1 = (-a1 + root) / 2.0;
+            let lambda1 = f64::midpoint(-a1, root);
             let lambda2 = (-a1 - root) / 2.0;
             let rho = lambda1.abs().max(lambda2.abs());
             let v_norm = (lambda1.abs() + lambda2.abs()).max(2.0);
@@ -1147,7 +1147,7 @@ impl ABComparePlugin {
             // radius. max_n n*r^(n-1) = -1/(e*r*ln r) for r in (0, 1).
             let lambda = -a1 / 2.0;
             let rho = lambda.abs();
-            let mid = (1.0 + rho) / 2.0;
+            let mid = f64::midpoint(1.0, rho);
             let ratio = rho / mid;
             let peak = -1.0 / (std::f64::consts::E * ratio * ratio.ln());
             let jordan = ((-a1 - lambda).abs() + a2.abs()).max(1.0 + lambda.abs());
@@ -1204,14 +1204,14 @@ impl ABComparePlugin {
         } else {
             // n > ln(t/M) / ln(rho); ln(rho) < 0 flips the inequality.
             let exact = (threshold / scale).ln() / rho.ln();
-            if !exact.is_finite() || exact > u32::MAX as f64 {
+            if !exact.is_finite() || exact > f64::from(u32::MAX) {
                 return Err("A/B Compare band-mask flush exceeds its bound".into());
             }
             2 + (exact.floor() as u64 + 1)
         };
         // Fail closed past the bound: clamping would silently truncate an
         // unproven remainder (D3). Unreachable for Butterworth designs.
-        if frames > u32::MAX as u64 {
+        if frames > u64::from(u32::MAX) {
             return Err("A/B Compare band-mask flush exceeds its bound".into());
         }
         Ok(frames)
@@ -1219,10 +1219,10 @@ impl ABComparePlugin {
 
     /// Checked horizon + tail sum with an explicit bound (D3). Clamping a
     /// past-bound sum would silently truncate an unproven remainder, so sums
-    /// past u32::MAX refuse loudly instead.
+    /// past `u32::MAX` refuse loudly instead.
     fn checked_flush_total(horizon: u64, tail: u64) -> Result<u64, String> {
         let total = horizon.saturating_add(tail);
-        if total > u32::MAX as u64 {
+        if total > u64::from(u32::MAX) {
             return Err("A/B Compare band-mask flush exceeds its bound".into());
         }
         Ok(total)
@@ -1304,7 +1304,7 @@ impl ABComparePlugin {
     ///
     /// Zero program peak means zero filter state (filters start zeroed and
     /// linear), hence zero flush. Otherwise the threshold is program peak x
-    /// 2^-24 (see MASK_RESIDUAL_RATIO), clamped so remainders below f32's
+    /// 2^-24 (see `MASK_RESIDUAL_RATIO`), clamped so remainders below f32's
     /// range complete exactly instead of underflowing the proof.
     fn mask_flush_frames_required(&self) -> Result<usize, String> {
         // Inactive mask (never used, or used then deactivated): the mixer
@@ -1474,14 +1474,14 @@ impl ABComparePlugin {
                     let mut wet_sample = if self.difference_mode {
                         sample_a - sample_b
                     } else {
-                        let mix_01 = (current_mix + 1.0) / 2.0;
+                        let mix_01 = f32::midpoint(current_mix, 1.0);
                         let gain_a = 1.0 - mix_01;
                         let gain_b = mix_01;
                         sample_a * gain_a + sample_b * gain_b
                     };
 
                     if band_mask_active {
-                        let hp_in = wet_sample as f64;
+                        let hp_in = f64::from(wet_sample);
                         let hp_out = self.band_mask_hp[ch].process(hp_in);
                         let lp_out = self.band_mask_lp[ch].process(hp_out);
                         wet_sample = lp_out as f32;
@@ -1961,9 +1961,9 @@ impl Plugin for ABComparePlugin {
 
     fn validate_parameter(&self, id: &ParameterId, value: &ParameterValue) -> PluginResult<()> {
         if let Some(param) = self.cached_parameters.iter().find(|p| p.id == *id) {
-            param.validate(value).map_err(|e| format!("{}: {}", id, e))
+            param.validate(value).map_err(|e| format!("{id}: {e}"))
         } else {
-            Err(format!("Unknown parameter: {}", id))
+            Err(format!("Unknown parameter: {id}"))
         }
     }
 
@@ -2112,7 +2112,7 @@ impl Plugin for ABComparePlugin {
             "path_a_config" => {
                 if let ParameterValue::String(json) = value {
                     let config: PathConfig = serde_json::from_str(&json)
-                        .map_err(|e| format!("Invalid path A config JSON: {}", e))?;
+                        .map_err(|e| format!("Invalid path A config JSON: {e}"))?;
                     let mut candidate = super::factory::build_path_from_config_with_factory(
                         &config,
                         self.num_channels,
@@ -2133,7 +2133,7 @@ impl Plugin for ABComparePlugin {
             "path_b_config" => {
                 if let ParameterValue::String(json) = value {
                     let config: PathConfig = serde_json::from_str(&json)
-                        .map_err(|e| format!("Invalid path B config JSON: {}", e))?;
+                        .map_err(|e| format!("Invalid path B config JSON: {e}"))?;
                     let mut candidate = super::factory::build_path_from_config_with_factory(
                         &config,
                         self.num_channels,
@@ -2248,7 +2248,7 @@ impl Plugin for ABComparePlugin {
         delay_dry.set_delay(latency_a.max(latency_b), self.num_channels);
 
         let mut drain_buffers = [Vec::new(), Vec::new()];
-        for buffer in drain_buffers.iter_mut() {
+        for buffer in &mut drain_buffers {
             // Fixed staging (see DRAIN_STAGING_FRAMES): the fresh host bound
             // understates mid-stream drain production, so preparation must
             // not size from it. Admission against the live bound happens in
@@ -2266,7 +2266,7 @@ impl Plugin for ABComparePlugin {
             .checked_mul(self.num_channels)
             .ok_or_else(|| "A/B Compare process staging size overflow".to_string())?;
         let mut process_queues = [Vec::new(), Vec::new()];
-        for queue in process_queues.iter_mut() {
+        for queue in &mut process_queues {
             queue.try_reserve_exact(queue_samples).map_err(|error| {
                 format!("A/B Compare process staging allocation failed: {error}")
             })?;
@@ -2370,7 +2370,7 @@ impl Plugin for ABComparePlugin {
         self.buffers[1].fill(0.0);
         self.drain_buffers[0].fill(0.0);
         self.drain_buffers[1].fill(0.0);
-        for queue in self.process_queues.iter_mut() {
+        for queue in &mut self.process_queues {
             queue.clear();
         }
         self.process_queue_start = [0; 2];
@@ -3061,7 +3061,7 @@ mod mask_proof_tests {
         };
         let (rho, kappa, _) = ABComparePlugin::biquad_modal_envelope(&coeffs).unwrap();
         let lambda = 0.5_f64;
-        let mid = (1.0 + lambda) / 2.0;
+        let mid = f64::midpoint(1.0, lambda);
         let ratio = lambda / mid;
         let peak = -1.0 / (std::f64::consts::E * ratio * ratio.ln());
         let jordan = ((1.0 - lambda).abs() + 0.25).max(1.0 + lambda);
@@ -3105,7 +3105,7 @@ mod mask_proof_tests {
         let y1 = coeffs.b2 * history.in1 - coeffs.a1 * y0 - coeffs.a2 * history.out1;
         let state = y0.abs().max(y1.abs());
         let scale = kappa * state / rho * (1.0 + ABComparePlugin::MASK_ENVELOPE_SLACK);
-        let exact_target = u32::MAX as f64 - 1.0;
+        let exact_target = f64::from(u32::MAX) - 1.0;
         let threshold = scale * (rho.ln() * exact_target).exp();
         let error =
             ABComparePlugin::biquad_free_frames(&coeffs, envelope, history, threshold).unwrap_err();
@@ -3125,7 +3125,7 @@ mod mask_proof_tests {
             "unexpected error: {error}"
         );
         assert_eq!(
-            ABComparePlugin::checked_flush_total(u32::MAX as u64, 1).unwrap_err(),
+            ABComparePlugin::checked_flush_total(u64::from(u32::MAX), 1).unwrap_err(),
             "A/B Compare band-mask flush exceeds its bound"
         );
         assert_eq!(
@@ -3135,8 +3135,8 @@ mod mask_proof_tests {
         assert_eq!(ABComparePlugin::checked_flush_total(100, 200).unwrap(), 300);
         assert_eq!(ABComparePlugin::checked_flush_total(0, 0).unwrap(), 0);
         assert_eq!(
-            ABComparePlugin::checked_flush_total(u32::MAX as u64, 0).unwrap(),
-            u32::MAX as u64
+            ABComparePlugin::checked_flush_total(u64::from(u32::MAX), 0).unwrap(),
+            u64::from(u32::MAX)
         );
     }
 

@@ -121,9 +121,9 @@ impl MidiManager {
 
         let port_name = midi_in
             .port_name(port)
-            .unwrap_or_else(|_| format!("Port {}", port_index));
+            .unwrap_or_else(|_| format!("Port {port_index}"));
 
-        log::info!("Connecting to MIDI input: {}", port_name);
+        log::info!("Connecting to MIDI input: {port_name}");
 
         let listen_channel = self.config.listen_channel;
         let buffer = InputBuffer::new();
@@ -131,7 +131,7 @@ impl MidiManager {
 
         let connection = midi_in.connect(
             port,
-            &format!("SOTF Input {}", port_name),
+            &format!("SOTF Input {port_name}"),
             move |timestamp, message, buf: &mut InputBuffer| {
                 // Use pre-allocated callback-local buffers to avoid hot-path
                 // allocation for channel/system messages. Split SysEx packets
@@ -183,7 +183,7 @@ impl MidiManager {
         let device = devices
             .iter()
             .find(|d| d.name == name)
-            .ok_or_else(|| MidiError::ConnectionError(format!("Device not found: {}", name)))?;
+            .ok_or_else(|| MidiError::ConnectionError(format!("Device not found: {name}")))?;
 
         self.connect_input_timed(device.index, callback)
     }
@@ -216,11 +216,11 @@ impl MidiManager {
 
         let port_name = midi_out
             .port_name(port)
-            .unwrap_or_else(|_| format!("Port {}", port_index));
+            .unwrap_or_else(|_| format!("Port {port_index}"));
 
-        log::info!("Connecting to MIDI output: {}", port_name);
+        log::info!("Connecting to MIDI output: {port_name}");
 
-        let connection = midi_out.connect(port, &format!("SOTF Output {}", port_name))?;
+        let connection = midi_out.connect(port, &format!("SOTF Output {port_name}"))?;
 
         *self.output_connection.lock() = Some(connection);
 
@@ -233,7 +233,7 @@ impl MidiManager {
         let device = devices
             .iter()
             .find(|d| d.name == name)
-            .ok_or_else(|| MidiError::ConnectionError(format!("Device not found: {}", name)))?;
+            .ok_or_else(|| MidiError::ConnectionError(format!("Device not found: {name}")))?;
 
         self.connect_output(device.index)
     }
@@ -250,7 +250,7 @@ impl MidiManager {
     /// Send a MIDI message.
     ///
     /// Bytes are encoded **outside** the output mutex (using a 3-byte stack
-    /// buffer for channel-voice messages, with a heap fallback for SysEx),
+    /// buffer for channel-voice messages, with a heap fallback for `SysEx`),
     /// so contention is reduced to the OS send call itself.
     pub fn send_message(&self, message: &MidiMessage) -> Result<()> {
         let mut stack_buf = [0u8; 3];
@@ -277,7 +277,7 @@ impl MidiManager {
         connection
             .send(bytes)
             .map_err(|e| MidiError::SendError(e.to_string()))?;
-        log::debug!("Sent raw MIDI: {:?}", bytes);
+        log::debug!("Sent raw MIDI: {bytes:?}");
         Ok(())
     }
 
@@ -302,16 +302,19 @@ impl MidiManager {
     }
 
     /// Check if input is connected
+    #[must_use]
     pub fn is_input_connected(&self) -> bool {
         self.input_connection.is_some()
     }
 
     /// Check if output is connected
+    #[must_use]
     pub fn is_output_connected(&self) -> bool {
         self.output_connection.lock().is_some()
     }
 
     /// Get the current configuration
+    #[must_use]
     pub fn config(&self) -> &MidiConfig {
         &self.config
     }

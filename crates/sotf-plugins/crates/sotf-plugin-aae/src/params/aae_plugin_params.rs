@@ -98,6 +98,7 @@ impl Default for AaePluginParams {
 }
 
 impl AaePluginParams {
+    #[must_use]
     pub fn room_preset_enum(&self) -> RoomPreset {
         match self.room_preset.to_lowercase().as_str() {
             "small" => RoomPreset::Small,
@@ -109,6 +110,7 @@ impl AaePluginParams {
 }
 
 /// Build the cached parameter list for the Plugin trait.
+#[must_use]
 pub fn build_parameters(params: &AaePluginParams) -> Vec<Parameter> {
     vec![
         Parameter::new_float("room_size", "Room Size", params.room_size, 0.2, 3.0),

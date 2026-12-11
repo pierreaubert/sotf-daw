@@ -113,7 +113,7 @@ impl OversampledPath {
         let high_rate = rate * f64::from(factor);
         // The oversampled clock must fit the historical u32 domain; beyond
         // that the downstream delay/accumulator math overflows.
-        if !high_rate.is_finite() || high_rate > u32::MAX as f64 {
+        if !high_rate.is_finite() || high_rate > f64::from(u32::MAX) {
             return Err("limiter oversampled rate overflow".to_string());
         }
         // Quantize once at the native clock, then use an exact integer multiple.
@@ -308,16 +308,14 @@ impl OversampledPath {
             |frame, channel, output_stage, position, before, after| {
                 let gain = applied_gain(before, after);
                 let index = frame * channels + channel;
-                if !output_stage {
-                    if isp && isp_delay > 0 {
-                        let ring = position * channels + channel;
-                        gains[index] = first_delay[ring];
-                        first_delay[ring] = gain;
-                    } else {
-                        gains[index] = gain;
-                    }
-                } else {
+                if output_stage {
                     gains[index] *= gain;
+                } else if isp && isp_delay > 0 {
+                    let ring = position * channels + channel;
+                    gains[index] = first_delay[ring];
+                    first_delay[ring] = gain;
+                } else {
+                    gains[index] = gain;
                 }
             },
         )?;

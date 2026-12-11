@@ -336,6 +336,7 @@ impl DynamicEqPlugin {
         parameter.validate(value)
     }
 
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         Self::with_prepared_frames(channels, DEFAULT_MAX_BLOCK_FRAMES)
     }
@@ -459,6 +460,7 @@ impl DynamicEqPlugin {
         }
     }
 
+    #[must_use]
     pub fn from_params(channels: usize, params: DynamicEqPluginParams) -> Self {
         let mut p = Self::new(channels);
         p.num_bands = params.num_bands.clamp(1, MAX_BANDS);
@@ -613,10 +615,10 @@ impl DynamicEqPlugin {
             if matches!(band.shape, DynEqShape::LowShelf | DynEqShape::HighShelf)
                 && super::dyn_eq_band::design_shelf_coefficients(
                     band.shape,
-                    effective_frequency as f64,
+                    f64::from(effective_frequency),
                     sample_rate,
-                    band.gain as f64,
-                    band.shelf_slope as f64,
+                    f64::from(band.gain),
+                    f64::from(band.shelf_slope),
                 )
                 .is_none()
             {
@@ -626,9 +628,9 @@ impl DynamicEqPlugin {
             }
             if band.shape == DynEqShape::Tilt
                 && super::dyn_eq_band::design_tilt_coefficients(
-                    effective_frequency as f64,
+                    f64::from(effective_frequency),
                     sample_rate,
-                    band.gain as f64,
+                    f64::from(band.gain),
                 )
                 .is_none()
             {
@@ -810,12 +812,12 @@ impl DynamicEqPlugin {
         right_ch: usize,
     ) -> f64 {
         let nc = self.channels;
-        let left = self.dry_buf[frame * nc + left_ch] as f64;
-        let right = self.dry_buf[frame * nc + right_ch] as f64;
+        let left = f64::from(self.dry_buf[frame * nc + left_ch]);
+        let right = f64::from(self.dry_buf[frame * nc + right_ch]);
         match placement {
             DynEqPlacement::Left => left,
             DynEqPlacement::Right => right,
-            DynEqPlacement::Mid => 0.5 * (left + right),
+            DynEqPlacement::Mid => f64::midpoint(left, right),
             DynEqPlacement::Side => 0.5 * (left - right),
             DynEqPlacement::Stereo => unreachable!("stereo bands use the direct path"),
         }
@@ -947,31 +949,31 @@ fn apply_routed_eq(
     match placement {
         DynEqPlacement::Left => {
             let dry = buffer[left_index];
-            let eq_out = band.process_eq(left_ch, dry as f64) as f32;
+            let eq_out = band.process_eq(left_ch, f64::from(dry)) as f32;
             buffer[left_index] = dry + (eq_out - dry) * proportion;
         }
         DynEqPlacement::Right => {
             let dry = buffer[right_index];
-            let eq_out = band.process_eq(right_ch, dry as f64) as f32;
+            let eq_out = band.process_eq(right_ch, f64::from(dry)) as f32;
             buffer[right_index] = dry + (eq_out - dry) * proportion;
         }
         DynEqPlacement::Mid => {
-            let left = buffer[left_index] as f64;
-            let right = buffer[right_index] as f64;
-            let mid = 0.5 * (left + right);
+            let left = f64::from(buffer[left_index]);
+            let right = f64::from(buffer[right_index]);
+            let mid = f64::midpoint(left, right);
             let side = 0.5 * (left - right);
             let eq_out = band.process_eq(left_ch, mid);
-            let mid_out = mid + (eq_out - mid) * proportion as f64;
+            let mid_out = mid + (eq_out - mid) * f64::from(proportion);
             buffer[left_index] = (mid_out + side) as f32;
             buffer[right_index] = (mid_out - side) as f32;
         }
         DynEqPlacement::Side => {
-            let left = buffer[left_index] as f64;
-            let right = buffer[right_index] as f64;
-            let mid = 0.5 * (left + right);
+            let left = f64::from(buffer[left_index]);
+            let right = f64::from(buffer[right_index]);
+            let mid = f64::midpoint(left, right);
             let side = 0.5 * (left - right);
             let eq_out = band.process_eq(left_ch, side);
-            let side_out = side + (eq_out - side) * proportion as f64;
+            let side_out = side + (eq_out - side) * f64::from(proportion);
             buffer[left_index] = (mid + side_out) as f32;
             buffer[right_index] = (mid - side_out) as f32;
         }
@@ -1415,7 +1417,7 @@ impl ParametricInPlacePlugin for DynamicEqPlugin {
                     let mut max_level = 0.0f32;
                     for ch in 0..nc {
                         let idx = frame * nc + ch;
-                        let filtered = band.apply_sidechain_bp(ch, self.dry_buf[idx] as f64) as f32;
+                        let filtered = band.apply_sidechain_bp(ch, f64::from(self.dry_buf[idx])) as f32;
                         let level = filtered.abs();
                         max_level = max_level.max(level);
                     }
@@ -1434,7 +1436,7 @@ impl ParametricInPlacePlugin for DynamicEqPlugin {
                     for ch in 0..nc {
                         let idx = frame * nc + ch;
                         let dry = buffer[idx];
-                        let eq_out = band.process_eq(ch, dry as f64) as f32;
+                        let eq_out = band.process_eq(ch, f64::from(dry)) as f32;
                         // Blend: proportion=0 → dry passthrough; proportion=1 → full EQ
                         buffer[idx] = dry + (eq_out - dry) * proportion;
                     }
@@ -1443,7 +1445,7 @@ impl ParametricInPlacePlugin for DynamicEqPlugin {
                     // Sidechain reads dry_buf to avoid inter-band contamination.
                     for ch in 0..nc {
                         let idx = frame * nc + ch;
-                        let filtered = band.apply_sidechain_bp(ch, self.dry_buf[idx] as f64) as f32;
+                        let filtered = band.apply_sidechain_bp(ch, f64::from(self.dry_buf[idx])) as f32;
                         let level = filtered.abs();
                         let level_db = DB_CONVERSION_FACTOR * fast_log10(level.max(EPSILON));
                         let gr = band.cores[ch]
@@ -1456,7 +1458,7 @@ impl ParametricInPlacePlugin for DynamicEqPlugin {
                             DynEqBand::modulation_proportion(band.target_gain_db, smoothed);
 
                         let dry = buffer[idx];
-                        let eq_out = band.process_eq(ch, dry as f64) as f32;
+                        let eq_out = band.process_eq(ch, f64::from(dry)) as f32;
                         buffer[idx] = dry + (eq_out - dry) * proportion;
                     }
 

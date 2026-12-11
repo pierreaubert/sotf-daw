@@ -1,4 +1,4 @@
-//! link_mode toolbar wire-form tests.
+//! `link_mode` toolbar wire-form tests.
 //!
 //! Bounds are fixed here before any candidate runs: construction accepts
 //! the documented integer indices (0/1), exact labels

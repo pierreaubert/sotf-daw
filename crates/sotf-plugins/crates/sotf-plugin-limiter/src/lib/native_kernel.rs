@@ -804,10 +804,10 @@ mod remediation_tests {
 
         fn process(&mut self, sample: f32) -> f64 {
             if self.factor == 1 {
-                return sample.abs() as f64;
+                return f64::from(sample.abs());
             }
             self.history.copy_within(..TRUE_PEAK_HISTORY - 1, 1);
-            self.history[0] = sample as f64;
+            self.history[0] = f64::from(sample);
             let factor = self.factor as usize;
             (0..factor)
                 .map(|phase| {
@@ -859,8 +859,7 @@ mod remediation_tests {
                 let expected = oracle_coefficient(4, frame, phase) as f32;
                 assert!(
                     (actual_phase - expected).abs() < 2.0e-7,
-                    "impulse frame {frame}, phase {phase}: expected {expected}, got {}",
-                    actual_phase
+                    "impulse frame {frame}, phase {phase}: expected {expected}, got {actual_phase}"
                 );
             }
             let expected_peak = (0..4)
@@ -946,7 +945,7 @@ mod remediation_tests {
     #[test]
     fn isp_limiter_holds_the_whole_output_below_ceiling_by_independent_dbtp_oracle() {
         let threshold_db = -6.0f32;
-        let allowed_peak = 10.0f64.powf((threshold_db + 0.1) as f64 / 20.0);
+        let allowed_peak = 10.0f64.powf(f64::from(threshold_db + 0.1) / 20.0);
         for sample_rate in [44_100_u32, 48_000, 96_000, 192_000] {
             let frequency = 18_000.0f32.min(sample_rate as f32 * 0.4);
             for phase_index in 0..8 {
@@ -985,7 +984,7 @@ mod remediation_tests {
     #[test]
     fn isp_corrects_bursts_and_two_tones_at_minimum_lookahead() {
         let ceiling_db = -6.0_f32;
-        let allowed_peak = 10.0_f64.powf((ceiling_db as f64 + 0.1) / 20.0);
+        let allowed_peak = 10.0_f64.powf((f64::from(ceiling_db) + 0.1) / 20.0);
         for sample_rate in [44_100, 48_000, 88_200, 96_000, 192_000] {
             let delay = Bs1770TruePeakDetector::detector_delay_samples(f64::from(sample_rate));
             // The extra microsecond avoids rounding the requested integer
@@ -1008,8 +1007,8 @@ mod remediation_tests {
                             for (frame, sample) in output[..programme_frames].iter_mut().enumerate()
                             {
                                 let angle = std::f64::consts::TAU
-                                    * (12_000.0 * frame as f64 / sample_rate as f64
-                                        + phase as f64 / 8.0);
+                                    * (12_000.0 * frame as f64 / f64::from(sample_rate)
+                                        + f64::from(phase) / 8.0);
                                 *sample = if two_tones {
                                     if (frame / 79) % 3 < 2 {
                                         (angle.sin() + (angle * 1.317).cos()) as f32
@@ -1050,7 +1049,7 @@ mod remediation_tests {
         plugin.isp_mode = true;
         plugin.initialize(f64::from(sample_rate)).unwrap();
         let mut output: Vec<f32> = (0..24_000)
-            .map(|frame| (1.2 * (std::f64::consts::TAU * frame as f64 / 48.0).sin()) as f32)
+            .map(|frame| (1.2 * (std::f64::consts::TAU * f64::from(frame) / 48.0).sin()) as f32)
             .collect();
         let frames = output.len();
         plugin
@@ -1058,7 +1057,7 @@ mod remediation_tests {
             .unwrap();
         let rms = (output[12_000..]
             .iter()
-            .map(|&x| (x as f64).powi(2))
+            .map(|&x| f64::from(x).powi(2))
             .sum::<f64>()
             / 12_000.0)
             .sqrt();
@@ -1090,7 +1089,7 @@ mod remediation_tests {
                         )
                         .unwrap();
                 }
-                let angle = std::f64::consts::TAU * 12_000.0 * frame as f64 / sample_rate as f64;
+                let angle = std::f64::consts::TAU * 12_000.0 * frame as f64 / f64::from(sample_rate);
                 let sample = if frame < 12_000 {
                     (angle.sin() + (1.317 * angle).cos()) as f32
                 } else {
@@ -1101,7 +1100,7 @@ mod remediation_tests {
                     .process_in_place(&mut output, &ProcessContext::new(sample_rate, 1))
                     .unwrap();
                 ceilings.push(
-                    10.0_f64.powf(plugin.kernel.threshold_db_smoother.current() as f64 / 20.0),
+                    10.0_f64.powf(f64::from(plugin.kernel.threshold_db_smoother.current()) / 20.0),
                 );
                 let peak = oracle.process(output[0]);
                 let center = frame.saturating_sub(detector_delay);

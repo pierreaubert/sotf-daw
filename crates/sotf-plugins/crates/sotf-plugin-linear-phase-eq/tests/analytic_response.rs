@@ -432,7 +432,7 @@ fn short_linear_fir_retains_centered_phase_for_unresolved_low_bands() {
             for probe in 0..257 {
                 // Whole audible band with non-grid points: no special-case fit
                 // to the known failing 500 Hz magnitude probe.
-                let frequency = 20.0 * (1000.0_f64).powf(probe as f64 / 256.0);
+                let frequency = 20.0 * (1000.0_f64).powf(f64::from(probe) / 256.0);
                 let (re, im) = response(&impulse, frequency, rate, latency);
                 let expected: f64 = bands
                     .iter()

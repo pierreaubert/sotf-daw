@@ -237,8 +237,8 @@ impl TruePeakOracle {
         let proto: Vec<f64> = (-HALF..=HALF)
             .map(|n| {
                 let window =
-                    0.5 - 0.5 * (2.0 * std::f64::consts::PI * (n + HALF) as f64 / 128.0).cos();
-                let x = std::f64::consts::PI * n as f64 / 4.0;
+                    0.5 - 0.5 * (2.0 * std::f64::consts::PI * f64::from(n + HALF) / 128.0).cos();
+                let x = std::f64::consts::PI * f64::from(n) / 4.0;
                 let sinc = if n == 0 { 1.0 } else { x.sin() / x };
                 sinc * window
             })
@@ -308,7 +308,7 @@ fn reconstruction_oracle_self_checks() {
     // A 1 kHz tone at 48 kHz: 4x samples land within 0.001 dB of the crest,
     // and the windowed prototype adds negligible ripple.
     let tone: Vec<f64> = (0..2048)
-        .map(|n| 0.9 * (2.0 * std::f64::consts::PI * 1000.0 * n as f64 / 48000.0).sin())
+        .map(|n| 0.9 * (2.0 * std::f64::consts::PI * 1000.0 * f64::from(n) / 48000.0).sin())
         .collect();
     let db = 20.0 * (oracle.channel_peak(&tone) / 0.9).log10();
     assert!(

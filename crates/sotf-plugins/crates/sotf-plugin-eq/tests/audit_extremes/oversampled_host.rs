@@ -198,7 +198,7 @@ impl RateReference {
                     }
                     if per_channel {
                         for (ch, model) in models.iter_mut().enumerate() {
-                            Self::inner(model, &mut frame[ch..ch + 1], false);
+                            Self::inner(model, &mut frame[ch..=ch], false);
                         }
                     } else {
                         Self::inner(&mut models[0], &mut frame[..channels], ordered);
@@ -214,7 +214,7 @@ impl RateReference {
             for frame in out.chunks_exact_mut(channels) {
                 if per_channel {
                     for (ch, model) in models.iter_mut().enumerate() {
-                        Self::after(model, &mut frame[ch..ch + 1]);
+                        Self::after(model, &mut frame[ch..=ch]);
                     }
                 } else {
                     Self::after(&mut models[0], frame);
@@ -270,7 +270,7 @@ fn render_pair(
             assert_eq!(
                 host.process(source, &mut actual).unwrap(),
                 source.len() / channels * domain_factor
-            )
+            );
         });
         assert_eq!(heap, (0, 0));
         assert!(actual.iter().all(|x| x.is_finite()));
@@ -330,7 +330,7 @@ fn run(
         assert_eq!(
             host.drain(&mut eos).unwrap(),
             sotf_host::plugin::PluginDrainResult::COMPLETE
-        )
+        );
     });
     assert_eq!(heap, (0, 0));
     assert_eq!(
@@ -562,7 +562,7 @@ fn finite_oversampled_host_epochs_flush_the_final_marker_with_declared_support()
                                 let mut out = vec![f32::NAN; capacity * channels];
                                 let mut result = sotf_host::plugin::PluginDrainResult::COMPLETE;
                                 let heap = sotf_host::test_utils::measure_heap_activity(|| {
-                                    result = host.drain(&mut out).unwrap()
+                                    result = host.drain(&mut out).unwrap();
                                 });
                                 assert_eq!(heap, (0, 0));
                                 assert!(result.frames <= host.drain_output_frames_max());
@@ -593,7 +593,7 @@ fn finite_oversampled_host_epochs_flush_the_final_marker_with_declared_support()
                                 assert_eq!(
                                     host.drain(&mut []).unwrap(),
                                     sotf_host::plugin::PluginDrainResult::COMPLETE
-                                )
+                                );
                             });
                             assert_eq!(heap, (0, 0));
                             let remainder = reference.process(&vec![0.0; 4096 * channels]);

@@ -33,7 +33,7 @@ fn test_loopback_tone() {
     std::fs::create_dir_all(&output_dir).unwrap();
 
     println!("\n=== E2E Test: Tone Signal Loopback ===");
-    println!("Device: {}", device);
+    println!("Device: {device}");
     println!(
         "Sample rate: {} Hz, send ch: {}, record ch: {}",
         config.sample_rate, config.send_channel, config.record_channel
@@ -70,7 +70,7 @@ fn test_loopback_tone() {
         result.as_ref().err(),
     );
     if let Err(e) = &result {
-        println!("  Note: Analysis failed (expected for tones): {}", e);
+        println!("  Note: Analysis failed (expected for tones): {e}");
     }
 
     let mut reader = hound::WavReader::open(&recorded_wav).unwrap();
@@ -81,15 +81,13 @@ fn test_loopback_tone() {
         samples.iter().filter(|&&s| s.abs() > 0.01).count() as f32 / samples.len() as f32 * 100.0;
 
     println!(
-        "  Recorded: peak={:.4}, {:.1}% non-zero",
-        max_amplitude, non_zero_pct
+        "  Recorded: peak={max_amplitude:.4}, {non_zero_pct:.1}% non-zero"
     );
     assert!(
         max_amplitude > 0.1,
-        "Peak amplitude too low: {:.4}",
-        max_amplitude
+        "Peak amplitude too low: {max_amplitude:.4}"
     );
-    assert!(non_zero_pct > 10.0, "Too many zeros: {:.1}%", non_zero_pct);
+    assert!(non_zero_pct > 10.0, "Too many zeros: {non_zero_pct:.1}%");
 
     println!("✓ Tone loopback passed\n");
 }
@@ -119,19 +117,16 @@ fn test_loopback_sweep_accuracy() {
     .expect("Sweep loopback failed");
 
     println!(
-        "  Mean SPL: {:.3} dB, Variation: {:.3} dB",
-        mean_spl, variation
+        "  Mean SPL: {mean_spl:.3} dB, Variation: {variation:.3} dB"
     );
 
     assert!(
         (-3.0..=3.0).contains(&mean_spl),
-        "Mean SPL ({:.3} dB) should be near 0 dB for digital loopback",
-        mean_spl,
+        "Mean SPL ({mean_spl:.3} dB) should be near 0 dB for digital loopback",
     );
     assert!(
         variation < 1.0,
-        "SPL variation ({:.3} dB) too high for digital loopback",
-        variation,
+        "SPL variation ({variation:.3} dB) too high for digital loopback",
     );
 
     println!("✓ Sweep accuracy passed\n");
@@ -184,7 +179,7 @@ fn test_loopback_pink_noise() {
         result.as_ref().err(),
     );
     if let Err(e) = &result {
-        println!("  Note: Analysis failed (expected for noise): {}", e);
+        println!("  Note: Analysis failed (expected for noise): {e}");
     }
 
     let mut reader = hound::WavReader::open(&recorded_wav).unwrap();
@@ -195,15 +190,13 @@ fn test_loopback_pink_noise() {
         samples.iter().filter(|&&s| s.abs() > 0.01).count() as f32 / samples.len() as f32 * 100.0;
 
     println!(
-        "  Recorded: peak={:.4}, {:.1}% non-zero",
-        max_amplitude, non_zero_pct
+        "  Recorded: peak={max_amplitude:.4}, {non_zero_pct:.1}% non-zero"
     );
     assert!(
         max_amplitude > 0.05,
-        "Peak amplitude too low: {:.4}",
-        max_amplitude
+        "Peak amplitude too low: {max_amplitude:.4}"
     );
-    assert!(non_zero_pct > 10.0, "Too many zeros: {:.1}%", non_zero_pct);
+    assert!(non_zero_pct > 10.0, "Too many zeros: {non_zero_pct:.1}%");
 
     println!("✓ Pink noise loopback passed\n");
 }
@@ -222,33 +215,32 @@ fn test_loopback_multi_channel() {
     let max_ch = device_max_channels(&device);
 
     println!("\n=== E2E Test: Multi-Channel Loopback ===");
-    println!("Device: {} ({} channels)", device, max_ch);
+    println!("Device: {device} ({max_ch} channels)");
 
     let test_channels: Vec<u16> = (0..4).filter(|&ch| (ch as usize) < max_ch).collect();
     if test_channels.len() < 2 {
         println!(
-            "  Device only supports {} channels, need ≥2. Skipping.",
-            max_ch
+            "  Device only supports {max_ch} channels, need ≥2. Skipping."
         );
         return;
     }
 
-    println!("  Testing channels: {:?}", test_channels);
+    println!("  Testing channels: {test_channels:?}");
     let sample_rate = 48000u32;
 
     let mut results: Vec<(u16, f32, f32)> = Vec::new();
 
     for &ch in &test_channels {
-        let tag = format!("multi_ch{}", ch);
-        println!("  Channel {} ...", ch);
+        let tag = format!("multi_ch{ch}");
+        println!("  Channel {ch} ...");
 
         match sweep_loopback(&device, sample_rate, ch, ch, &tag) {
             Ok((mean, var)) => {
-                println!("    mean={:.3} dB, variation={:.3} dB", mean, var);
+                println!("    mean={mean:.3} dB, variation={var:.3} dB");
                 results.push((ch, mean, var));
             }
             Err(e) => {
-                panic!("Channel {} failed: {}", ch, e);
+                panic!("Channel {ch} failed: {e}");
             }
         }
     }
@@ -263,31 +255,25 @@ fn test_loopback_multi_channel() {
     let cross_channel_variation = global_max - global_min;
 
     println!(
-        "\n  Cross-channel mean SPL spread: {:.3} dB",
-        cross_channel_variation
+        "\n  Cross-channel mean SPL spread: {cross_channel_variation:.3} dB"
     );
 
     // Each channel's transfer function should be near 0 dB
     for &(ch, mean, var) in &results {
         assert!(
             (-3.0..=3.0).contains(&mean),
-            "Ch{}: mean SPL {:.3} dB outside [-3, 3] range",
-            ch,
-            mean,
+            "Ch{ch}: mean SPL {mean:.3} dB outside [-3, 3] range",
         );
         assert!(
             var < 1.0,
-            "Ch{}: variation {:.3} dB too high (expected < 1 dB)",
-            ch,
-            var,
+            "Ch{ch}: variation {var:.3} dB too high (expected < 1 dB)",
         );
     }
 
     // Channels should agree with each other (digital loopback = identical)
     assert!(
         cross_channel_variation < 1.0,
-        "Cross-channel spread {:.3} dB too high (expected < 1 dB)",
-        cross_channel_variation,
+        "Cross-channel spread {cross_channel_variation:.3} dB too high (expected < 1 dB)",
     );
 
     println!(
@@ -310,8 +296,8 @@ fn test_loopback_multi_sample_rate() {
     let supported_rates = device_supported_sample_rates(&device);
 
     println!("\n=== E2E Test: Multi-Sample-Rate Loopback ===");
-    println!("Device: {}", device);
-    println!("Supported rates: {:?}", supported_rates);
+    println!("Device: {device}");
+    println!("Supported rates: {supported_rates:?}");
 
     if supported_rates.is_empty() {
         println!("  No supported rates detected. Skipping.");
@@ -321,32 +307,30 @@ fn test_loopback_multi_sample_rate() {
     let mut results: Vec<(u32, f32, f32)> = Vec::new();
 
     for &rate in &supported_rates {
-        let tag = format!("sr_{}", rate);
-        println!("  {} Hz ...", rate);
+        let tag = format!("sr_{rate}");
+        println!("  {rate} Hz ...");
 
         match sweep_loopback(&device, rate, 0, 0, &tag) {
             Ok((mean, var)) => {
-                println!("    mean={:.3} dB, variation={:.3} dB", mean, var);
+                println!("    mean={mean:.3} dB, variation={var:.3} dB");
                 results.push((rate, mean, var));
             }
             Err(e) => {
                 // Some high sample rates may not be fully functional on all devices
-                println!("    FAILED: {} (continuing)", e);
+                println!("    FAILED: {e} (continuing)");
             }
         }
     }
 
     assert!(
         !results.is_empty(),
-        "No sample rates worked at all! Tested: {:?}",
-        supported_rates,
+        "No sample rates worked at all! Tested: {supported_rates:?}",
     );
 
     println!("\n  Results:");
     for &(rate, mean, var) in &results {
         println!(
-            "    {:>6} Hz: mean={:+.3} dB, var={:.3} dB",
-            rate, mean, var
+            "    {rate:>6} Hz: mean={mean:+.3} dB, var={var:.3} dB"
         );
     }
 
@@ -354,15 +338,11 @@ fn test_loopback_multi_sample_rate() {
     for &(rate, mean, var) in &results {
         assert!(
             (-3.0..=3.0).contains(&mean),
-            "{}Hz: mean SPL {:.3} dB outside [-3, 3] range",
-            rate,
-            mean,
+            "{rate}Hz: mean SPL {mean:.3} dB outside [-3, 3] range",
         );
         assert!(
             var < 1.0,
-            "{}Hz: variation {:.3} dB too high (expected < 1 dB)",
-            rate,
-            var,
+            "{rate}Hz: variation {var:.3} dB too high (expected < 1 dB)",
         );
     }
 
@@ -376,13 +356,11 @@ fn test_loopback_multi_sample_rate() {
     let cross_rate_variation = global_max - global_min;
 
     println!(
-        "  Cross-rate mean SPL spread: {:.3} dB",
-        cross_rate_variation
+        "  Cross-rate mean SPL spread: {cross_rate_variation:.3} dB"
     );
     assert!(
         cross_rate_variation < 2.0,
-        "Cross-rate spread {:.3} dB too high (expected < 2 dB)",
-        cross_rate_variation,
+        "Cross-rate spread {cross_rate_variation:.3} dB too high (expected < 2 dB)",
     );
 
     println!(
@@ -406,7 +384,7 @@ fn test_upmixer_insert_and_config_change_during_playback() {
     let max_ch = device_max_channels(&device);
 
     println!("\n=== E2E Test: Upmixer Insert & Config Change During Playback ===");
-    println!("Device: {} ({} channels)", device, max_ch);
+    println!("Device: {device} ({max_ch} channels)");
 
     // Create a long stereo pink noise file (enough for all config changes)
     let sample_rate = 48000u32;
@@ -440,13 +418,12 @@ fn test_upmixer_insert_and_config_change_during_playback() {
 
     for &(speaker_config, expected_channels) in UPMIXER_CONFIGS {
         println!(
-            "\n  --- Switching to {} ({} ch) ---",
-            speaker_config, expected_channels
+            "\n  --- Switching to {speaker_config} ({expected_channels} ch) ---"
         );
 
         engine
             .update_plugin_chain(&[upmixer_plugin(speaker_config)])
-            .unwrap_or_else(|e| panic!("Failed to switch to {}: {}", speaker_config, e));
+            .unwrap_or_else(|e| panic!("Failed to switch to {speaker_config}: {e}"));
 
         // Wait for config change to take effect
         std::thread::sleep(Duration::from_millis(500));
@@ -455,17 +432,13 @@ fn test_upmixer_insert_and_config_change_during_playback() {
         assert_eq!(
             state.playback_state,
             PlaybackState::Playing,
-            "{}: playback should continue",
-            speaker_config
+            "{speaker_config}: playback should continue"
         );
 
         let pos_now = state.position;
         assert!(
             pos_now > prev_pos,
-            "{}: position should advance: {:.2} > {:.2}",
-            speaker_config,
-            pos_now,
-            prev_pos
+            "{speaker_config}: position should advance: {pos_now:.2} > {prev_pos:.2}"
         );
 
         assert!(
@@ -498,9 +471,7 @@ fn test_upmixer_insert_and_config_change_during_playback() {
     let pos_final = state.position;
     assert!(
         pos_final > prev_pos,
-        "Position should advance after removing upmixer: {:.2} > {:.2}",
-        pos_final,
-        prev_pos
+        "Position should advance after removing upmixer: {pos_final:.2} > {prev_pos:.2}"
     );
     println!(
         "  Stereo restored: pos={:.2}s, hw_ch={}, OK",
@@ -528,7 +499,7 @@ fn test_upmixer_sequential_songs() {
     let device = require_test_device();
 
     println!("\n=== E2E Test: Sequential Songs with Upmixer ===");
-    println!("Device: {}", device);
+    println!("Device: {device}");
 
     let sample_rate = 48000u32;
     let upmixer = upmixer_plugin("5.1");
@@ -632,7 +603,7 @@ fn test_upmixer_dynamic_add_remove() {
     let device = require_test_device();
 
     println!("\n=== E2E Test: Dynamic Upmixer Add/Remove ===");
-    println!("Device: {}", device);
+    println!("Device: {device}");
 
     let sample_rate = 48000u32;
     let (wav_path, _tmp) = create_stereo_pink_noise_wav(10.0, sample_rate);
@@ -652,7 +623,7 @@ fn test_upmixer_dynamic_add_remove() {
     let state = manager.get_engine_state();
     assert_eq!(state.playback_state, PlaybackState::Playing);
     let pos_before = state.position;
-    println!("  Stereo playing: pos={:.2}s", pos_before);
+    println!("  Stereo playing: pos={pos_before:.2}s");
 
     // Dynamically add upmixer (simulates TUI plugin update)
     println!("  Adding upmixer 5.1...");
@@ -670,9 +641,7 @@ fn test_upmixer_dynamic_add_remove() {
     let pos_after_add = state.position;
     assert!(
         pos_after_add > pos_before,
-        "Position should advance after adding upmixer: {:.2} > {:.2}",
-        pos_after_add,
-        pos_before
+        "Position should advance after adding upmixer: {pos_after_add:.2} > {pos_before:.2}"
     );
     println!(
         "  After upmixer add: pos={:.2}s, ch={}",
@@ -693,9 +662,7 @@ fn test_upmixer_dynamic_add_remove() {
     let pos_after_remove = state.position;
     assert!(
         pos_after_remove > pos_after_add,
-        "Position should advance after removing upmixer: {:.2} > {:.2}",
-        pos_after_remove,
-        pos_after_add
+        "Position should advance after removing upmixer: {pos_after_remove:.2} > {pos_after_add:.2}"
     );
     println!(
         "  After upmixer remove: pos={:.2}s, ch={}",
@@ -721,7 +688,7 @@ fn test_stress_rapid_track_changes_with_natural_eos() {
     let sample_rate = 48000u32;
 
     println!("\n=== E2E Test: Stress Rapid Track Changes (Natural EOS) ===");
-    println!("Device: {}", device);
+    println!("Device: {device}");
 
     use sotf_audio::AudioEngineManager;
     use sotf_audio::manager::StreamingState;
@@ -837,8 +804,7 @@ fn test_stress_rapid_track_changes_with_natural_eos() {
     }
 
     println!(
-        "\n✓ Stress rapid track changes passed ({} tracks with natural EOS)\n",
-        num_tracks
+        "\n✓ Stress rapid track changes passed ({num_tracks} tracks with natural EOS)\n"
     );
 }
 
@@ -856,7 +822,7 @@ fn test_stress_rapid_skip_with_plugin_changes() {
     let sample_rate = 48000u32;
 
     println!("\n=== E2E Test: Stress Rapid Skip with Plugin Changes ===");
-    println!("Device: {}", device);
+    println!("Device: {device}");
 
     use sotf_audio::AudioEngineManager;
 
@@ -919,7 +885,6 @@ fn test_stress_rapid_skip_with_plugin_changes() {
     }
 
     println!(
-        "\n✓ Stress rapid skip with plugin changes passed ({} tracks)\n",
-        num_tracks
+        "\n✓ Stress rapid skip with plugin changes passed ({num_tracks} tracks)\n"
     );
 }

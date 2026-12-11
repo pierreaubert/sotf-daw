@@ -5,7 +5,7 @@ use sotf_audio::PluginConfig;
 use sotf_plugins::create_plugin;
 
 /// Recursively sort object keys so snapshots are stable regardless of
-/// serde_json's map backend (BTreeMap vs IndexMap/preserve_order).
+/// `serde_json`'s map backend (`BTreeMap` vs `IndexMap/preserve_order`).
 fn sort_json_keys(value: Value) -> Value {
     match value {
         Value::Object(map) => {

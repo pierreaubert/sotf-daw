@@ -18,11 +18,11 @@ use sotf_plugins::{
 
 pub(super) fn test_eq_zero_alloc() {
     let filters = vec![
-        Biquad::new(BiquadFilterType::Peak, 1000.0, SAMPLE_RATE as f64, 1.0, 3.0),
+        Biquad::new(BiquadFilterType::Peak, 1000.0, f64::from(SAMPLE_RATE), 1.0, 3.0),
         Biquad::new(
             BiquadFilterType::Highshelf,
             8000.0,
-            SAMPLE_RATE as f64,
+            f64::from(SAMPLE_RATE),
             0.707,
             2.0,
         ),
@@ -519,19 +519,19 @@ pub(super) fn benchmark_zero_allocation(c: &mut Criterion) {
     group.bench_function("crossover", |b| b.iter(test_crossover_zero_alloc));
     group.bench_function("matrix", |b| b.iter(test_matrix_zero_alloc));
     group.bench_function("channel_mute_solo", |b| {
-        b.iter(test_channel_mute_solo_zero_alloc)
+        b.iter(test_channel_mute_solo_zero_alloc);
     });
     group.bench_function("loudness_compensation", |b| {
-        b.iter(test_loudness_compensation_zero_alloc)
+        b.iter(test_loudness_compensation_zero_alloc);
     });
     group.bench_function("fletcher_munson", |b| {
-        b.iter(test_fletcher_munson_zero_alloc)
+        b.iter(test_fletcher_munson_zero_alloc);
     });
     group.bench_function("multiband_compressor", |b| {
-        b.iter(test_multiband_compressor_zero_alloc)
+        b.iter(test_multiband_compressor_zero_alloc);
     });
     group.bench_function("multiband_expander", |b| {
-        b.iter(test_multiband_expander_zero_alloc)
+        b.iter(test_multiband_expander_zero_alloc);
     });
     group.bench_function("ab_compare", |b| b.iter(test_ab_compare_zero_alloc));
     group.bench_function("band_split", |b| b.iter(test_band_split_zero_alloc));
@@ -540,15 +540,15 @@ pub(super) fn benchmark_zero_allocation(c: &mut Criterion) {
     group.bench_function("xtc", |b| b.iter(test_xtc_zero_alloc));
     group.bench_function("denoiser", |b| b.iter(test_denoiser_zero_alloc));
     group.bench_function("speech_denoiser", |b| {
-        b.iter(test_speech_denoiser_zero_alloc)
+        b.iter(test_speech_denoiser_zero_alloc);
     });
     group.bench_function("hiss_reducer", |b| b.iter(test_hiss_reducer_zero_alloc));
     group.bench_function("declick", |b| b.iter(test_declick_zero_alloc));
     group.bench_function("spectrum_analyzer", |b| {
-        b.iter(test_spectrum_analyzer_zero_alloc)
+        b.iter(test_spectrum_analyzer_zero_alloc);
     });
     group.bench_function("loudness_monitor", |b| {
-        b.iter(test_loudness_monitor_zero_alloc)
+        b.iter(test_loudness_monitor_zero_alloc);
     });
     group.bench_function("auto_gain", |b| b.iter(test_auto_gain_zero_alloc));
     group.bench_function("aec", |b| b.iter(test_aec_zero_alloc));

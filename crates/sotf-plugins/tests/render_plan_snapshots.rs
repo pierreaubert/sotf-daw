@@ -3,7 +3,7 @@
 //! Tests layout decisions for all plugins across 10 device profiles.
 //! Any layout regression at any screen size produces a JSON diff.
 //!
-//! Run: cargo test -p sotf-plugins --test render_plan_snapshots
+//! Run: cargo test -p sotf-plugins --test `render_plan_snapshots`
 //! Review: cargo insta review
 
 use sotf_host::render_plan::build_render_plan;
@@ -70,7 +70,7 @@ mod expander {
 
     #[test]
     fn all_profiles() {
-        let values: Vec<_> = PARAMS.iter().map(|param| param.default_f64()).collect();
+        let values: Vec<_> = PARAMS.iter().map(sotf_host::param_specs::ParamSpec::default_f64).collect();
         for &(profile_name, width) in DEVICE_PROFILES {
             let plan = build_render_plan_from_layout_with_values(
                 "expander",
@@ -95,7 +95,7 @@ mod fletcher_munson {
 
     #[test]
     fn all_profiles() {
-        let mut values: Vec<_> = PARAMS.iter().map(|param| param.default_f64()).collect();
+        let mut values: Vec<_> = PARAMS.iter().map(sotf_host::param_specs::ParamSpec::default_f64).collect();
         let mode_index = PARAMS
             .iter()
             .position(|param| param.engine_key == "mode")
@@ -140,7 +140,7 @@ fn upmixer_controls_follow_the_selected_input_layout() {
     use sotf_host::render_plan::build_render_plan_from_layout_with_values;
     use sotf_plugin_upmixer::params::{LAYOUT, PARAMS};
 
-    let mut values: Vec<_> = PARAMS.iter().map(|param| param.default_f64()).collect();
+    let mut values: Vec<_> = PARAMS.iter().map(sotf_host::param_specs::ParamSpec::default_f64).collect();
     let input = PARAMS
         .iter()
         .position(|param| param.engine_key == "input_format")

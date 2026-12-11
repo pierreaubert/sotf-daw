@@ -1,4 +1,4 @@
-//! Public causal AutoGain regressions with an inactive final output cap.
+//! Public causal `AutoGain` regressions with an inactive final output cap.
 // Rust guideline compliant 2026-02-21
 use sotf_host::{Plugin, ProcessContext};
 use sotf_plugin_upmixer::{UpmixerPlugin, UpmixerPluginParams};

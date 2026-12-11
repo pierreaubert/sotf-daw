@@ -16,7 +16,7 @@ fn probe_loopback_available(
     in_device: &cpal::Device,
     in_config: &cpal::SupportedStreamConfig,
 ) -> bool {
-    let sample_rate = out_config.sample_rate() as f64;
+    let sample_rate = f64::from(out_config.sample_rate());
     let channels = out_config.channels() as usize;
     let probe_duration = Duration::from_millis(200);
     let probe_samples = (sample_rate * probe_duration.as_secs_f64()) as usize;
@@ -36,7 +36,7 @@ fn probe_loopback_available(
         move |data: &[f32], _: &_| {
             captured.lock().unwrap().extend_from_slice(data);
         },
-        |err| eprintln!("Probe capture error: {}", err),
+        |err| eprintln!("Probe capture error: {err}"),
         None,
     ) {
         Ok(s) => s,
@@ -67,7 +67,7 @@ fn probe_loopback_available(
                 }
             }
         },
-        |err| eprintln!("Probe playback error: {}", err),
+        |err| eprintln!("Probe playback error: {err}"),
         None,
     ) {
         Ok(s) => s,
@@ -85,7 +85,7 @@ fn probe_loopback_available(
 
     // Check if we captured non-silent audio
     let buf = capture_clone.lock().unwrap();
-    let ch0: Vec<f32> = buf.iter().step_by(in_channels).cloned().collect();
+    let ch0: Vec<f32> = buf.iter().step_by(in_channels).copied().collect();
     let peak = ch0.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
     println!(
         "Loopback probe: captured {} samples, peak amplitude = {:.6}",
@@ -132,8 +132,8 @@ fn run_eq_sweep_loopback_verification_once() {
     println!("Loopback probe passed — audio routing is functional.");
 
     // Ensure we use the device's native sample rate to avoid resampling artifacts in the loopback
-    let sample_rate = out_config.sample_rate() as f64;
-    println!("Testing at sample rate: {} Hz", sample_rate);
+    let sample_rate = f64::from(out_config.sample_rate());
+    println!("Testing at sample rate: {sample_rate} Hz");
 
     // 2. Configure EQ Parameters (Test Case: +6dB Peak at 1kHz)
     let eq_freq = 1000.0;
@@ -172,7 +172,7 @@ fn run_eq_sweep_loopback_verification_once() {
         .iter()
         .map(|&s| {
             // Quantize to i16 like the WAV file, then back to f32
-            let quantized = ((s * wav_scale * i16::MAX as f64) as i16) as f64 / i16::MAX as f64;
+            let quantized = f64::from((s * wav_scale * f64::from(i16::MAX)) as i16) / f64::from(i16::MAX);
             reference_filter.process(quantized) as f32
         })
         .collect();
@@ -203,12 +203,12 @@ fn run_eq_sweep_loopback_verification_once() {
     let engine = match AudioEngine::new(config) {
         Ok(e) => e,
         Err(e) => {
-            common::loopback_unavailable(format_args!("Failed to create AudioEngine: {}.", e));
+            common::loopback_unavailable(format_args!("Failed to create AudioEngine: {e}."));
             return;
         }
     };
     if let Err(e) = engine.update_plugin_chain(&plugins) {
-        common::loopback_unavailable(format_args!("Failed to apply EQ plugin chain: {}.", e));
+        common::loopback_unavailable(format_args!("Failed to apply EQ plugin chain: {e}."));
         return;
     }
 
@@ -227,7 +227,7 @@ fn run_eq_sweep_loopback_verification_once() {
     // If we write full scale i16, we might clip +6dB EQ.
     // So we apply 0.5 scaling here (effectively -6dB headroom).
     for &sample in &source_signal {
-        let amp = (sample * i16::MAX as f64 * 0.5) as i16;
+        let amp = (sample * f64::from(i16::MAX) * 0.5) as i16;
         writer.write_sample(amp).unwrap(); // L
         writer.write_sample(amp).unwrap(); // R
     }
@@ -246,7 +246,7 @@ fn run_eq_sweep_loopback_verification_once() {
                 buffer.extend_from_slice(data);
             },
             move |err| {
-                eprintln!("Capture error: {}", err);
+                eprintln!("Capture error: {err}");
             },
             None,
         )
@@ -257,7 +257,7 @@ fn run_eq_sweep_loopback_verification_once() {
     // 8. Start Playback
     println!("Starting playback...");
     if let Err(e) = engine.play(temp_file.path().to_path_buf()) {
-        common::loopback_unavailable(format_args!("Playback failed: {}.", e));
+        common::loopback_unavailable(format_args!("Playback failed: {e}."));
         return;
     }
 
@@ -279,7 +279,7 @@ fn run_eq_sweep_loopback_verification_once() {
     }
 
     // De-interleave channel 0 (Left)
-    let captured_ch0: Vec<f32> = raw_capture.iter().step_by(channels).cloned().collect();
+    let captured_ch0: Vec<f32> = raw_capture.iter().step_by(channels).copied().collect();
 
     // 10. Align Signals using normalized cross-correlation
     // Find the offset in captured where the expected signal starts.
@@ -293,13 +293,11 @@ fn run_eq_sweep_loopback_verification_once() {
     );
 
     let search_window = (sample_rate * 2.0) as usize; // 2 seconds
-    if captured_ch0.len() < search_window {
-        panic!(
-            "Captured too short ({} samples), expected > {}",
-            captured_ch0.len(),
-            search_window
-        );
-    }
+    assert!(captured_ch0.len() >= search_window, 
+        "Captured too short ({} samples), expected > {}",
+        captured_ch0.len(),
+        search_window
+    );
 
     // Use a snippet from ~40% into the sweep where frequency is distinctive
     let ref_start = expected_signal.len() * 2 / 5;
@@ -307,7 +305,7 @@ fn run_eq_sweep_loopback_verification_once() {
     let ref_snippet = &expected_signal[ref_start..ref_start + ref_snippet_len];
 
     // Pre-compute reference energy for normalization
-    let ref_energy: f64 = ref_snippet.iter().map(|&s| (s as f64).powi(2)).sum();
+    let ref_energy: f64 = ref_snippet.iter().map(|&s| f64::from(s).powi(2)).sum();
 
     let mut best_offset = 0usize;
     let mut max_ncc = -1.0f64;
@@ -317,8 +315,8 @@ fn run_eq_sweep_loopback_verification_once() {
         let mut dot = 0.0f64;
         let mut cap_energy = 0.0f64;
         for j in (0..ref_snippet_len).step_by(2) {
-            let c = captured_ch0[offset + j] as f64;
-            let r = ref_snippet[j] as f64;
+            let c = f64::from(captured_ch0[offset + j]);
+            let r = f64::from(ref_snippet[j]);
             dot += c * r;
             cap_energy += c * c;
         }
@@ -332,8 +330,7 @@ fn run_eq_sweep_loopback_verification_once() {
 
     // best_offset in captured aligns with ref_start in expected
     println!(
-        "Alignment: captured[{}] ~ expected[{}], NCC={:.4}",
-        best_offset, ref_start, max_ncc
+        "Alignment: captured[{best_offset}] ~ expected[{ref_start}], NCC={max_ncc:.4}"
     );
 
     // Compute latency: how many samples before the start of expected in captured
@@ -352,15 +349,14 @@ fn run_eq_sweep_loopback_verification_once() {
     let mut dot_re = 0.0f64;
     let mut dot_ee = 0.0f64;
     for i in 0..align_len {
-        let rec = captured_ch0[best_offset + i] as f64;
-        let exp = expected_signal[ref_start + i] as f64;
+        let rec = f64::from(captured_ch0[best_offset + i]);
+        let exp = f64::from(expected_signal[ref_start + i]);
         dot_re += rec * exp;
         dot_ee += exp * exp;
     }
     let gain_ratio = if dot_ee > 0.0 { dot_re / dot_ee } else { 1.0 };
     println!(
-        "Estimated gain ratio (captured/expected): {:.6}",
-        gain_ratio
+        "Estimated gain ratio (captured/expected): {gain_ratio:.6}"
     );
 
     // 12. Compare aligned signals using measured gain
@@ -369,8 +365,8 @@ fn run_eq_sweep_loopback_verification_once() {
     let mut signal_energy = 0.0f64;
 
     for i in 0..comparison_len {
-        let rec = captured_ch0[best_offset + i] as f64;
-        let expected = expected_signal[ref_start + i] as f64 * gain_ratio;
+        let rec = f64::from(captured_ch0[best_offset + i]);
+        let expected = f64::from(expected_signal[ref_start + i]) * gain_ratio;
 
         let diff = rec - expected;
         error_sum += diff * diff;
@@ -384,7 +380,7 @@ fn run_eq_sweep_loopback_verification_once() {
         1.0
     };
 
-    println!("MSE: {:.8}, NMSE: {:.8}", mse, nmse);
+    println!("MSE: {mse:.8}, NMSE: {nmse:.8}");
 
     // 13. Assertions
     // Ensure signal was actually recorded (energy > silence)
@@ -393,8 +389,7 @@ fn run_eq_sweep_loopback_verification_once() {
     // Gain ratio sanity: should be positive and within a reasonable range
     assert!(
         gain_ratio > 0.01 && gain_ratio < 10.0,
-        "Unexpected gain ratio: {:.6} — signal chain may be broken",
-        gain_ratio
+        "Unexpected gain ratio: {gain_ratio:.6} — signal chain may be broken"
     );
 
     // Check error metric
@@ -402,8 +397,7 @@ fn run_eq_sweep_loopback_verification_once() {
     // potential minor resampling, and virtual-device latency jitter
     assert!(
         nmse < 0.05,
-        "EQ Verification Failed! Signal mismatch too high (NMSE: {:.6})",
-        nmse
+        "EQ Verification Failed! Signal mismatch too high (NMSE: {nmse:.6})"
     );
 
     println!("Test PASSED: EQ Output matches Reference Model.");

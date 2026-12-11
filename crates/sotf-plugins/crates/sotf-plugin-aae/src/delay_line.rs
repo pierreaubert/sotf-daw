@@ -24,6 +24,7 @@ impl DelayLine {
     ///   simultaneously; without the extra slot the interpolation would clamp early.
     ///
     /// Callers can pass the exact maximum delay they need — no over-allocation required.
+    #[must_use]
     pub fn new(max_delay_samples: usize) -> Self {
         let length = max_delay_samples + 2;
         Self {
@@ -45,6 +46,7 @@ impl DelayLine {
 
     /// Read at integer delay (no interpolation). `delay` is in samples.
     #[inline]
+    #[must_use]
     pub fn read(&self, delay: usize) -> f32 {
         let delay = delay.min(self.max_delay_samples());
         let pos = if self.write_pos > delay {
@@ -57,6 +59,7 @@ impl DelayLine {
 
     /// Maximum delay that can be read while still allowing interpolation to read `delay + 1`.
     #[inline]
+    #[must_use]
     pub fn max_delay_samples(&self) -> usize {
         self.length.saturating_sub(2)
     }
@@ -96,6 +99,7 @@ impl DelayLine {
     /// Read at fractional delay using linear interpolation.
     /// Simpler but introduces low-pass filtering at high frequencies.
     #[inline]
+    #[must_use]
     pub fn read_linear(&self, delay_samples: f32) -> f32 {
         let delay_samples = delay_samples.clamp(0.0, self.max_delay_samples() as f32);
         let int_delay = delay_samples as usize;

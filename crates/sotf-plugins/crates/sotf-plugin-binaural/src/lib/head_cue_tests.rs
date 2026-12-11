@@ -175,9 +175,7 @@ impl Drop for Fixture {
 }
 
 pub(super) fn sofa(rate: u32, measurements: usize, strength: f64) -> Fixture {
-    let base = std::env::var_os("SOTF_AUDIT_TMP")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
+    let base = std::env::var_os("SOTF_AUDIT_TMP").map_or_else(std::env::temp_dir, PathBuf::from);
     std::fs::create_dir_all(&base).unwrap();
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -265,8 +263,7 @@ fn prepared_cues(p: &BinauralDecoderPlugin, yaw: f32, strength: f64, measurement
         let actual = f64::from(state.hrtf_filters_freq[0][ear * p.config.freq_size].re);
         assert!(
             (actual - expected_gain).abs() < 2e-5,
-            "prepared pose {yaw}, ear {ear}: {actual} != {}",
-            expected_gain
+            "prepared pose {yaw}, ear {ear}: {actual} != {expected_gain}"
         );
         for bin in [1, 7, 37, p.config.fft_size / 2] {
             let phase =

@@ -46,7 +46,7 @@ fn mvdr_recovers_interference_rejection_after_finite_overload_without_reset() {
     let burst: Vec<_> = (0..8192)
         .flat_map(|_| {
             seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-            let value = ((seed >> 8) as f64 / (1_u32 << 24) as f64 * 2.0 - 1.0) as f32 * 1e20;
+            let value = (f64::from(seed >> 8) / f64::from(1_u32 << 24) * 2.0 - 1.0) as f32 * 1e20;
             [value, -value]
         })
         .collect();
@@ -65,7 +65,7 @@ fn mvdr_recovers_interference_rejection_after_finite_overload_without_reset() {
     // Allow 2304 hops, then require the same strict ordinary reference result.
     let signal: Vec<_> = (0..2304 * 256)
         .flat_map(|n| {
-            let value = (std::f64::consts::TAU * 1500.0 * n as f64 / 48_000.0).sin() as f32 * 0.5;
+            let value = (std::f64::consts::TAU * 1500.0 * f64::from(n) / 48_000.0).sin() as f32 * 0.5;
             [value, 0.0]
         })
         .collect();

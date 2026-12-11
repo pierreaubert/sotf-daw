@@ -5,13 +5,13 @@
 //! `sotf_nih_plugin!`, a latency-capturing init context, planar callbacks,
 //! and direct inner-plugin inspection (`latency_samples`, `get_parameter`,
 //! bridge `save_state`). Structural Declick edits (mode, bands,
-//! crossover_hz, repair_width) take effect on reactivation. Until then
+//! `crossover_hz`, `repair_width`) take effect on reactivation. Until then
 //! the prepared DSP keeps processing. Live edits (enabled, sensitivity,
-//! link_channels, frequency_skew, audition_residual) apply immediately.
+//! `link_channels`, `frequency_skew`, `audition_residual`) apply immediately.
 //! Audio oracles reuse the frozen declick contract (5%-of-amplitude repair
 //! error, 0.05 damage, recall/precision at least 0.95, 1e-5 regrouping).
 //! Expected latency is derived from the known typed controls (8 +
-//! repair_width), never trusted from the instance under test.
+//! `repair_width`), never trusted from the instance under test.
 
 // Rust guideline compliant 2026-02-21
 use nih_plug::prelude::*;
@@ -26,7 +26,7 @@ const RATE_48K: u32 = 48_000;
 const FRAMES: usize = 1024;
 /// Widened repair span used by the non-default legs.
 const WIDTH: usize = 3;
-/// Owned-path latency derived from the known width (8 + repair_width).
+/// Owned-path latency derived from the known width (8 + `repair_width`).
 const LATENCY: usize = 8 + WIDTH;
 /// Legacy neutral-path latency (zero width, random mode, fullband).
 const LEGACY_LATENCY: usize = 8;
@@ -42,7 +42,7 @@ impl InitContext<DeclickConsumerWrapper> for Context {
     fn plugin_api(&self) -> PluginApi {
         PluginApi::Clap
     }
-    fn execute(&self, _: ()) {}
+    fn execute(&self, (): ()) {}
     fn set_latency_samples(&self, samples: u32) {
         self.0.set(samples);
     }
@@ -52,7 +52,7 @@ impl InitContext<DeclickConsumerWrapper> for Context {
 /// NIH params for Declick with raw-value overrides.
 ///
 /// Pins the structural/live split straight from the bridge metadata:
-/// mode, bands, crossover_hz, and repair_width are structural; the other
+/// mode, bands, `crossover_hz`, and `repair_width` are structural; the other
 /// five controls are realtime.
 fn restored(overrides: &[(&str, f64)]) -> Arc<crate::params::DynamicParams> {
     let bridge =
@@ -135,7 +135,7 @@ fn callback(wrapper: &mut DeclickConsumerWrapper, input: &[f32]) -> (ProcessStat
     // outlive the buffer and its processing call; no pointer escapes this scope.
     unsafe {
         buffer.set_slices(frames, |slices| {
-            slices.extend(planar.iter_mut().map(Vec::as_mut_slice))
+            slices.extend(planar.iter_mut().map(Vec::as_mut_slice));
         });
     }
     let status = wrapper.process_with_transport(
@@ -168,7 +168,7 @@ fn render(wrapper: &mut DeclickConsumerWrapper, input: &[f32]) -> Vec<f32> {
 /// Render through EOF: chunked process plus a zero-feed tail. The DSP drain
 /// feeds zeros through the same process path, so a latency-length zero feed
 /// through the wrapper carries the identical tail (NIH has no drain call).
-/// Produced count is exact by protocol, not assumed from capacity: nih_plug
+/// Produced count is exact by protocol, not assumed from capacity: `nih_plug`
 /// buffers always produce exactly their frame count.
 fn render_eof(wrapper: &mut DeclickConsumerWrapper, input: &[f32], latency: usize) -> Vec<f32> {
     let mut output = render(wrapper, input);
@@ -416,7 +416,7 @@ fn declick_nih_live_edits_apply_without_reactivation() {
     // Live sensitivity edit syncs immediately: no error, inner updated,
     // audio keeps flowing.
     let mut live = overrides.clone();
-    for (id, value) in live.iter_mut() {
+    for (id, value) in &mut live {
         if *id == "sensitivity" {
             *value = 10.0;
         }
@@ -440,7 +440,7 @@ fn declick_nih_live_edits_apply_without_reactivation() {
     let (mut reference, _) = make(RATE_48K, &overrides);
     assert_eq!(render(&mut wrapper, warm), render(&mut reference, warm));
     let mut bypassed = overrides.clone();
-    for (id, value) in bypassed.iter_mut() {
+    for (id, value) in &mut bypassed {
         if *id == "enabled" {
             *value = 0.0;
         }
@@ -468,7 +468,7 @@ fn declick_nih_repair_width_changes_audio_only_after_reactivation() {
     let warm = &corrupted[..600 * 2];
     assert_eq!(render(&mut wrapper, warm), render(&mut reference, warm));
     let mut widened = overrides.clone();
-    for (id, value) in widened.iter_mut() {
+    for (id, value) in &mut widened {
         if *id == "repair_width" {
             *value = 0.0;
         }

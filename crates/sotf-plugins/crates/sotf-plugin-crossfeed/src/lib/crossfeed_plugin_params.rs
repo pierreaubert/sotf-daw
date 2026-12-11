@@ -25,7 +25,7 @@ where
     D: Deserializer<'de>,
 {
     struct Visitor;
-    impl<'de> serde::de::Visitor<'de> for Visitor {
+    impl serde::de::Visitor<'_> for Visitor {
         type Value = CrossfeedMode;
         fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
             f.write_str("crossfeed mode index (0-4) or label")
@@ -90,7 +90,7 @@ where
     D: Deserializer<'de>,
 {
     struct Visitor;
-    impl<'de> serde::de::Visitor<'de> for Visitor {
+    impl serde::de::Visitor<'_> for Visitor {
         type Value = CrossfeedPreset;
         fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
             f.write_str("crossfeed preset index (0-5) or label")
@@ -205,7 +205,7 @@ pub struct CrossfeedPluginParams {
 
     /// Head yaw angle in degrees (-90 to +90, 0 = centered).
     /// Dynamically adjusts ITD based on head rotation.
-    /// ITD = head_radius * sin(yaw) / speed_of_sound * 1000 ms.
+    /// ITD = `head_radius` * sin(yaw) / `speed_of_sound` * 1000 ms.
     #[serde(default)]
     pub head_yaw_deg: f32,
 
@@ -251,6 +251,7 @@ fn default_max_block_frames() -> usize {
 }
 
 impl CrossfeedPluginParams {
+    #[must_use]
     pub fn from_preset(preset: CrossfeedPreset) -> Self {
         let mut params = match preset {
             CrossfeedPreset::Off => Self {

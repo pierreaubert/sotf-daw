@@ -74,6 +74,7 @@ fn band_params(plugin: &AnalogEqPlugin) -> [(f64, f64, f64); 4] {
 }
 
 impl AnalogEqPlugin {
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         let channels = channels.max(1);
         let params = AnalogEqPluginParams::default();
@@ -172,7 +173,15 @@ impl AnalogEqPlugin {
     fn rebuild_filters(&mut self, sample_rate: f64) {
         let sr = sample_rate.max(1.0);
         let bands = band_params(self);
-        if self.filters.len() != self.channels {
+        if self.filters.len() == self.channels {
+            for channel in &mut self.filters {
+                for (filter, (i, (freq, gain, q))) in
+                    channel.iter_mut().zip(bands.iter().enumerate())
+                {
+                    filter.update_params(BAND_TYPES[i], *freq, sr, *q, *gain);
+                }
+            }
+        } else {
             self.filters = (0..self.channels)
                 .map(|_| {
                     bands
@@ -184,14 +193,6 @@ impl AnalogEqPlugin {
                         .collect()
                 })
                 .collect();
-        } else {
-            for channel in &mut self.filters {
-                for (filter, (i, (freq, gain, q))) in
-                    channel.iter_mut().zip(bands.iter().enumerate())
-                {
-                    filter.update_params(BAND_TYPES[i], *freq, sr, *q, *gain);
-                }
-            }
         }
     }
 
@@ -245,31 +246,31 @@ impl AnalogEqPlugin {
             .with_group("Analog")
             .with_importance(Critical)
             .with_update_mode(UpdateMode::Structural),
-            f("analog_drive", "Analog Drive", self.drive_db as f64, Useful),
-            f("analog_color", "Analog Color", self.color as f64, Critical),
+            f("analog_drive", "Analog Drive", f64::from(self.drive_db), Useful),
+            f("analog_color", "Analog Color", f64::from(self.color), Critical),
             f(
                 "analog_character",
                 "Analog Character",
-                self.character as f64,
+                f64::from(self.character),
                 Useful,
             ),
-            f("analog_trim", "Analog Trim", self.trim_db as f64, Useful),
+            f("analog_trim", "Analog Trim", f64::from(self.trim_db), Useful),
         ];
     }
 
     fn apply_float(&mut self, id: &ParameterId, value: f32) -> PluginResult<()> {
         let key = id.as_str();
         match key {
-            "low_freq" => self.low_freq = value as f64,
-            "low_gain" => self.low_gain = value as f64,
-            "mid1_freq" => self.mid1_freq = value as f64,
-            "mid1_gain" => self.mid1_gain = value as f64,
-            "mid1_q" => self.mid1_q = value as f64,
-            "mid2_freq" => self.mid2_freq = value as f64,
-            "mid2_gain" => self.mid2_gain = value as f64,
-            "mid2_q" => self.mid2_q = value as f64,
-            "high_freq" => self.high_freq = value as f64,
-            "high_gain" => self.high_gain = value as f64,
+            "low_freq" => self.low_freq = f64::from(value),
+            "low_gain" => self.low_gain = f64::from(value),
+            "mid1_freq" => self.mid1_freq = f64::from(value),
+            "mid1_gain" => self.mid1_gain = f64::from(value),
+            "mid1_q" => self.mid1_q = f64::from(value),
+            "mid2_freq" => self.mid2_freq = f64::from(value),
+            "mid2_gain" => self.mid2_gain = f64::from(value),
+            "mid2_q" => self.mid2_q = f64::from(value),
+            "high_freq" => self.high_freq = f64::from(value),
+            "high_gain" => self.high_gain = f64::from(value),
             "analog_drive" => {
                 self.drive_db = value;
                 self.stage.set_drive_db(value)?;
@@ -426,10 +427,10 @@ impl ParametricInPlacePlugin for AnalogEqPlugin {
             ("mid2_q", self.mid2_q),
             ("high_freq", self.high_freq),
             ("high_gain", self.high_gain),
-            ("analog_drive", self.drive_db as f64),
-            ("analog_color", self.color as f64),
-            ("analog_character", self.character as f64),
-            ("analog_trim", self.trim_db as f64),
+            ("analog_drive", f64::from(self.drive_db)),
+            ("analog_color", f64::from(self.color)),
+            ("analog_character", f64::from(self.character)),
+            ("analog_trim", f64::from(self.trim_db)),
         ];
         for (key, value) in floats {
             values.insert(ParameterId::from(key), ParameterValue::Float(value as f32));
@@ -531,7 +532,7 @@ impl ParametricInPlacePlugin for AnalogEqPlugin {
         for frame in 0..frames {
             for (ch, channel) in self.filters.iter_mut().enumerate() {
                 let idx = frame * channels + ch;
-                let mut sample = buffer[idx] as f64;
+                let mut sample = f64::from(buffer[idx]);
                 for filter in channel.iter_mut() {
                     sample = filter.process(sample);
                 }

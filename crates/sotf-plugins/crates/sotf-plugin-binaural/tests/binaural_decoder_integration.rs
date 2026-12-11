@@ -81,7 +81,7 @@ fn test_binaural_with_minimal_sofa() {
     let rms_left = rms_left.sqrt();
     let rms_right = rms_right.sqrt();
 
-    println!("RMS Left: {:.6}, RMS Right: {:.6}", rms_left, rms_right);
+    println!("RMS Left: {rms_left:.6}, RMS Right: {rms_right:.6}");
 
     // Output should be non-trivial
     assert!(rms_left > 0.001, "Left channel has no output");
@@ -181,8 +181,7 @@ fn test_binaural_lfe_handling() {
     let ratio = rms_left / rms_right;
     assert!(
         (0.9..=1.1).contains(&ratio),
-        "LFE not mixed equally: L/R ratio = {}",
-        ratio
+        "LFE not mixed equally: L/R ratio = {ratio}"
     );
 
     fs::remove_file(sofa_path).ok();
@@ -337,7 +336,7 @@ fn test_binaural_continuous_processing() {
         // Verify output after initial latency (latency=512, block=256, so skip first 2 blocks)
         if block > 2 {
             let has_output = output.iter().any(|&x| x.abs() > 1e-6);
-            assert!(has_output, "Block {} produced no output", block);
+            assert!(has_output, "Block {block} produced no output");
         }
     }
 

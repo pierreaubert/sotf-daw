@@ -46,7 +46,7 @@ fn busy_worker_coalesces_queued_poses_and_keeps_completed_motion_progress() {
             started.send(pose).unwrap();
             resume.recv().unwrap();
             Ok(filters(pose.angles.0))
-        })
+        });
     });
     publish(&requests, &tx, 1.0);
     let first = ready.recv_timeout(Duration::from_secs(2)).unwrap();
@@ -94,7 +94,7 @@ fn reset_and_shutdown_cancel_in_flight_resource_epochs() {
                 started.send(pose).unwrap();
                 resume.recv().unwrap();
                 Ok(filters(pose.angles.0))
-            })
+            });
         });
         publish(&requests, &tx, 1.0);
         ready.recv_timeout(Duration::from_secs(2)).unwrap();

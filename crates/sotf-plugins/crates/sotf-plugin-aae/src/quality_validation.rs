@@ -230,6 +230,7 @@ pub fn validate_manifest(
     }
 }
 
+#[must_use]
 pub fn evaluate(
     manifest: &ValidationManifest,
     run: Option<&ValidationRun>,
@@ -347,14 +348,14 @@ pub fn evaluate(
     }
 }
 
+#[must_use]
 pub fn manifest_digest(manifest: &ValidationManifest) -> String {
     let bytes = serde_json::to_vec(manifest).expect("validation manifest is serializable");
     let digest = Sha256::digest(bytes);
     digest
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect::<Vec<_>>()
-        .join("")
+        .collect::<String>()
 }
 
 pub fn sha256_file(path: &Path) -> Result<String, String> {
@@ -375,8 +376,7 @@ pub fn sha256_file(path: &Path) -> Result<String, String> {
         .finalize()
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect::<Vec<_>>()
-        .join(""))
+        .collect::<String>())
 }
 
 fn is_sha256(value: &str) -> bool {

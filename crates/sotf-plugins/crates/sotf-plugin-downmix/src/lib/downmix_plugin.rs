@@ -36,7 +36,7 @@ pub struct DownmixPlugin {
     pub(super) analysis_window: Vec<f32>,
     pub(super) output_scale: f32,
 
-    /// Flat input buffer: [channel * FFT_SIZE + sample]
+    /// Flat input buffer: [channel * `FFT_SIZE` + sample]
     pub(super) input_buffer: Vec<f32>,
     pub(super) input_fill: usize,
 
@@ -53,7 +53,7 @@ pub struct DownmixPlugin {
     input_phase: usize,
     drain_remaining: Option<usize>,
 
-    /// Flat FFT output: [channel * num_bins + bin]
+    /// Flat FFT output: [channel * `num_bins` + bin]
     pub(super) fft_output: Vec<Complex<f32>>,
     pub(super) out_freq_l: Vec<Complex<f32>>,
     pub(super) out_freq_r: Vec<Complex<f32>>,
@@ -80,6 +80,7 @@ pub struct DownmixPlugin {
 impl DownmixPlugin {
     const MAX_INPUT_CHANNELS: usize = 32;
 
+    #[must_use]
     pub fn new(input_channels: usize) -> Self {
         Self::try_new(input_channels).expect("invalid Downmix channel count")
     }
@@ -166,16 +167,16 @@ impl DownmixPlugin {
     }
 
     /// Get the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
+    /// Order must match `params::PARAMS` exactly.
     pub(super) fn param_value(&self, index: usize) -> Option<f64> {
         match index {
-            0 => Some(self.center_gain_db as f64),
-            1 => Some(self.surround_gain_db as f64),
-            2 => Some(self.height_gain_db as f64),
-            3 => Some(self.lfe_gain_db as f64),
+            0 => Some(f64::from(self.center_gain_db)),
+            1 => Some(f64::from(self.surround_gain_db)),
+            2 => Some(f64::from(self.height_gain_db)),
+            3 => Some(f64::from(self.lfe_gain_db)),
             4 => Some(if self.phase_coherence { 1.0 } else { 0.0 }),
-            5 => Some(self.phase_blend_low_hz as f64),
-            6 => Some(self.phase_blend_high_hz as f64),
+            5 => Some(f64::from(self.phase_blend_low_hz)),
+            6 => Some(f64::from(self.phase_blend_high_hz)),
             7 => Some(if self.itu_mode { 1.0 } else { 0.0 }),
             8 => Some(if self.matrix_ltrt { 1.0 } else { 0.0 }),
             _ => None,
@@ -183,7 +184,7 @@ impl DownmixPlugin {
     }
 
     /// Set the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
+    /// Order must match `params::PARAMS` exactly.
     pub(super) fn set_param_value(&mut self, index: usize, value: f64) {
         match index {
             0 => self.center_gain_db = DM[0].clamp_f64(value) as f32,
@@ -203,6 +204,7 @@ impl DownmixPlugin {
         self.cached_parameters = param_bridge::build_parameters(DM, |i| self.param_value(i));
     }
 
+    #[must_use]
     pub fn from_params(params: DownmixPluginParams) -> Self {
         Self::try_from_params(params).expect("invalid Downmix parameters")
     }
@@ -313,8 +315,8 @@ impl DownmixPlugin {
     }
 
     /// Compute ITU-R BS.775 standard coefficients for 5.1 → stereo downmix.
-    /// L_out = L + 0.707*C + 0.707*Ls
-    /// R_out = R + 0.707*C + 0.707*Rs
+    /// `L_out` = L + 0.707*C + 0.707*Ls
+    /// `R_out` = R + 0.707*C + 0.707*Rs
     /// LFE is discarded (standard practice for ITU-R BS.775).
     ///
     /// For non-5.1 layouts, the ITU mode extends the same principle:
@@ -541,7 +543,7 @@ impl DownmixPlugin {
     #[cfg(test)]
     pub(super) fn count_surround_channels(&self) -> usize {
         self.speaker_config
-            .map(|config| {
+            .map_or(0, |config| {
                 config
                     .speakers
                     .iter()
@@ -552,7 +554,6 @@ impl DownmixPlugin {
                     })
                     .count()
             })
-            .unwrap_or(0)
     }
 
     /// Check if a speaker channel index is a surround channel (side/rear, |azimuth| >= 80°).
@@ -576,8 +577,7 @@ impl DownmixPlugin {
     pub(super) fn is_center_channel(&self, ch: usize) -> bool {
         self.speaker_config
             .and_then(|cfg| cfg.speakers.iter().find(|s| s.channel == ch))
-            .map(|s| !s.is_lfe && s.azimuth.abs() < 1.0 && s.elevation.abs() <= 10.0)
-            .unwrap_or(false)
+            .is_some_and(|s| !s.is_lfe && s.azimuth.abs() < 1.0 && s.elevation.abs() <= 10.0)
     }
 
     pub(super) fn process_simple(&mut self, input: &[f32], output: &mut [f32], num_frames: usize) {
@@ -589,7 +589,7 @@ impl DownmixPlugin {
                 // O(1) lookup: no linear scan over lfe_channels.
                 if self.lfe_is_channel.get(ch).copied().unwrap_or(false) && ch < self.lfe_lpf.len()
                 {
-                    let mut val = s as f64;
+                    let mut val = f64::from(s);
                     val = self.lfe_lpf[ch][0].process(val);
                     val = self.lfe_lpf[ch][1].process(val);
                     s = val as f32;
@@ -612,7 +612,7 @@ impl DownmixPlugin {
                 let mut sample = input.map_or(0.0, |samples| samples[frame * self.input_ch + ch]);
                 if self.lfe_is_channel.get(ch).copied().unwrap_or(false) && ch < self.lfe_lpf.len()
                 {
-                    let mut value = sample as f64;
+                    let mut value = f64::from(sample);
                     value = self.lfe_lpf[ch][0].process(value);
                     value = self.lfe_lpf[ch][1].process(value);
                     sample = value as f32;
@@ -899,7 +899,7 @@ impl Plugin for DownmixPlugin {
         let old_ltrt = self.matrix_ltrt;
         param_bridge::set_parameter(DM, &id, &value, |i, v| {
             changed_index = Some(i);
-            self.set_param_value(i, v)
+            self.set_param_value(i, v);
         })?;
         let index = changed_index.expect("validated Downmix parameter must have an index");
         if matches!(index, 4 | 8)
@@ -909,8 +909,7 @@ impl Plugin for DownmixPlugin {
             self.phase_coherence = old_phase;
             self.matrix_ltrt = old_ltrt;
             return Err(format!(
-                "Downmix structural parameter '{}' requires plugin reconstruction",
-                id
+                "Downmix structural parameter '{id}' requires plugin reconstruction"
             ));
         }
         // Equal blend bounds and combined structural modes are accepted
@@ -993,10 +992,10 @@ impl Plugin for DownmixPlugin {
         if self.drain_remaining.is_some() {
             return Err("Downmix input after drain requires reset".into());
         }
-        if !self.uses_spectral_path() {
-            self.process_simple(input, output, num_frames);
-        } else {
+        if self.uses_spectral_path() {
             self.process_spectral(Some(input), output, num_frames);
+        } else {
+            self.process_simple(input, output, num_frames);
         }
         self.has_input = true;
         self.input_phase = (self.input_phase + num_frames % HOP_SIZE) % HOP_SIZE;

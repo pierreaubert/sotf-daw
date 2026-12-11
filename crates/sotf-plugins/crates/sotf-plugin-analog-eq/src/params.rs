@@ -3,17 +3,17 @@
 //! This file owns:
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
-//! - Serializable state (AnalogEqPluginParams with serde defaults)
-//! - Index<->field mapping (PluginParamDef impl)
+//! - Serializable state (`AnalogEqPluginParams` with serde defaults)
+//! - Index<->field mapping (`PluginParamDef` impl)
 //!
-//! Adding a parameter: add to PARAMS, add field to AnalogEqPluginParams, add match
+//! Adding a parameter: add to PARAMS, add field to `AnalogEqPluginParams`, add match
 //! arms in `param_value`/`set_param_value` and in the plugin's apply path.
 //! Nothing else needs to change.
 //!
-//! Param indices: 0=low_freq, 1=low_gain, 2=mid1_freq, 3=mid1_gain, 4=mid1_q,
-//! 5=mid2_freq, 6=mid2_gain, 7=mid2_q, 8=high_freq, 9=high_gain,
-//! 10=analog_model, 11=analog_drive, 12=analog_color, 13=analog_character,
-//! 14=analog_trim.
+//! Param indices: `0=low_freq`, `1=low_gain`, `2=mid1_freq`, `3=mid1_gain`, `4=mid1_q`,
+//! `5=mid2_freq`, `6=mid2_gain`, `7=mid2_q`, `8=high_freq`, `9=high_gain`,
+//! `10=analog_model`, `11=analog_drive`, `12=analog_color`, `13=analog_character`,
+//! `14=analog_trim`.
 //!
 //! The analog model selector is structural: replacement allocates and
 //! re-prepares the color stage, which belongs on the control thread, so
@@ -289,8 +289,9 @@ impl Default for AnalogEqPluginParams {
     }
 }
 
-/// Resolve a model display string (or snake_case/lowercase alias) to its id.
+/// Resolve a model display string (or `snake_case/lowercase` alias) to its id.
 /// Unknown names are rejected rather than guessed.
+#[must_use]
 pub fn model_id_for_name(name: &str) -> Option<u32> {
     MODEL_NAMES
         .iter()
@@ -320,7 +321,7 @@ impl PluginParamDef for AnalogEqPluginParams {
             7 => Some(self.mid2_q),
             8 => Some(self.high_freq),
             9 => Some(self.high_gain),
-            10 => model_id_for_name(&self.analog_model).map(|id| id as f64),
+            10 => model_id_for_name(&self.analog_model).map(f64::from),
             11 => Some(self.analog_drive),
             12 => Some(self.analog_color),
             13 => Some(self.analog_character),
@@ -370,7 +371,7 @@ mod tests {
             let expected = match spec.param_type {
                 ParamType::Float { default, .. } => default,
                 ParamType::Int { default, .. } => default as f64,
-                ParamType::Bool { default, .. } => default as u8 as f64,
+                ParamType::Bool { default, .. } => f64::from(u8::from(default)),
                 ParamType::Choice { default_index, .. } => default_index as f64,
                 ParamType::FilePath => unreachable!(),
             };

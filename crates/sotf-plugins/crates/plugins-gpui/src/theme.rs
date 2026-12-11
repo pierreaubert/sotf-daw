@@ -107,6 +107,7 @@ pub struct PluginViewTheme {
 
 impl PluginViewTheme {
     /// Convert to `gpui_audio_kit::PotentiometerTheme` for knob rendering.
+    #[must_use]
     pub fn to_potentiometer_theme(&self) -> gpui_audio_kit::PotentiometerTheme {
         gpui_audio_kit::PotentiometerTheme {
             surface: self.surface,
@@ -124,6 +125,7 @@ impl PluginViewTheme {
     }
 
     /// Convert to `gpui_ui_kit::ToggleTheme` for toggle rendering.
+    #[must_use]
     pub fn to_toggle_theme(&self) -> gpui_ui_kit::ToggleTheme {
         gpui_ui_kit::ToggleTheme {
             checked_bg: self.accent,
@@ -145,6 +147,7 @@ impl PluginViewTheme {
     }
 
     /// Convert to `gpui_audio_kit::VerticalSliderTheme` for slider rendering.
+    #[must_use]
     pub fn to_vertical_slider_theme(&self) -> gpui_audio_kit::VerticalSliderTheme {
         gpui_audio_kit::VerticalSliderTheme {
             surface: self.surface,
@@ -163,6 +166,7 @@ impl PluginViewTheme {
     }
 
     /// Create a helper to get Rgba with modified opacity (for hover/muted states).
+    #[must_use]
     pub fn with_opacity(color: Rgba, alpha: f32) -> Rgba {
         Rgba {
             r: color.r,
@@ -173,6 +177,7 @@ impl PluginViewTheme {
     }
 
     /// Default dark theme for standalone AU plugin views.
+    #[must_use]
     pub fn default_dark() -> Self {
         Self {
             background: gpui::rgb(0x121218),

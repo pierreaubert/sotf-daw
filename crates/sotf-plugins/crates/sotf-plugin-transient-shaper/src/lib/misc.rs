@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 /// Calculate one-pole filter coefficient from time constant in ms and sample rate.
 ///
-/// coeff = 1.0 - exp(-1.0 / (time_ms * 0.001 * sample_rate))
+/// coeff = 1.0 - exp(-1.0 / (`time_ms` * 0.001 * `sample_rate`))
 #[inline]
 pub(super) fn time_to_coeff(time_ms: f32, sample_rate: f64) -> f32 {
     if time_ms <= 0.0 || !sample_rate.is_finite() || sample_rate <= 0.0 {

@@ -8,7 +8,7 @@ pub(in super::super) struct FormantPreserver {
     pub envelope: Vec<f32>,
     /// Scratch copy of envelope for backward pass (avoids reading stale data)
     pub(super) envelope_scratch: Vec<f32>,
-    /// Smoothing window half-width in bins (= lifter_len)
+    /// Smoothing window half-width in bins (= `lifter_len`)
     pub(super) lifter_len: usize,
     /// Whether formant preservation is active
     pub enabled: bool,
@@ -70,7 +70,7 @@ impl FormantPreserver {
                 count -= 1;
             }
             // Average forward and backward estimates
-            self.envelope[k] = (self.envelope_scratch[k] + running_sum / count as f32) * 0.5;
+            self.envelope[k] = f32::midpoint(self.envelope_scratch[k], running_sum / count as f32);
         }
     }
 }

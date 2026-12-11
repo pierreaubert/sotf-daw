@@ -8,6 +8,7 @@ use gpui_audio_kit::AudioDesignTokens;
 use gpui_design::{DesignSystem, ToggleVariant};
 
 /// Convert a `DesignSystem` into `AudioDesignTokens` for UI components.
+#[must_use]
 pub fn audio_tokens_from_ds(ds: &DesignSystem) -> AudioDesignTokens {
     let arc_w = ds.audio_controls.knob_arc_width;
     let arc_widths = [arc_w, arc_w + 0.5, arc_w + 1.0, arc_w + 1.5];

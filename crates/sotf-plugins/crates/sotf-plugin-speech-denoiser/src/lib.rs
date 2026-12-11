@@ -1,11 +1,11 @@
-//! Speech denoising with legacy RNNoise and optional framed DeepFilterNet2.
+//! Speech denoising with legacy `RNNoise` and optional framed `DeepFilterNet2`.
 //!
 //! Wraps the shared [`RnnoiseBackend`](plugins_denoiser::rnnoise::RnnoiseBackend)
 //! with SOTF host traits, a suppression-strength blend, and a validated model
-//! registry. RNNoise runs at 48 kHz; mono/stereo host streams at other finite
+//! registry. `RNNoise` runs at 48 kHz; mono/stereo host streams at other finite
 //! positive rates use a prepared streaming converter. Wider layouts are rejected.
 //! The dry path stays at the full host bandwidth. Both backends run at 48 kHz;
-//! their wet path has a 24 kHz Nyquist limit. DeepFilterNet2 uses explicit
+//! their wet path has a 24 kHz Nyquist limit. `DeepFilterNet2` uses explicit
 //! configuration and links suppression across stereo channels.
 
 mod backend;
@@ -37,7 +37,7 @@ use sotf_host::plugin::{
 use std::any::Any;
 use std::sync::Arc;
 
-/// RNNoise processes fixed 480-sample frames at 48 kHz.
+/// `RNNoise` processes fixed 480-sample frames at 48 kHz.
 pub const SPEECH_DENOISER_FRAME_SIZE: usize = 480;
 
 /// Total signal delay in frames: 480 model frames plus the 480-frame queue.
@@ -89,7 +89,7 @@ fn resolve_model(value: &ParameterValue) -> PluginResult<SpeechDenoiserModel> {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SpeechDenoiserPluginParams {
-    /// Optional structural DeepFilterNet2 mode; omission preserves RNNoise.
+    /// Optional structural `DeepFilterNet2` mode; omission preserves `RNNoise`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deep_filter: Option<DeepFilterConfig>,
     #[serde(default = "default_enabled")]
@@ -127,7 +127,7 @@ impl Default for SpeechDenoiserPluginParams {
 /// Strength slews toward its target over 480 frames; the 0.0 and 1.0 endpoints
 /// emit dry and wet bit-exactly, so default and disabled audio are unchanged.
 ///
-/// RNNoise retains its 960-frame delay; optional DeepFilterNet2 adds explicit
+/// `RNNoise` retains its 960-frame delay; optional `DeepFilterNet2` adds explicit
 /// worker playout to its intrinsic delay. Its stereo path shares suppression
 /// masks and FIR coefficients while preserving separate audio histories.
 /// Enabled end-of-stream drain emits one latency-length continuation window to
@@ -156,10 +156,12 @@ pub struct SpeechDenoiserPlugin {
 }
 
 impl SpeechDenoiserPlugin {
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         Self::from_params(channels, SpeechDenoiserPluginParams::default())
     }
 
+    #[must_use]
     pub fn from_params(channels: usize, params: SpeechDenoiserPluginParams) -> Self {
         // The infallible programmatic constructor clamps defensively; the
         // fallible factory path (`try_from_params`) rejects bad values so a
@@ -605,7 +607,7 @@ impl ParametricInPlacePlugin for SpeechDenoiserPlugin {
 
     /// Initialize the plugin at the given sample rate.
     ///
-    /// RNNoise itself stays at 48 kHz. Other finite positive host rates use a
+    /// `RNNoise` itself stays at 48 kHz. Other finite positive host rates use a
     /// prepared streaming adapter with a fixed host-frame delay. The selected
     /// model is parsed, transposed, and built here, off
     /// the audio callback; a failed load retains the previous backend with
@@ -630,7 +632,7 @@ impl ParametricInPlacePlugin for SpeechDenoiserPlugin {
         let strength_frames = (sample_rate * 0.01).round();
         if !strength_frames.is_finite()
             || strength_frames < 1.0
-            || strength_frames >= f32::MAX as f64
+            || strength_frames >= f64::from(f32::MAX)
         {
             return Err("Speech denoiser strength horizon is unsupported".into());
         }
@@ -746,9 +748,7 @@ impl ParametricInPlacePlugin for SpeechDenoiserPlugin {
 
     fn drain_call_bound(&self) -> Option<std::num::NonZeroU64> {
         self.initialized_sample_rate?;
-        let remaining = if !self.has_input {
-            0
-        } else {
+        let remaining = if self.has_input {
             self.drain_remaining.unwrap_or_else(|| {
                 self.rate_adapter.as_ref().map_or_else(
                     || self.latency_samples(),
@@ -761,6 +761,8 @@ impl ParametricInPlacePlugin for SpeechDenoiserPlugin {
                     },
                 )
             })
+        } else {
+            0
         };
         std::num::NonZeroU64::new(remaining.div_ceil(self.drain_output_frames_max()).max(1) as u64)
     }

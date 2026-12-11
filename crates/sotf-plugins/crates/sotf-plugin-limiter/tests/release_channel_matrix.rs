@@ -574,7 +574,7 @@ fn old_preset_defaults_and_save_reload_preserve_audio() {
     .unwrap();
     let input: Vec<f32> = (0..4096)
         .flat_map(|frame| {
-            let t = frame as f64 / f64::from(rate);
+            let t = f64::from(frame) / f64::from(rate);
             [
                 (0.7 * (TAU * 1200.0 * t).sin()) as f32,
                 (0.7 * (TAU * 800.0 * t + 0.9).sin()) as f32,
@@ -630,7 +630,7 @@ fn release_lookahead_edges_and_eof_tail() {
         let mut b = make(48_000, 2, 5.0, 50.0, false, 0.37, -12.0, false);
         let input: Vec<f32> = (0..2048)
             .flat_map(|frame| {
-                let t = frame as f64 / 48_000.0;
+                let t = f64::from(frame) / 48_000.0;
                 [
                     (0.8 * (TAU * 900.0 * t).sin()) as f32,
                     (0.8 * (TAU * 1400.0 * t + 0.4).sin()) as f32,

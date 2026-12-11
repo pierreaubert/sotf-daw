@@ -126,6 +126,7 @@ pub struct LoudnessCompensationPlugin {
 }
 
 impl LoudnessCompensationPlugin {
+    #[must_use]
     pub fn new(
         num_channels: usize,
         low_freq: f32,
@@ -154,7 +155,7 @@ impl LoudnessCompensationPlugin {
             playback_volume_db: 0.0,
             last_auto_volume_db: 0.0,
             iso_filters: vec![Vec::new(); num_channels],
-            iso_deltas: compute_iso226_delta(playback_db as f64, reference_db as f64),
+            iso_deltas: compute_iso226_delta(f64::from(playback_db), f64::from(reference_db)),
             auto_gain: None,
             auto_gain_display: None,
             auto_gain_frames: 0,
@@ -406,9 +407,9 @@ impl LoudnessCompensationPlugin {
         }
         let q = 0.707;
         let sr = self.sample_rate;
-        let low_freq = safe_frequency(self.low_freq as f64, sr);
-        let mid_freq = safe_frequency(self.mid_freq as f64, sr);
-        let high_freq = safe_frequency(self.high_freq as f64, sr);
+        let low_freq = safe_frequency(f64::from(self.low_freq), sr);
+        let mid_freq = safe_frequency(f64::from(self.mid_freq), sr);
+        let high_freq = safe_frequency(f64::from(self.high_freq), sr);
         // Manual mode intentionally uses two cascaded shelves at half the requested
         // gain. This gives a steeper transition than a single shelf, but the
         // combined response around the corner is an approximation rather than an
@@ -426,50 +427,50 @@ impl LoudnessCompensationPlugin {
                     low_freq,
                     sr,
                     q,
-                    lg as f64,
+                    f64::from(lg),
                 );
                 self.filters[ch][1].update_params(
                     BiquadFilterType::Lowshelf,
                     low_freq,
                     sr,
                     q,
-                    lg as f64,
+                    f64::from(lg),
                 );
                 self.filters[ch][2].update_params(
                     BiquadFilterType::Peak,
                     mid_freq,
                     sr,
-                    self.mid_q as f64,
-                    mg as f64,
+                    f64::from(self.mid_q),
+                    f64::from(mg),
                 );
                 self.filters[ch][3].update_params(
                     BiquadFilterType::Highshelf,
                     high_freq,
                     sr,
                     q,
-                    hg as f64,
+                    f64::from(hg),
                 );
                 self.filters[ch][4].update_params(
                     BiquadFilterType::Highshelf,
                     high_freq,
                     sr,
                     q,
-                    hg as f64,
+                    f64::from(hg),
                 );
             } else {
                 // First initialization — create filters from scratch
                 self.filters[ch] = vec![
-                    Biquad::new(BiquadFilterType::Lowshelf, low_freq, sr, q, lg as f64),
-                    Biquad::new(BiquadFilterType::Lowshelf, low_freq, sr, q, lg as f64),
+                    Biquad::new(BiquadFilterType::Lowshelf, low_freq, sr, q, f64::from(lg)),
+                    Biquad::new(BiquadFilterType::Lowshelf, low_freq, sr, q, f64::from(lg)),
                     Biquad::new(
                         BiquadFilterType::Peak,
                         mid_freq,
                         sr,
-                        self.mid_q as f64,
-                        mg as f64,
+                        f64::from(self.mid_q),
+                        f64::from(mg),
                     ),
-                    Biquad::new(BiquadFilterType::Highshelf, high_freq, sr, q, hg as f64),
-                    Biquad::new(BiquadFilterType::Highshelf, high_freq, sr, q, hg as f64),
+                    Biquad::new(BiquadFilterType::Highshelf, high_freq, sr, q, f64::from(hg)),
+                    Biquad::new(BiquadFilterType::Highshelf, high_freq, sr, q, f64::from(hg)),
                 ];
             }
         }
@@ -485,8 +486,8 @@ impl LoudnessCompensationPlugin {
             self.begin_transition(self.mode_index);
         }
         let sr = self.sample_rate;
-        let playback_phon = (self.playback_level_db as f64).clamp(20.0, 90.0);
-        let reference_phon = (self.reference_level_db as f64).clamp(20.0, 90.0);
+        let playback_phon = f64::from(self.playback_level_db).clamp(20.0, 90.0);
+        let reference_phon = f64::from(self.reference_level_db).clamp(20.0, 90.0);
         self.iso_deltas = compute_iso226_delta(playback_phon, reference_phon);
         let fitted_gains = fit_iso_gains(&self.iso_deltas, sr);
 
@@ -650,7 +651,7 @@ impl LoudnessCompensationPlugin {
         p.rebuild_cached_parameters();
         p.cache.update(|data| {
             data.playback_volume_db = p.playback_volume_db;
-            data.auto_gain = p.auto_gain.as_ref().map(|gain| gain.get_data());
+            data.auto_gain = p.auto_gain.as_ref().map(sotf_host::AutoGain::get_data);
             data.calibration_is_assumed = p.calibration_is_assumed;
         });
         Ok(p)
@@ -660,7 +661,7 @@ impl LoudnessCompensationPlugin {
     /// Returns the processed sample value.
     #[inline(always)]
     pub(super) fn process_sample(&mut self, ch: usize, sample: f32) -> f32 {
-        let mut current = sample as f64;
+        let mut current = f64::from(sample);
         if self.mode_index == 1 || self.mode_index == 2 {
             for f in &mut self.iso_filters[ch] {
                 current = f.process(current);
@@ -671,7 +672,7 @@ impl LoudnessCompensationPlugin {
             }
         }
         let output = if self.transition.remaining != 0 {
-            let mut old = sample as f64;
+            let mut old = f64::from(sample);
             for filter in &mut self.transition.old_filters[ch] {
                 old = filter.process(old);
             }
@@ -710,7 +711,7 @@ impl LoudnessCompensationPlugin {
 
     /// In Auto mode, rebuild ISO 226 filters based on engine volume.
     /// Converts relative `playback_volume_db` to absolute SPL estimate:
-    ///   estimated_spl = reference_level_db + playback_volume_db
+    ///   `estimated_spl` = `reference_level_db` + `playback_volume_db`
     /// This is called only from construction/control updates. `process_in_place`
     /// consumes the prepared bank and never designs coefficients.
     pub(super) fn maybe_rebuild_auto_filters(&mut self) {
@@ -726,8 +727,8 @@ impl LoudnessCompensationPlugin {
         let estimated_spl = self.reference_level_db + self.playback_volume_db;
         // Retain the legacy 20–90 phon range. Above 80 phon, the 5–12.5 kHz
         // portion extrapolates the ISO 226:2003 equation beyond its stated range.
-        let estimated_phon = (estimated_spl as f64).clamp(20.0, 90.0);
-        let reference_phon = (self.reference_level_db as f64).clamp(20.0, 90.0);
+        let estimated_phon = f64::from(estimated_spl).clamp(20.0, 90.0);
+        let reference_phon = f64::from(self.reference_level_db).clamp(20.0, 90.0);
         // Temporarily set playback_level_db for rebuild_iso_filters
         let saved_playback = self.playback_level_db;
         self.playback_level_db = estimated_phon as f32;
@@ -876,7 +877,7 @@ impl ParametricInPlacePlugin for LoudnessCompensationPlugin {
                     {
                         f as usize
                     }
-                    _ => return Err(format!("mode must be numeric, got {:?}", value)),
+                    _ => return Err(format!("mode must be numeric, got {value:?}")),
                 };
                 if v == 2 && !self.auto_calibrated {
                     return Err("Auto mode requires an explicit measured SPL calibration".into());
@@ -914,7 +915,7 @@ impl ParametricInPlacePlugin for LoudnessCompensationPlugin {
                 self.auto_calibrated = calibrated;
                 calibration_confirmed = calibrated;
             } else {
-                return Err(format!("Unknown parameter: {}", id));
+                return Err(format!("Unknown parameter: {id}"));
             }
         }
         if rebuild_manual {
@@ -934,7 +935,7 @@ impl ParametricInPlacePlugin for LoudnessCompensationPlugin {
         }
         self.cache.update(|data| {
             data.playback_volume_db = self.playback_volume_db;
-            data.auto_gain = self.auto_gain.as_ref().map(|gain| gain.get_data());
+            data.auto_gain = self.auto_gain.as_ref().map(sotf_host::AutoGain::get_data);
             data.calibration_is_assumed = self.calibration_is_assumed;
         });
         Ok(())

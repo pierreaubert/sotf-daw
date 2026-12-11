@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn base_url(path: &str) -> Url {
-    Url::parse(&format!("http://example.test/{}", path)).unwrap()
+    Url::parse(&format!("http://example.test/{path}")).unwrap()
 }
 
 #[test]
@@ -110,7 +110,7 @@ fn hls_source_reads_playlist_segments_in_order() {
         }
     });
 
-    let url = format!("http://{}/playlist.m3u8", addr);
+    let url = format!("http://{addr}/playlist.m3u8");
     let mut source = HlsSource::open(&url).unwrap();
     let mut bytes = Vec::new();
     source.read_to_end(&mut bytes).unwrap();
@@ -392,7 +392,7 @@ fn parse_media_playlist_rejects_segment_count_bomb() {
     // thousands of tiny segments. The parser must reject playlists that exceed
     // MAX_SEGMENTS to avoid unbounded Vec allocation.
     let mut playlist = String::from("#EXTM3U\n#EXT-X-TARGETDURATION:1\n");
-    for i in 0..(super::consts::MAX_SEGMENTS + 1) {
+    for i in 0..=super::consts::MAX_SEGMENTS {
         playlist.push_str("#EXTINF:1,\n");
         playlist.push_str(&format!("seg{i}.aac\n"));
     }
@@ -400,8 +400,7 @@ fn parse_media_playlist_rejects_segment_count_bomb() {
     assert_eq!(err.kind(), io::ErrorKind::InvalidData);
     assert!(
         err.to_string().contains("maximum segment count"),
-        "got: {}",
-        err
+        "got: {err}"
     );
 }
 
@@ -413,7 +412,6 @@ fn parse_media_playlist_rejects_byte_range_overflow() {
     assert_eq!(err.kind(), io::ErrorKind::InvalidData);
     assert!(
         err.to_string().contains("overflow"),
-        "expected overflow error, got: {}",
-        err
+        "expected overflow error, got: {err}"
     );
 }

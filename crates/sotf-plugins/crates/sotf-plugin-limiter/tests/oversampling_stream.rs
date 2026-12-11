@@ -279,12 +279,12 @@ fn neutral_low_level_high_frequency_and_dry_limiting_never_light_meter() {
     let rate = 48_000;
     for choice in [1, 2] {
         for mix in [0.0, 0.5, 1.0] {
-            for frequency in [1000.0, 0.45 * rate as f64, 0.49 * rate as f64] {
+            for frequency in [1000.0, 0.45 * f64::from(rate), 0.49 * f64::from(rate)] {
                 let mut plugin = make(rate, 2, choice, false, mix, 0.137);
                 let input: Vec<_> = (0..rate as usize / 2)
                     .flat_map(|frame| {
                         let sample = (2.0 * std::f64::consts::PI * frequency * frame as f64
-                            / rate as f64)
+                            / f64::from(rate))
                             .sin() as f32
                             * 0.001;
                         [sample, -sample]

@@ -56,9 +56,7 @@ fn test_de_esser_reduces_sibilance() {
     // Output should be significantly quieter
     assert!(
         output_rms < input_rms * 0.5,
-        "8kHz signal should be reduced: input_rms={:.4}, output_rms={:.4}",
-        input_rms,
-        output_rms
+        "8kHz signal should be reduced: input_rms={input_rms:.4}, output_rms={output_rms:.4}"
     );
 }
 
@@ -116,15 +114,11 @@ fn test_wideband_reduction_is_channel_specific() {
 
     assert!(
         output_low_rms > input_low_rms * 0.9,
-        "Low band should remain mostly untouched: input={:.4}, output={:.4}",
-        input_low_rms,
-        output_low_rms
+        "Low band should remain mostly untouched: input={input_low_rms:.4}, output={output_low_rms:.4}"
     );
     assert!(
         output_high_rms < input_high_rms * 0.7,
-        "High band should be reduced by sidechain: input={:.4}, output={:.4}",
-        input_high_rms,
-        output_high_rms
+        "High band should be reduced by sidechain: input={input_high_rms:.4}, output={output_high_rms:.4}"
     );
     assert!(
         plugin.monitoring_gr[0].is_finite() && plugin.monitoring_gr[1].is_finite(),
@@ -167,9 +161,7 @@ fn test_de_esser_passes_low_frequencies() {
     // Low-frequency signal should pass through mostly unchanged
     assert!(
         output_rms > input_rms * 0.9,
-        "200Hz signal should pass through: input_rms={:.4}, output_rms={:.4}",
-        input_rms,
-        output_rms
+        "200Hz signal should pass through: input_rms={input_rms:.4}, output_rms={output_rms:.4}"
     );
 }
 
@@ -321,9 +313,7 @@ fn test_mix_smoother_ramps_per_sample() {
     assert!(
         (first_out - first_dry).abs() < first_dry.abs() * 0.2 + 1e-4,
         "First output sample should be near dry (mix≈0 at t=0): \
-             first_out={:.6}, first_dry={:.6}",
-        first_out,
-        first_dry
+             first_out={first_out:.6}, first_dry={first_dry:.6}"
     );
 }
 
@@ -360,9 +350,7 @@ fn test_split_band_mode() {
 
     assert!(
         output_rms_hf < input_rms_hf * 0.7,
-        "Split-band: 8kHz should be reduced: input={:.4}, output={:.4}",
-        input_rms_hf,
-        output_rms_hf
+        "Split-band: 8kHz should be reduced: input={input_rms_hf:.4}, output={output_rms_hf:.4}"
     );
 
     // --- Test that LF passes through ---
@@ -375,9 +363,7 @@ fn test_split_band_mode() {
 
     assert!(
         output_rms_lf > input_rms_lf * 0.85,
-        "Split-band: 200Hz should pass through: input={:.4}, output={:.4}",
-        input_rms_lf,
-        output_rms_lf
+        "Split-band: 200Hz should pass through: input={input_rms_lf:.4}, output={output_rms_lf:.4}"
     );
 }
 
@@ -406,8 +392,7 @@ fn test_set_parameter_all_float_params_roundtrip() {
         assert_eq!(
             got,
             Some(ParameterValue::Float(value)),
-            "roundtrip failed for {}",
-            id
+            "roundtrip failed for {id}"
         );
     }
 }
@@ -1022,8 +1007,8 @@ fn dtft_magnitude_db(taps: &[f32], freq_hz: f64, sample_rate: f64) -> f64 {
     let (mut real, mut imag) = (0.0f64, 0.0f64);
     for (k, &tap) in taps.iter().enumerate() {
         let phase = -2.0 * std::f64::consts::PI * freq_hz * k as f64 / sample_rate;
-        real += tap as f64 * phase.cos();
-        imag += tap as f64 * phase.sin();
+        real += f64::from(tap) * phase.cos();
+        imag += f64::from(tap) * phase.sin();
     }
     20.0 * (real * real + imag * imag).sqrt().max(1e-12).log10()
 }
@@ -1342,24 +1327,24 @@ fn fir_taps_match_independent_kaiser_windowed_sinc_design() {
             let published_lp = fir.lowpass_coefficients().to_vec();
             assert_eq!(published_lp.len(), taps);
             let published_hp = fir.highpass_coefficients();
-            let reference_lp = textbook_kaiser_lowpass_f64(center, sample_rate as f64, taps, 8.0);
+            let reference_lp = textbook_kaiser_lowpass_f64(center, f64::from(sample_rate), taps, 8.0);
             let mut reference_hp: Vec<f64> = reference_lp.iter().map(|&c| -c).collect();
             reference_hp[(taps - 1) / 2] += 1.0;
             let worst_tap = published_lp
                 .iter()
                 .zip(reference_lp.iter())
-                .map(|(a, b)| (*a as f64 - *b).abs())
+                .map(|(a, b)| (f64::from(*a) - *b).abs())
                 .fold(0.0f64, f64::max);
             assert!(
                 worst_tap < 2e-6,
                 "tap design sr={sample_rate} center={center}: worst tap diff {worst_tap:.2e}"
             );
             for tone in [200.0f64, 1_000.0, 3_000.0, 7_000.0, 9_000.0, 12_000.0] {
-                if tone > sample_rate as f64 * 0.4 {
+                if tone > f64::from(sample_rate) * 0.4 {
                     continue;
                 }
-                let got_lp = dtft_magnitude_db(&published_lp, tone, sample_rate as f64);
-                let want_lp = dtft_magnitude_db_f64(&reference_lp, tone, sample_rate as f64);
+                let got_lp = dtft_magnitude_db(&published_lp, tone, f64::from(sample_rate));
+                let want_lp = dtft_magnitude_db_f64(&reference_lp, tone, f64::from(sample_rate));
                 if got_lp > -60.0 && want_lp > -60.0 {
                     assert!(
                         (got_lp - want_lp).abs() < 0.1,
@@ -1367,8 +1352,8 @@ fn fir_taps_match_independent_kaiser_windowed_sinc_design() {
                          published={got_lp:.3} textbook={want_lp:.3}"
                     );
                 }
-                let got_hp = dtft_magnitude_db(&published_hp, tone, sample_rate as f64);
-                let want_hp = dtft_magnitude_db_f64(&reference_hp, tone, sample_rate as f64);
+                let got_hp = dtft_magnitude_db(&published_hp, tone, f64::from(sample_rate));
+                let want_hp = dtft_magnitude_db_f64(&reference_hp, tone, f64::from(sample_rate));
                 if got_hp > -60.0 && want_hp > -60.0 {
                     assert!(
                         (got_hp - want_hp).abs() < 0.1,
@@ -1419,7 +1404,7 @@ fn fir_split_bands_match_independent_dtft_reference() {
             let lp = fir.lowpass_coefficients().to_vec();
             let hp = fir.highpass_coefficients();
             for tone in [200.0f64, 1_000.0, 3_000.0, 7_000.0, 9_000.0, 12_000.0] {
-                if tone > sample_rate as f64 * 0.4 {
+                if tone > f64::from(sample_rate) * 0.4 {
                     continue;
                 }
                 let frames = (sample_rate as usize / 4).min(24_000);
@@ -1510,18 +1495,18 @@ fn fir_split_bands_match_independent_dtft_reference() {
                     .map(|(a, b)| a - b)
                     .collect();
                 let high_db = 20.0 * (rms(&high_wave[steady]) / input_rms).log10();
-                let ref_lp = dtft_magnitude_db(&lp, tone, sample_rate as f64);
-                let ref_hp = dtft_magnitude_db(&hp, tone, sample_rate as f64);
+                let ref_lp = dtft_magnitude_db(&lp, tone, f64::from(sample_rate));
+                let ref_hp = dtft_magnitude_db(&hp, tone, f64::from(sample_rate));
                 if ref_lp > -40.0 {
                     assert!(
-                        (low_db as f64 - ref_lp).abs() < 0.5,
+                        (f64::from(low_db) - ref_lp).abs() < 0.5,
                         "low band sr={sample_rate} center={center} tone={tone}: \
                          measured={low_db:.2} ref={ref_lp:.2}"
                     );
                 }
                 if ref_hp > -40.0 {
                     assert!(
-                        (high_db as f64 - ref_hp).abs() < 0.5,
+                        (f64::from(high_db) - ref_hp).abs() < 0.5,
                         "high band sr={sample_rate} center={center} tone={tone}: \
                          measured={high_db:.2} ref={ref_hp:.2}"
                     );
@@ -1653,10 +1638,10 @@ fn gr_slope_matches_ratio_over_frequencies_levels_rates() {
             for ratio in [2.0f32, 4.0, 10.0] {
                 let hi = steady_gr_db(sample_rate, center, ratio, -10.0, 60.0);
                 let lo = steady_gr_db(sample_rate, center, ratio, -20.0, 60.0);
-                let predicted = static_compress_gr_f64(-10.0, -30.0, ratio as f64, 6.0)
-                    - static_compress_gr_f64(-20.0, -30.0, ratio as f64, 6.0);
+                let predicted = static_compress_gr_f64(-10.0, -30.0, f64::from(ratio), 6.0)
+                    - static_compress_gr_f64(-20.0, -30.0, f64::from(ratio), 6.0);
                 assert!(
-                    ((hi - lo) as f64 - predicted).abs() < 0.5,
+                    (f64::from(hi - lo) - predicted).abs() < 0.5,
                     "slope sr={sample_rate} center={center} ratio={ratio}: \
                      measured diff={:.2} predicted={predicted:.2}",
                     hi - lo
@@ -3093,7 +3078,7 @@ fn noise_and_dc_offset_render_finite_through_new_modes() {
     plugin.initialize(f64::from(sample_rate)).unwrap();
     let frames = 16_384;
     let mut buf = vec![0.0f32; frames * 2];
-    for sample in buf.iter_mut() {
+    for sample in &mut buf {
         *sample = 0.2 * next_noise() + 0.25;
     }
     plugin

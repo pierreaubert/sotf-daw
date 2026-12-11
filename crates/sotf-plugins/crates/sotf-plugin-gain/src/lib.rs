@@ -88,10 +88,12 @@ impl GainPlugin {
 
     /// Create a gain plugin in global-gain mode using the canonical default
     /// smoothing time from `params::PARAMS`.
+    #[must_use]
     pub fn new(channels: usize, gain_db: f32) -> Self {
         Self::with_smoothing(channels, gain_db, default_smoothing_ms())
     }
 
+    #[must_use]
     pub fn with_smoothing(channels: usize, gain_db: f32, smoothing_ms: f32) -> Self {
         // Placeholder rate; real rate is set in initialize()
         let sr = 48_000.0;
@@ -116,7 +118,7 @@ impl GainPlugin {
     fn build_channel_param_keys(channels: usize) -> Vec<(ParameterId, String)> {
         (0..channels)
             .map(|ch| {
-                let id = format!("gain_db_{}", ch);
+                let id = format!("gain_db_{ch}");
                 let name = format!("Gain Ch {}", ch + 1);
                 (ParameterId::from(id.as_str()), name)
             })
@@ -187,6 +189,7 @@ impl GainPlugin {
         }
     }
 
+    #[must_use]
     pub fn is_per_channel(&self) -> bool {
         !self.channel_gains_db.is_empty()
     }
@@ -296,12 +299,15 @@ impl GainPlugin {
         }
         (mirrored == self.channels).then_some(global_db)
     }
+    #[must_use]
     pub fn gain_db(&self) -> f32 {
         self.global_gain_db
     }
+    #[must_use]
     pub fn gain_linear(&self) -> f32 {
         self.global_gain_smoother.current()
     }
+    #[must_use]
     pub fn channel_gain_db(&self, ch: usize) -> Option<f32> {
         if self.is_per_channel() {
             self.channel_gains_db.get(ch).copied()
@@ -371,7 +377,27 @@ impl GainPlugin {
         if nf == 0 {
             return Ok(0);
         }
-        if !self.channel_gains_smoothers.is_empty() {
+        if self.channel_gains_smoothers.is_empty() {
+            if Self::smoother_is_settled(&self.global_gain_smoother) {
+                let gain = self.global_gain_smoother.target();
+                self.global_gain_smoother.reset(gain);
+                apply_gain_simd(buffer, gain);
+                #[cfg(test)]
+                {
+                    self.last_process_path = GainProcessPath::SettledBlock;
+                }
+                return Ok(nf);
+            }
+            #[cfg(test)]
+            {
+                self.last_process_path = GainProcessPath::SmoothedFrames;
+            }
+            for frame in 0..nf {
+                let g = Self::advance_gain(&mut self.global_gain_smoother);
+                let off = frame * self.channels;
+                Self::apply_frame_gain(&mut buffer[off..off + self.channels], g);
+            }
+        } else {
             if self
                 .channel_gains_smoothers
                 .iter()
@@ -414,26 +440,6 @@ impl GainPlugin {
             }
             if !self.is_per_channel() {
                 self.global_gain_smoother = self.channel_gains_smoothers[0];
-            }
-        } else {
-            if Self::smoother_is_settled(&self.global_gain_smoother) {
-                let gain = self.global_gain_smoother.target();
-                self.global_gain_smoother.reset(gain);
-                apply_gain_simd(buffer, gain);
-                #[cfg(test)]
-                {
-                    self.last_process_path = GainProcessPath::SettledBlock;
-                }
-                return Ok(nf);
-            }
-            #[cfg(test)]
-            {
-                self.last_process_path = GainProcessPath::SmoothedFrames;
-            }
-            for frame in 0..nf {
-                let g = Self::advance_gain(&mut self.global_gain_smoother);
-                let off = frame * self.channels;
-                Self::apply_frame_gain(&mut buffer[off..off + self.channels], g);
             }
         }
         Ok(nf)
@@ -558,9 +564,9 @@ impl ParametricPlugin for GainPlugin {
             ));
         }
         if let Some(param) = self.parameter_schema().iter().find(|p| &p.id == id) {
-            param.validate(value).map_err(|e| format!("{}: {}", id, e))
+            param.validate(value).map_err(|e| format!("{id}: {e}"))
         } else {
-            Err(format!("Unknown parameter: {}", id))
+            Err(format!("Unknown parameter: {id}"))
         }
     }
 
@@ -639,25 +645,25 @@ impl ParametricPlugin for GainPlugin {
             match id.as_str() {
                 "gain_db" => {
                     let Some(v) = value.as_float().filter(|v| v.is_finite()) else {
-                        return Err(format!("Invalid value for {}", id));
+                        return Err(format!("Invalid value for {id}"));
                     };
                     self.set_gain_db(v);
                 }
                 "smoothing_ms" => {
                     let Some(v) = value.as_float().filter(|v| v.is_finite()) else {
-                        return Err(format!("Invalid value for {}", id));
+                        return Err(format!("Invalid value for {id}"));
                     };
                     self.apply_smoothing_ms(v);
                 }
                 key => {
                     let Some(s) = key.strip_prefix("gain_db_") else {
-                        return Err(format!("Unknown parameter: {}", id));
+                        return Err(format!("Unknown parameter: {id}"));
                     };
                     let Ok(ch) = s.parse::<usize>() else {
-                        return Err(format!("Unknown parameter: {}", id));
+                        return Err(format!("Unknown parameter: {id}"));
                     };
                     let Some(v) = value.as_float().filter(|v| v.is_finite()) else {
-                        return Err(format!("Invalid value for {}", id));
+                        return Err(format!("Invalid value for {id}"));
                     };
                     self.set_channel_gain_db(ch, v)?;
                 }
@@ -794,9 +800,9 @@ mod tests {
         assert!((b[0] - 1.0).abs() < 1e-5);
     }
 
-    /// set_parameter must reject values outside the param-spec range [-60, 20].
-    /// Prior to fix, set_parameter validated against hardcoded [-100, 24] while
-    /// rebuild_cached_parameters used [-60, 20] from the spec — they disagreed.
+    /// `set_parameter` must reject values outside the param-spec range [-60, 20].
+    /// Prior to fix, `set_parameter` validated against hardcoded [-100, 24] while
+    /// `rebuild_cached_parameters` used [-60, 20] from the spec — they disagreed.
     #[test]
     fn test_set_parameter_rejects_out_of_range_gain() {
         let mut p = GainPlugin::new(2, 0.0);
@@ -829,7 +835,7 @@ mod tests {
         );
     }
 
-    /// from_params error message must include expected and actual channel counts.
+    /// `from_params` error message must include expected and actual channel counts.
     #[test]
     fn test_from_params_mismatch_error_is_descriptive() {
         let params = GainPluginParams {
@@ -928,7 +934,7 @@ mod tests {
         assert_eq!(quad, vec![1.0, 1.0, -3.0, 8.0]);
     }
 
-    /// process_in_place smoke test with a known scalar global gain.
+    /// `process_in_place` smoke test with a known scalar global gain.
     #[test]
     fn test_process_in_place_global_gain_known_output() {
         let mut p = GainPlugin::with_smoothing(2, 6.0, 0.0); // no smoothing
@@ -951,7 +957,7 @@ mod tests {
         }
     }
 
-    /// process_in_place smoke test with known per-channel gains.
+    /// `process_in_place` smoke test with known per-channel gains.
     #[test]
     fn test_process_in_place_per_channel_known_output() {
         let mut p = GainPlugin::new_per_channel(vec![0.0f32, -6.0]).unwrap();
@@ -1047,7 +1053,7 @@ mod tests {
         assert!(!metadata.can_absorb_input_gain);
     }
 
-    /// set_parameter smoke tests for gain, smoothing_ms, and per-channel gains.
+    /// `set_parameter` smoke tests for gain, `smoothing_ms`, and per-channel gains.
     #[test]
     fn test_set_parameter_smoke_known_values() {
         let mut p = GainPlugin::new(2, 0.0);
@@ -1075,7 +1081,7 @@ mod tests {
         assert!((p.channel_gain_db(1).unwrap() - (-3.0)).abs() < 1e-5);
     }
 
-    /// set_parameter must reject NaN and infinite values.
+    /// `set_parameter` must reject NaN and infinite values.
     #[test]
     fn test_set_parameter_rejects_non_finite() {
         let mut p = GainPlugin::new(2, 0.0);
@@ -1109,7 +1115,7 @@ mod tests {
         assert_eq!(buffer, vec![0.0; input.len()]);
     }
 
-    /// get_parameter must round-trip the values set by set_parameter.
+    /// `get_parameter` must round-trip the values set by `set_parameter`.
     #[test]
     fn test_get_parameter_round_trip() {
         let mut p = GainPlugin::new(2, 0.0);
@@ -1165,8 +1171,8 @@ mod tests {
         assert_eq!(ch_params[0].name, "Gain Ch 1");
     }
 
-    /// Per-channel gain parameters must round-trip through set_parameter /
-    /// get_parameter when the plugin is created in per-channel mode.
+    /// Per-channel gain parameters must round-trip through `set_parameter` /
+    /// `get_parameter` when the plugin is created in per-channel mode.
     #[test]
     fn test_per_channel_gain_round_trip() {
         let mut p = GainPlugin::new_per_channel(vec![0.0f32, 0.0]).unwrap();

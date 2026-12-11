@@ -165,7 +165,7 @@ fn is_skipped(plugin_type: &str, param_id: &str) -> bool {
 #[test]
 fn documented_parameter_exceptions_are_exact_and_enforced() {
     for exception in PARAMETER_EXCEPTIONS {
-        assert!(!exception.reason.is_empty());
+        assert_ne!(exception.reason, "");
         let channels = channels_for_type(exception.plugin_type);
         let params = default_params(exception.plugin_type);
         let mut plugin = create_and_init_plugin(exception.plugin_type, &params, channels)
@@ -224,12 +224,12 @@ fn documented_parameter_exceptions_are_exact_and_enforced() {
 fn deterministic_value(param: &Parameter, current: Option<&ParameterValue>) -> ParameterValue {
     match &param.default_value {
         ParameterValue::Float(_) => {
-            let min = param.min_value.as_ref().and_then(|v| v.as_float());
-            let max = param.max_value.as_ref().and_then(|v| v.as_float());
+            let min = param.min_value.as_ref().and_then(sotf_host::ParameterValue::as_float);
+            let max = param.max_value.as_ref().and_then(sotf_host::ParameterValue::as_float);
             let value = match (min, max) {
                 (Some(min), Some(max)) if min < max => min + 0.37 * (max - min),
                 (Some(min), _) => min,
-                _ => current.and_then(|v| v.as_float()).unwrap_or_else(|| {
+                _ => current.and_then(sotf_host::ParameterValue::as_float).unwrap_or_else(|| {
                     param
                         .default_value
                         .as_float()
@@ -239,15 +239,15 @@ fn deterministic_value(param: &Parameter, current: Option<&ParameterValue>) -> P
             ParameterValue::Float(value)
         }
         ParameterValue::Int(_) => {
-            let min = param.min_value.as_ref().and_then(|v| v.as_int());
-            let max = param.max_value.as_ref().and_then(|v| v.as_int());
+            let min = param.min_value.as_ref().and_then(sotf_host::ParameterValue::as_int);
+            let max = param.max_value.as_ref().and_then(sotf_host::ParameterValue::as_int);
             let value = match (min, max) {
                 (Some(min), Some(max)) if min < max => {
                     let range = max - min;
                     min + (range * 3) / 7
                 }
                 (Some(min), _) => min,
-                _ => current.and_then(|v| v.as_int()).unwrap_or_else(|| {
+                _ => current.and_then(sotf_host::ParameterValue::as_int).unwrap_or_else(|| {
                     param
                         .default_value
                         .as_int()
@@ -257,14 +257,13 @@ fn deterministic_value(param: &Parameter, current: Option<&ParameterValue>) -> P
             ParameterValue::Int(value)
         }
         ParameterValue::Bool(current_bool) => {
-            let value = current.and_then(|v| v.as_bool()).unwrap_or(*current_bool);
+            let value = current.and_then(sotf_host::ParameterValue::as_bool).unwrap_or(*current_bool);
             ParameterValue::Bool(!value)
         }
         ParameterValue::String(_) => {
             let value = current
                 .and_then(|v| v.as_string())
-                .map(|s| s.to_string())
-                .unwrap_or_default();
+                .map_or_default(std::string::ToString::to_string);
             ParameterValue::String(value)
         }
     }

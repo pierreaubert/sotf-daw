@@ -212,9 +212,7 @@ fn test_exciter_only_affects_hf() {
     let output_rms_lf = rms(&buf_lf[num_frames / 2..]);
     assert!(
         output_rms_lf > input_rms_lf * 0.7,
-        "200Hz signal should pass through exciter: input_rms={:.4}, output_rms={:.4}",
-        input_rms_lf,
-        output_rms_lf
+        "200Hz signal should pass through exciter: input_rms={input_rms_lf:.4}, output_rms={output_rms_lf:.4}"
     );
 
     // Test with 8kHz signal (above exciter freq)
@@ -230,8 +228,7 @@ fn test_exciter_only_affects_hf() {
     let ratio = output_rms_hf / input_rms_hf;
     assert!(
         (ratio - 1.0).abs() > 0.01,
-        "8kHz signal should be affected by exciter: ratio={:.4}",
-        ratio
+        "8kHz signal should be affected by exciter: ratio={ratio:.4}"
     );
 }
 

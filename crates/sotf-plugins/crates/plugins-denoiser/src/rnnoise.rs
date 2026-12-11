@@ -30,6 +30,7 @@ pub enum RnnoiseModelId {
 
 impl RnnoiseModelId {
     /// Stable registry index; 0 is always the bundled model.
+    #[must_use]
     pub const fn index(self) -> usize {
         match self {
             Self::BundledFull => 0,
@@ -39,6 +40,7 @@ impl RnnoiseModelId {
     }
 
     /// Stable registry label shared with the plugin parameter.
+    #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
             Self::BundledFull => "RNNoise Full",
@@ -48,6 +50,7 @@ impl RnnoiseModelId {
     }
 
     /// Resolves a registry index, or `None` when out of range.
+    #[must_use]
     pub const fn from_index(index: usize) -> Option<Self> {
         match index {
             0 => Some(Self::BundledFull),
@@ -58,6 +61,7 @@ impl RnnoiseModelId {
     }
 
     /// Embedded weight bytes, if any (bundled weights live in the fork).
+    #[must_use]
     pub fn embedded_bytes(self) -> Option<&'static [u8]> {
         match self {
             Self::BundledFull => None,
@@ -98,6 +102,7 @@ static AVAILABLE_MODELS: [RnnoiseModelInfo; 3] = [
 ];
 
 /// Served models in registry order. Append-only: index 0 stays bundled.
+#[must_use]
 pub fn available_models() -> &'static [RnnoiseModelInfo] {
     &AVAILABLE_MODELS
 }
@@ -117,11 +122,13 @@ pub struct PreparedRnnoiseModel {
 
 impl PreparedRnnoiseModel {
     /// Model identity these states serve.
+    #[must_use]
     pub fn id(&self) -> RnnoiseModelId {
         self.id
     }
 
     /// Channel count these states were built for.
+    #[must_use]
     pub fn channels(&self) -> usize {
         self.channels
     }
@@ -143,7 +150,7 @@ type BuiltStates = (
 );
 
 /// Fixed-size, bounded monitoring snapshot for the most recently completed
-/// RNNoise model frame.
+/// `RNNoise` model frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RnnoiseAnalyzerData {
     pub band_gains: [f32; RNNOISE_BAND_COUNT],
@@ -161,10 +168,10 @@ impl Default for RnnoiseAnalyzerData {
     }
 }
 
-/// RNNoise speech-denoising backend.
+/// `RNNoise` speech-denoising backend.
 ///
 /// # Constraints
-/// - Only supports 48 kHz sample rate (hard-coded by RNNoise / nnnoiseless).
+/// - Only supports 48 kHz sample rate (hard-coded by `RNNoise` / nnnoiseless).
 /// - Host block sizes may be arbitrary; input is framed internally in 480-sample quanta.
 /// - Reports a fixed total latency of 960 samples regardless of bypass state.
 /// - A pre-seeded 480-sample output queue provides a constant startup delay.
@@ -183,7 +190,7 @@ pub struct RnnoiseBackend {
     output_buffers: Vec<Vec<f32>>,
     /// Unprocessed signal with the identical delay used for click-free bypass.
     dry_output_buffers: Vec<Vec<f32>>,
-    /// Monotonically increasing write head (wraps modulo ring_size internally
+    /// Monotonically increasing write head (wraps modulo `ring_size` internally
     /// but the absolute count is stored for simplicity in available-sample
     /// arithmetic). Wrapped on every read/write via `% ring_size`.
     output_write_pos: usize,
@@ -208,6 +215,7 @@ impl Default for RnnoiseBackend {
 }
 
 impl RnnoiseBackend {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             denoisers: Vec::new(),
@@ -233,7 +241,7 @@ impl RnnoiseBackend {
 
     /// Initialise for the given sample rate and channel count.
     ///
-    /// Returns `Err` if `sample_rate != 48000`; RNNoise band edges and FFT
+    /// Returns `Err` if `sample_rate != 48000`; `RNNoise` band edges and FFT
     /// sizes are hard-coded for 48 kHz. Serves the bundled model.
     pub fn initialize(&mut self, sample_rate: u32, channels: usize) -> Result<(), String> {
         self.install(sample_rate, channels, RnnoiseModelId::BundledFull)
@@ -264,6 +272,7 @@ impl RnnoiseBackend {
     /// Meaningful only after successful initialization; a fresh backend
     /// reports [`BundledFull`](RnnoiseModelId::BundledFull) while serving
     /// nothing (see [`prepare_model`](Self::prepare_model) for the guard).
+    #[must_use]
     pub fn active_model(&self) -> RnnoiseModelId {
         self.active_model
     }
@@ -305,19 +314,19 @@ impl RnnoiseBackend {
         self.denoisers = prepared.denoisers;
         self.stereo_detector = prepared.stereo_detector;
         self.active_model = prepared.id;
-        for buffer in self.accum_buffers.iter_mut() {
+        for buffer in &mut self.accum_buffers {
             buffer.fill(0.0);
         }
-        for buffer in self.output_buffers.iter_mut() {
+        for buffer in &mut self.output_buffers {
             buffer.fill(0.0);
         }
-        for buffer in self.dry_output_buffers.iter_mut() {
+        for buffer in &mut self.dry_output_buffers {
             buffer.fill(0.0);
         }
-        for buffer in self.scratch_input.iter_mut() {
+        for buffer in &mut self.scratch_input {
             buffer.fill(0.0);
         }
-        for buffer in self.scratch_output.iter_mut() {
+        for buffer in &mut self.scratch_output {
             buffer.fill(0.0);
         }
         self.output_write_pos = RNNOISE_QUEUE_DELAY;
@@ -375,8 +384,7 @@ impl RnnoiseBackend {
     ) -> Result<(), String> {
         if sample_rate != 48000 {
             return Err(format!(
-                "RNNoise only supports 48 kHz; got {} Hz",
-                sample_rate
+                "RNNoise only supports 48 kHz; got {sample_rate} Hz"
             ));
         }
         if !(1..=2).contains(&channels) {
@@ -623,10 +631,12 @@ impl RnnoiseBackend {
     /// Plugin hosts require a fixed, constant latency after initialisation.
     /// Returning 0 when disabled would cause phase misalignment in parallel
     /// processing chains.
+    #[must_use]
     pub fn latency_samples(&self) -> usize {
         RNNOISE_LATENCY
     }
 
+    #[must_use]
     pub fn analyzer_data(&self) -> RnnoiseAnalyzerData {
         self.analyzer_data
     }
@@ -699,7 +709,7 @@ fn prepare_linked_stereo_detector(
     } else {
         1.0
     };
-    let target_energy = 0.5 * (left_energy + right_energy);
+    let target_energy = f32::midpoint(left_energy, right_energy);
     let scale = if combined_energy > 1.0e-20 {
         (target_energy / combined_energy).sqrt()
     } else {
@@ -721,7 +731,7 @@ mod tests {
             state ^= state << 13;
             state ^= state >> 17;
             state ^= state << 5;
-            (state as f64 / f64::from(u32::MAX) * 2.0 - 1.0) as f32 * 0.2
+            (f64::from(state) / f64::from(u32::MAX) * 2.0 - 1.0) as f32 * 0.2
         };
         let mut source = vec![vec![0.0; RNNOISE_FRAME_SIZE]; 2];
         let mut swapped = source.clone();
@@ -769,7 +779,7 @@ mod tests {
             assert_eq!(reference, Some(false));
             // Independent common-source power normalization. The reference
             // channel remains left even when the right energy becomes larger.
-            let scale = ((1.0 + f64::from(ratio).powi(2)) / 2.0).sqrt() * 32768.0;
+            let scale = f64::midpoint(1.0, f64::from(ratio).powi(2)).sqrt() * 32768.0;
             let mut max_error = 0.0_f64;
             for (&actual, &source) in detector.iter().zip(&left) {
                 max_error = max_error.max((f64::from(actual) - f64::from(source) * scale).abs());
@@ -855,7 +865,7 @@ mod tests {
             .as_chunks::<2>()
             .0
             .iter()
-            .map(|bytes| i16::from_le_bytes([bytes[0], bytes[1]]) as f32)
+            .map(|bytes| f32::from(i16::from_le_bytes([bytes[0], bytes[1]])))
             .collect();
         let reference: Vec<i16> = output_bytes
             .as_chunks::<2>()
@@ -875,16 +885,16 @@ mod tests {
         assert_eq!(actual.len(), reference.len());
         let xx: f64 = reference
             .iter()
-            .map(|sample| *sample as f64 * *sample as f64)
+            .map(|sample| f64::from(*sample) * f64::from(*sample))
             .sum();
         let yy: f64 = actual
             .iter()
-            .map(|sample| *sample as f64 * *sample as f64)
+            .map(|sample| f64::from(*sample) * f64::from(*sample))
             .sum();
         let xy: f64 = reference
             .iter()
             .zip(&actual)
-            .map(|(a, b)| *a as f64 * *b as f64)
+            .map(|(a, b)| f64::from(*a) * f64::from(*b))
             .sum();
         let correlation = xy / (xx.sqrt() * yy.sqrt());
         let error_energy: f64 = reference
@@ -1243,7 +1253,7 @@ mod tests {
         assert_eq!(backend.output_read_pos, 0);
     }
 
-    /// Regression test: reset() must not heap-allocate new DenoiseState objects.
+    /// Regression test: `reset()` must not heap-allocate new `DenoiseState` objects.
     #[test]
     fn reset_does_not_reallocate_denoisers() {
         let mut backend = RnnoiseBackend::new();
@@ -1252,7 +1262,7 @@ mod tests {
         let ptrs_before: Vec<*const nnnoiseless::DenoiseState> = backend
             .denoisers
             .iter()
-            .map(|d| d.as_ref() as *const _)
+            .map(|d| std::ptr::from_ref(d.as_ref()))
             .collect();
 
         backend.reset();
@@ -1260,7 +1270,7 @@ mod tests {
         let ptrs_after: Vec<*const nnnoiseless::DenoiseState> = backend
             .denoisers
             .iter()
-            .map(|d| d.as_ref() as *const _)
+            .map(|d| std::ptr::from_ref(d.as_ref()))
             .collect();
 
         assert_eq!(

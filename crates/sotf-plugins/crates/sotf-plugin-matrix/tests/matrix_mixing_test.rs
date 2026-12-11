@@ -44,7 +44,7 @@ fn test_mono_summing_loudness_correlated() {
     plugin.process(&input, &mut output, &context).unwrap();
 
     // Verify Output: 1.0 + 1.0 = 2.0
-    for sample in output.iter() {
+    for sample in &output {
         assert!(
             (sample - 2.0_f32).abs() < 1e-6,
             "Simple sum 1+1 should be 2.0"
@@ -70,7 +70,7 @@ fn test_mono_summing_loudness_correlated() {
     plugin.process(&input, &mut output, &context).unwrap();
 
     // Verify Output: 0.5*1.0 + 0.5*1.0 = 1.0
-    for sample in output.iter() {
+    for sample in &output {
         assert!(
             (sample - 1.0_f32).abs() < 1e-6,
             "Normalized sum 0.5+0.5 should be 1.0"

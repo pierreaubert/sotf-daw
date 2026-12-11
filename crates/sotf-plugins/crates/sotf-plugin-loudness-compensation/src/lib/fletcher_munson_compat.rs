@@ -3,7 +3,7 @@ use super::loudness_compensation_plugin::LoudnessCompensationPlugin;
 use super::types::LoudnessCompensationPluginParams;
 use serde::{Deserialize, Serialize};
 
-/// Backward-compatible deserialization of old FletcherMunson configs.
+/// Backward-compatible deserialization of old `FletcherMunson` configs.
 /// When the factory receives a `FletcherMunson` plugin type, it deserializes
 /// into this struct and then converts to `LoudnessCompensationPluginParams`
 /// with `mode = 2` (Auto).
@@ -47,6 +47,7 @@ impl FletcherMunsonCompat {
     /// The calibration flag preserves old presets' assumed 83 dB reference;
     /// it does not establish a physical measurement. Prefer [`Self::into_plugin`]
     /// to retain that provenance in processor telemetry.
+    #[must_use]
     pub fn into_loudness_compensation_params(self) -> LoudnessCompensationPluginParams {
         let smoothing_ms = if self.smoothing_ms <= 0.0 {
             // The legacy zero value meant an immediate transition. The new

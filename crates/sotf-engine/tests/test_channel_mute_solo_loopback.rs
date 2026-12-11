@@ -15,7 +15,7 @@ fn test_channel_mute_loopback_verification() {
     else {
         return;
     };
-    let sample_rate = out_config.sample_rate() as f64;
+    let sample_rate = f64::from(out_config.sample_rate());
 
     // Generate stereo signal with different frequencies per channel
     let duration_secs = 2.0;
@@ -43,7 +43,7 @@ fn test_channel_mute_loopback_verification() {
     let engine = match AudioEngine::new(config) {
         Ok(e) => e,
         Err(e) => {
-            common::loopback_unavailable(format_args!("Engine init failed: {}", e));
+            common::loopback_unavailable(format_args!("Engine init failed: {e}"));
             return;
         }
     };
@@ -62,10 +62,10 @@ fn test_channel_mute_loopback_verification() {
         let left = (t * left_freq * 2.0 * std::f64::consts::PI).sin() * 0.5;
         let right = (t * right_freq * 2.0 * std::f64::consts::PI).sin() * 0.5;
         writer
-            .write_sample((left * i16::MAX as f64) as i16)
+            .write_sample((left * f64::from(i16::MAX)) as i16)
             .unwrap();
         writer
-            .write_sample((right * i16::MAX as f64) as i16)
+            .write_sample((right * f64::from(i16::MAX)) as i16)
             .unwrap();
     }
     writer.finalize().unwrap();
@@ -80,7 +80,7 @@ fn test_channel_mute_loopback_verification() {
             move |data: &[f32], _: &_| {
                 capture_clone.lock().unwrap().extend_from_slice(data);
             },
-            move |err| eprintln!("Error: {}", err),
+            move |err| eprintln!("Error: {err}"),
             None,
         )
         .expect("Stream failed");
@@ -88,7 +88,7 @@ fn test_channel_mute_loopback_verification() {
 
     // Playback
     if let Err(e) = engine.play(temp_file.path().to_path_buf()) {
-        common::loopback_unavailable(format_args!("Playback failed: {}", e));
+        common::loopback_unavailable(format_args!("Playback failed: {e}"));
         return;
     }
     std::thread::sleep(Duration::from_secs_f64(duration_secs + 0.5));
@@ -106,8 +106,8 @@ fn test_channel_mute_loopback_verification() {
     }
 
     // Extract left and right channels
-    let captured_left: Vec<f32> = buffer.iter().step_by(channels).cloned().collect();
-    let captured_right: Vec<f32> = buffer.iter().skip(1).step_by(channels).cloned().collect();
+    let captured_left: Vec<f32> = buffer.iter().step_by(channels).copied().collect();
+    let captured_right: Vec<f32> = buffer.iter().skip(1).step_by(channels).copied().collect();
 
     // Detect playback latency by finding when right channel signal starts (left is muted)
     let window_size = (0.05 * sample_rate) as usize; // 50ms windows
@@ -132,9 +132,7 @@ fn test_channel_mute_loopback_verification() {
     let start_idx = ((0.2 + latency_offset) * sample_rate) as usize;
     let end_idx = ((1.0 + latency_offset) * sample_rate) as usize;
 
-    if captured_left.len() < end_idx || captured_right.len() < end_idx {
-        panic!("Recording too short");
-    }
+    assert!(!(captured_left.len() < end_idx || captured_right.len() < end_idx), "Recording too short");
 
     let mut left_sum_sq = 0.0f32;
     let mut right_sum_sq = 0.0f32;
@@ -156,16 +154,14 @@ fn test_channel_mute_loopback_verification() {
     // Left channel should be muted (very low)
     assert!(
         left_rms < 0.01,
-        "Left channel should be muted, got RMS: {:.4}",
-        left_rms
+        "Left channel should be muted, got RMS: {left_rms:.4}"
     );
 
     // Right channel should have signal (threshold kept well above muted floor;
     // lowered from 0.2 to tolerate environmental attenuation in full-suite runs).
     assert!(
         right_rms > 0.15,
-        "Right channel should have signal, got RMS: {:.4}",
-        right_rms
+        "Right channel should have signal, got RMS: {right_rms:.4}"
     );
 
     println!("Test PASSED: Channel mute verified.");
@@ -178,7 +174,7 @@ fn test_channel_solo_loopback_verification() {
     else {
         return;
     };
-    let sample_rate = out_config.sample_rate() as f64;
+    let sample_rate = f64::from(out_config.sample_rate());
 
     let duration_secs = 2.0;
     let num_samples = (duration_secs * sample_rate) as usize;
@@ -204,7 +200,7 @@ fn test_channel_solo_loopback_verification() {
     let engine = match AudioEngine::new(config) {
         Ok(e) => e,
         Err(e) => {
-            common::loopback_unavailable(format_args!("Engine init failed: {}", e));
+            common::loopback_unavailable(format_args!("Engine init failed: {e}"));
             return;
         }
     };
@@ -223,10 +219,10 @@ fn test_channel_solo_loopback_verification() {
         let left = (t * left_freq * 2.0 * std::f64::consts::PI).sin() * 0.5;
         let right = (t * right_freq * 2.0 * std::f64::consts::PI).sin() * 0.5;
         writer
-            .write_sample((left * i16::MAX as f64) as i16)
+            .write_sample((left * f64::from(i16::MAX)) as i16)
             .unwrap();
         writer
-            .write_sample((right * i16::MAX as f64) as i16)
+            .write_sample((right * f64::from(i16::MAX)) as i16)
             .unwrap();
     }
     writer.finalize().unwrap();
@@ -241,7 +237,7 @@ fn test_channel_solo_loopback_verification() {
             move |data: &[f32], _: &_| {
                 capture_clone.lock().unwrap().extend_from_slice(data);
             },
-            move |err| eprintln!("Error: {}", err),
+            move |err| eprintln!("Error: {err}"),
             None,
         )
         .expect("Stream failed");
@@ -249,7 +245,7 @@ fn test_channel_solo_loopback_verification() {
 
     // Playback
     if let Err(e) = engine.play(temp_file.path().to_path_buf()) {
-        common::loopback_unavailable(format_args!("Playback failed: {}", e));
+        common::loopback_unavailable(format_args!("Playback failed: {e}"));
         return;
     }
     std::thread::sleep(Duration::from_secs_f64(duration_secs + 0.5));
@@ -266,8 +262,8 @@ fn test_channel_solo_loopback_verification() {
         panic!("No audio captured despite {callback_count} output callbacks");
     }
 
-    let captured_left: Vec<f32> = buffer.iter().step_by(channels).cloned().collect();
-    let captured_right: Vec<f32> = buffer.iter().skip(1).step_by(channels).cloned().collect();
+    let captured_left: Vec<f32> = buffer.iter().step_by(channels).copied().collect();
+    let captured_right: Vec<f32> = buffer.iter().skip(1).step_by(channels).copied().collect();
 
     // Detect playback latency by finding when left channel signal starts (it's soloed)
     let window_size = (0.05 * sample_rate) as usize; // 50ms windows
@@ -289,9 +285,7 @@ fn test_channel_solo_loopback_verification() {
     let start_idx = ((0.2 + latency_offset) * sample_rate) as usize;
     let end_idx = ((1.0 + latency_offset) * sample_rate) as usize;
 
-    if captured_left.len() < end_idx || captured_right.len() < end_idx {
-        panic!("Recording too short");
-    }
+    assert!(!(captured_left.len() < end_idx || captured_right.len() < end_idx), "Recording too short");
 
     let mut left_sum_sq = 0.0f32;
     let mut right_sum_sq = 0.0f32;
@@ -314,15 +308,13 @@ fn test_channel_solo_loopback_verification() {
     // floor; lowered from 0.2 to tolerate environmental attenuation in full-suite runs).
     assert!(
         left_rms > 0.15,
-        "Left channel (soloed) should have signal, got RMS: {:.4}",
-        left_rms
+        "Left channel (soloed) should have signal, got RMS: {left_rms:.4}"
     );
 
     // Right channel should be muted (not soloed)
     assert!(
         right_rms < 0.01,
-        "Right channel should be muted (not soloed), got RMS: {:.4}",
-        right_rms
+        "Right channel should be muted (not soloed), got RMS: {right_rms:.4}"
     );
 
     println!("Test PASSED: Channel solo verified.");

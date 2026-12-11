@@ -331,14 +331,14 @@ impl Band {
                         Left => frame[left] = self.process(left, l) as f32,
                         Right => frame[right] = self.process(right, r) as f32,
                         Mid => {
-                            let m = self.process(left, (l + r) / 2.0);
+                            let m = self.process(left, f64::midpoint(l, r));
                             let s = (l - r) / 2.0;
                             frame[left] = (m + s) as f32;
                             frame[right] = (m - s) as f32;
                         }
                         Side => {
                             let s = self.process(left, (l - r) / 2.0);
-                            let m = (l + r) / 2.0;
+                            let m = f64::midpoint(l, r);
                             frame[left] = (m + s) as f32;
                             frame[right] = (m - s) as f32;
                         }
@@ -484,7 +484,7 @@ fn render_plugin(
             // realtime harness, so its final caller-owned drop is not measured.
             let heap = sotf_host::test_utils::measure_heap_activity(|| {
                 p.set_parameter(id.clone(), ParameterValue::Float(event.value))
-                    .unwrap()
+                    .unwrap();
             });
             assert_eq!(heap, (0, 0));
             e += 1;
@@ -504,7 +504,7 @@ fn render_plugin(
                 )
                 .unwrap(),
                 frames
-            )
+            );
         });
         assert_eq!(heap, (0, 0));
         frame += frames;
@@ -853,7 +853,7 @@ fn per_channel_advanced_only_banks_stay_recursive_through_topology_and_drain() {
                         p.drain(&mut canary, &sotf_host::ProcessContext::new(rate, 0))
                             .unwrap(),
                         sotf_host::plugin::PluginDrainResult::COMPLETE
-                    )
+                    );
                 });
                 assert_eq!(heap, (0, 0));
                 assert!(canary.iter().all(|&x| x == 123.0));

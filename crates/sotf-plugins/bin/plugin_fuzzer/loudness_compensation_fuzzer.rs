@@ -40,8 +40,7 @@ impl PluginFuzzer for LoudnessCompensationFuzzer {
             .expect("Failed to create LoudnessCompensationPlugin");
 
         let desc = format!(
-            "low_freq={:.0}Hz low_gain={:.1}dB high_freq={:.0}Hz high_gain={:.1}dB",
-            low_freq, low_gain, high_freq, high_gain
+            "low_freq={low_freq:.0}Hz low_gain={low_gain:.1}dB high_freq={high_freq:.0}Hz high_gain={high_gain:.1}dB"
         );
 
         (Box::new(ParametricInPlacePluginAdapter::new(plugin)), desc)

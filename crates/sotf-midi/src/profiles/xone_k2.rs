@@ -106,6 +106,7 @@ impl XoneK2Profile {
     pub const BUTTON_LAYER_NOTE: [u8; 3] = [61, 62, 63];
 
     /// Create a device profile for Xone:K2/K3
+    #[must_use]
     pub fn create_profile() -> DeviceProfile {
         let mut profile = DeviceProfile::new("Allen & Heath Xone:K2/K3".to_string());
         profile.description = Some(
@@ -134,7 +135,8 @@ impl XoneK2Profile {
 
     /// Identify which control a MIDI message corresponds to
     ///
-    /// Returns (control_type, value) if the message is from a known control.
+    /// Returns (`control_type`, value) if the message is from a known control.
+    #[must_use]
     pub fn identify_control(msg: &MidiMessage) -> Option<(K2Control, u8)> {
         match msg {
             MidiMessage::ControlChange {
@@ -180,21 +182,25 @@ impl XoneK2Profile {
     }
 
     /// Get the CC number for a rotary pot
+    #[must_use]
     pub fn pot_cc(index: u8) -> Option<u8> {
         Self::POT_CC.get(index as usize).copied()
     }
 
     /// Get the CC number for an encoder
+    #[must_use]
     pub fn encoder_cc(index: u8) -> Option<u8> {
         Self::ENCODER_CC.get(index as usize).copied()
     }
 
     /// Get the CC number for a fader
+    #[must_use]
     pub fn fader_cc(index: u8) -> Option<u8> {
         Self::FADER_CC.get(index as usize).copied()
     }
 
     /// Get the note number for an encoder switch
+    #[must_use]
     pub fn encoder_switch_note(index: u8) -> Option<u8> {
         Self::ENCODER_SWITCH_NOTE.get(index as usize).copied()
     }

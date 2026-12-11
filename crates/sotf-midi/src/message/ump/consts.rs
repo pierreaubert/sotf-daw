@@ -4,9 +4,9 @@
 /// Highest valid UMP group number.
 pub const GROUP_MAX: u8 = 15;
 
-/// SysEx7 payload capacity per packet.
+/// `SysEx7` payload capacity per packet.
 pub const SYSEX7_CAPACITY: usize = 6;
 
-/// SysEx8 payload capacity per packet (excluding the stream id).
+/// `SysEx8` payload capacity per packet (excluding the stream id).
 pub const SYSEX8_CAPACITY: usize = 13;
 

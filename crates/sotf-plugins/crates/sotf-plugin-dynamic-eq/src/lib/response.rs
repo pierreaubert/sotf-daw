@@ -13,6 +13,7 @@ use math_audio_iir_fir::{Biquad, BiquadFilterType};
 ///
 /// Returns `None` for non-finite inputs, invalid filter parameters, or a
 /// frequency outside DC through Nyquist.
+#[must_use]
 pub fn target_band_response_db(
     band: &DynEqBandParams,
     frequency: f64,

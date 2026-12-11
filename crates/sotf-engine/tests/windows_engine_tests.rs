@@ -3,7 +3,7 @@
 //! Integration tests for the audio engine with different Windows backends.
 //! These tests create actual audio streams to verify the backend works with the engine.
 //!
-//! Run with: cargo test --test windows_engine_tests --target x86_64-pc-windows-msvc
+//! Run with: cargo test --test `windows_engine_tests` --target x86_64-pc-windows-msvc
 
 #[cfg(target_os = "windows")]
 mod windows_tests {

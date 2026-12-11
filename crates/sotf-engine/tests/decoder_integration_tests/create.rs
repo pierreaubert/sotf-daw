@@ -33,7 +33,7 @@ fn create_wav_file(
         for _ in 0..channels {
             match bits_per_sample {
                 16 => {
-                    let amplitude = (sample * i16::MAX as f32 * 0.8) as i16;
+                    let amplitude = (sample * f32::from(i16::MAX) * 0.8) as i16;
                     writer.write_sample(amplitude).unwrap();
                 }
                 24 => {
@@ -77,10 +77,10 @@ fn create_stereo_wav_distinct_channels(
         let right = (t * right_freq * 2.0 * std::f32::consts::PI).sin();
 
         writer
-            .write_sample((left * i16::MAX as f32 * 0.8) as i16)
+            .write_sample((left * f32::from(i16::MAX) * 0.8) as i16)
             .unwrap();
         writer
-            .write_sample((right * i16::MAX as f32 * 0.8) as i16)
+            .write_sample((right * f32::from(i16::MAX) * 0.8) as i16)
             .unwrap();
     }
 
@@ -178,13 +178,12 @@ fn test_decode_wav_16bit() {
                 for &sample in &audio.samples {
                     assert!(
                         (-1.0..=1.0).contains(&sample),
-                        "Sample out of range: {}",
-                        sample
+                        "Sample out of range: {sample}"
                     );
                 }
             }
             Ok(None) => break, // End of stream
-            Err(e) => panic!("Decode error: {:?}", e),
+            Err(e) => panic!("Decode error: {e:?}"),
         }
         iterations += 1;
     }
@@ -192,8 +191,7 @@ fn test_decode_wav_16bit() {
     // 0.5 seconds at 48000 Hz = 24000 frames
     assert!(
         (23000..=25000).contains(&total_frames),
-        "Expected ~24000 frames, got {}",
-        total_frames
+        "Expected ~24000 frames, got {total_frames}"
     );
 }
 
@@ -266,7 +264,7 @@ fn test_decode_stereo_channel_separation() {
     let right: Vec<f32> = audio.samples.iter().skip(1).step_by(2).copied().collect();
 
     assert_eq!(left.len(), right.len());
-    assert!(!left.is_empty());
+    assert_ne!(left, [] as [f32; 0]);
 
     // Channels should have different content (different frequencies)
     let mut differences = 0;
@@ -294,7 +292,7 @@ fn test_decode_various_sample_rates() {
         assert_eq!(decoder.spec().sample_rate, sr);
 
         let audio = decoder.decode_next().unwrap().unwrap();
-        assert!(!audio.is_empty(), "No audio decoded at {}Hz", sr);
+        assert!(!audio.is_empty(), "No audio decoded at {sr}Hz");
     }
 }
 
@@ -312,8 +310,7 @@ fn test_decode_very_short_file() {
     // 10ms at 48kHz = 480 frames
     assert!(
         (400..=600).contains(&total_frames),
-        "Expected ~480 frames, got {}",
-        total_frames
+        "Expected ~480 frames, got {total_frames}"
     );
 }
 

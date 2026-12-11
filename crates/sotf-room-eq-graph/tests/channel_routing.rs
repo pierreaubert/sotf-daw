@@ -68,7 +68,7 @@ fn nonlinear_stage_preserves_channel_order_and_gain_order() {
     let mut expected = vec![0.0; 8192];
     assert_eq!(host.process(&input, &mut expected).unwrap(), 8192);
     assert!(expected.iter().any(|sample| sample.abs() > 1e-5));
-    for (frame, samples) in actual.chunks_exact(2).enumerate() {
+    for (frame, samples) in actual.as_chunks::<2>().0.iter().enumerate() {
         assert!(
             (samples[0] - expected[frame]).abs() < 1e-5,
             "frame={frame} actual={} expected={}",
@@ -76,7 +76,7 @@ fn nonlinear_stage_preserves_channel_order_and_gain_order() {
             expected[frame]
         );
     }
-    let right: Vec<_> = actual.chunks_exact(2).map(|frame| frame[1]).collect();
+    let right: Vec<_> = actual.as_chunks::<2>().0.iter().map(|frame| frame[1]).collect();
     assert_eq!(right.iter().filter(|sample| sample.abs() > 1e-5).count(), 1);
     assert!((right.iter().copied().fold(0.0_f32, f32::max) - 0.25).abs() < 1e-5);
 }
@@ -95,7 +95,7 @@ fn channel_delays_remain_isolated_and_do_not_stack() {
         for (channel, (ms, amplitude)) in [(left_ms, 0.5), (right_ms, 0.25)].into_iter().enumerate()
         {
             let expected_frame = (ms * 48.0) as usize;
-            for (frame, samples) in result.chunks_exact(2).enumerate() {
+            for (frame, samples) in result.as_chunks::<2>().0.iter().enumerate() {
                 let expected = if frame == expected_frame {
                     amplitude
                 } else {

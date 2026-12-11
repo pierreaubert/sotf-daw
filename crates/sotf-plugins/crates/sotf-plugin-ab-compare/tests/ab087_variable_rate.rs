@@ -228,7 +228,7 @@ impl Plugin for DecimatorTwoFixture {
             for (channel, slot) in frame_out.iter_mut().enumerate() {
                 let first = self.sample_at(2 * frame, channel, input);
                 let second = self.sample_at(2 * frame + 1, channel, input);
-                *slot = (first + second) * 0.5;
+                *slot = f32::midpoint(first, second);
             }
         }
         if total % 2 == 1 {
@@ -253,7 +253,7 @@ impl Plugin for DecimatorTwoFixture {
     }
 
     fn output_frames_for_input(&self, input_frames: usize) -> usize {
-        (self.carry_frames() + input_frames) / 2
+        usize::midpoint(self.carry_frames(), input_frames)
     }
 
     fn output_frames_envelope(&self, input_frames: usize) -> Option<usize> {
@@ -1162,7 +1162,7 @@ fn decimate_process_reference(input: &[f32], channels: usize) -> Vec<f32> {
         for channel in 0..channels {
             let first = f64::from(input[(2 * frame) * channels + channel]);
             let second = f64::from(input[(2 * frame + 1) * channels + channel]);
-            output.push(((first + second) * 0.5) as f32);
+            output.push(f64::midpoint(first, second) as f32);
         }
     }
     output
@@ -1206,7 +1206,7 @@ fn diamond_reference(
 /// single whole-input process call plus full EOF, collecting actual emitted
 /// frames via the diligent `last_output_frames` contract. Chaining this
 /// helper stage by stage builds the conversion-content reference that nested
-/// ABCompare paths must reproduce as an exact prefix (ahead of their own
+/// `ABCompare` paths must reproduce as an exact prefix (ahead of their own
 /// exact-zero latency-ring flush) under any callback partitioning (stages
 /// chunk stream-positionally, so references are partition-invariant by
 /// construction).
@@ -1328,7 +1328,7 @@ impl RbjBiquad {
         let (sn, cs) = omega.sin_cos();
         let alpha = sn / (2.0 * q);
         let (b0, b1, b2) = if highpass {
-            ((1.0 + cs) / 2.0, -(1.0 + cs), (1.0 + cs) / 2.0)
+            (f64::midpoint(1.0, cs), -(1.0 + cs), f64::midpoint(1.0, cs))
         } else {
             ((1.0 - cs) / 2.0, 1.0 - cs, (1.0 - cs) / 2.0)
         };
@@ -2335,7 +2335,7 @@ fn graph_mixed_clock_hetero_sinks_compose_through_join() {
         // merge compensation and zero-extends, summed in config edge order
         // (one f32 add per sample, bitwise regardless of order).
         let total_frames = 4096 + max_latency;
-        assert_eq!(whole.len() / CHANNELS, total_frames, "{name} joined length",);
+        assert_eq!(whole.len() / CHANNELS, total_frames, "{name} joined length");
         let frames_a = ref_a.len() / CHANNELS;
         let frames_b = ref_b.len() / CHANNELS;
         let mut expected = Vec::with_capacity(total_frames * CHANNELS);
@@ -4345,7 +4345,7 @@ fn lying_drain_declaration_fails_loud_with_measured_evidence() {
     plugin.initialize(f64::from(SAMPLE_RATE)).unwrap();
     let input = dense_input(64);
     let output = render_collected(&mut plugin, &input, &[64]);
-    assert_eq!(output, input, "the drain liar must be honest in process",);
+    assert_eq!(output, input, "the drain liar must be honest in process");
     let context = ProcessContext::new(SAMPLE_RATE, 0);
     plugin.begin_drain(&context).unwrap();
     let mut block = vec![f32::NAN; plugin.drain_output_frames_max() * CHANNELS];
@@ -6069,8 +6069,7 @@ fn nested_21hz_mask_unity_tail_is_exact() {
     );
     assert!(
         tail_max < MASK_RESIDUAL_RATIO,
-        "remainder {tail_max} must stay below {}",
-        MASK_RESIDUAL_RATIO
+        "remainder {tail_max} must stay below {MASK_RESIDUAL_RATIO}"
     );
     assert_tail_finite_eq(outer.tail_length(), 0);
     println!(
@@ -6427,9 +6426,7 @@ fn drain_host_with_mid_query(host: &mut DawHost) -> (u64, u64, usize, usize) {
             calls <= DRAIN_CALL_LIMIT,
             "drain exceeded its {DRAIN_CALL_LIMIT}-call hang guard"
         );
-        if result.complete {
-            panic!("drain completed before any mid-drain query: vacuous rig");
-        }
+        assert!(!result.complete, "drain completed before any mid-drain query: vacuous rig");
         if pre > 0 {
             break;
         }

@@ -1275,8 +1275,7 @@ fn test_head_angle_parameters_set_get() {
         assert_eq!(
             v,
             ParameterValue::Float(0.0),
-            "{} default should be 0.0",
-            name
+            "{name} default should be 0.0"
         );
     }
 
@@ -1418,24 +1417,21 @@ fn test_yaw_changes_hrtf_filters() {
 
     assert!(
         max_diff > 1e-4,
-        "HRTF filters with yaw=30 must differ from yaw=0 (max_diff={})",
-        max_diff
+        "HRTF filters with yaw=30 must differ from yaw=0 (max_diff={max_diff})"
     );
 }
 
-/// rotate_speaker_position must be identity when all angles are 0.
+/// `rotate_speaker_position` must be identity when all angles are 0.
 #[test]
 fn test_rotate_speaker_position_identity() {
     let (az, el) = BinauralDecoderPlugin::rotate_speaker_position(45.0, 20.0, 0.0, 0.0, 0.0);
     assert!(
         (az - 45.0).abs() < 1e-3,
-        "azimuth should be unchanged: {}",
-        az
+        "azimuth should be unchanged: {az}"
     );
     assert!(
         (el - 20.0).abs() < 1e-3,
-        "elevation should be unchanged: {}",
-        el
+        "elevation should be unchanged: {el}"
     );
 }
 
@@ -1446,13 +1442,11 @@ fn test_rotate_speaker_position_yaw_only() {
     let (az, el) = BinauralDecoderPlugin::rotate_speaker_position(30.0, 0.0, 30.0, 0.0, 0.0);
     assert!(
         (az - 0.0).abs() < 1e-3,
-        "azimuth after yaw should be near 0, got {}",
-        az
+        "azimuth after yaw should be near 0, got {az}"
     );
     assert!(
         (el - 0.0).abs() < 1e-3,
-        "elevation should stay 0, got {}",
-        el
+        "elevation should stay 0, got {el}"
     );
 }
 
@@ -1615,13 +1609,11 @@ fn test_spectral_crossfade_no_tonal_shift() {
     let spectral_energy: f32 = output_spectral.iter().map(|s| s * s).sum();
     assert!(
         linear_energy > 1e-6,
-        "Linear crossfade should produce signal, energy={}",
-        linear_energy
+        "Linear crossfade should produce signal, energy={linear_energy}"
     );
     assert!(
         spectral_energy > 1e-6,
-        "Spectral crossfade should produce signal, energy={}",
-        spectral_energy
+        "Spectral crossfade should produce signal, energy={spectral_energy}"
     );
 
     // Compute magnitude spectra of a chunk during crossfade to verify
@@ -1636,7 +1628,7 @@ fn test_spectral_crossfade_no_tonal_shift() {
                 let mut re = 0.0f64;
                 let mut im = 0.0f64;
                 for n in 0..fft_size {
-                    let sample = output[(analysis_start + n) * 2] as f64;
+                    let sample = f64::from(output[(analysis_start + n) * 2]);
                     let angle = -2.0 * std::f64::consts::PI * k as f64 * n as f64 / fft_size as f64;
                     re += sample * angle.cos();
                     im += sample * angle.sin();
@@ -1674,14 +1666,12 @@ fn test_spectral_crossfade_no_tonal_shift() {
         assert!(
             spectral_nulls <= linear_nulls + 3, // small tolerance for edge effects
             "Spectral crossfade should not produce more comb-filter nulls than linear: \
-                 spectral={}, linear={}",
-            spectral_nulls,
-            linear_nulls
+                 spectral={spectral_nulls}, linear={linear_nulls}"
         );
     }
 }
 
-/// Verify that the crossfade_mode parameter can be set and retrieved.
+/// Verify that the `crossfade_mode` parameter can be set and retrieved.
 #[test]
 fn test_crossfade_mode_parameter_set_get() {
     let mut plugin = BinauralDecoderPlugin::new(
@@ -1802,8 +1792,8 @@ fn test_reflection_panning_right_source_is_right() {
     }
 }
 
-/// A3: LFE gain must not include the arbitrary FRAC_1_SQRT_2 factor.
-/// At default parameters (distance=2m, level=0dB), lfe_gain == 1/2.0 = 0.5.
+/// A3: LFE gain must not include the arbitrary `FRAC_1_SQRT_2` factor.
+/// At default parameters (distance=2m, level=0dB), `lfe_gain` == 1/2.0 = 0.5.
 #[test]
 fn test_lfe_gain_no_sqrt2_attenuation() {
     use filter::compute_lfe_filter;
@@ -1817,9 +1807,7 @@ fn test_lfe_gain_no_sqrt2_attenuation() {
     let expected = 0.5_f32;
     assert!(
         (lfe_gain - expected).abs() < 1e-4,
-        "lfe_gain should be {:.4} (distance only), got {:.4}",
-        expected,
-        lfe_gain
+        "lfe_gain should be {expected:.4} (distance only), got {lfe_gain:.4}"
     );
 }
 
@@ -1848,7 +1836,7 @@ fn test_constructor_rejects_non_power_of_two_fft_size() {
 ///
 /// We verify that the second-order count with dedup is strictly less than
 /// 6×5 = 30 (all ordered pairs). For the default room, the unique unordered
-/// pair set is C(6,2)=15 but not all pass the path_diff>0 gate, so the actual
+/// pair set is C(6,2)=15 but not all pass the `path_diff>0` gate, so the actual
 /// count varies. What matters is that it is < 30 (the duplicated count).
 #[test]
 fn test_ism_second_order_no_duplicates() {
@@ -1997,7 +1985,7 @@ fn test_set_parameter_hrtf_file_empty_clears_path() {
     plugin
         .set_parameter(
             ParameterId::from("hrtf_file"),
-            ParameterValue::String("".to_string()),
+            ParameterValue::String(String::new()),
         )
         .unwrap();
     assert!(plugin.config.hrtf_path.is_none());
@@ -2076,7 +2064,7 @@ fn test_set_parameter_hrtf_database_dir_empty() {
     plugin
         .set_parameter(
             ParameterId::from("hrtf_database_dir"),
-            ParameterValue::String("".to_string()),
+            ParameterValue::String(String::new()),
         )
         .unwrap();
     assert_eq!(plugin.config.hrtf_database_dir, "");
@@ -2313,7 +2301,7 @@ fn test_initialize_sets_sample_rate_and_lfe_filter() {
     );
     plugin.initialize(96000.0).unwrap();
     assert_eq!(plugin.config.sample_rate, 96000.0);
-    assert!(!plugin.coefficients.lfe_lowpass_filter.is_empty());
+    assert_ne!(plugin.coefficients.lfe_lowpass_filter, [] as [realfft::num_complex::Complex<f32>; 0]);
     assert!(plugin.coefficients.lfe_gain > 0.0);
 }
 
@@ -2381,7 +2369,7 @@ fn test_initialize_empty_hrtf_database_dir_no_crash() {
         0.0,
         RoomModel::default(),
     );
-    plugin.config.hrtf_database_dir = "".to_string();
+    plugin.config.hrtf_database_dir = String::new();
     plugin.initialize(48000.0).unwrap();
 }
 

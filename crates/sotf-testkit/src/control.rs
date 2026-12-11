@@ -69,6 +69,6 @@ mod tests {
         trace.record("stop");
         assert_eq!(trace.snapshot(), ["start", "stop"]);
         assert_eq!(trace.take(), ["start", "stop"]);
-        assert!(trace.snapshot().is_empty());
+        assert_eq!(trace.snapshot(), [] as [std::string::String; 0]);
     }
 }

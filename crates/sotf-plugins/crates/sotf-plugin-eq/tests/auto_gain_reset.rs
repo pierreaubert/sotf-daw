@@ -1,4 +1,4 @@
-//! Reset restarts the existing callback-counted AutoGain measurement schedule.
+//! Reset restarts the existing callback-counted `AutoGain` measurement schedule.
 // Rust guideline compliant 2026-02-21
 use sotf_host::plugin::PluginCompiledOp;
 use sotf_host::{ParametricPlugin, ProcessContext};

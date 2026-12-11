@@ -120,7 +120,7 @@ fn largest_legendre_root(degree: usize) -> f64 {
     let (mut left, mut right) = root_bracket.expect("Legendre root bracket exists");
     let mut left_value = oracle_legendre(degree, left);
     for _ in 0..80 {
-        let midpoint = 0.5 * (left + right);
+        let midpoint = f64::midpoint(left, right);
         let midpoint_value = oracle_legendre(degree, midpoint);
         if midpoint_value == 0.0 {
             return midpoint;
@@ -132,7 +132,7 @@ fn largest_legendre_root(degree: usize) -> f64 {
             right = midpoint;
         }
     }
-    0.5 * (left + right)
+    f64::midpoint(left, right)
 }
 
 fn matrix_column_correlation(
@@ -340,8 +340,7 @@ fn svd_rank_and_condition(svd: &JacobiSvd, relative_threshold: f64) -> (usize, f
         .iter()
         .copied()
         .reduce(f64::min)
-        .map(|smallest| sigma_max / smallest)
-        .unwrap_or(f64::INFINITY);
+        .map_or(f64::INFINITY, |smallest| sigma_max / smallest);
     (retained.len(), condition)
 }
 
@@ -482,8 +481,8 @@ fn physical_harmonic_design(config: &SpeakerConfig, order: usize) -> (Vec<f64>, 
     for speaker in speakers {
         design.extend(oracle_harmonics(
             order,
-            speaker.azimuth as f64 * PI / 180.0,
-            speaker.elevation as f64 * PI / 180.0,
+            f64::from(speaker.azimuth) * PI / 180.0,
+            f64::from(speaker.elevation) * PI / 180.0,
         ));
         channels.push(speaker.channel);
     }
@@ -514,7 +513,7 @@ fn active_output_svd(matrix: &[f32], config: &SpeakerConfig, columns: usize) -> 
         rows.extend(
             matrix[speaker.channel * columns..(speaker.channel + 1) * columns]
                 .iter()
-                .map(|value| *value as f64),
+                .map(|value| f64::from(*value)),
         );
     }
     jacobi_svd(&rows, rows.len() / columns, columns)
@@ -525,7 +524,7 @@ fn matrix_max_abs_difference_f64(first: &[f32], second: &[f64]) -> f64 {
     first
         .iter()
         .zip(second)
-        .map(|(actual, expected)| (*actual as f64 - *expected).abs())
+        .map(|(actual, expected)| (f64::from(*actual) - *expected).abs())
         .fold(0.0_f64, f64::max)
 }
 
@@ -859,7 +858,7 @@ fn mode_matching_and_allrad_match_independent_references_on_named_layouts() {
                 for (algorithm, matrix) in [("mode", &mode), ("allrad", &allrad)] {
                     let output_svd = active_output_svd(&matrix.matrix, config, columns);
                     assert!(output_svd.normalized_off_diagonal_correlation <= 1.0e-12);
-                    let rank_threshold = f32::EPSILON as f64 * output_svd.rows.max(columns) as f64;
+                    let rank_threshold = f64::from(f32::EPSILON) * output_svd.rows.max(columns) as f64;
                     let (physical_rank, physical_condition) =
                         svd_rank_and_condition(&output_svd, rank_threshold);
                     assert!(physical_rank <= output_svd.rows);

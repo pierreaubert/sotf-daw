@@ -1,4 +1,4 @@
-//! Cold and hour-long AutoGain measurement paths reuse prepared storage.
+//! Cold and hour-long `AutoGain` measurement paths reuse prepared storage.
 // Rust guideline compliant 2026-02-21
 use sotf_host::auto_gain::{AutoGain, AutoGainParams};
 use std::alloc::{GlobalAlloc, Layout, System};

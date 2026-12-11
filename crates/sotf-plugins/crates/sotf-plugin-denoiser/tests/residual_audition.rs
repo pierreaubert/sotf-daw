@@ -276,7 +276,7 @@ fn audition_switching_increment_decomposition() {
     let input = white_noise(96_000, 1, 0xFADE, 0.25);
     // Exact replica of `audition_decay_for_rate(RATE)`: same f64 expression,
     // same libm, so any deviation fails the reconstruction assert below.
-    let smoothing_samples = RATE as f64 * 5.0 * 0.001;
+    let smoothing_samples = f64::from(RATE) * 5.0 * 0.001;
     let decay = (-1.0 / smoothing_samples.max(1.0)).exp();
     let snap_eps = 1.0f64 / 65536.0;
     let step_bound = 1.0f64 - decay;
@@ -311,7 +311,7 @@ fn audition_switching_increment_decomposition() {
         let cleaned = process_all(&mut clean_twin, &input, 1, &[1024]);
         // Faded twin: identical stimulus, toggle, and callback pattern as
         // the oracle test.
-        let mut actual = input.to_vec();
+        let mut actual = input.clone();
         let mut pos = 0;
         let mut toggled = false;
         while pos < 96_000 {
@@ -510,13 +510,13 @@ fn audition_switching_analytic_gate_multirate_bidirectional() {
             (3.0 * 16.0 * LN_2 * f64::from(rate) * 0.005).ceil() as usize
         };
         let tau_frames = (0.005 * f64::from(rate)).round() as i64;
-        let smoothing = rate as f64 * 5.0 * 0.001;
+        let smoothing = f64::from(rate) * 5.0 * 0.001;
         let decay = (-1.0 / smoothing.max(1.0)).exp();
         // (h) tau pinned explicitly: any production formula change must
         // consciously update this replica (reconstruction would fail).
         assert_eq!(
             decay,
-            (-1.0 / ((rate as f64 * 5.0 * 0.001).max(1.0))).exp(),
+            (-1.0 / ((f64::from(rate) * 5.0 * 0.001).max(1.0))).exp(),
             "rate={rate}: 5 ms decay formula moved"
         );
         let step_bound = 1.0 - decay;
@@ -549,7 +549,7 @@ fn audition_switching_analytic_gate_multirate_bidirectional() {
             fading.initialize(f64::from(rate)).unwrap();
             let residual = process_all_at_rate(&mut parked_residual, &input, 1, &[1024], rate);
             let cleaned = process_all_at_rate(&mut parked_cleaned, &input, 1, &[1024], rate);
-            let mut actual = input.to_vec();
+            let mut actual = input.clone();
             let mut pos = 0;
             let mut toggled = false;
             while pos < frames {
@@ -738,7 +738,7 @@ fn audition_switching_analytic_gate_retoggle() {
     parked.initialize(f64::from(RATE_R)).unwrap();
     fading.initialize(f64::from(RATE_R)).unwrap();
     let cleaned = process_all(&mut parked, &input, 1, &[1024]);
-    let mut actual = input.to_vec();
+    let mut actual = input.clone();
     let mut pos = 0;
     let mut stage = 0;
     while pos < FRAMES {
@@ -765,7 +765,7 @@ fn audition_switching_analytic_gate_retoggle() {
             .unwrap();
         pos += n;
     }
-    let smoothing = RATE_R as f64 * 5.0 * 0.001;
+    let smoothing = f64::from(RATE_R) * 5.0 * 0.001;
     let decay = (-1.0 / smoothing.max(1.0)).exp();
     let step_bound = 1.0 - decay;
     let snap_eps = 1.0 / 65536.0;
@@ -843,7 +843,7 @@ fn audition_switching_analytic_gate_retoggle() {
             dm.abs() <= step_bound * (1.0 + 1e-9),
             "retoggle n={n}: step exceeds 1-decay"
         );
-        if mix[n] != goal && !(n < toggle_at) {
+        if mix[n] != goal && (n >= toggle_at) {
             // Strictly toward the current target while unsettled.
             assert!(
                 (dm > 0.0) == (goal > mix[n - 1]),

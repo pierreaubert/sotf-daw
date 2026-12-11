@@ -94,7 +94,7 @@ fn stress_rapid_volume_changes() {
 
     // Rapidly change volume 500 times
     for i in 0..500 {
-        let vol = ((i as f32 * 0.1).sin() + 1.0) / 2.0; // 0.0 to 1.0
+        let vol = f32::midpoint((i as f32 * 0.1).sin(), 1.0); // 0.0 to 1.0
         engine.set_volume(vol).ok();
     }
 
@@ -555,7 +555,7 @@ fn stress_volume_extremes() {
         thread::sleep(Duration::from_millis(10));
 
         let state = engine.get_state();
-        assert_eq!(state.volume, vol, "Volume should be set to {}", vol);
+        assert_eq!(state.volume, vol, "Volume should be set to {vol}");
     }
 
     // Out-of-range volumes are rejected and leave the latched volume alone.
@@ -586,19 +586,16 @@ fn stress_different_sample_rates() {
             c.output_sample_rate = sr;
         });
 
-        match AudioEngine::new(config) {
-            Ok(engine) => {
-                let temp_file = super::common::create_test_wav(0.5, sr, 2);
-                engine.play(temp_file.path().to_path_buf()).ok();
+        if let Ok(engine) = AudioEngine::new(config) {
+            let temp_file = super::common::create_test_wav(0.5, sr, 2);
+            engine.play(temp_file.path().to_path_buf()).ok();
 
-                thread::sleep(Duration::from_millis(100));
+            thread::sleep(Duration::from_millis(100));
 
-                let state = engine.get_state();
-                let _ = state.playback_state; // Any state is valid
-            }
-            Err(_) => {
-                // BlackHole might not support this rate
-            }
+            let state = engine.get_state();
+            let _ = state.playback_state; // Any state is valid
+        } else {
+            // BlackHole might not support this rate
         }
     }
 }

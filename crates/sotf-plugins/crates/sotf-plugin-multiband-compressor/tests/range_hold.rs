@@ -344,7 +344,7 @@ fn render(
 }
 
 fn reduction(output: f32, input: f32) -> f64 {
-    -20.0 * (output as f64 / input as f64).log10()
+    -20.0 * (f64::from(output) / f64::from(input)).log10()
 }
 
 #[test]
@@ -364,23 +364,23 @@ fn range_caps_static_curve_before_makeup_and_parallel_mix() {
                     };
                     let output = render(p, 48_000, &vec![level; 2048], &[127, 1, 251]);
                     let over = level_db + 24.0;
-                    let slope = 1.0 - 1.0 / ratio as f64;
+                    let slope = 1.0 - 1.0 / f64::from(ratio);
                     let raw = if knee == 0.0 {
                         over.max(0.0) * slope
-                    } else if over <= -(knee as f64) / 2.0 {
+                    } else if over <= -f64::from(knee) / 2.0 {
                         0.0
-                    } else if over >= knee as f64 / 2.0 {
+                    } else if over >= f64::from(knee) / 2.0 {
                         over * slope
                     } else {
-                        slope * (over + knee as f64 / 2.0).powi(2) / (2.0 * knee as f64)
+                        slope * (over + f64::from(knee) / 2.0).powi(2) / (2.0 * f64::from(knee))
                     };
                     let gr = if range == 120.0 {
                         raw
                     } else {
-                        raw.min(range as f64)
+                        raw.min(f64::from(range))
                     };
                     let expected = 0.4 + 0.6 * 10.0_f64.powf((2.0 - gr) / 20.0);
-                    let actual = output[2047] as f64 / level as f64;
+                    let actual = f64::from(output[2047]) / f64::from(level);
                     // Existing fast log/exp approximations have up to 0.08%
                     // relative error each; the mixed output is bounded here.
                     assert!(
@@ -398,7 +398,7 @@ fn hold_duration_and_release_match_sample_clock_and_partitioning() {
     for sr in [44_100, 48_000, 96_000] {
         for hold_ms in [0.0_f32, 1.75, 20.0] {
             let high_frames = sr as usize / 50;
-            let hold_frames = (hold_ms as f64 * sr as f64 / 1000.0).round() as usize;
+            let hold_frames = (f64::from(hold_ms) * f64::from(sr) / 1000.0).round() as usize;
             let release_frames = sr as usize / 50;
             let mut input = vec![1.0; high_frames];
             input.resize(high_frames + hold_frames + release_frames + 1, 0.01);
@@ -413,7 +413,7 @@ fn hold_duration_and_release_match_sample_clock_and_partitioning() {
             assert!((peak - 18.0).abs() < 0.003);
             for (offset, &sample) in output[high_frames..].iter().enumerate() {
                 let released = (offset + 1).saturating_sub(hold_frames);
-                let expected = peak * (-(released as f64) / (0.020 * sr as f64)).exp();
+                let expected = peak * (-(released as f64) / (0.020 * f64::from(sr))).exp();
                 // Includes the documented fast log/exp approximation error.
                 assert!(
                     (reduction(sample, 0.01) - expected).abs() < 0.015,

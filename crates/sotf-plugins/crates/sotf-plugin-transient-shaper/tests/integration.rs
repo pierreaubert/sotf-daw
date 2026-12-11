@@ -159,8 +159,7 @@ fn integration_bypass_preserves_input_after_warmup() {
         .fold(0.0f32, f32::max);
     assert!(
         max_error < 1e-4,
-        "bypassed plugin should preserve input: max_error={}",
-        max_error
+        "bypassed plugin should preserve input: max_error={max_error}"
     );
 }
 
@@ -213,9 +212,7 @@ fn integration_output_gain_changes_level() {
     let actual_ratio = rms_high / (rms_low + 1e-12);
     assert!(
         (actual_ratio - expected_ratio).abs() < 0.01,
-        "output gain mismatch: expected {} got {}",
-        expected_ratio,
-        actual_ratio
+        "output gain mismatch: expected {expected_ratio} got {actual_ratio}"
     );
 }
 

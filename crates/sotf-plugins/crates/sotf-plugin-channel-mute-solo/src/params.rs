@@ -4,7 +4,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index-to-field mapping (PluginParamDef impl)
+//! - Index-to-field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -121,8 +121,8 @@ impl PluginParamDef for Params {
     fn param_value(&self, index: usize) -> Option<f64> {
         match index {
             0 => Some(if self.enabled { 1.0 } else { 0.0 }),
-            1 => Some(self.dim_gain_db as f64),
-            2 => Some(self.fade_ms as f64),
+            1 => Some(f64::from(self.dim_gain_db)),
+            2 => Some(f64::from(self.fade_ms)),
             _ => None,
         }
     }
@@ -151,8 +151,7 @@ mod tests {
         for i in 0..PARAMS.len() {
             assert!(
                 p.param_value(i).is_some(),
-                "param_value({}) returned None",
-                i
+                "param_value({i}) returned None"
             );
         }
         assert!(
@@ -171,12 +170,12 @@ mod tests {
         assert_eq!(original.fade_ms, restored.fade_ms);
         assert_eq!(
             original.param_value(1),
-            Some(original.dim_gain_db as f64),
+            Some(f64::from(original.dim_gain_db)),
             "param_value must expose dim_gain_db via f64 without losing trait compatibility"
         );
         assert_eq!(
             original.param_value(2),
-            Some(original.fade_ms as f64),
+            Some(f64::from(original.fade_ms)),
             "param_value must expose fade_ms via f64 without losing trait compatibility"
         );
     }

@@ -26,6 +26,7 @@ pub enum MtcFrameRate {
 
 impl MtcFrameRate {
     /// Rate bits as stored in bits 6-5 of the full-frame `hr` byte.
+    #[must_use]
     pub fn rate_bits(self) -> u8 {
         match self {
             Self::Fps24 => 0,
@@ -36,6 +37,7 @@ impl MtcFrameRate {
     }
 
     /// Decode rate bits from a full-frame `hr` byte.
+    #[must_use]
     pub fn from_rate_bits(bits: u8) -> Option<Self> {
         match bits & 0x03 {
             0 => Some(Self::Fps24),
@@ -47,6 +49,7 @@ impl MtcFrameRate {
     }
 
     /// Highest valid frame number for this rate.
+    #[must_use]
     pub fn max_frames(self) -> u8 {
         match self {
             Self::Fps24 => 23,
@@ -56,6 +59,7 @@ impl MtcFrameRate {
     }
 
     /// Whether this rate drops frame numbers 00/01 outside tenth minutes.
+    #[must_use]
     pub fn is_drop_frame(self) -> bool {
         matches!(self, Self::Fps29_97Drop)
     }
@@ -137,8 +141,9 @@ impl MtcTime {
         Ok(())
     }
 
-    /// Encode as a 10-byte full-frame SysEx message for `device`
+    /// Encode as a 10-byte full-frame `SysEx` message for `device`
     /// (`0x7F` addresses all devices).
+    #[must_use]
     pub fn to_full_frame_bytes(&self, device: u8) -> [u8; 10] {
         let hr = (self.rate.rate_bits() << 5) | (self.hours & 0x1F);
         [
@@ -157,7 +162,8 @@ impl MtcTime {
 
     /// Decode a full-frame message, returning the device id and time.
     /// Returns `None` when the bytes are not a well-formed MTC full frame;
-    /// callers fall back to generic SysEx handling in that case.
+    /// callers fall back to generic `SysEx` handling in that case.
+    #[must_use]
     pub fn from_full_frame_bytes(bytes: &[u8]) -> Option<(u8, Self)> {
         if bytes.len() != 10
             || bytes[0] != 0xF0
@@ -213,6 +219,7 @@ pub enum MtcQuarterFrameKind {
 
 impl MtcQuarterFrameKind {
     /// Decode the message-type nibble (high nibble of the QF data byte).
+    #[must_use]
     pub fn from_nibble(nibble: u8) -> Option<Self> {
         match nibble & 0x07 {
             0 => Some(Self::FrameLsb),
@@ -232,8 +239,7 @@ impl MtcQuarterFrameKind {
     pub fn validate_value(self, value: u8) -> Result<()> {
         if value > 0x0F {
             return Err(MidiError::InvalidMessage(format!(
-                "MTC quarter-frame value out of range: 0x{:02X}",
-                value
+                "MTC quarter-frame value out of range: 0x{value:02X}"
             )));
         }
         let ok = match self {
@@ -245,14 +251,14 @@ impl MtcQuarterFrameKind {
         };
         if !ok {
             return Err(MidiError::InvalidMessage(format!(
-                "MTC quarter-frame value {} out of range for {:?}",
-                value, self
+                "MTC quarter-frame value {value} out of range for {self:?}"
             )));
         }
         Ok(())
     }
 
     /// Encode a quarter-frame data byte from this kind and value nibble.
+    #[must_use]
     pub fn to_byte(self, value: u8) -> u8 {
         ((self as u8) << 4) | (value & 0x0F)
     }
@@ -270,6 +276,7 @@ pub struct MtcQuarterFrameAssembler {
 
 impl MtcQuarterFrameAssembler {
     /// Create an empty assembler.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -287,12 +294,14 @@ impl MtcQuarterFrameAssembler {
     }
 
     /// Whether all eight pieces have arrived at least once.
+    #[must_use]
     pub fn is_complete(&self) -> bool {
-        self.pieces.iter().all(|piece| piece.is_some())
+        self.pieces.iter().all(std::option::Option::is_some)
     }
 
     /// Assemble the running time, or `None` when pieces are missing or
     /// the assembled value fails validation (e.g. a drop-frame gap).
+    #[must_use]
     pub fn time(&self) -> Option<MtcTime> {
         let get = |kind: MtcQuarterFrameKind| -> Option<u8> { self.pieces[kind as usize] };
 

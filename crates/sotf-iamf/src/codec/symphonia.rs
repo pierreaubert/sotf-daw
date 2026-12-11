@@ -42,7 +42,7 @@ fn decode_packet<D: AudioDecoder>(
         GenericAudioBufferRef::F32(buf) => interleave(buf, &mut out, frames, nch, 1.0),
         // Symphonia's FLAC decoder left-justifies samples to 32 bits.
         GenericAudioBufferRef::S32(buf) => {
-            interleave_i32(buf, &mut out, frames, nch, 1.0 / 2_147_483_648.0)
+            interleave_i32(buf, &mut out, frames, nch, 1.0 / 2_147_483_648.0);
         }
         _ => {
             return Err(IamfError::CodecError(format!(
@@ -89,7 +89,7 @@ fn base_params(
 
 /// AAC-LC substream decoder (IAMF `mp4a`).
 ///
-/// `decoder_config` must carry the AudioSpecificConfig. Symphonia's AAC
+/// `decoder_config` must carry the `AudioSpecificConfig`. Symphonia's AAC
 /// decoder supports LC stereo/mono at 1024 samples per frame; anything
 /// else is rejected at construction.
 pub struct AacSubstreamDecoder {
@@ -210,7 +210,7 @@ pub(crate) const TEST_STREAMINFO: &str =
 #[cfg(test)]
 pub(crate) const TEST_FLAC_FRAME0: &str =
     "fff86a08001f7a16000000eb01d6007790d46bd1c47591c4d72ca6d6";
-/// AudioSpecificConfig: AAC-LC, 48 kHz, stereo.
+/// `AudioSpecificConfig`: AAC-LC, 48 kHz, stereo.
 #[cfg(test)]
 pub(crate) const TEST_ASC: &str = "1190";
 /// First raw AAC frame (stereo priming frame, 1024 samples/channel).

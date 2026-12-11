@@ -29,8 +29,7 @@ impl PluginFuzzer for LimiterFuzzer {
         let plugin = LimiterPlugin::from_params(channels, params);
 
         let desc = format!(
-            "threshold={:.1}dB release={:.0}ms lookahead={:.1}ms soft={} mix={:.2}",
-            threshold_db, release_ms, lookahead_ms, soft, mix
+            "threshold={threshold_db:.1}dB release={release_ms:.0}ms lookahead={lookahead_ms:.1}ms soft={soft} mix={mix:.2}"
         );
 
         (Box::new(ParametricInPlacePluginAdapter::new(plugin)), desc)

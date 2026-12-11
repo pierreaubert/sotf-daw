@@ -509,11 +509,13 @@ impl Plugin for AecPlugin {
 
 impl AecPlugin {
     /// Return structural learned settings; scalar automation remains unchanged.
+    #[must_use]
     pub fn residual_suppression_config(&self) -> Option<&ResidualSuppressionConfig> {
         self.residual_config.as_ref()
     }
 
     /// Copy current learned-stage diagnostics without allocation or model access.
+    #[must_use]
     pub fn residual_suppression_data(&self) -> ResidualSuppressionData {
         #[cfg(feature = "neural-residual")]
         if let Some(stage) = &self.residual_stage {
@@ -523,6 +525,7 @@ impl AecPlugin {
     }
 
     /// Explain control-time preparation failure while classical processing remains active.
+    #[must_use]
     pub fn residual_suppression_error(&self) -> Option<&str> {
         self.residual_load_error.as_deref()
     }
@@ -551,6 +554,7 @@ impl AecPlugin {
         })
     }
 
+    #[must_use]
     pub fn post_filter_mix(&self) -> f32 {
         self.post_filter_mix
     }

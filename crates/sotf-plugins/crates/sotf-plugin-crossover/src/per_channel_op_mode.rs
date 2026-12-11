@@ -9,7 +9,7 @@ pub enum PerChannelOpMode {
     /// Output silence on this channel.
     Mute,
     /// Output the input unchanged on this channel (no filtering, no
-    /// smoothing state). Used by destination-only channels in the RoomEQ
+    /// smoothing state). Used by destination-only channels in the `RoomEQ`
     /// factored graph so signals arriving on a sub channel reach the
     /// post-EQ stage without being filtered out.
     Passthrough,

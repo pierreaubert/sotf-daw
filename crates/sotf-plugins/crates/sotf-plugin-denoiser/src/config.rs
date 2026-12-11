@@ -139,7 +139,7 @@ pub fn default_audition_residual() -> bool {
     pk(DN, "audition_residual").default_bool()
 }
 
-/// Configuration parameters for DenoiserPlugin
+/// Configuration parameters for `DenoiserPlugin`
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DenoiserPluginParams {
     /// How much noise reduction to apply (0-40 dB)

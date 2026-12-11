@@ -187,7 +187,7 @@ fn upmixer_process_stereo_to_surround() {
         let ch_energy: f32 = (0..num_frames)
             .map(|i| output[i * out_ch + ch].powi(2))
             .sum();
-        assert!(ch_energy > 0.0, "channel {} should have energy", ch);
+        assert!(ch_energy > 0.0, "channel {ch} should have energy");
     }
 }
 

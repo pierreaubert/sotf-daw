@@ -182,7 +182,7 @@ fn published_frame_size_can_drive_allocation_benchmark() {
         .expect("published frame size must be a valid processing block");
 }
 
-/// 2.3: buffer too small for the declared num_frames must return an error.
+/// 2.3: buffer too small for the declared `num_frames` must return an error.
 #[test]
 fn process_rejects_undersized_buffer() {
     let mut plugin = SpeechDenoiserPlugin::new(1);

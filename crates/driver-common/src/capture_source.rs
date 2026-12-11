@@ -16,11 +16,13 @@ impl CaptureSource {
     }
 
     /// Return the current capture geometry.
+    #[must_use]
     pub fn configuration(&self) -> DriverConfig {
         self.0.configuration()
     }
 
     /// Return the number of complete frames available to the decoder.
+    #[must_use]
     pub fn available_frames(&self) -> usize {
         self.0.available_frames()
     }

@@ -12,6 +12,6 @@ pub(super) const PV_PREFILL_FRAMES: usize = PV_FFT_SIZE - PV_HOP_SIZE;
 /// output samples, independent of host callback partitioning.
 pub(super) const PV_LATENCY_FRAMES: usize = PV_FFT_SIZE - 1;
 
-/// Smoothing time for correction_strength parameter changes (ms).
+/// Smoothing time for `correction_strength` parameter changes (ms).
 /// Prevents audible pitch jumps when tweaking correction strength live.
 pub(super) const CORRECTION_STRENGTH_SMOOTH_MS: f32 = 50.0;

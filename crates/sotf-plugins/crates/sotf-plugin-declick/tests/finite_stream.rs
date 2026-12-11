@@ -142,7 +142,7 @@ fn enabled_repair_cannot_synthesize_audio_beyond_eight_frames_of_zero_continuati
                                             }
                                         }
                                         5 => (frame as f32 / frames as f32) * 2.0 - 1.0,
-                                        6 => (random as f64 / u32::MAX as f64 * 2.0 - 1.0) as f32,
+                                        6 => (f64::from(random) / f64::from(u32::MAX) * 2.0 - 1.0) as f32,
                                         _ => {
                                             if frame % 3 == 0 {
                                                 1.0e-18

@@ -7,6 +7,7 @@ pub struct PcmStreamFormat {
 }
 
 impl PcmStreamFormat {
+    #[must_use]
     pub fn new(sample_rate: u32, channels: u16) -> Self {
         Self {
             sample_rate,

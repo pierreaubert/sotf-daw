@@ -11,7 +11,7 @@ use crate::types::*;
 
 use sotf_host::simd::{apply_gain_simd, scale_add_simd};
 
-/// One animated MixGain segment (v1.1.0 §3.8.1): values in dB, evaluated
+/// One animated `MixGain` segment (v1.1.0 §3.8.1): values in dB, evaluated
 /// at `offset` samples into a `duration`-sample segment.
 #[derive(Debug, Clone)]
 pub struct GainCurve {
@@ -26,11 +26,12 @@ pub struct GainCurve {
 
 impl GainCurve {
     /// Gain in dB at `offset` samples into the segment; clamps past the end.
+    #[must_use]
     pub fn gain_db_at(&self, offset: u64) -> f32 {
         if self.duration == 0 {
             return self.end_db;
         }
-        let t = (offset.min(self.duration as u64) as f32) / self.duration as f32;
+        let t = (offset.min(u64::from(self.duration)) as f32) / self.duration as f32;
         match self.animation {
             AnimationType::Step => self.start_db,
             AnimationType::Linear => self.start_db + (self.end_db - self.start_db) * t,
@@ -70,6 +71,7 @@ pub struct GainTrack {
 impl GainTrack {
     /// Gain in dB at absolute stream position `pos`, or `None` when no
     /// segment covers it (caller holds the constant gain).
+    #[must_use]
     pub fn gain_db_at(&self, pos: u64) -> Option<f32> {
         let seg = self.segments.iter().rfind(|s| s.start_sample <= pos)?;
         Some(seg.curve.gain_db_at(pos - seg.start_sample))
@@ -78,6 +80,7 @@ impl GainTrack {
     /// Returns `true` while an animation is actively varying at or after `pos`.
     /// Once `pos` passes the end of the last segment (or for a single constant
     /// `Step` segment), the caller can take the SIMD constant-gain fast path.
+    #[must_use]
     pub fn is_animated_at(&self, pos: u64) -> bool {
         let Some(first) = self.segments.first() else {
             return false;
@@ -119,6 +122,7 @@ pub struct MixState {
 }
 
 impl MixState {
+    #[must_use]
     pub fn from_sub_mix(sub_mix: &SubMix) -> Self {
         let element_gains: Vec<f32> = sub_mix
             .element_mix_configs
@@ -138,7 +142,7 @@ impl MixState {
         }
     }
 
-    /// Build chained animation segments from every MixGain subblock of a
+    /// Build chained animation segments from every `MixGain` subblock of a
     /// parameter block, starting at the current stream position.
     fn track_for(param_block: &ParameterBlock, start_sample: u64) -> GainTrack {
         let mut segments = Vec::with_capacity(param_block.subblocks.len());
@@ -164,7 +168,7 @@ impl MixState {
                     },
                 });
             }
-            offset += sb.subblock_duration as u64;
+            offset += u64::from(sb.subblock_duration);
         }
         GainTrack { segments }
     }
@@ -210,8 +214,8 @@ impl MixState {
 
     /// Mix from pre-allocated element output buffers (avoids Vec<Vec<f32>> allocation).
     ///
-    /// `element_out_bufs`: pre-allocated buffers, one per element (parallel to element_gains)
-    /// `output`: final mix output, interleaved [frames × output_channels]
+    /// `element_out_bufs`: pre-allocated buffers, one per element (parallel to `element_gains`)
+    /// `output`: final mix output, interleaved [frames × `output_channels`]
     /// `num_frames`: number of frames
     pub fn mix_from_bufs(
         &mut self,
@@ -282,7 +286,7 @@ impl MixState {
     /// Mix multiple element outputs into a single interleaved output buffer.
     ///
     /// `element_outputs`: one output buffer per audio element, each interleaved
-    /// `output`: final mix output, interleaved [frames × output_channels]
+    /// `output`: final mix output, interleaved [frames × `output_channels`]
     /// `num_frames`: number of frames
     pub fn mix(
         &mut self,

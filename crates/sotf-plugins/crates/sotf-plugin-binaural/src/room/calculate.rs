@@ -190,11 +190,11 @@ pub fn calculate_reflections_from_srir<S: Into<f64>>(
     }
 
     // Use the WAV file's sample rate for analysis, then convert delays to engine sample rate
-    let config = SsirConfig::new(wav_sr as f64);
+    let config = SsirConfig::new(f64::from(wav_sr));
 
     let result = if channels.len() >= 4 {
         // B-format: full SSIR with DOA
-        let refs: Vec<&[f32]> = channels.iter().map(|ch| ch.as_slice()).collect();
+        let refs: Vec<&[f32]> = channels.iter().map(std::vec::Vec::as_slice).collect();
         math_rir::analyze_srir(&refs, &config)
     } else {
         // Mono or stereo: use first channel, energy-based detection only

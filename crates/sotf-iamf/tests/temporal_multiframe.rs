@@ -30,7 +30,7 @@ fn ffmpeg_multiframe_streams_match_their_lossless_tones() {
             }
         }
         assert_eq!(samples.len(), 3_072 * 2, "{name}: full stream");
-        for (frame, stereo) in samples.chunks_exact(2).enumerate() {
+        for (frame, stereo) in samples.as_chunks::<2>().0.iter().enumerate() {
             for (channel, amplitude, frequency) in [(0, 0.25, 220.0), (1, 0.125, 347.0)] {
                 let expected =
                     amplitude * (std::f64::consts::TAU * frequency * frame as f64 / 48_000.0).sin();
@@ -110,7 +110,7 @@ fn standards_sized_trim_and_extension_preserve_lossless_pcm() {
         }
     }
     assert_eq!(samples.len(), (3_072 - 13 - 9) * 2);
-    for (frame, stereo) in samples.chunks_exact(2).enumerate() {
+    for (frame, stereo) in samples.as_chunks::<2>().0.iter().enumerate() {
         for (channel, amplitude, frequency) in [(0, 0.25, 220.0), (1, 0.125, 347.0)] {
             let expected = amplitude
                 * (std::f64::consts::TAU * frequency * (frame + 13) as f64 / 48_000.0).sin();

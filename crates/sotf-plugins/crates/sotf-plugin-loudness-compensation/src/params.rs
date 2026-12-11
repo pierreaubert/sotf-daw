@@ -4,7 +4,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index↔field mapping (PluginParamDef impl)
+//! - Index↔field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -437,7 +437,7 @@ mod tests {
             (1.0, vec!["reference-level", "ISO 226"]),
             (2.0, vec!["reference-level", "AUTO"]),
         ] {
-            let mut values: Vec<_> = PARAMS.iter().map(|param| param.default_f64()).collect();
+            let mut values: Vec<_> = PARAMS.iter().map(sotf_host::param_specs::ParamSpec::default_f64).collect();
             values[11] = mode;
             let groups: Vec<_> = LAYOUT
                 .main
@@ -460,8 +460,7 @@ mod tests {
         for i in 0..PARAMS.len() {
             assert!(
                 p.param_value(i).is_some(),
-                "param_value({}) returned None",
-                i
+                "param_value({i}) returned None"
             );
         }
         assert!(

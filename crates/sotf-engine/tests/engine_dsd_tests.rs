@@ -21,9 +21,7 @@ static DSF_FILE_COUNTER: AtomicUsize = AtomicUsize::new(0);
 /// enough for the DSF parser to recognize the format and for the PCM decoder
 /// to produce a few frames.
 fn make_minimal_dsf() -> PathBuf {
-    let tmp_dir = std::env::var_os("CARGO_TARGET_TMPDIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
+    let tmp_dir = std::env::var_os("CARGO_TARGET_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
     let path = tmp_dir.join(format!(
         "sotf_engine_dsd_test_{}_{}.dsf",
         std::process::id(),
@@ -118,7 +116,7 @@ fn dsd_preferred_modes_fallback_to_pcm_decode() {
 
     for mode in [DsdOutputMode::DopPreferred, DsdOutputMode::NativePreferred] {
         let (decoder, _) = create_decoder_from_source_with_dsd_mode_and_metadata(&source, mode)
-            .unwrap_or_else(|e| panic!("{:?} should fall back to PCM: {}", mode, e));
+            .unwrap_or_else(|e| panic!("{mode:?} should fall back to PCM: {e}"));
         assert_eq!(decoder.spec().sample_rate, 2_822_400 / 64);
         assert_eq!(decoder.spec().channels, 2);
     }
@@ -191,21 +189,18 @@ fn plan_dsd_output_maps_modes_to_expected_backend_and_status() {
         );
         assert_eq!(
             plan.backend, expected_backend,
-            "unexpected backend for {:?}",
-            mode
+            "unexpected backend for {mode:?}"
         );
         assert_eq!(
             plan.status, expected_status,
-            "unexpected status for {:?}",
-            mode
+            "unexpected status for {mode:?}"
         );
 
         // Preferred/Required modes should always carry a human-readable reason.
         if !matches!(mode, DsdOutputMode::Disabled) {
             assert!(
                 plan.reason.as_deref().unwrap_or("").len() > 5,
-                "{:?} should have a descriptive reason",
-                mode
+                "{mode:?} should have a descriptive reason"
             );
         }
     }

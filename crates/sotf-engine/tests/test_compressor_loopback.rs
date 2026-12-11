@@ -12,7 +12,7 @@ mod common;
 fn test_compressor_loopback_verification() {
     let ((out_device, out_config), (in_device, in_config)) = common::loopback_pair(2..=u16::MAX)
         .expect("This compressor test requires a configured loopback device");
-    let sample_rate = out_config.sample_rate() as f64;
+    let sample_rate = f64::from(out_config.sample_rate());
 
     // Parameters
     // Input: Sine Wave 0dBFS (Amplitude 1.0)
@@ -69,7 +69,7 @@ fn test_compressor_loopback_verification() {
     let temp_file = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
     let mut writer = hound::WavWriter::create(temp_file.path(), spec).unwrap();
     for &sample in &source_signal {
-        let amp = (sample * i16::MAX as f64) as i16;
+        let amp = (sample * f64::from(i16::MAX)) as i16;
         writer.write_sample(amp).unwrap();
         writer.write_sample(amp).unwrap();
     }
@@ -85,7 +85,7 @@ fn test_compressor_loopback_verification() {
             move |data: &[f32], _: &_| {
                 capture_clone.lock().unwrap().extend_from_slice(data);
             },
-            move |err| eprintln!("Error: {}", err),
+            move |err| eprintln!("Error: {err}"),
             None,
         )
         .expect("Stream failed");
@@ -101,7 +101,7 @@ fn test_compressor_loopback_verification() {
     // Analysis
     let buffer = captured_samples.lock().unwrap();
     assert!(!buffer.is_empty(), "No audio captured from loopback device");
-    let captured_ch0: Vec<f32> = buffer.iter().step_by(channels).cloned().collect();
+    let captured_ch0: Vec<f32> = buffer.iter().step_by(channels).copied().collect();
 
     // Detect playback latency by finding when audio starts (RMS > threshold)
     let window_size = (0.05 * sample_rate) as usize; // 50ms windows
@@ -125,8 +125,7 @@ fn test_compressor_loopback_verification() {
     }
     let latency_offset = latency_samples as f64 / sample_rate;
     println!(
-        "Detected latency: {:.3}s ({} samples)",
-        latency_offset, latency_samples
+        "Detected latency: {latency_offset:.3}s ({latency_samples} samples)"
     );
 
     // Analyze steady state (skip first 0.5s for attack/settling, offset by detected latency)
@@ -147,16 +146,14 @@ fn test_compressor_loopback_verification() {
     }
     let peak_db = 20.0 * max_peak.log10();
 
-    println!("Measured Peak: {:.4} ({:.2} dBFS)", max_peak, peak_db);
-    println!("Expected Peak: {:.2} dBFS", expected_peak_db);
+    println!("Measured Peak: {max_peak:.4} ({peak_db:.2} dBFS)");
+    println!("Expected Peak: {expected_peak_db:.2} dBFS");
 
     // Assertions
     // Allow 1.5dB tolerance (compressors can have complex ballistics)
     assert!(
         (peak_db - expected_peak_db).abs() < 1.5,
-        "Compressor output mismatch: Got {:.2} dB, Expected {:.2} dB",
-        peak_db,
-        expected_peak_db
+        "Compressor output mismatch: Got {peak_db:.2} dB, Expected {expected_peak_db:.2} dB"
     );
 
     println!("Test PASSED: Compressor output level verified.");

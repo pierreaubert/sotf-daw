@@ -155,6 +155,7 @@ impl DelayPlugin {
         Ok(())
     }
 
+    #[must_use]
     pub fn new(channels: usize, delay_ms: f32, feedback: f32, mix: f32) -> Self {
         Self::try_new(channels, delay_ms, feedback, mix)
             .expect("invalid DelayPlugin constructor arguments")
@@ -251,7 +252,7 @@ impl DelayPlugin {
     }
 
     /// Build a delay plugin in per-channel mode: each channel gets its own
-    /// independent delay time. Used by the RoomEQ factored graph to encode
+    /// independent delay time. Used by the `RoomEQ` factored graph to encode
     /// all per-channel route delays in a single multichannel node.
     pub fn new_per_channel(channel_delays_ms: Vec<f32>) -> Result<Self, String> {
         let max_delay_ms = channel_delays_ms.iter().copied().fold(0.0_f32, f32::max);
@@ -355,6 +356,7 @@ impl DelayPlugin {
     }
 
     /// True when the plugin is configured with independent per-channel delays.
+    #[must_use]
     pub fn is_per_channel(&self) -> bool {
         !self.channel_delays_ms.is_empty()
     }
@@ -438,7 +440,22 @@ impl DelayPlugin {
 
     pub fn from_params(channels: usize, params: DelayPluginParams) -> Result<Self, String> {
         Self::validate_params(channels, &params)?;
-        if !params.channel_delays_ms.is_empty() {
+        if params.channel_delays_ms.is_empty() {
+            let mut p = Self::try_new(channels, params.delay_ms, params.feedback, params.mix)?;
+            p.modulation.rate_hz = params.lfo_rate_hz;
+            p.modulation.depth_ms = params.lfo_depth_ms;
+            p.modulation.pitch_preserving = params.pitch_preserving;
+            p.allpass_feedback = params.allpass_feedback;
+            p.allpass_coeff = params.allpass_coeff;
+            for ap in &mut p.allpass_states {
+                ap.set_coeff(p.allpass_coeff);
+            }
+            p.allpass_mix_smoother
+                .reset(if p.allpass_feedback { 1.0 } else { 0.0 });
+            p.allpass_coeff_smoother.reset(p.allpass_coeff);
+            p.rebuild_cached_parameters();
+            Ok(p)
+        } else {
             if params.feedback != 0.0
                 || !is_pure_routing_mix(params.mix)
                 || params.lfo_rate_hz != 0.0
@@ -463,21 +480,6 @@ impl DelayPlugin {
             for ap in &mut p.allpass_states {
                 ap.set_coeff(p.allpass_coeff);
             }
-            p.allpass_coeff_smoother.reset(p.allpass_coeff);
-            p.rebuild_cached_parameters();
-            Ok(p)
-        } else {
-            let mut p = Self::try_new(channels, params.delay_ms, params.feedback, params.mix)?;
-            p.modulation.rate_hz = params.lfo_rate_hz;
-            p.modulation.depth_ms = params.lfo_depth_ms;
-            p.modulation.pitch_preserving = params.pitch_preserving;
-            p.allpass_feedback = params.allpass_feedback;
-            p.allpass_coeff = params.allpass_coeff;
-            for ap in &mut p.allpass_states {
-                ap.set_coeff(p.allpass_coeff);
-            }
-            p.allpass_mix_smoother
-                .reset(if p.allpass_feedback { 1.0 } else { 0.0 });
             p.allpass_coeff_smoother.reset(p.allpass_coeff);
             p.rebuild_cached_parameters();
             Ok(p)
@@ -867,13 +869,13 @@ impl ParametricInPlacePlugin for DelayPlugin {
                 return Err(format!("invalid per-channel delay id: {}", id.as_str()));
             }
             if ch >= self.channels {
-                return Err(format!("Invalid channel index in {}", id));
+                return Err(format!("Invalid channel index in {id}"));
             }
         }
         if let Some(param) = self.cached_parameters.iter().find(|p| &p.id == id) {
-            param.validate(value).map_err(|e| format!("{}: {}", id, e))
+            param.validate(value).map_err(|e| format!("{id}: {e}"))
         } else {
-            Err(format!("Unknown parameter: {}", id))
+            Err(format!("Unknown parameter: {id}"))
         }
     }
 
@@ -1377,7 +1379,7 @@ impl DelayPlugin {
                 }
             }
         } else {
-            return Err(format!("Unknown parameter: {}", id));
+            return Err(format!("Unknown parameter: {id}"));
         }
         Ok(())
     }

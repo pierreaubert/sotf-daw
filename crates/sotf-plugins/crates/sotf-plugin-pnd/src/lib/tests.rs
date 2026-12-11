@@ -8,7 +8,7 @@ use sotf_host::plugin::{Plugin, ProcessContext};
 
 const PROCESS_CHUNK_FRAMES: usize = 1024;
 
-/// With high drift_smoothing, the correction ratio should change slowly
+/// With high `drift_smoothing`, the correction ratio should change slowly
 /// (no sudden jumps between frames).
 #[test]
 fn test_drift_smoothing_slow_correction() {
@@ -219,7 +219,7 @@ fn render_multichannel_reference_ratio(frequencies: &[Option<f32>]) -> f64 {
         .process(
             &input,
             &mut output,
-            &ProcessContext::new(sample_rate as f64, frames),
+            &ProcessContext::new(f64::from(sample_rate), frames),
         )
         .unwrap();
     plugin.current_ratio
@@ -294,7 +294,7 @@ fn process_rejects_context_sample_rate_mismatch() {
     assert!(err.contains("sample rate"));
 }
 
-/// Setting analysis_window_ms to different values should not cause panics
+/// Setting `analysis_window_ms` to different values should not cause panics
 /// or errors, and the plugin should process audio correctly.
 #[test]
 fn test_analysis_window_parameter_values() {
@@ -320,7 +320,7 @@ fn test_analysis_window_parameter_values() {
     }
 }
 
-/// Verify set_parameter / get_parameter round-trip for analysis_window_ms.
+/// Verify `set_parameter` / `get_parameter` round-trip for `analysis_window_ms`.
 #[test]
 fn test_analysis_window_param_roundtrip() {
     let mut p = PndPlugin::new(1);
@@ -516,7 +516,7 @@ fn referenced_control_releases_stale_correction_when_pilot_authority_disappears(
                 .process(
                     &input,
                     &mut output,
-                    &ProcessContext::new(sample_rate as f64, frames),
+                    &ProcessContext::new(f64::from(sample_rate), frames),
                 )
                 .unwrap(),
             frames
@@ -586,9 +586,9 @@ fn test_reset_clears_vocoder_state_without_rebuilding_it() {
     let mut output = vec![0.0f32; nf * 2];
     p.process(&input, &mut output, &ctx).unwrap();
 
-    let vocoder_address = p.vocoder.as_ref().unwrap() as *const _;
+    let vocoder_address = std::ptr::from_ref(p.vocoder.as_ref().unwrap());
     p.reset();
-    assert_eq!(vocoder_address, p.vocoder.as_ref().unwrap() as *const _);
+    assert_eq!(vocoder_address, std::ptr::from_ref(p.vocoder.as_ref().unwrap()));
 
     // After reset, processing should produce valid output (no NaN / inf / crash)
     let silence = vec![0.0f32; nf * 2];
@@ -600,8 +600,8 @@ fn test_reset_clears_vocoder_state_without_rebuilding_it() {
     );
 }
 
-/// §4.4: correction_strength_smoother must be advanced in the phase vocoder path.
-/// A rapid correction_strength change should not produce a discontinuity larger
+/// §4.4: `correction_strength_smoother` must be advanced in the phase vocoder path.
+/// A rapid `correction_strength` change should not produce a discontinuity larger
 /// than what the smoother allows in one call.
 #[test]
 fn test_pv_path_uses_correction_strength_smoother() {
@@ -663,7 +663,7 @@ fn phase_vocoder_accepts_large_callbacks_directly() {
     assert!(output.iter().all(|s| s.is_finite()));
 }
 
-/// Verify set_parameter / get_parameter round-trip for drift_smoothing.
+/// Verify `set_parameter` / `get_parameter` round-trip for `drift_smoothing`.
 #[test]
 fn test_drift_smoothing_param_roundtrip() {
     let mut p = PndPlugin::new(1);

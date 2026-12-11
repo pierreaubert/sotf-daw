@@ -1,9 +1,9 @@
-//! Prepared model dispatch; the legacy RNNoise choice registry remains stable.
+//! Prepared model dispatch; the legacy `RNNoise` choice registry remains stable.
 
 use crate::{DeepFilterConfig, SpeechDenoiserData, SpeechDenoiserModel};
 use plugins_denoiser::rnnoise::RnnoiseBackend;
 
-/// DeepFilter worker telemetry; local SNR is not a speech probability.
+/// `DeepFilter` worker telemetry; local SNR is not a speech probability.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct DeepFilterData {
     /// Fixed model-clock delay including the configured worker playout budget.

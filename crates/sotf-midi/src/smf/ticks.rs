@@ -2,7 +2,7 @@ use super::tempo_map::TempoMap;
 use super::types::TrackEvent;
 use crate::sequencer::{MidiClip, MidiEvent};
 
-/// Convert tick-based events to sample-based MidiClip.
+/// Convert tick-based events to sample-based `MidiClip`.
 /// Uses the SMF tempo map, falling back to the standard 120 BPM default.
 pub(super) fn ticks_to_samples(
     events: &[TrackEvent],
@@ -34,5 +34,5 @@ pub(super) fn ticks_to_samples_f64(
     sample_rate: u32,
 ) -> f64 {
     let seconds_per_tick = (tempo_us_per_beat / 1_000_000.0) / ticks_per_beat;
-    ticks as f64 * seconds_per_tick * sample_rate as f64
+    ticks as f64 * seconds_per_tick * f64::from(sample_rate)
 }

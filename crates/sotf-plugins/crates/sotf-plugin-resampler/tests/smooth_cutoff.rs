@@ -156,7 +156,7 @@ fn coherent_energy_db(output: &[f32], rate: u32, frequency: f64) -> f64 {
         })
         .sum::<f64>()
         / count as f64;
-    let signal = (sin_gain.powi(2) + cos_gain.powi(2)) / 2.0 + energy;
+    let signal = f64::midpoint(sin_gain.powi(2), cos_gain.powi(2)) + energy;
     10.0 * (signal / (AMPLITUDE * AMPLITUDE / 2.0)).log10()
 }
 

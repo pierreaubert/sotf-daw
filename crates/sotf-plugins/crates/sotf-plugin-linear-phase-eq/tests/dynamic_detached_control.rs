@@ -1334,7 +1334,7 @@ fn detached_concurrent_submitters_bound_loudly() {
                 Ok(()) => ok_count += 1,
                 Err(reason) => {
                     err_count += 1;
-                    assert!(!reason.is_empty());
+                    assert_ne!(reason, "");
                     assert!(
                         reason.contains("full") || reason.contains("busy"),
                         "refusal must name full or busy: {reason}"
@@ -1523,7 +1523,7 @@ fn maximum_ordered_worker_results_refuse_superseded_base_and_reset_cleanly() {
                 &input[..73 * CHANNELS],
                 &mut output[..73 * CHANNELS],
                 73,
-            )
+            );
         });
         assert_eq!(counts, (0, 0));
         advance_until_accepted(&mut plugin, &handle, 2, RATE);

@@ -145,7 +145,7 @@ fn independent_frequency_probe_resolves_the_analytic_source_trajectories() {
                     square += cents * cents;
                     count += 1;
                 }
-                let error = (square / count as f64).sqrt();
+                let error = (square / f64::from(count)).sqrt();
                 println!(
                     "{}",
                     serde_json::json!({"case":"probe_calibration","rate":rate,"weak_fundamental":weak,"motion":format!("{motion:?}"),"rms_error_cents":error})
@@ -214,10 +214,10 @@ fn rendered_pitch_and_stereo_phase_follow_known_motion_and_strength_policy() {
                         }
                     }
                 }
-                let input_rms = (input_square / count as f64).sqrt();
-                let output_rms = (output_square / count as f64).sqrt();
-                let phase_rms = (phase_error_square / count as f64).sqrt();
-                let level_rms = (level_error_square / count as f64).sqrt();
+                let input_rms = (input_square / f64::from(count)).sqrt();
+                let output_rms = (output_square / f64::from(count)).sqrt();
+                let phase_rms = (phase_error_square / f64::from(count)).sqrt();
+                let level_rms = (level_error_square / f64::from(count)).sqrt();
                 println!(
                     "{}",
                     serde_json::json!({"case":"rendered_motion","rate":rate,"weak_fundamental":weak,"motion":format!("{motion:?}"),"strength":strength,"input_rms_cents":input_rms,"output_rms_error_cents":output_rms,"stereo_phase_rms_error_rad":phase_rms,"stereo_level_rms_error_db":level_rms,"unity_relative_error":(strength==0.0).then(||unity_error/unity_peak)})
@@ -232,7 +232,7 @@ fn rendered_pitch_and_stereo_phase_follow_known_motion_and_strength_policy() {
                 );
                 match motion {
                     Motion::Offset => {
-                        assert!(output_rms < 8.0, "offset {output_rms}: {rate}/{weak}")
+                        assert!(output_rms < 8.0, "offset {output_rms}: {rate}/{weak}");
                     }
                     Motion::Wow => assert!(
                         output_rms < input_rms * 0.7,
@@ -272,8 +272,8 @@ fn deliberate_vibrato_is_corrected_when_the_caller_requests_a_fixed_reference() 
                 corrected += (1200.0 * (pitch[source + LATENCY] / 440.0).log2()).powi(2);
                 count += 1;
             }
-            let input_rms = (raw / count as f64).sqrt();
-            let output_rms = (corrected / count as f64).sqrt();
+            let input_rms = (raw / f64::from(count)).sqrt();
+            let output_rms = (corrected / f64::from(count)).sqrt();
             println!(
                 "{}",
                 serde_json::json!({"case":"requested_vibrato_correction","rate":rate,"weak_fundamental":weak,"input_rms_cents":input_rms,"output_rms_cents":output_rms})
@@ -321,8 +321,8 @@ fn octave_transitions_without_a_pilot_do_not_acquire_a_false_correction() {
                     .powi(2);
                 count += 1;
             }
-            let rms = (error / count as f64).sqrt();
-            let phase_rms = (phase_error / count as f64).sqrt();
+            let rms = (error / f64::from(count)).sqrt();
+            let phase_rms = (phase_error / f64::from(count)).sqrt();
             println!(
                 "{}",
                 serde_json::json!({"case":"octave_transition","rate":rate,"segment":segment,"source_hz":notes[segment],"target_hz":target,"rms_error_cents":rms,"phase_rms_error_rad":phase_rms})

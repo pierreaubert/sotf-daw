@@ -53,12 +53,12 @@ fn echo_source(rate: u32) -> Vec<f32> {
             state ^= state << 13;
             state ^= state >> 17;
             state ^= state << 5;
-            (state as i32 as f64 / i32::MAX as f64 * 0.2) as f32
+            (f64::from(state as i32) / f64::from(i32::MAX) * 0.2) as f32
         })
         .collect();
     (0..frames)
         .flat_map(|n| {
-            let delayed = |d| n.checked_sub(d).map(|i| reference[i]).unwrap_or(0.0);
+            let delayed = |d| n.checked_sub(d).map_or(0.0, |i| reference[i]);
             [0.6 * delayed(21) + 0.2 * delayed(113), reference[n]]
         })
         .collect()

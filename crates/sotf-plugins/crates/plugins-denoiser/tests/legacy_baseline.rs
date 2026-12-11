@@ -273,9 +273,7 @@ mod legacy_head {
                         for candidate in bin.saturating_sub(1)..=(bin + 1).min(NUM_BINS - 1) {
                             if candidate > 0 && candidate + 1 < NUM_BINS {
                                 let centre = self.smoothed_power[ch][candidate];
-                                let neighbour = 0.5
-                                    * (self.smoothed_power[ch][candidate - 1]
-                                        + self.smoothed_power[ch][candidate + 1]);
+                                let neighbour = f32::midpoint(self.smoothed_power[ch][candidate - 1], self.smoothed_power[ch][candidate + 1]);
                                 tonal |= centre > 3.0 * neighbour.max(1.0e-20);
                             }
                         }
@@ -498,7 +496,7 @@ mod legacy_head {
 
         /// Algorithmic latency in samples.
         ///
-        /// HissReducer is a sample-by-sample first-order IIR lowpass with an
+        /// `HissReducer` is a sample-by-sample first-order IIR lowpass with an
         /// envelope follower. It has no lookahead, FFT buffering, or block
         /// processing, so its latency is zero.
         pub fn latency_samples(&self) -> usize {
@@ -650,7 +648,7 @@ fn spectral_hiss_fixture(frames: usize, seed: u32) -> Vec<f32> {
 fn sine_tone(frames: usize, amplitude: f32, freq_hz: f64) -> Vec<f32> {
     (0..frames)
         .map(|i| {
-            (amplitude as f64 * (2.0 * std::f64::consts::PI * freq_hz * i as f64 / RATE).sin())
+            (f64::from(amplitude) * (2.0 * std::f64::consts::PI * freq_hz * i as f64 / RATE).sin())
                 as f32
         })
         .collect()
@@ -702,7 +700,7 @@ fn one_pole_high_power(signal: &[f32], cutoff_hz: f64, rate: f64) -> f64 {
     let mut low = 0.0;
     let mut sum = 0.0;
     for &sample in signal {
-        let dry = sample as f64;
+        let dry = f64::from(sample);
         low = alpha * dry + (1.0 - alpha) * low;
         let high = dry - low;
         sum += high * high;

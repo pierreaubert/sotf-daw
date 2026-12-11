@@ -4,7 +4,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index<->field mapping (PluginParamDef impl)
+//! - Index<->field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -51,7 +51,7 @@ pub const PARAMS: &[ParamSpec] = &[
 // UI Layout
 // ============================================================================
 
-/// Dither: idx 0=bit_depth, 1=noise_shaping, 2=dither_type, 3=seed
+/// Dither: idx `0=bit_depth`, `1=noise_shaping`, `2=dither_type`, 3=seed
 ///
 /// Keep destination depth, quantization method, and noise shaping together
 /// in the compact title header, without a duplicate body section.
@@ -159,8 +159,7 @@ mod tests {
         for i in 0..PARAMS.len() {
             assert!(
                 p.param_value(i).is_some(),
-                "param_value({}) returned None",
-                i
+                "param_value({i}) returned None"
             );
         }
         assert!(

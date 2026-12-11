@@ -22,7 +22,7 @@ fn process_with_first_eq_filter(plugin: &mut DynamicEqPlugin, input: &[f32]) -> 
     let filter = &mut plugin.bands[0].eq_filters[0];
     input
         .iter()
-        .map(|sample| filter.process(*sample as f64) as f32)
+        .map(|sample| filter.process(f64::from(*sample)) as f32)
         .collect()
 }
 
@@ -80,10 +80,7 @@ fn test_dynamic_eq_passthrough() {
     let ratio = output_rms / input_rms;
     assert!(
         (ratio - 1.0).abs() < 0.05,
-        "Passthrough: ratio={:.4} (input_rms={:.4}, output_rms={:.4})",
-        ratio,
-        input_rms,
-        output_rms
+        "Passthrough: ratio={ratio:.4} (input_rms={input_rms:.4}, output_rms={output_rms:.4})"
     );
 }
 
@@ -185,10 +182,7 @@ fn test_dynamic_eq_no_boost_below_threshold() {
     let ratio = output_rms / input_rms;
     assert!(
         (ratio - 1.0).abs() < 0.15,
-        "Below threshold: ratio={:.4} (input_rms={:.6}, output_rms={:.6})",
-        ratio,
-        input_rms,
-        output_rms
+        "Below threshold: ratio={ratio:.4} (input_rms={input_rms:.6}, output_rms={output_rms:.6})"
     );
 }
 
@@ -246,9 +240,7 @@ fn test_dynamic_eq_frequency_selective() {
     // 1kHz should be affected more than 100Hz
     assert!(
         ratio_1k > ratio_100 * 1.2,
-        "Frequency selectivity: 1kHz ratio={:.4} should be > 100Hz ratio={:.4} * 1.2",
-        ratio_1k,
-        ratio_100
+        "Frequency selectivity: 1kHz ratio={ratio_1k:.4} should be > 100Hz ratio={ratio_100:.4} * 1.2"
     );
 }
 
@@ -327,8 +319,8 @@ fn test_band_q_change_requires_rebuild() {
 
 /// `reset()` must rebuild EQ filters to reflect the current `target_gain_db`.
 ///
-/// We set target_gain_db = 0.0 (passthrough) but manually build the filter at
-/// 12 dB to simulate stale biquad state, then call reset() and verify the output
+/// We set `target_gain_db` = 0.0 (passthrough) but manually build the filter at
+/// 12 dB to simulate stale biquad state, then call `reset()` and verify the output
 /// is unaffected (filter rebuilt at 0 dB).
 #[test]
 fn test_reset_rebuilds_eq_filters_at_zero_gain() {
@@ -509,7 +501,7 @@ fn test_eq_gain_uses_proportion_blend_not_coefficient_update() {
     ref_plugin.bands[0].rebuild_eq_filters(sr);
     let reference: Vec<f32> = input
         .iter()
-        .map(|s| ref_plugin.bands[0].eq_filters[0].process(*s as f64) as f32)
+        .map(|s| ref_plugin.bands[0].eq_filters[0].process(f64::from(*s)) as f32)
         .collect();
 
     let out_rms = rms(&buf[num_frames / 2..]);

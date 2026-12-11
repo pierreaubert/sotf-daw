@@ -43,15 +43,7 @@ impl PluginFuzzer for GateFuzzer {
         let plugin = GatePlugin::from_params(channels, params);
 
         let desc = format!(
-            "threshold={:.1}dB ratio={:.1}:1 attack={:.1}ms hold={:.0}ms release={:.0}ms mix={:.2} link={} sc_hpf={:.0}Hz mode={mode:?} max_boost={max_boost_db:.1}dB",
-            threshold_db,
-            ratio,
-            attack_ms,
-            hold_ms,
-            release_ms,
-            mix,
-            link_channels,
-            sidechain_hpf_hz
+            "threshold={threshold_db:.1}dB ratio={ratio:.1}:1 attack={attack_ms:.1}ms hold={hold_ms:.0}ms release={release_ms:.0}ms mix={mix:.2} link={link_channels} sc_hpf={sidechain_hpf_hz:.0}Hz mode={mode:?} max_boost={max_boost_db:.1}dB"
         );
 
         (Box::new(ParametricInPlacePluginAdapter::new(plugin)), desc)

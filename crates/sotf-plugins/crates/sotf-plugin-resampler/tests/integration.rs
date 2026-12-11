@@ -159,7 +159,7 @@ fn integration_dynamic_ratio_workflow() {
         .unwrap()
         .as_float()
         .unwrap();
-    assert!((v as f64 - nominal).abs() < 1e-4);
+    assert!((f64::from(v) - nominal).abs() < 1e-4);
 }
 
 #[test]
@@ -309,10 +309,10 @@ fn complete_stream_rate_and_spectral_contract() {
         let (sin_sum, cos_sum) = aligned.iter().enumerate().fold(
             (0.0f64, 0.0f64),
             |(sin_sum, cos_sum), (frame, sample)| {
-                let phase = omega as f64 * frame as f64;
+                let phase = f64::from(omega) * frame as f64;
                 (
-                    sin_sum + *sample as f64 * phase.sin(),
-                    cos_sum + *sample as f64 * phase.cos(),
+                    sin_sum + f64::from(*sample) * phase.sin(),
+                    cos_sum + f64::from(*sample) * phase.cos(),
                 )
             },
         );
@@ -360,7 +360,7 @@ fn complete_stream_counts_cover_all_qualities_ratios_and_residual_boundaries() {
                         break;
                     }
                 }
-                let expected = (input_frames as f64 * output_rate as f64 / input_rate as f64).ceil()
+                let expected = (input_frames as f64 * f64::from(output_rate) / f64::from(input_rate)).ceil()
                     as usize
                     + plugin.output_delay_frames();
                 assert_eq!(

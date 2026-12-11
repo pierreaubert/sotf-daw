@@ -51,6 +51,7 @@ pub enum Role {
 }
 
 /// (surround X, lfe Y, height Z) per layout, following §3.6.3.2 notation.
+#[must_use]
 pub fn layout_dims(layout: IamfChannelLayout) -> (u8, u8, u8) {
     match layout {
         IamfChannelLayout::Mono => (1, 0, 0),
@@ -66,6 +67,7 @@ pub fn layout_dims(layout: IamfChannelLayout) -> (u8, u8, u8) {
 }
 
 /// Canonical channel roles of a layout in decoding order.
+#[must_use]
 pub fn layout_roles(layout: IamfChannelLayout) -> &'static [Role] {
     use Role::*;
     match layout {
@@ -84,6 +86,7 @@ pub fn layout_roles(layout: IamfChannelLayout) -> &'static [Role] {
 /// New channels carried by the channel group that steps `prev` → `cur`,
 /// following §3.6.3.2 (surround/height deltas). Order is canonical; the
 /// caller reorders to substream order (coupled pairs first, then C, LFE).
+#[must_use]
 pub fn new_channels(prev: Option<IamfChannelLayout>, cur: IamfChannelLayout) -> Vec<Role> {
     use Role::*;
     let Some(prev_layout) = prev else {
@@ -121,6 +124,7 @@ pub fn new_channels(prev: Option<IamfChannelLayout>, cur: IamfChannelLayout) -> 
 
 /// Reorder new-channel roles into substream order: coupled pairs first
 /// (front, side, rear), then centre, LFE, then the rest, per §3.6.3.3.
+#[must_use]
 pub fn substream_order(roles: &[Role]) -> Vec<Role> {
     use Role::*;
     // Coupled pairs, in priority order: surround fronts, sides, rears,
@@ -177,8 +181,9 @@ pub const W_TABLE: [f32; 11] = [
 ];
 
 /// Advance the wIdx state machine: `clip(0, 10, prev + offset)`.
+#[must_use]
 pub fn advance_widx(prev: i32, offset: i8) -> i32 {
-    (prev + offset as i32).clamp(0, 10)
+    (prev + i32::from(offset)).clamp(0, 10)
 }
 
 /// Per-frame de-mixer scalar state.
@@ -222,7 +227,7 @@ pub fn demix_s5to7(ls: &[f32], lss: &[f32], alpha: f32, beta: f32, out: &mut [f3
     }
 }
 
-/// TF2toT2 de-mixer (§7.2.2): Ltf2 = Ltf3 − w·(L3 − L5) (same for right).
+/// `TF2toT2` de-mixer (§7.2.2): Ltf2 = Ltf3 − w·(L3 − L5) (same for right).
 pub fn demix_tf2to2(ltf3: &[f32], l3: &[f32], l5: &[f32], w: f32, out: &mut [f32]) {
     for (((o, t), a), b) in out
         .iter_mut()
@@ -250,6 +255,7 @@ pub struct ReconSmoother {
 }
 
 impl ReconSmoother {
+    #[must_use]
     pub fn new(olen: usize) -> Self {
         Self {
             ma: 1.0,
@@ -285,6 +291,7 @@ impl ReconSmoother {
 
     /// Current moving-average state (for tests).
     #[cfg(test)]
+    #[must_use]
     pub fn ma(&self) -> f32 {
         self.ma
     }
@@ -293,6 +300,7 @@ impl ReconSmoother {
 /// Recon-flag bit → de-mixer role, resolved against a target layout.
 /// Bit order: b0=L b1=C b2=R b3=Ls b4=Rs b5=Ltf b6=Rtf b7=Lrs b8=Rrs
 /// b9=Ltb b10=Rtb b11=LFE.
+#[must_use]
 pub fn recon_role(layout: IamfChannelLayout, bit: u32) -> Option<Role> {
     use Role::*;
     let (s, _, _) = layout_dims(layout);
@@ -370,6 +378,7 @@ pub fn recon_role(layout: IamfChannelLayout, bit: u32) -> Option<Role> {
 }
 
 /// Output-gain flag bit → de-mixer role. Bit order: L, R, Ls, Rs, Ltf, Rtf.
+#[must_use]
 pub fn gain_role(layout: IamfChannelLayout, bit: u32) -> Option<Role> {
     use Role::*;
     let (s, _, _) = layout_dims(layout);
@@ -670,7 +679,7 @@ mod tests {
         }
     }
 
-    /// TF2toT2: Ltf2 = Ltf3 − w·(L3 − L5) inverts by construction.
+    /// `TF2toT2`: Ltf2 = Ltf3 − w·(L3 − L5) inverts by construction.
     #[test]
     fn tf2to2_matches_spec_equation() {
         let frames = 64;

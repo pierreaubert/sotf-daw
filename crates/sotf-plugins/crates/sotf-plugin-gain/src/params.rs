@@ -4,7 +4,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index↔field mapping (PluginParamDef impl)
+//! - Index↔field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -85,6 +85,7 @@ fn d_smoothing_ms() -> f64 {
 }
 
 /// Canonical default smoothing time for the gain plugin (milliseconds).
+#[must_use]
 pub fn default_smoothing_ms() -> f32 {
     d_smoothing_ms() as f32
 }
@@ -139,8 +140,7 @@ mod tests {
         for i in 0..PARAMS.len() {
             assert!(
                 p.param_value(i).is_some(),
-                "param_value({}) returned None",
-                i
+                "param_value({i}) returned None"
             );
         }
         assert!(

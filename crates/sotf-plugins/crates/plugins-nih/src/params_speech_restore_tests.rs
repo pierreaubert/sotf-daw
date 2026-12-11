@@ -1,6 +1,6 @@
 //! Speech native restore preflight and rejection tests.
 //!
-//! Drives actual `DynamicParams` plus bridge SpeechDenoiser construction
+//! Drives actual `DynamicParams` plus bridge `SpeechDenoiser` construction
 //! through scalar preflight, populated-history rejection, and valid
 //! nondefault restore. A rejected restore must leave accepted
 //! parameters, DSP state, and waveform history untouched with valid

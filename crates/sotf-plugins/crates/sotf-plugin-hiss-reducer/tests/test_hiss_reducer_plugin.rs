@@ -36,7 +36,7 @@ fn disabled_still_validates_buffer_size() {
     );
 }
 
-/// Bug fix: low_latency was a dead parameter (the underlying HissReducer is a
+/// Bug fix: `low_latency` was a dead parameter (the underlying `HissReducer` is a
 /// simple IIR filter, not FFT-based, so the concept does not apply).
 /// After the fix, `low_latency` must no longer appear in the parameter list.
 #[test]
@@ -51,8 +51,8 @@ fn low_latency_param_does_not_exist() {
 }
 
 /// Bug fix: parameter changes (threshold, frequency, strength) used to call
-/// rebuild_reducer(), which reset internal DSP state (envelope followers, IIR
-/// state) causing audible clicks. After the fix, set_params() is called
+/// `rebuild_reducer()`, which reset internal DSP state (envelope followers, IIR
+/// state) causing audible clicks. After the fix, `set_params()` is called
 /// instead so the buffer processes the same way before and after a no-op
 /// parameter round-trip.
 #[test]
@@ -99,8 +99,8 @@ fn param_change_preserves_state() {
     );
 }
 
-/// Bug fix: latency_samples() used to hardcode 0 without querying the reducer.
-/// HissReducer is a sample-by-sample IIR filter with no lookahead, so its
+/// Bug fix: `latency_samples()` used to hardcode 0 without querying the reducer.
+/// `HissReducer` is a sample-by-sample IIR filter with no lookahead, so its
 /// latency is correctly zero. The test verifies the plugin delegates to the
 /// reducer and reports the actual value.
 #[test]
@@ -113,9 +113,9 @@ fn latency_is_zero_for_iir_filter() {
     );
 }
 
-/// Bug fix: the plugin used to store sample_rate=44100 before initialize() was
-/// called, but HissReducer::new() internally defaults to 48000. After the fix,
-/// both default to the same rate so the plugin's stored sample_rate is
+/// Bug fix: the plugin used to store `sample_rate=44100` before `initialize()` was
+/// called, but `HissReducer::new()` internally defaults to 48000. After the fix,
+/// both default to the same rate so the plugin's stored `sample_rate` is
 /// consistent with what the reducer actually uses.
 #[test]
 fn initial_sample_rate_is_consistent() {

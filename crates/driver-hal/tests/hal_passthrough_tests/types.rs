@@ -81,8 +81,7 @@ fn test_hal_multi_channel_support_4ch() {
         assert_eq!(
             input.to_bits(),
             output.to_bits(),
-            "4-channel sample {} mismatch",
-            i
+            "4-channel sample {i} mismatch"
         );
     }
 }
@@ -120,8 +119,7 @@ fn test_hal_multi_channel_support_6ch() {
         assert_eq!(
             input.to_bits(),
             output.to_bits(),
-            "6-channel sample {} mismatch",
-            i
+            "6-channel sample {i} mismatch"
         );
     }
 }
@@ -158,8 +156,7 @@ fn test_hal_multi_channel_support_8ch() {
         assert_eq!(
             input.to_bits(),
             output.to_bits(),
-            "8-channel sample {} mismatch",
-            i
+            "8-channel sample {i} mismatch"
         );
     }
 }
@@ -177,8 +174,7 @@ fn test_hal_channel_count_dynamic() {
         assert_eq!(
             buffer.channel_count(),
             channel_count,
-            "Channel count should match header for {} channels",
-            channel_count
+            "Channel count should match header for {channel_count} channels"
         );
     }
 }
@@ -230,10 +226,7 @@ fn test_volume_with_hal_pipeline() {
         let expected = orig * expected_gain;
         assert!(
             (processed - expected).abs() < 0.001,
-            "Sample {}: expected {:.6}, got {:.6}",
-            i,
-            expected,
-            processed
+            "Sample {i}: expected {expected:.6}, got {processed:.6}"
         );
     }
 }

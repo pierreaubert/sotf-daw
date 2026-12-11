@@ -115,12 +115,13 @@ mod clap_activation_matrix_tests;
 #[path = "aud142_native_schema_tests.rs"]
 mod aud142_native_schema_tests;
 
-/// Wrapper for ParamBridge (unused fields reserved for future param normalization).
+/// Wrapper for `ParamBridge` (unused fields reserved for future param normalization).
 pub struct PluginBridgeWrapper {
     _bridge: plugins_bridge::param_bridge::ParamBridge,
 }
 
 impl PluginBridgeWrapper {
+    #[must_use]
     pub fn new(bridge: plugins_bridge::param_bridge::ParamBridge) -> Self {
         Self { _bridge: bridge }
     }

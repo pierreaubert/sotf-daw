@@ -2,7 +2,7 @@
 //! Engine Types Integration Tests
 //!
 //! Tests for the audio engine types including:
-//! - AudioFrame creation and manipulation
+//! - `AudioFrame` creation and manipulation
 //! - Message types
 //! - State management
 //! - Plugin configuration

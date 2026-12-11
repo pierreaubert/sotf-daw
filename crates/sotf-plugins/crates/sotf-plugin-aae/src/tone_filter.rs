@@ -4,7 +4,7 @@
 //! This filter sits inside the feedback loop and applies per-sample gain that
 //! varies with frequency, creating the desired frequency-dependent decay.
 //!
-//! Design: given target gains at DC (g_dc) and Nyquist (g_ny), compute
+//! Design: given target gains at DC (`g_dc`) and Nyquist (`g_ny`), compute
 //! first-order IIR coefficients that interpolate between them.
 
 /// Prepared recursive coefficients; copying them does not perform design work.
@@ -50,6 +50,7 @@ impl ToneFilter {
     /// - `g_ny`: desired gain at Nyquist (controls treble RT60)
     ///
     /// Both must be in (0, 1) for a stable decaying FDN.
+    #[must_use]
     pub fn new(g_dc: f32, g_ny: f32) -> Self {
         let g_dc = f64::from(g_dc);
         let g_ny = f64::from(g_ny);
@@ -96,7 +97,7 @@ impl ToneFilter {
         let h_dc = g_dc * (1.0 + a1);
         let h_ny = g_ny * (1.0 - a1);
 
-        let b0 = (h_dc + h_ny) * 0.5;
+        let b0 = f64::midpoint(h_dc, h_ny);
         let b1 = (h_dc - h_ny) * 0.5;
 
         Self {
@@ -172,6 +173,7 @@ impl ToneFilter {
     }
 
     /// Create a unity (bypass) filter.
+    #[must_use]
     pub fn unity() -> Self {
         Self {
             b0: 1.0,
@@ -229,7 +231,7 @@ impl ToneFilter {
             self.target_a1 = (-diff / sum).clamp(-0.999, 0.999);
             let h_dc = g_dc * (1.0 + self.target_a1);
             let h_ny = g_ny * (1.0 - self.target_a1);
-            self.target_b0 = (h_dc + h_ny) * 0.5;
+            self.target_b0 = f64::midpoint(h_dc, h_ny);
             self.target_b1 = (h_dc - h_ny) * 0.5;
         }
         self.transition_remaining = samples;
@@ -325,7 +327,7 @@ mod tests {
         }
     }
 
-    /// When g_ny is very small relative to g_dc (bright room with fast treble decay),
+    /// When `g_ny` is very small relative to `g_dc` (bright room with fast treble decay),
     /// a1 approaches -1.0, placing the FDN feedback pole very close to z = +1 (DC).
     /// Without clamping, the impulse response barely decays over 100k samples — making
     /// the reverb tail effectively infinite. The clamped design should produce measurable
@@ -362,7 +364,7 @@ mod tests {
         );
     }
 
-    /// Mirror test: g_dc << g_ny — a1 approaches +1, pole approaches z = -1 (Nyquist).
+    /// Mirror test: `g_dc` << `g_ny` — a1 approaches +1, pole approaches z = -1 (Nyquist).
     #[test]
     fn test_extreme_inverse_ratio_decays_properly() {
         let g_dc = 1e-6_f32;

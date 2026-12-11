@@ -364,8 +364,7 @@ fn test_attack_boost_increases_transients() {
         .fold(0.0f32, f32::max);
     assert!(
         transient_peak > 0.55,
-        "attack boost should raise transient peak above 0.5, got {}",
-        transient_peak
+        "attack boost should raise transient peak above 0.5, got {transient_peak}"
     );
 }
 
@@ -393,8 +392,7 @@ fn test_sustain_reduction_lowers_tail() {
     let tail_avg: f32 = buf[buf.len() - 480..].iter().sum::<f32>() / 480.0;
     assert!(
         tail_avg < 0.4,
-        "sustain reduction should lower sustained signal, got avg {}",
-        tail_avg
+        "sustain reduction should lower sustained signal, got avg {tail_avg}"
     );
 }
 

@@ -19,7 +19,7 @@ pub trait ElementRenderer: Send {
     /// Render decoded substream PCM into the output buffer.
     ///
     /// `substream_pcm`: decoded samples per substream, each Vec is interleaved
-    /// `output`: target interleaved output buffer [frames × output_channels]
+    /// `output`: target interleaved output buffer [frames × `output_channels`]
     /// `num_frames`: number of frames to render
     fn render(
         &mut self,

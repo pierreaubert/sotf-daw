@@ -152,7 +152,7 @@ fn spectral_overflow_residue_clears_within_the_same_support() {
                     let training: Vec<f32> = (0..1024)
                         .flat_map(|n| {
                             (0..mics).map(move |mic| {
-                                ((n as f64 * 0.13 + mic as f64 * 0.71).sin() * 0.25) as f32
+                                ((f64::from(n) * 0.13 + mic as f64 * 0.71).sin() * 0.25) as f32
                             })
                         })
                         .collect();

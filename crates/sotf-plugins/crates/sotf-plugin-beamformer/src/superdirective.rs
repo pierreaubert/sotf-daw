@@ -38,6 +38,7 @@ impl SuperdirectiveBeamformer {
     /// * `fft_size` - FFT size
     /// * `sample_rate` - Sample rate in Hz
     /// * `regularization` - Regularization factor (ε, typically 0.001-0.1)
+    #[must_use]
     pub fn new(
         geometry: &ArrayGeometry,
         azimuth_deg: f32,
@@ -146,6 +147,7 @@ impl SuperdirectiveBeamformer {
     }
 
     /// Get spectrum size.
+    #[must_use]
     pub fn spectrum_size(&self) -> usize {
         self.spectrum_size
     }

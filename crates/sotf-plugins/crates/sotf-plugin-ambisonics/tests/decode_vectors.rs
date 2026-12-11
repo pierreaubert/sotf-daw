@@ -10,7 +10,7 @@
 //! Tolerances fixed a priori: velocity/energy cosine >= 0.9999 on the
 //! octahedron for mode-matching basic and max-rE (exact by symmetry: decode
 //! rows are `[c0, c1*unit_vector]`, so both vectors lie exactly along the
-//! source direction); AllRAD pairwise front/back inequalities only;
+//! source direction); `AllRAD` pairwise front/back inequalities only;
 //! conditioning uses the AUD133 condition bound 4.0.
 
 // Rust guideline compliant 2026-02-21
@@ -61,7 +61,7 @@ fn octahedron() -> CustomLayout {
 
 /// Icosahedron vertices: a spherical 5-design, full rank for order 2.
 fn icosahedron() -> CustomLayout {
-    let phi = (1.0 + 5.0_f64.sqrt()) / 2.0;
+    let phi = f64::midpoint(1.0, 5.0_f64.sqrt());
     let raw = [
         (0.0, 1.0, phi),
         (0.0, 1.0, -phi),
@@ -152,8 +152,8 @@ fn mode_matching_preserves_vectors_over_full_sphere() {
         // 5-degree full-sphere sweep including both poles.
         for azimuth_step in 0..72 {
             for elevation_step in 0..=36 {
-                let azimuth = azimuth_step as f64 * 5.0 * PI / 180.0;
-                let elevation = elevation_step as f64 * 5.0 * PI / 180.0 - PI / 2.0;
+                let azimuth = f64::from(azimuth_step) * 5.0 * PI / 180.0;
+                let elevation = f64::from(elevation_step) * 5.0 * PI / 180.0 - PI / 2.0;
                 let input = foa_encode(azimuth, elevation);
                 matrix.decode_frame(&input, &mut output);
                 assert!(output.iter().all(|sample| sample.is_finite()));

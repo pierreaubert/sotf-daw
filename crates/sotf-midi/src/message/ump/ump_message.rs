@@ -3,7 +3,6 @@
 use crate::error::{MidiError, Result};
 use crate::message::MidiMessage;
 use serde::{Deserialize, Serialize};
-use super::decode;
 use super::check::check_group;
 use super::check::check_raw_packet;
 use super::check::check_system_status;
@@ -53,7 +52,7 @@ pub enum UmpMessage {
         /// The channel voice message (note/CC/program/pressure/bend).
         message: Box<MidiMessage>,
     },
-    /// Type `0x3`: SysEx7 payload chunk (at most 6 bytes).
+    /// Type `0x3`: `SysEx7` payload chunk (at most 6 bytes).
     Sysex7 {
         /// Group 0-15.
         group: u8,
@@ -69,7 +68,7 @@ pub enum UmpMessage {
         /// The voice message.
         message: Midi2Voice,
     },
-    /// Type `0x5`: SysEx8 payload chunk (at most 13 bytes).
+    /// Type `0x5`: `SysEx8` payload chunk (at most 13 bytes).
     Sysex8 {
         /// Group 0-15.
         group: u8,
@@ -210,6 +209,7 @@ impl UmpMessage {
 
     /// Decode one packet from the front of `words`, returning the message
     /// plus words consumed. Reserved types and malformed packets are `None`.
+    #[must_use]
     pub fn decode(words: &[u32]) -> Option<(Self, usize)> {
         let first = *words.first()?;
         let message_type = (first >> 28) as u8;
@@ -246,7 +246,7 @@ impl UmpMessage {
     }
 }
 
-/// Split a SysEx7 payload into framed chunks (Complete for one,
+/// Split a `SysEx7` payload into framed chunks (Complete for one,
 /// Start/Continue/End otherwise). Payload bytes must be 7-bit.
 pub fn sysex7_packets(group: u8, bytes: &[u8]) -> Result<Vec<UmpMessage>> {
     chunk_packets(
@@ -262,7 +262,7 @@ pub fn sysex7_packets(group: u8, bytes: &[u8]) -> Result<Vec<UmpMessage>> {
     )
 }
 
-/// Split a SysEx8 payload into framed chunks with a stream id.
+/// Split a `SysEx8` payload into framed chunks with a stream id.
 pub fn sysex8_packets(group: u8, stream_id: u8, bytes: &[u8]) -> Result<Vec<UmpMessage>> {
     chunk_packets(
         group,

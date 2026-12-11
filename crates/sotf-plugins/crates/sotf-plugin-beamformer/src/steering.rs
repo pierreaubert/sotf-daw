@@ -33,6 +33,7 @@ pub enum ArrayGeometry {
 
 impl ArrayGeometry {
     /// Get microphone positions as (x, y, z) tuples.
+    #[must_use]
     pub fn positions(&self) -> Vec<(f32, f32, f32)> {
         match self {
             Self::Linear {
@@ -54,6 +55,7 @@ impl ArrayGeometry {
         }
     }
 
+    #[must_use]
     pub fn num_mics(&self) -> usize {
         match self {
             Self::Linear { num_mics, .. } => *num_mics,
@@ -119,6 +121,7 @@ pub(crate) fn bound_white_noise_gain(weights: &mut [Complex<f32>], steering: &[C
 ///
 /// # Returns
 /// Complex steering vector of length `num_mics`
+#[must_use]
 pub fn compute_steering_vector(
     freq_hz: f32,
     geometry: &ArrayGeometry,
@@ -158,6 +161,7 @@ pub fn compute_steering_vector(
 ///
 /// # Returns
 /// Steering vectors indexed by [bin][mic]
+#[must_use]
 pub fn compute_all_steering_vectors(
     geometry: &ArrayGeometry,
     azimuth_deg: f32,
@@ -204,7 +208,7 @@ pub fn compute_steering_delays(
 
     let max_delay = propagation_delays
         .iter()
-        .cloned()
+        .copied()
         .fold(f32::NEG_INFINITY, f32::max);
     propagation_delays.iter().map(|d| max_delay - d).collect()
 }
@@ -329,8 +333,7 @@ mod tests {
         assert_eq!(delays.len(), 2);
         assert!(
             (delays[0]).abs() < 1e-4 && (delays[1]).abs() < 1e-4,
-            "Broadside delays should be near zero: {:?}",
-            delays
+            "Broadside delays should be near zero: {delays:?}"
         );
 
         // Endfire: one mic delayed relative to the other

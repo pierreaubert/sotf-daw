@@ -670,14 +670,14 @@ pub const PARAMS: &[ParamSpec] = &[
         .doc("Return the delayed bed while bypassing height and bass processing"),
 ];
 
-/// Upmixer: 0=speaker_config, 1-4=gains, 5-11=LFE, 12-14=spatial,
+/// Upmixer: `0=speaker_config`, 1-4=gains, 5-11=LFE, 12-14=spatial,
 /// 15-17=hr_direct, 18-21=decorrelation, 22-24=height, 25-27=surround,
-/// 28-33=dialogue, 34=safety_cap, 35-36=analysis, 37-40=diagnostics,
-/// 41-42=source_extraction, 43=binaural_preview, 44-46=auto_gain,
+/// 28-33=dialogue, `34=safety_cap`, 35-36=analysis, 37-40=diagnostics,
+/// 41-42=source_extraction, `43=binaural_preview`, 44-46=auto_gain,
 const SURROUND_INPUT: ParamCondition = ParamCondition::choice_in(60, &[1, 2, 3, 4]);
 const STEREO_INPUT: ParamCondition = ParamCondition::choice(60, 0);
 
-/// 47=bypass_heights, 48-59=surround bass settings, 60=input_format, 61=bypass_surround
+/// `47=bypass_heights`, 48-59=surround bass settings, `60=input_format`, `61=bypass_surround`
 pub const LAYOUT: PluginLayout = PluginLayout {
     config: &[
         ControlSpec::selector(0),  // output channels / speaker_config

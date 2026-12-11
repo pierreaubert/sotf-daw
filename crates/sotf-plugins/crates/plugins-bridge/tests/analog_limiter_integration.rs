@@ -1,4 +1,4 @@
-//! Analog limiter through the native bridge: factory, ParamBridge, state.
+//! Analog limiter through the native bridge: factory, `ParamBridge`, state.
 //!
 //! Every test drives `plugins_bridge` public API (`create_plugin`,
 //! `ParamBridge`, `state`, `prepare_standalone_plugin`) with real renders:

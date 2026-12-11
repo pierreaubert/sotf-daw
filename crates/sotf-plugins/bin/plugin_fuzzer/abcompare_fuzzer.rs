@@ -37,7 +37,7 @@ pub(super) struct ABCompareFuzzer;
 
 impl PluginFuzzer for ABCompareFuzzer {
     fn create_plugin(&self, channels: usize, rng: &mut StdRng) -> (Box<dyn Plugin>, String) {
-        let selected_path = if rng.random_bool(0.5) { 0 } else { 1 };
+        let selected_path = i32::from(!rng.random_bool(0.5));
 
         let params = ABComparePluginParams {
             selected_path,
@@ -47,7 +47,7 @@ impl PluginFuzzer for ABCompareFuzzer {
         let plugin = ABComparePlugin::from_params(channels, params)
             .expect("Failed to create ABComparePlugin");
 
-        let desc = format!("selected_path={}", selected_path);
+        let desc = format!("selected_path={selected_path}");
 
         (Box::new(plugin), desc)
     }
@@ -96,8 +96,7 @@ pub(super) fn get_fuzzer(
         "abcompare" | "ab_compare" => Ok(Box::new(ABCompareFuzzer)),
         "loudness_monitor" | "loudness_mon" => Ok(Box::new(LoudnessMonitorFuzzer)),
         _ => Err(format!(
-            "Unknown plugin type: {}. Supported: gain, eq, compressor, limiter, gate, delay, loudness, crossover, upmixer, expander, multiband_compressor (mbcomp), multiband_expander (mbexp), matrix, channel_mute_solo (mutesolo), denoiser, fletcher_munson (fletcher), spectrum, xtc, binaural, convolution, bandsplit, bandmerge, downmix, crossfeed, monotostereo, pnd, abcompare, loudness_monitor",
-            plugin_name
+            "Unknown plugin type: {plugin_name}. Supported: gain, eq, compressor, limiter, gate, delay, loudness, crossover, upmixer, expander, multiband_compressor (mbcomp), multiband_expander (mbexp), matrix, channel_mute_solo (mutesolo), denoiser, fletcher_munson (fletcher), spectrum, xtc, binaural, convolution, bandsplit, bandmerge, downmix, crossfeed, monotostereo, pnd, abcompare, loudness_monitor"
         )),
     }
 }

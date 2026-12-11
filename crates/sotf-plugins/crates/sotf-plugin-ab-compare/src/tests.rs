@@ -99,8 +99,7 @@ fn test_mix_pure_a() {
     let last_sample = output[output.len() - 1];
     assert!(
         (last_sample - 0.5).abs() < 0.1,
-        "Expected ~0.5, got {}",
-        last_sample
+        "Expected ~0.5, got {last_sample}"
     );
 }
 
@@ -136,8 +135,7 @@ fn test_mix_pure_b() {
     let last_sample = output[output.len() - 1];
     assert!(
         (last_sample - 0.5).abs() < 0.1,
-        "Expected ~0.5, got {}",
-        last_sample
+        "Expected ~0.5, got {last_sample}"
     );
 }
 
@@ -312,8 +310,7 @@ fn test_rack_configuration() {
     let last_sample = output[output.len() - 1];
     assert!(
         (last_sample - 0.5).abs() < 0.1,
-        "Two -3dB gains should give ~0.5, got {}",
-        last_sample
+        "Two -3dB gains should give ~0.5, got {last_sample}"
     );
 }
 
@@ -541,12 +538,12 @@ fn test_band_mask_reduces_out_of_band_energy() {
     let num_frames = 48000; // 1 second
     let mut input = vec![0.0f32; num_frames * channels];
     let mut seed: u32 = 12345;
-    for s in input.iter_mut() {
+    for s in &mut input {
         seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
         *s = (seed as f32 / u32::MAX as f32) * 2.0 - 1.0;
     }
     // Scale down to avoid auto-gain artifacts
-    for s in input.iter_mut() {
+    for s in &mut input {
         *s *= 0.3;
     }
 
@@ -571,9 +568,7 @@ fn test_band_mask_reduces_out_of_band_energy() {
 
     assert!(
         energy_masked < energy_full * 0.8,
-        "Band mask should reduce energy: full={}, masked={}",
-        energy_full,
-        energy_masked
+        "Band mask should reduce energy: full={energy_full}, masked={energy_masked}"
     );
 }
 
@@ -600,7 +595,7 @@ fn test_large_block_beyond_4096_succeeds() {
         .expect("process should succeed for blocks larger than 4096 frames");
 }
 
-/// Verifies that band_mask_active() returns false at the full-spectrum edges.
+/// Verifies that `band_mask_active()` returns false at the full-spectrum edges.
 /// Values exactly at the parameter min/max must NOT trigger the filter.
 #[test]
 fn test_band_mask_active_at_full_spectrum_edges() {
@@ -676,8 +671,7 @@ fn test_difference_mode() {
     let max_val = output.iter().map(|x| x.abs()).fold(0.0_f32, f32::max);
     assert!(
         max_val < 0.01,
-        "Difference mode on identical paths should be near silence, got max={}",
-        max_val
+        "Difference mode on identical paths should be near silence, got max={max_val}"
     );
 }
 
@@ -705,8 +699,7 @@ fn test_phase_invert_a() {
     let last = output[output.len() - 1];
     assert!(
         (last + 0.5).abs() < 0.1,
-        "Phase invert A should flip sign, got {}",
-        last
+        "Phase invert A should flip sign, got {last}"
     );
 }
 
@@ -734,8 +727,7 @@ fn test_phase_invert_b() {
     let last = output[output.len() - 1];
     assert!(
         (last + 0.5).abs() < 0.1,
-        "Phase invert B should flip sign, got {}",
-        last
+        "Phase invert B should flip sign, got {last}"
     );
 }
 
@@ -897,7 +889,7 @@ fn test_delay_line_set_delay_process_reset() {
     dl.process(&mut data);
     // First 5 outputs should be 0 (initial buffer is zero)
     for (i, &sample) in data.iter().take(5).enumerate() {
-        assert_eq!(sample, 0.0, "delayed sample {} should be 0", i);
+        assert_eq!(sample, 0.0, "delayed sample {i} should be 0");
     }
     // Next 5 outputs should be the original first 5 inputs
     for (i, &sample) in data.iter().enumerate().skip(5).take(5) {
@@ -1091,10 +1083,7 @@ fn test_process_empty_path_fast() {
     for (i, &sample) in output.iter().enumerate() {
         assert!(
             (sample - expected).abs() < 1e-5,
-            "output[{}] = {} expected ~{}",
-            i,
-            sample,
-            expected
+            "output[{i}] = {sample} expected ~{expected}"
         );
     }
 }

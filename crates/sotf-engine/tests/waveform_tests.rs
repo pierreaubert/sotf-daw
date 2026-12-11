@@ -35,7 +35,7 @@ fn create_sine_wav(
     for frame in 0..num_frames {
         let t = frame as f32 / sample_rate as f32;
         let sample = (t * frequency * 2.0 * std::f32::consts::PI).sin();
-        let amplitude = (sample * i16::MAX as f32 * 0.8) as i16;
+        let amplitude = (sample * f32::from(i16::MAX) * 0.8) as i16;
 
         for _ in 0..channels {
             writer.write_sample(amplitude).unwrap();
@@ -96,7 +96,7 @@ fn create_fade_wav(sample_rate: u32, duration_secs: f32) -> NamedTempFile {
         };
 
         let sample = (t * 440.0 * 2.0 * std::f32::consts::PI).sin();
-        let amplitude = (sample * i16::MAX as f32 * 0.8 * envelope) as i16;
+        let amplitude = (sample * f32::from(i16::MAX) * 0.8 * envelope) as i16;
 
         writer.write_sample(amplitude).unwrap();
         writer.write_sample(amplitude).unwrap();
@@ -125,8 +125,7 @@ fn test_waveform_output_length() {
     assert_eq!(
         waveform.len(),
         WAVEFORM_SAMPLES,
-        "Waveform should have exactly {} samples",
-        WAVEFORM_SAMPLES
+        "Waveform should have exactly {WAVEFORM_SAMPLES} samples"
     );
 }
 
@@ -143,8 +142,7 @@ fn test_waveform_values_in_range() {
         // Verify we have valid sample indices
         assert!(
             i < waveform.len(),
-            "Index {} should be within waveform bounds",
-            i
+            "Index {i} should be within waveform bounds"
         );
         // u8 is always valid, just log for debugging if needed
         let _ = value;
@@ -161,9 +159,7 @@ fn test_waveform_non_zero_for_audio() {
     let non_zero_count = waveform.iter().filter(|&&v| v > 0).count();
     assert!(
         non_zero_count > WAVEFORM_SAMPLES / 2,
-        "Expected most waveform values to be non-zero, got {} non-zero out of {}",
-        non_zero_count,
-        WAVEFORM_SAMPLES
+        "Expected most waveform values to be non-zero, got {non_zero_count} non-zero out of {WAVEFORM_SAMPLES}"
     );
 }
 
@@ -177,8 +173,7 @@ fn test_waveform_silent_file() {
     let max_value = *waveform.iter().max().unwrap();
     assert!(
         max_value < 5,
-        "Silent file should have near-zero waveform values, got max {}",
-        max_value
+        "Silent file should have near-zero waveform values, got max {max_value}"
     );
 }
 
@@ -195,34 +190,30 @@ fn test_waveform_fade_shape() {
     // First quarter should be lower than middle
     let first_quarter_avg: f32 = waveform[0..WAVEFORM_SAMPLES / 4]
         .iter()
-        .map(|&v| v as f32)
+        .map(|&v| f32::from(v))
         .sum::<f32>()
         / (WAVEFORM_SAMPLES / 4) as f32;
 
     let middle_avg: f32 = waveform[WAVEFORM_SAMPLES / 4..3 * WAVEFORM_SAMPLES / 4]
         .iter()
-        .map(|&v| v as f32)
+        .map(|&v| f32::from(v))
         .sum::<f32>()
         / (WAVEFORM_SAMPLES / 2) as f32;
 
     let last_quarter_avg: f32 = waveform[3 * WAVEFORM_SAMPLES / 4..]
         .iter()
-        .map(|&v| v as f32)
+        .map(|&v| f32::from(v))
         .sum::<f32>()
         / (WAVEFORM_SAMPLES / 4) as f32;
 
     // Middle should be louder than edges (fade in/out)
     assert!(
         middle_avg > first_quarter_avg,
-        "Middle ({}) should be louder than start ({})",
-        middle_avg,
-        first_quarter_avg
+        "Middle ({middle_avg}) should be louder than start ({first_quarter_avg})"
     );
     assert!(
         middle_avg > last_quarter_avg,
-        "Middle ({}) should be louder than end ({})",
-        middle_avg,
-        last_quarter_avg
+        "Middle ({middle_avg}) should be louder than end ({last_quarter_avg})"
     );
 }
 

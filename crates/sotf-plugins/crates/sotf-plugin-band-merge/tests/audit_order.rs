@@ -35,7 +35,7 @@ fn malformed_or_permuted_order_preserves_output_controls_and_ramp_history() {
                     .process_with_band_order(&input, &mut output, &context, &canonical)
                     .unwrap();
                 raw.process(&input, &mut expected, &context).unwrap();
-                assert!(output == expected);
+                assert_eq!(output, expected);
                 let mut reversed = canonical.clone();
                 reversed.reverse();
                 let mut duplicate = canonical.clone();

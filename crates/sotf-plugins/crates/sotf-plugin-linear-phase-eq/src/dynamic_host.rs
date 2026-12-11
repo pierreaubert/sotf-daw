@@ -392,12 +392,9 @@ impl LinearPhaseEqControlHandle {
     ///
     /// Returns a full-queue or busy error without touching live state.
     pub fn try_submit(&self, prepared: PreparedBandUpdate) -> Result<(), String> {
-        let mut producer = match self.prepared_tx.try_lock() {
-            Ok(guard) => guard,
-            Err(_) => {
-                drop(prepared);
-                return Err("linear-phase EQ control queue busy; retry later".to_string());
-            }
+        let mut producer = if let Ok(guard) = self.prepared_tx.try_lock() { guard } else {
+            drop(prepared);
+            return Err("linear-phase EQ control queue busy; retry later".to_string());
         };
         match producer.push(prepared) {
             Ok(()) => Ok(()),
@@ -1191,7 +1188,7 @@ impl Plugin for LinearPhaseEqDynamicPlugin {
         let result = self.process_prepared_buffer(&mut scratch[..input.len()], context);
         if result.is_ok() {
             for (dst, &src) in output.iter_mut().zip(scratch.iter()) {
-                *dst = src as f64;
+                *dst = f64::from(src);
             }
         }
         self.scratch_f64 = scratch;

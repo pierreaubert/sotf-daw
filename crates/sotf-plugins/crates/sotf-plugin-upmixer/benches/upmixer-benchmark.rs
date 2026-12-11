@@ -22,10 +22,10 @@ fn generate_realistic_input(
     sample_rate: u32,
     include_transients: bool,
 ) -> Vec<f32> {
-    let sr = sample_rate as f64;
+    let sr = f64::from(sample_rate);
     // Log-spaced frequencies from 40Hz to 16kHz (20 tones)
     let freqs: Vec<f64> = (0..20)
-        .map(|i| 40.0 * (400.0_f64).powf(i as f64 / 19.0))
+        .map(|i| 40.0 * (400.0_f64).powf(f64::from(i) / 19.0))
         .collect();
 
     let mut output = vec![0.0f32; block_size * 2];
@@ -170,7 +170,7 @@ fn bench_upmixer_5_1_block_sizes(c: &mut Criterion) {
             group.throughput(Throughput::Elements((block_size * 2) as u64));
 
             group.bench_with_input(
-                BenchmarkId::new(format!("{}Hz", sample_rate), block_size),
+                BenchmarkId::new(format!("{sample_rate}Hz"), block_size),
                 &block_size,
                 |b, &block_size| {
                     let mut upmixer = create_upmixer(fft_size, "5.1");
@@ -280,7 +280,7 @@ fn bench_upmixer_fft_sizes(c: &mut Criterion) {
     group.finish();
 }
 
-/// Benchmark with production default configuration (from_params defaults)
+/// Benchmark with production default configuration (`from_params` defaults)
 fn bench_upmixer_production_config(c: &mut Criterion) {
     let mut group = c.benchmark_group("upmixer_production_config");
     group.warm_up_time(Duration::from_secs(3));
@@ -370,7 +370,7 @@ fn bench_surround_input(c: &mut Criterion) {
                                 black_box(&context),
                             )
                             .unwrap()
-                    })
+                    });
                 });
             }
         }

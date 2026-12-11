@@ -1,6 +1,6 @@
 //! Resampler plugin parameter definitions.
 //!
-//! Static ParamSpec metadata for documentation generation and UI descriptors.
+//! Static `ParamSpec` metadata for documentation generation and UI descriptors.
 //! Runtime parameter construction in `resampler_plugin.rs` is the source of
 //! truth for the audio thread; this module mirrors the user-visible surface.
 

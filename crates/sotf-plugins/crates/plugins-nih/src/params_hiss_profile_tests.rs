@@ -1146,7 +1146,7 @@ impl nih_plug::prelude::InitContext<HissWiringWrapper> for HissWiringInitContext
     fn plugin_api(&self) -> nih_plug::context::PluginApi {
         nih_plug::context::PluginApi::Clap
     }
-    fn execute(&self, _: ()) {}
+    fn execute(&self, (): ()) {}
     fn set_latency_samples(&self, _: u32) {}
     fn set_current_voice_capacity(&self, _: u32) {}
 }
@@ -1183,7 +1183,7 @@ fn hiss_wiring_process_one(wrapper: &mut HissWiringWrapper, input: &[f32]) -> Ve
     // SAFETY: slices have `frames` samples and live through the callback.
     unsafe {
         buffer.set_slices(frames, |slices| {
-            slices.extend(main.iter_mut().map(Vec::as_mut_slice))
+            slices.extend(main.iter_mut().map(Vec::as_mut_slice));
         });
     }
     let mut auxiliary = nih_plug::prelude::AuxiliaryBuffers {

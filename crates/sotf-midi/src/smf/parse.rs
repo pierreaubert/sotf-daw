@@ -17,13 +17,13 @@ use crate::message::MidiMessage;
 use crate::sequencer::MidiClip;
 use std::path::Path;
 
-/// Import a Standard MIDI File into a Vec of MidiClips (one per track).
+/// Import a Standard MIDI File into a Vec of `MidiClips` (one per track).
 ///
 /// # Arguments
 /// * `path` — Path to the .mid file
 /// * `sample_rate` — Target sample rate for converting ticks to samples
 ///
-/// Returns one MidiClip per MIDI track in the file.
+/// Returns one `MidiClip` per MIDI track in the file.
 pub fn import_midi_file(path: &Path, sample_rate: u32) -> Result<Vec<MidiClip>, String> {
     let data = std::fs::read(path).map_err(|e| format!("Failed to read MIDI file: {e}"))?;
     parse_smf(&data, sample_rate)
@@ -41,7 +41,7 @@ pub fn parse_smf(data: &[u8], sample_rate: u32) -> Result<Vec<MidiClip>, String>
             header.format
         ));
     }
-    let ticks_per_beat = header.division as f64;
+    let ticks_per_beat = f64::from(header.division);
 
     let mut tracks = Vec::new();
 
@@ -134,8 +134,7 @@ fn parse_track(data: &[u8], pos: &mut usize) -> Result<ParsedTrack, String> {
 
         if *pos >= track_end {
             return Err(format!(
-                "Track ended after delta-time at tick {} without an event",
-                abs_tick
+                "Track ended after delta-time at tick {abs_tick} without an event"
             ));
         }
 
@@ -153,8 +152,7 @@ fn parse_track(data: &[u8], pos: &mut usize) -> Result<ParsedTrack, String> {
             if meta_type == 0x51 {
                 if length != 3 {
                     return Err(format!(
-                        "Set Tempo meta event at tick {} has length {}, expected 3",
-                        abs_tick, length
+                        "Set Tempo meta event at tick {abs_tick} has length {length}, expected 3"
                     ));
                 }
                 let tempo = read_tempo_us_per_beat(data, *pos)?;
@@ -288,8 +286,8 @@ fn parse_track(data: &[u8], pos: &mut usize) -> Result<ParsedTrack, String> {
             0xE0 => {
                 // Pitch Bend
                 let bytes = read_channel_data(data, data_start, track_end, 2, "Pitch Bend")?;
-                let lsb = bytes[0] as u16;
-                let msb = bytes[1] as u16;
+                let lsb = u16::from(bytes[0]);
+                let msb = u16::from(bytes[1]);
                 *pos = data_start + 2;
                 MidiMessage::PitchBend {
                     channel,
@@ -298,8 +296,7 @@ fn parse_track(data: &[u8], pos: &mut usize) -> Result<ParsedTrack, String> {
             }
             _ => {
                 return Err(format!(
-                    "Unsupported MIDI status 0x{:02X} at tick {}",
-                    status, abs_tick
+                    "Unsupported MIDI status 0x{status:02X} at tick {abs_tick}"
                 ));
             }
         };

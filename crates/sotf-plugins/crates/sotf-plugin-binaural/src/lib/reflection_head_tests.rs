@@ -70,7 +70,7 @@ fn expected(p: &BinauralDecoderPlugin, head: f32) -> (usize, [f32; 2]) {
     } else {
         let y = f64::from(target.azimuth).to_radians().sin();
         [
-            ((1.0 + y) * 0.5).sqrt() as f32,
+            f64::midpoint(1.0, y).sqrt() as f32,
             ((1.0 - y) * 0.5).sqrt() as f32,
         ]
     };
@@ -204,7 +204,7 @@ fn broadband_cache_matches_full_complex_reflection_energy_without_heap_activity(
                 let mut actual = [0.0; 2];
                 let counts = callback_counts(|| {
                     actual =
-                        crate::hrtf::interpolate_hrtf_broadband_prepared(&near, &weights, &prepared)
+                        crate::hrtf::interpolate_hrtf_broadband_prepared(&near, &weights, &prepared);
                 });
                 assert_eq!(counts, (0, 0));
                 assert!((actual[0] - reference.left_gain_broadband).abs() < 2.0e-5);
@@ -524,8 +524,7 @@ fn real_worker_publishes_reflection_gains_for_native_and_fallback_scenes() {
         assert!((audio[index] - 0.25 * gain[0]).abs() < 2.0e-5);
         assert!((audio[index + 1] - 0.25 * gain[1]).abs() < 2.0e-5);
         println!(
-            "REFLECTION_REAL_WORKER sofa={sofa} observed_publication_ms={}",
-            publication_ms
+            "REFLECTION_REAL_WORKER sofa={sofa} observed_publication_ms={publication_ms}"
         );
     }
 }

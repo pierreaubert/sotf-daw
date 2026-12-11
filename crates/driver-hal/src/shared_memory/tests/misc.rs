@@ -83,7 +83,7 @@ fn test_shared_memory_roundtrip_bit_exact() {
     assert_eq!(frames_read, buffer_frames as usize);
 
     for (i, (input, output)) in input_audio.iter().zip(output_audio.iter()).enumerate() {
-        assert_eq!(input.to_bits(), output.to_bits(), "Sample {} mismatch", i);
+        assert_eq!(input.to_bits(), output.to_bits(), "Sample {i} mismatch");
     }
 }
 
@@ -248,7 +248,7 @@ fn deterministic_ring_sequence_preserves_interleaved_frame_order_across_wraps() 
             for sample in output.iter().take(sample_count) {
                 assert_eq!(
                     Some(sample.to_bits()),
-                    expected.pop_front().map(|v| v.to_bits())
+                    expected.pop_front().map(f32::to_bits)
                 );
             }
         }
@@ -261,7 +261,7 @@ fn deterministic_ring_sequence_preserves_interleaved_frame_order_across_wraps() 
         for sample in output.iter().take(frames_read * 2) {
             assert_eq!(
                 Some(sample.to_bits()),
-                expected.pop_front().map(|v| v.to_bits())
+                expected.pop_front().map(f32::to_bits)
             );
         }
     }
@@ -305,7 +305,7 @@ proptest! {
 
             // Exercise the read-side frame rounding with an occasional extra
             // sample. The extra slot must never advance the channel cursor.
-            let extra_sample = if channel_count > 1 { 1 } else { 0 };
+            let extra_sample = usize::from(channel_count > 1);
             let mut output = vec![0.0_f32; read_frames * channel_count as usize + extra_sample];
             let frames_read = if encrypted {
                 buffer.read_audio_encrypted(&mut output, &cipher)
@@ -318,7 +318,7 @@ proptest! {
             {
                 prop_assert_eq!(
                     Some(sample.to_bits()),
-                    expected.pop_front().map(|value| value.to_bits())
+                    expected.pop_front().map(f32::to_bits)
                 );
             }
         }
@@ -337,7 +337,7 @@ proptest! {
             {
                 prop_assert_eq!(
                     Some(sample.to_bits()),
-                    expected.pop_front().map(|value| value.to_bits())
+                    expected.pop_front().map(f32::to_bits)
                 );
             }
         }
@@ -1432,9 +1432,9 @@ fn test_multichannel_configurations() {
     for (channel_count, name) in configurations {
         let temp_file = create_mock_shared_memory(48000, 256, channel_count);
         let buffer = SharedAudioBuffer::open(temp_file.path())
-            .unwrap_or_else(|_| panic!("Failed to open {} buffer", name));
+            .unwrap_or_else(|_| panic!("Failed to open {name} buffer"));
 
-        assert_eq!(buffer.channel_count(), channel_count, "{}", name);
+        assert_eq!(buffer.channel_count(), channel_count, "{name}");
 
         let samples = vec![0.5f32; 256 * channel_count as usize];
         let mut output = vec![0.0f32; 256 * channel_count as usize];
@@ -1447,9 +1447,7 @@ fn test_multichannel_configurations() {
             assert_eq!(
                 input.to_bits(),
                 output.to_bits(),
-                "{}: Sample {} mismatch",
-                name,
-                i
+                "{name}: Sample {i} mismatch"
             );
         }
     }
@@ -1673,9 +1671,7 @@ fn hal_reader_commit_drop_preserves_other_bits_and_geometry() {
                 Ordering::AcqRel,
             );
             assert_eq!(guard.identity().channel_count, 2);
-            if unwind {
-                panic!("exercise read transaction unwinding");
-            }
+            assert!(!unwind, "exercise read transaction unwinding");
             drop(guard);
         }));
         assert_eq!(result.is_err(), unwind);

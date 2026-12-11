@@ -11,7 +11,7 @@ pub(super) fn extract_midi_value(msg: &MidiMessage) -> u8 {
     }
 }
 
-/// Get the (min, max) range from a ParamSpec
+/// Get the (min, max) range from a `ParamSpec`
 pub(super) fn param_range(spec: &ParamSpec) -> (f64, f64) {
     match spec.param_type {
         ParamType::Float { min, max, .. } => (min, max),

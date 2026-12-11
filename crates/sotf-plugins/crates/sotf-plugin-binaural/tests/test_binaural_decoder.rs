@@ -63,7 +63,7 @@ fn test_binaural_channel_normalization_no_clipping() {
     let mut min_sample = 0.0_f32;
     let mut clipped_samples = 0;
 
-    for &sample in output.iter() {
+    for &sample in &output {
         max_sample = max_sample.max(sample);
         min_sample = min_sample.min(sample);
 
@@ -72,25 +72,23 @@ fn test_binaural_channel_normalization_no_clipping() {
         }
     }
 
-    println!("Output range: [{:.6}, {:.6}]", min_sample, max_sample);
+    println!("Output range: [{min_sample:.6}, {max_sample:.6}]");
     println!("Clipped samples: {}/{}", clipped_samples, output.len());
 
     // With proper channel normalization, output should stay within [-1.0, 1.0]
     assert!(
         max_sample <= 1.0,
-        "Positive clipping detected: max sample = {:.6}. Channel normalization is insufficient.",
-        max_sample
+        "Positive clipping detected: max sample = {max_sample:.6}. Channel normalization is insufficient."
     );
 
     assert!(
         min_sample >= -1.0,
-        "Negative clipping detected: min sample = {:.6}. Channel normalization is insufficient.",
-        min_sample
+        "Negative clipping detected: min sample = {min_sample:.6}. Channel normalization is insufficient."
     );
 
     // Verify output amplitude
     let rms: f32 = (output.iter().map(|x| x * x).sum::<f32>() / output.len() as f32).sqrt();
-    println!("Output RMS: {:.6}", rms);
+    println!("Output RMS: {rms:.6}");
 
     // Note: Without a SOFA file, the binaural decoder will produce silent output
     // This test primarily verifies that IF there is output, it doesn't clip
@@ -98,12 +96,10 @@ fn test_binaural_channel_normalization_no_clipping() {
     if rms > 0.001 {
         assert!(
             rms > 0.01,
-            "Output RMS too low: {:.6}. Signal may be overly attenuated.",
-            rms
+            "Output RMS too low: {rms:.6}. Signal may be overly attenuated."
         );
         println!(
-            "✓ Binaural channel normalization test passed: no clipping detected with output RMS {:.6}",
-            rms
+            "✓ Binaural channel normalization test passed: no clipping detected with output RMS {rms:.6}"
         );
     } else {
         println!(
@@ -171,15 +167,13 @@ fn test_binaural_denormal_flushing() {
             .find(|&&x| x != 0.0 && x.abs() < DENORM_THRESHOLD)
             .unwrap();
         println!(
-            "Found {} denormal samples. First one: {:e}",
-            denormal_count, first_denormal
+            "Found {denormal_count} denormal samples. First one: {first_denormal:e}"
         );
     }
 
     assert_eq!(
         denormal_count, 0,
-        "Found {} denormal samples (not flushed). Denormal flushing is not working correctly.",
-        denormal_count
+        "Found {denormal_count} denormal samples (not flushed). Denormal flushing is not working correctly."
     );
 
     println!("✓ Binaural denormal flushing test passed: no denormals in output");
@@ -242,7 +236,6 @@ fn test_binaural_silence_after_draining_stft_tail() {
     );
 
     println!(
-        "✓ Binaural STFT tail drain test passed: output is all zeros after {} silence blocks",
-        drain_blocks
+        "✓ Binaural STFT tail drain test passed: output is all zeros after {drain_blocks} silence blocks"
     );
 }

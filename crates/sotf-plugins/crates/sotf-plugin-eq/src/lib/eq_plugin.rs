@@ -222,10 +222,10 @@ pub struct EqPlugin {
     pub(super) topology: usize,
     /// Host-visible structural band budget.
     pub(super) max_filters: i32,
-    /// SVF filter banks: svf_filters[channel][band] — single SVF per band (no cascading).
+    /// SVF filter banks: `svf_filters`[channel][band] — single SVF per band (no cascading).
     /// Only populated when topology == 1.
     pub(super) svf_filters: Vec<Vec<SvfFilter>>,
-    /// Advanced filter banks: advanced_filters[channel][filter].
+    /// Advanced filter banks: `advanced_filters`[channel][filter].
     /// Populated from per-filter `topology=warped_biquad` or `topology=kautz_filter`.
     pub(super) advanced_filters: Vec<Vec<AdvancedFilter>>,
     /// Original advanced filter descriptions for detached structural rebuilds.
@@ -398,6 +398,7 @@ impl EqPlugin {
     }
 
     /// Create an EQ with single-biquad bands (order=2, backward compatible).
+    #[must_use]
     pub fn new(num_channels: usize, filters: Vec<Biquad>) -> Self {
         let num_bands = filters.len();
         let band_orders = vec![2; num_bands];
@@ -523,7 +524,7 @@ impl EqPlugin {
                     let order = self.band_orders.get(i).copied().unwrap_or(2);
                     params.push(
                         Parameter::new_float(
-                            &format!("band_{}_freq", i),
+                            &format!("band_{i}_freq"),
                             "Freq",
                             f.freq as f32,
                             FREQ_MIN,
@@ -533,7 +534,7 @@ impl EqPlugin {
                     );
                     params.push(
                         Parameter::new_float(
-                            &format!("band_{}_q", i),
+                            &format!("band_{i}_q"),
                             "Q",
                             band_user_q(stages, order) as f32,
                             Q_MIN as f32,
@@ -545,7 +546,7 @@ impl EqPlugin {
                     let total_gain: f64 = stages.iter().map(|s| s.db_gain).sum();
                     params.push(
                         Parameter::new_float(
-                            &format!("band_{}_gain", i),
+                            &format!("band_{i}_gain"),
                             "Gain",
                             total_gain as f32,
                             GAIN_MIN,
@@ -555,7 +556,7 @@ impl EqPlugin {
                     );
                     params.push(
                         Parameter::new_int(
-                            &format!("band_{}_filter_type", i),
+                            &format!("band_{i}_filter_type"),
                             "Type",
                             filter_type_index(f.filter_type),
                             0,
@@ -565,7 +566,7 @@ impl EqPlugin {
                     );
                     params.push(
                         Parameter::new_int(
-                            &format!("band_{}_order", i),
+                            &format!("band_{i}_order"),
                             "Order",
                             order as i32,
                             2,
@@ -613,8 +614,7 @@ impl EqPlugin {
                     .map(|channel| {
                         channel
                             .get(band)
-                            .map(|stages| stages.iter().map(Biquad::coefficients).collect())
-                            .unwrap_or_default()
+                            .map_or_default(|stages| stages.iter().map(Biquad::coefficients).collect())
                     })
                     .collect();
                 Some(BandTransition {
@@ -635,7 +635,7 @@ impl EqPlugin {
         if channel_filters.len() != num_channels {
             return Err("Count mismatch".into());
         }
-        let num_bands = channel_filters.first().map_or(0, |c| c.len());
+        let num_bands = channel_filters.first().map_or(0, std::vec::Vec::len);
         let band_orders = vec![2; num_bands];
         // Wrap each biquad in a single-element Vec
         let channel_filters_3d: Vec<Vec<Vec<Biquad>>> = channel_filters
@@ -726,20 +726,20 @@ impl EqPlugin {
             let filter_type = parse_filter_type(&f.filter_type)?;
             // Frequencies above Nyquist clamp inside the biquad design; the
             // stored band survives a return to a higher rate.
-            if !f.freq.is_finite() || !(FREQ_MIN as f64..=FREQ_MAX as f64).contains(&f.freq) {
+            if !f.freq.is_finite() || !(f64::from(FREQ_MIN)..=f64::from(FREQ_MAX)).contains(&f.freq) {
                 return Err(format!(
                     "Invalid filter frequency {}: expected {}..={} Hz",
                     f.freq, FREQ_MIN, FREQ_MAX
                 ));
             }
-            let q_max = q_max_for(filter_type) as f64;
+            let q_max = f64::from(q_max_for(filter_type));
             if !f.q.is_finite() || !(Q_MIN..=q_max).contains(&f.q) {
                 return Err(format!(
                     "Invalid filter Q {}: expected {}..={q_max}",
                     f.q, Q_MIN
                 ));
             }
-            if !f.db_gain.is_finite() || !(GAIN_MIN as f64..=GAIN_MAX as f64).contains(&f.db_gain) {
+            if !f.db_gain.is_finite() || !(f64::from(GAIN_MIN)..=f64::from(GAIN_MAX)).contains(&f.db_gain) {
                 return Err(format!(
                     "Invalid filter gain {}: expected {}..={} dB",
                     f.db_gain, GAIN_MIN, GAIN_MAX
@@ -922,7 +922,7 @@ impl EqPlugin {
                 channel_filters.len()
             ));
         }
-        let num_bands = channel_filters.first().map_or(0, |c| c.len());
+        let num_bands = channel_filters.first().map_or(0, std::vec::Vec::len);
         if channel_filters
             .iter()
             .any(|channel| channel.len() != num_bands)
@@ -943,9 +943,9 @@ impl EqPlugin {
                 channel
                     .into_iter()
                     .map(|mut filter| {
-                        let q_max = q_max_for(filter.filter_type) as f64;
+                        let q_max = f64::from(q_max_for(filter.filter_type));
                         if !filter.freq.is_finite()
-                            || !(FREQ_MIN as f64..=FREQ_MAX as f64).contains(&filter.freq)
+                            || !(f64::from(FREQ_MIN)..=f64::from(FREQ_MAX)).contains(&filter.freq)
                         {
                             return Err(format!("Invalid replacement frequency {}", filter.freq));
                         }
@@ -953,7 +953,7 @@ impl EqPlugin {
                             return Err(format!("Invalid replacement Q {}", filter.q));
                         }
                         if !filter.db_gain.is_finite()
-                            || !(GAIN_MIN as f64..=GAIN_MAX as f64).contains(&filter.db_gain)
+                            || !(f64::from(GAIN_MIN)..=f64::from(GAIN_MAX)).contains(&filter.db_gain)
                         {
                             return Err(format!("Invalid replacement gain {}", filter.db_gain));
                         }
@@ -1091,7 +1091,7 @@ impl EqPlugin {
         for frame in 0..num_frames {
             for ch in 0..nc {
                 let idx = frame * nc + ch;
-                let mut sample = buffer[idx] as f64;
+                let mut sample = f64::from(buffer[idx]);
                 for filter in &mut self.advanced_filters[ch] {
                     sample = filter.process(sample);
                 }
@@ -1172,7 +1172,7 @@ impl EqPlugin {
                         for channel in 0..num_channels {
                             let index = start + channel;
                             buffer[index] =
-                                self.process_ordered_scalar(filter, channel, buffer[index] as f64)
+                                self.process_ordered_scalar(filter, channel, f64::from(buffer[index]))
                                     as f32;
                         }
                     }
@@ -1181,8 +1181,8 @@ impl EqPlugin {
                             let [left_channel, right_channel] = self.stereo_pairs[pair_index];
                             let left_index = start + left_channel;
                             let right_index = start + right_channel;
-                            let left = buffer[left_index] as f64;
-                            let right = buffer[right_index] as f64;
+                            let left = f64::from(buffer[left_index]);
+                            let right = f64::from(buffer[right_index]);
                             match placement {
                                 EqBandPlacement::Left => {
                                     buffer[left_index] =
@@ -1195,7 +1195,7 @@ impl EqPlugin {
                                             as f32;
                                 }
                                 EqBandPlacement::Mid => {
-                                    let mid = 0.5 * (left + right);
+                                    let mid = f64::midpoint(left, right);
                                     let side = 0.5 * (left - right);
                                     let mid =
                                         self.process_ordered_scalar(filter, left_channel, mid);
@@ -1203,7 +1203,7 @@ impl EqPlugin {
                                     buffer[right_index] = (mid - side) as f32;
                                 }
                                 EqBandPlacement::Side => {
-                                    let mid = 0.5 * (left + right);
+                                    let mid = f64::midpoint(left, right);
                                     let side = 0.5 * (left - right);
                                     let side =
                                         self.process_ordered_scalar(filter, left_channel, side);
@@ -1232,7 +1232,7 @@ impl EqPlugin {
                 match filter.placement.unwrap_or(EqBandPlacement::Stereo) {
                     EqBandPlacement::Stereo => {
                         for (channel, samples) in planar.iter_mut().enumerate().take(num_channels) {
-                            let sample = samples[frame] as f64;
+                            let sample = f64::from(samples[frame]);
                             samples[frame] =
                                 self.process_ordered_scalar(filter, channel, sample) as f32;
                         }
@@ -1240,8 +1240,8 @@ impl EqPlugin {
                     placement => {
                         for pair_index in 0..self.stereo_pairs.len() {
                             let [left_channel, right_channel] = self.stereo_pairs[pair_index];
-                            let left = planar[left_channel][frame] as f64;
-                            let right = planar[right_channel][frame] as f64;
+                            let left = f64::from(planar[left_channel][frame]);
+                            let right = f64::from(planar[right_channel][frame]);
                             match placement {
                                 EqBandPlacement::Left => {
                                     planar[left_channel][frame] =
@@ -1254,7 +1254,7 @@ impl EqPlugin {
                                             as f32;
                                 }
                                 EqBandPlacement::Mid => {
-                                    let mid = 0.5 * (left + right);
+                                    let mid = f64::midpoint(left, right);
                                     let side = 0.5 * (left - right);
                                     let mid =
                                         self.process_ordered_scalar(filter, left_channel, mid);
@@ -1262,7 +1262,7 @@ impl EqPlugin {
                                     planar[right_channel][frame] = (mid - side) as f32;
                                 }
                                 EqBandPlacement::Side => {
-                                    let mid = 0.5 * (left + right);
+                                    let mid = f64::midpoint(left, right);
                                     let side = 0.5 * (left - right);
                                     let side =
                                         self.process_ordered_scalar(filter, left_channel, side);
@@ -1306,13 +1306,13 @@ impl EqPlugin {
             }
             return;
         }
-        let has_transitions = self.transitions.iter().any(|t| t.is_some());
+        let has_transitions = self.transitions.iter().any(std::option::Option::is_some);
         if has_transitions {
             // planar[ch][frame] requires both indices simultaneously; range loops are correct here.
             #[allow(clippy::needless_range_loop)]
             for frame in 0..num_frames {
                 for ch in 0..self.num_channels {
-                    let mut s = planar[ch][frame] as f64;
+                    let mut s = f64::from(planar[ch][frame]);
                     for (band_idx, stages) in self.filters[ch].iter_mut().enumerate() {
                         if let Some(trans) = self.transitions.get(band_idx).and_then(|t| t.as_ref())
                         {
@@ -1341,7 +1341,7 @@ impl EqPlugin {
             #[allow(clippy::needless_range_loop)]
             for frame in 0..num_frames {
                 for ch in 0..self.num_channels {
-                    let mut s = planar[ch][frame] as f64;
+                    let mut s = f64::from(planar[ch][frame]);
                     for stages in &mut self.filters[ch] {
                         for stage in stages {
                             s = stage.process(s);
@@ -1365,7 +1365,7 @@ impl EqPlugin {
             let left_filters = &mut left_filters[0];
             let right_filters = &mut right_filters[0];
             for frame in buffer.as_chunks_mut::<2>().0.iter_mut().take(num_frames) {
-                let mut left = frame[0] as f64;
+                let mut left = f64::from(frame[0]);
                 for stages in left_filters.iter_mut() {
                     for stage in stages {
                         left = stage.process(left);
@@ -1373,7 +1373,7 @@ impl EqPlugin {
                 }
                 frame[0] = left as f32;
 
-                let mut right = frame[1] as f64;
+                let mut right = f64::from(frame[1]);
                 for stages in right_filters.iter_mut() {
                     for stage in stages {
                         right = stage.process(right);
@@ -1386,7 +1386,7 @@ impl EqPlugin {
 
         for frame in buffer.chunks_exact_mut(num_channels).take(num_frames) {
             for (sample, channel_filters) in frame.iter_mut().zip(filters.iter_mut()) {
-                let mut processed = *sample as f64;
+                let mut processed = f64::from(*sample);
                 for stages in channel_filters {
                     for stage in stages {
                         processed = stage.process(processed);
@@ -1451,6 +1451,7 @@ impl EqPlugin {
     }
 
     /// Wrap this EQ plugin in a `Box<dyn Plugin>` using the parametric adapter.
+    #[must_use]
     pub fn into_boxed_plugin(self) -> Box<dyn Plugin> {
         Box::new(ParametricPluginAdapter::new(self))
     }
@@ -1539,7 +1540,7 @@ impl ParametricPlugin for EqPlugin {
     }
 
     fn plugin_reset(&mut self) {
-        self.reset()
+        self.reset();
     }
 
     fn process(
@@ -1757,8 +1758,7 @@ impl EqPlugin {
             // Only 1, 2, 4 are valid
             if new_factor != 1 && new_factor != 2 && new_factor != 4 {
                 return Err(format!(
-                    "Invalid oversampling factor {}: must be 1, 2, or 4",
-                    new_factor
+                    "Invalid oversampling factor {new_factor}: must be 1, 2, or 4"
                 ));
             }
             // The selected factor is retained while global SVF is active, but
@@ -1797,7 +1797,7 @@ impl EqPlugin {
             self.publish_cleared_meter_diagnostics();
             // Re-initialize oversampling state (uses current sample_rate)
             if uses_oversampling {
-                let filter_rate = self.sample_rate * self.oversampling_factor as f64;
+                let filter_rate = self.sample_rate * f64::from(self.oversampling_factor);
                 self.apply_sample_rate_to_filters(filter_rate);
             }
             if let Some(advanced_filters) = prepared_advanced {
@@ -1811,8 +1811,7 @@ impl EqPlugin {
             let value = value.as_int().unwrap_or(MAX_FILTERS);
             if !(1..=MAX_FILTERS).contains(&value) {
                 return Err(format!(
-                    "Invalid max_filters {}: must be between 1 and {}",
-                    value, MAX_FILTERS
+                    "Invalid max_filters {value}: must be between 1 and {MAX_FILTERS}"
                 ));
             }
             self.max_filters = value;
@@ -1971,7 +1970,7 @@ impl EqPlugin {
                     )?;
                     let advanced_rate = if route_active {
                         if self.oversampling_factor > 1 && self.topology != 1 {
-                            self.sample_rate * self.oversampling_factor as f64
+                            self.sample_rate * f64::from(self.oversampling_factor)
                         } else {
                             self.sample_rate
                         }
@@ -2118,14 +2117,14 @@ impl EqPlugin {
                             let mut new_total_gain = total_gain;
                             let mut ft = primary.filter_type;
                             match field {
-                                "freq" => freq = v as f64,
-                                "q" => q = v as f64,
-                                "gain" => new_total_gain = v as f64,
+                                "freq" => freq = f64::from(v),
+                                "q" => q = f64::from(v),
+                                "gain" => new_total_gain = f64::from(v),
                                 "filter_type" => {
                                     if let Some(filter_type) = filter_type_from_index(v as i32) {
                                         ft = filter_type;
                                         // Keep Q within the new type's accepted range.
-                                        q = q.clamp(Q_MIN, q_max_for(ft) as f64);
+                                        q = q.clamp(Q_MIN, f64::from(q_max_for(ft)));
                                     }
                                 }
                                 _ => {}
@@ -2190,7 +2189,7 @@ impl EqPlugin {
                 }
             }
         } else {
-            return Err(format!("Unknown parameter: {}", id));
+            return Err(format!("Unknown parameter: {id}"));
         }
         Ok(())
     }
@@ -2291,7 +2290,7 @@ impl EqPlugin {
         // Its setter prepares both meters before committing its own rate.
         self.auto_gain
             .set_sample_rate(sample_rate)
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.clone())?;
         self.sample_rate = sample_rate;
 
         // Biquad coefficients use the active realization rate. Global SVF
@@ -2462,7 +2461,7 @@ impl EqPlugin {
             for frame in 0..num_frames {
                 for ch in 0..nc {
                     let idx = frame * nc + ch;
-                    let mut s = buffer[idx] as f64;
+                    let mut s = f64::from(buffer[idx]);
                     for svf in &mut self.svf_filters[ch] {
                         s = svf.process(s);
                     }
@@ -2473,14 +2472,14 @@ impl EqPlugin {
             // ----------------------------------------------------------------
             // Fast path: no oversampling — process biquads directly
             // ----------------------------------------------------------------
-            let has_transitions = self.transitions.iter().any(|t| t.is_some());
+            let has_transitions = self.transitions.iter().any(std::option::Option::is_some);
 
             if has_transitions {
                 // Process with per-sample coefficient interpolation on ALL stages
                 for frame in 0..num_frames {
                     for ch in 0..nc {
                         let idx = frame * nc + ch;
-                        let mut s = buffer[idx] as f64;
+                        let mut s = f64::from(buffer[idx]);
                         for (band_idx, stages) in self.filters[ch].iter_mut().enumerate() {
                             if let Some(trans) =
                                 self.transitions.get(band_idx).and_then(|t| t.as_ref())

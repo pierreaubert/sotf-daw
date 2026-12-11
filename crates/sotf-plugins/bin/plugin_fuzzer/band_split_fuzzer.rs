@@ -24,7 +24,7 @@ impl PluginFuzzer for BandSplitFuzzer {
         let plugin = BandSplitPlugin::from_params(channels, &params)
             .expect("Failed to create BandSplitPlugin");
 
-        let desc = format!("freq={:.0}Hz type={}", frequency, crossover_type);
+        let desc = format!("freq={frequency:.0}Hz type={crossover_type}");
 
         (Box::new(plugin), desc)
     }

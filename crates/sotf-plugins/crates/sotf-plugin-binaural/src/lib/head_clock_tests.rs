@@ -73,7 +73,7 @@ fn head_requests_follow_source_hops_across_callback_partitions() {
     for rate in [44_100, 48_000, 96_000] {
         for fft in [64, 256, 1024] {
             let expected = render(rate, fft, &[1]);
-            assert!(!expected.0.is_empty());
+            assert_ne!(expected.0, [] as [(f32, f32, f32); 0]);
             for chunks in [&[17, 193, 1, 511][..], &[4096][..], &[64][..]] {
                 assert_eq!(
                     render(rate, fft, chunks),

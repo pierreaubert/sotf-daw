@@ -4,7 +4,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index↔field mapping (PluginParamDef impl)
+//! - Index↔field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -129,10 +129,10 @@ pub const PARAMS: &[ParamSpec] = &[
 // UI Layout
 // ============================================================================
 
-/// AB Compare: idx 0=mix, 1=mix_mode, 2=selected_path, 3=bypass,
-/// 4=auto_gain, 5=loudness_type, 6=max_auto_gain, 7=gain_smoothing,
-/// 8=mix_transition, 9=phase_invert_a, 10=phase_invert_b, 11=difference_mode,
-/// 12=band_mask_low, 13=band_mask_high, 14=path_a_config, 15=path_b_config
+/// AB Compare: idx 0=mix, `1=mix_mode`, `2=selected_path`, 3=bypass,
+/// `4=auto_gain`, `5=loudness_type`, `6=max_auto_gain`, `7=gain_smoothing`,
+/// `8=mix_transition`, `9=phase_invert_a`, `10=phase_invert_b`, `11=difference_mode`,
+/// `12=band_mask_low`, `13=band_mask_high`, `14=path_a_config`, `15=path_b_config`
 pub const LAYOUT: PluginLayout = PluginLayout {
     config: &[
         ControlSpec::button_set(1, &["Pot", "Binary"]),
@@ -189,9 +189,9 @@ pub const LAYOUT: PluginLayout = PluginLayout {
 /// the correct default function is enough to support old presets that
 /// don't have the new field.
 ///
-/// Choice params (mix_mode, selected_path, loudness_type) are stored as
-/// usize indices. FilePath params (path_a_config, path_b_config) are
-/// skipped in param_value/set_param_value.
+/// Choice params (`mix_mode`, `selected_path`, `loudness_type`) are stored as
+/// usize indices. `FilePath` params (`path_a_config`, `path_b_config`) are
+/// skipped in `param_value/set_param_value`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Params {
     #[serde(default = "d_mix")]
@@ -361,14 +361,12 @@ mod tests {
             if i == 14 || i == 15 {
                 assert!(
                     p.param_value(i).is_none(),
-                    "param_value({}) should return None for FilePath",
-                    i
+                    "param_value({i}) should return None for FilePath"
                 );
             } else {
                 assert!(
                     p.param_value(i).is_some(),
-                    "param_value({}) returned None",
-                    i
+                    "param_value({i}) returned None"
                 );
             }
         }

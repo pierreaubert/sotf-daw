@@ -19,7 +19,7 @@ fn benchmark_loudness_plugin(c: &mut Criterion) {
         group.throughput(Throughput::Elements((block_size * channels) as u64));
 
         group.bench_with_input(
-            BenchmarkId::new("manual", format!("{}ch", channels)),
+            BenchmarkId::new("manual", format!("{channels}ch")),
             &channels,
             |b, &channels| {
                 let mut plugin =
@@ -36,7 +36,7 @@ fn benchmark_loudness_plugin(c: &mut Criterion) {
         );
         for &(name, mode) in &[("iso", 1), ("auto", 2)] {
             group.bench_with_input(
-                BenchmarkId::new(name, format!("{}ch", channels)),
+                BenchmarkId::new(name, format!("{channels}ch")),
                 &channels,
                 |b, &channels| {
                     let mut plugin =

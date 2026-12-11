@@ -79,7 +79,7 @@ fn channel_rms(output: &[f32], channels: usize, channel: usize, from: usize, to:
         sum += sample * sample;
         count += 1;
     }
-    (sum / count as f64).sqrt()
+    (sum / f64::from(count)).sqrt()
 }
 
 #[test]

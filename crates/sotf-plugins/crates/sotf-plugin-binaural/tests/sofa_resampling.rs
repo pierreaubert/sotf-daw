@@ -236,7 +236,7 @@ fn empty_datasets_convert_metadata_without_a_backend() {
         sofa.ir_length = length;
         sofa.positions = vec![SourcePosition::new(0.0, 0.0, 1.0); measurements];
         resample_sofa(&mut sofa, 96_000).unwrap();
-        assert!(sofa.impulse_responses.is_empty());
+        assert_eq!(sofa.impulse_responses, [] as [f32; 0]);
         assert_eq!(sofa.num_measurements, measurements);
         assert_eq!(sofa.ir_length, length * 2);
         assert_eq!(sofa.sample_rate, 96_000.0);

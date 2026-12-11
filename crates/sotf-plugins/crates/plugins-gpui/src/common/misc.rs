@@ -3,6 +3,7 @@ use gpui_audio_kit::VerticalSliderTheme;
 
 /// Format a label with keyboard shortcut indicator
 /// e.g., "Threshold" with key 't' -> "\[T\]hreshold"
+#[must_use]
 pub fn format_shortcut_label(label: &str, shortcut_key: Option<char>) -> String {
     match shortcut_key {
         Some(key) => {
@@ -26,7 +27,7 @@ pub(super) fn curve_endpoints(curve_points: &[(f32, f32)]) -> Option<((f32, f32)
     Some((*curve_points.first()?, *curve_points.last()?))
 }
 
-/// Convert PluginViewTheme to VerticalSliderTheme for gpui-audio-kit VerticalSlider
+/// Convert `PluginViewTheme` to `VerticalSliderTheme` for gpui-audio-kit `VerticalSlider`
 pub(super) fn theme_to_vertical_slider_theme(theme: &PluginViewTheme) -> VerticalSliderTheme {
     VerticalSliderTheme {
         surface: theme.surface,
@@ -98,7 +99,7 @@ mod tests {
                 threshold
             );
             for sample in 0..=64 {
-                let input = -60.0 + sample as f64 * 60.0 / 64.0;
+                let input = -60.0 + f64::from(sample) * 60.0 / 64.0;
                 let expected = if input <= threshold {
                     input
                 } else {

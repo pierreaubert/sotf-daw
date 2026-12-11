@@ -35,14 +35,14 @@ impl TempoMap {
         let mut cumulative_tick_us = Vec::with_capacity(deduped.len());
         let mut acc = 0.0_f64;
         let mut last_tick = 0_u64;
-        let mut tempo_us = Self::DEFAULT_US_PER_BEAT as f64;
+        let mut tempo_us = f64::from(Self::DEFAULT_US_PER_BEAT);
         for event in &deduped {
             if event.tick > last_tick {
                 acc += (event.tick - last_tick) as f64 * tempo_us;
             }
             cumulative_tick_us.push(acc);
             last_tick = event.tick;
-            tempo_us = event.microseconds_per_beat as f64;
+            tempo_us = f64::from(event.microseconds_per_beat);
         }
 
         Self {
@@ -60,9 +60,9 @@ impl TempoMap {
         let event = self.events[idx];
         let mut total_tick_us = self.cumulative_tick_us[idx];
         if tick > event.tick {
-            total_tick_us += (tick - event.tick) as f64 * event.microseconds_per_beat as f64;
+            total_tick_us += (tick - event.tick) as f64 * f64::from(event.microseconds_per_beat);
         }
-        let samples = (total_tick_us / 1_000_000.0) * (sample_rate as f64) / ticks_per_beat;
+        let samples = (total_tick_us / 1_000_000.0) * f64::from(sample_rate) / ticks_per_beat;
         let _ = ticks_to_samples_f64;
         samples as u64
     }

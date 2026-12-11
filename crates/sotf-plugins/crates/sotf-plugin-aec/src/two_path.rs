@@ -176,7 +176,7 @@ impl TwoPathAec {
             .background
             .last_echo_estimate_freq()
             .iter()
-            .map(|x| x.norm_sqr())
+            .map(realfft::num_complex::Complex::norm_sqr)
             .sum::<f32>()
             / (self.background.last_echo_estimate_freq().len()
                 * self.background.last_echo_estimate_freq().len()) as f32;

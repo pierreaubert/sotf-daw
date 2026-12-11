@@ -163,7 +163,7 @@ fn coherent_full_band_sweep_matches_independent_phase_and_group_delay() {
                     let mut impulse = vec![0.0; FRAMES];
                     impulse[0] = 1.0;
                     let mut output = vec![0.0; FRAMES];
-                    let order: Vec<_> = (0..cutoffs.len() + 1).collect();
+                    let order: Vec<_> = (0..=cutoffs.len()).collect();
                     let mut offset = 0;
                     let mut block = 0;
                     while offset < FRAMES {

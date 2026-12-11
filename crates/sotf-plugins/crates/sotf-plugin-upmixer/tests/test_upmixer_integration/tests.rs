@@ -100,7 +100,7 @@ fn test_upmixer_chain_with_gain() {
 
     // Output should be non-zero and attenuated
     let sum: f32 = output[latency * 6..].iter().map(|&x| x.abs()).sum();
-    println!("Chain output sum: {}", sum);
+    println!("Chain output sum: {sum}");
     assert!(sum > 0.0, "Should have output after upmixer + gain");
 }
 
@@ -234,8 +234,7 @@ fn test_upmixer_synthesis_windowing_no_crackling() {
     }
 
     println!(
-        "Max derivative: {:.6} at sample {}",
-        max_derivative, max_derivative_position
+        "Max derivative: {max_derivative:.6} at sample {max_derivative_position}"
     );
 
     // With proper synthesis windowing, the maximum derivative should be reasonable
@@ -243,8 +242,7 @@ fn test_upmixer_synthesis_windowing_no_crackling() {
     // Allow 10x margin for upmixer processing
     assert!(
         max_derivative < 0.5,
-        "Excessive discontinuity detected: {:.6}. This indicates crackling artifacts from improper windowing.",
-        max_derivative
+        "Excessive discontinuity detected: {max_derivative:.6}. This indicates crackling artifacts from improper windowing."
     );
 
     // Verify output is not silent
@@ -253,8 +251,7 @@ fn test_upmixer_synthesis_windowing_no_crackling() {
     let total_energy: f32 = output.iter().map(|x| x * x).sum();
     assert!(
         total_energy > 20.0,
-        "Output should have significant energy (got {:.2})",
-        total_energy
+        "Output should have significant energy (got {total_energy:.2})"
     );
 
     println!("✓ Synthesis windowing test passed: no crackling detected");
@@ -335,20 +332,14 @@ fn test_upmixer_hr_direct_increases_front_energy() {
     // HR direct should preserve or increase front energy (allow 5% tolerance for FFT boundary effects)
     assert!(
         front_on > front_off * 0.95,
-        "Front energy should not decrease significantly when HR direct is enabled (off={}, on={})",
-        front_off,
-        front_on
+        "Front energy should not decrease significantly when HR direct is enabled (off={front_off}, on={front_on})"
     );
 
     let rest_diff = (rest_on - rest_off).abs();
     let rest_tol = rest_off * 0.1 + 1e-4; // 10% relative tolerance + epsilon
     assert!(
         rest_diff <= rest_tol,
-        "Non-front energy changed too much with HR direct (off={}, on={}, diff={}, tol={})",
-        rest_off,
-        rest_on,
-        rest_diff,
-        rest_tol
+        "Non-front energy changed too much with HR direct (off={rest_off}, on={rest_on}, diff={rest_diff}, tol={rest_tol})"
     );
 }
 
@@ -394,7 +385,7 @@ fn test_upmixer_channel_normalization_no_clipping() {
     let mut min_sample = 0.0_f32;
     let mut clipped_samples = 0;
 
-    for &sample in output.iter() {
+    for &sample in &output {
         max_sample = max_sample.max(sample);
         min_sample = min_sample.min(sample);
 
@@ -403,30 +394,27 @@ fn test_upmixer_channel_normalization_no_clipping() {
         }
     }
 
-    println!("Output range: [{:.6}, {:.6}]", min_sample, max_sample);
+    println!("Output range: [{min_sample:.6}, {max_sample:.6}]");
     println!("Clipped samples: {}/{}", clipped_samples, output.len());
 
     // With proper channel normalization, output should stay within [-1.0, 1.0]
     assert!(
         max_sample <= 1.0,
-        "Positive clipping detected: max sample = {:.6}. Channel normalization is insufficient.",
-        max_sample
+        "Positive clipping detected: max sample = {max_sample:.6}. Channel normalization is insufficient."
     );
 
     assert!(
         min_sample >= -1.0,
-        "Negative clipping detected: min sample = {:.6}. Channel normalization is insufficient.",
-        min_sample
+        "Negative clipping detected: min sample = {min_sample:.6}. Channel normalization is insufficient."
     );
 
     // Verify output has reasonable amplitude (not overly attenuated)
     let rms: f32 = (output.iter().map(|x| x * x).sum::<f32>() / output.len() as f32).sqrt();
-    println!("Output RMS: {:.6}", rms);
+    println!("Output RMS: {rms:.6}");
 
     assert!(
         rms > 0.01,
-        "Output RMS too low: {:.6}. Signal may be overly attenuated.",
-        rms
+        "Output RMS too low: {rms:.6}. Signal may be overly attenuated."
     );
 
     println!("✓ Channel normalization test passed: no clipping detected");
@@ -484,7 +472,7 @@ fn test_upmixer_denormal_flushing() {
     let mut zero_count = 0;
     let mut normal_count = 0;
 
-    for &sample in output.iter() {
+    for &sample in &output {
         let abs_sample = sample.abs();
         if abs_sample == 0.0 {
             zero_count += 1;
@@ -495,15 +483,14 @@ fn test_upmixer_denormal_flushing() {
         }
     }
 
-    println!("Zero samples: {}", zero_count);
-    println!("Denormal samples (< f32::MIN_POSITIVE): {}", denormal_count);
-    println!("Normal samples (>= f32::MIN_POSITIVE): {}", normal_count);
+    println!("Zero samples: {zero_count}");
+    println!("Denormal samples (< f32::MIN_POSITIVE): {denormal_count}");
+    println!("Normal samples (>= f32::MIN_POSITIVE): {normal_count}");
 
     // With proper denormal flushing, there should be NO denormal samples
     assert_eq!(
         denormal_count, 0,
-        "Found {} denormal samples. Denormal flushing is not working correctly.",
-        denormal_count
+        "Found {denormal_count} denormal samples. Denormal flushing is not working correctly."
     );
 
     println!("✓ Denormal flushing test passed: no denormals detected");
@@ -579,22 +566,20 @@ fn test_upmixer_subharmonic_smoothing() {
         max_derivative_release = max_derivative_release.max(derivative);
     }
 
-    println!("Max derivative at attack: {:.6}", max_derivative_attack);
-    println!("Max derivative at release: {:.6}", max_derivative_release);
+    println!("Max derivative at attack: {max_derivative_attack:.6}");
+    println!("Max derivative at release: {max_derivative_release:.6}");
 
     // With smooth envelope, derivatives should be small
     // For a 60Hz sine at 44.1kHz, max derivative ≈ 2π*60*0.5/44100 ≈ 0.0043
     // Allow 20x margin for sub-harmonic synthesis processing
     assert!(
         max_derivative_attack < 0.1,
-        "Excessive discontinuity at attack: {:.6}. Sub-harmonic smoothing not working.",
-        max_derivative_attack
+        "Excessive discontinuity at attack: {max_derivative_attack:.6}. Sub-harmonic smoothing not working."
     );
 
     assert!(
         max_derivative_release < 0.1,
-        "Excessive discontinuity at release: {:.6}. Sub-harmonic smoothing not working.",
-        max_derivative_release
+        "Excessive discontinuity at release: {max_derivative_release:.6}. Sub-harmonic smoothing not working."
     );
 
     // Verify LFE channel has content in the signal region

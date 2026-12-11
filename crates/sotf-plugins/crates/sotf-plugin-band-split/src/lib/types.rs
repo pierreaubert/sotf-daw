@@ -23,6 +23,7 @@ pub enum BandSplitRecombinationMode {
 impl BandSplitRecombinationMode {
     pub const LABELS: &'static [&'static str] = &["Legacy Cascade", "Phase Compensated"];
 
+    #[must_use]
     pub fn from_index(index: usize) -> Self {
         match index {
             1 => Self::PhaseCompensated,
@@ -30,6 +31,7 @@ impl BandSplitRecombinationMode {
         }
     }
 
+    #[must_use]
     pub const fn index(self) -> usize {
         match self {
             Self::LegacyCascade => 0,

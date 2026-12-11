@@ -200,7 +200,7 @@ mod tests {
         let mut high_energy = 0.0_f64;
         let mut sum_energy = 0.0_f64;
         for frame in 0..96_000 {
-            let signal = (std::f64::consts::TAU * 80.0 * frame as f64 / 48_000.0).sin() as f32;
+            let signal = (std::f64::consts::TAU * 80.0 * f64::from(frame) / 48_000.0).sin() as f32;
             output.fill(0.0);
             managed.process_frame(&route, &[signal, 0.25, 0.0, 0.0, 0.0], &mut output);
             assert_eq!(output[1], 0.25);
@@ -296,7 +296,7 @@ mod tests {
         let sample_rate = 48_000.0_f64;
         for frame in 0..96_000 {
             let sample = (0.8
-                * (std::f64::consts::TAU * frequency * frame as f64 / sample_rate).sin())
+                * (std::f64::consts::TAU * frequency * f64::from(frame) / sample_rate).sin())
                 as f32;
             output.fill(0.0);
             derived.process_frame(&route, &[sample; 5], &mut output);
@@ -329,7 +329,7 @@ mod tests {
             let mut output = [0.0; 6];
             for frame in 0..48_000 {
                 let sample =
-                    (0.5 * (std::f64::consts::TAU * 80.0 * frame as f64 / 48_000.0).sin()) as f32;
+                    (0.5 * (std::f64::consts::TAU * 80.0 * f64::from(frame) / 48_000.0).sin()) as f32;
                 output.fill(0.0);
                 bass.process_frame(&route, &[sample, -sample, 0.0, 0.0, 0.0], &mut output);
                 assert!(output[3].abs() < 1e-7);

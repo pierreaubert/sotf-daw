@@ -146,8 +146,7 @@ fn compression_reduces_level() {
     let input_rms = rms(&input[input.len() / 2..]);
     let output_rms = rms(&output[output.len() / 2..]);
     println!(
-        "compression: input_rms={:.4}, output_rms={:.4}",
-        input_rms, output_rms
+        "compression: input_rms={input_rms:.4}, output_rms={output_rms:.4}"
     );
 
     assert!(
@@ -180,8 +179,7 @@ fn dry_mix_passthrough() {
         .fold(0.0_f32, f32::max);
     assert!(
         max_error < 1e-5,
-        "mix=0 should pass the dry signal through: max_error={}",
-        max_error
+        "mix=0 should pass the dry signal through: max_error={max_error}"
     );
 }
 

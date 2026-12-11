@@ -128,7 +128,7 @@ fn offline(plugin: &LinearPhaseEqPlugin, input: &[f32], phase: usize) -> Vec<[f6
         let right: Vec<f64> = work.iter().map(|x| x[1]).collect();
         let (l, r) = if plugin.is_ordered_route() && stage == 1 {
             // Mid-only transfer, 0.5*(L+R) filtered and side delayed.
-            let mid: Vec<f64> = work.iter().map(|x| 0.5 * (x[0] + x[1])).collect();
+            let mid: Vec<f64> = work.iter().map(|x| f64::midpoint(x[0], x[1])).collect();
             let side: Vec<f64> = work.iter().map(|x| 0.5 * (x[0] - x[1])).collect();
             let mid = convolve(&mid, &fir);
             let side = convolve(&side, &identity);
@@ -574,7 +574,7 @@ fn budgeted_candidate_refuses_lost_or_foreign_history_without_touching_live_stat
             _ => unreachable!(),
         }
         let before = plugin.snapshot_config();
-        let pointer = prepared.as_ref().unwrap() as *const _;
+        let pointer = std::ptr::from_ref(prepared.as_ref().unwrap());
         for _ in 0..2 {
             let (counts, result) = count_allocs(|| {
                 plugin.try_commit_prepared_update_with_budget(&mut prepared, usize::MAX)
@@ -588,7 +588,7 @@ fn budgeted_candidate_refuses_lost_or_foreign_history_without_touching_live_stat
                     CommitRefusal::StaleBase
                 }
             );
-            assert_eq!(pointer, prepared.as_ref().unwrap() as *const _);
+            assert_eq!(pointer, std::ptr::from_ref(prepared.as_ref().unwrap()));
             assert_eq!(plugin.snapshot_config(), before);
             assert!(!plugin.update_in_progress());
         }

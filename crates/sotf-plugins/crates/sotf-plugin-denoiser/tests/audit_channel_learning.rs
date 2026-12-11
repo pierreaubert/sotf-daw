@@ -51,7 +51,7 @@ fn source(rate: u32, recorded: bool) -> Vec<f32> {
         state ^= state << 13;
         state ^= state >> 17;
         state ^= state << 5;
-        state as f64 / f64::from(u32::MAX) * 2.0 - 1.0
+        f64::from(state) / f64::from(u32::MAX) * 2.0 - 1.0
     };
     (0..rate as usize)
         .flat_map(|frame| {

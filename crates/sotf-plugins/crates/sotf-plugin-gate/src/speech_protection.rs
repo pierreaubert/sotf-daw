@@ -13,7 +13,7 @@ pub const SILERO_MODEL_SHA256: &str =
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 #[non_exhaustive]
 pub enum SpeechProtectionModel {
-    /// Existing independent-window RNNoise detector.
+    /// Existing independent-window `RNNoise` detector.
     #[default]
     Rnnoise,
     /// Recurrent Silero detector, requiring the `silero-speech` build feature.
@@ -27,7 +27,7 @@ pub enum SpeechProtectionModel {
 
 /// Optional downward-gate speech protection; it never adds attenuation or boost.
 ///
-/// Source-clock age includes a 100 ms analysis allowance. RNNoise uses a complete
+/// Source-clock age includes a 100 ms analysis allowance. `RNNoise` uses a complete
 /// independent window; Silero retains recurrent history and waits for four
 /// contiguous 32 ms hops after restart. Scores are not calibrated probabilities.
 /// Missing, uncertain, stale or unavailable observations retain the classical
@@ -35,7 +35,7 @@ pub enum SpeechProtectionModel {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SpeechProtectionConfig {
-    /// Detector selection; omitted settings preserve RNNoise behavior.
+    /// Detector selection; omitted settings preserve `RNNoise` behavior.
     pub model: SpeechProtectionModel,
     /// Minimum raw detector speech output required to protect the program.
     pub min_probability: f32,
@@ -83,9 +83,9 @@ impl SpeechProtectionConfig {
 pub struct SpeechProtectionData {
     /// True after sufficient contiguous model input since the most recent restart.
     pub warmup_complete: bool,
-    /// Model frames since the most recent restart; RNNoise uses ten per window.
+    /// Model frames since the most recent restart; `RNNoise` uses ten per window.
     pub model_frames: u64,
-    /// Worker-detected stream gaps since reset; RNNoise windows use zero.
+    /// Worker-detected stream gaps since reset; `RNNoise` windows use zero.
     pub stream_restarts: u64,
     /// Latest raw model score; not a statement of classification correctness.
     pub model_score: Option<f32>,

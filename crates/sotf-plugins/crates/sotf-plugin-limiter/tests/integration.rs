@@ -60,8 +60,7 @@ fn parameter_roundtrip() {
         assert_eq!(
             got,
             Some(value.clone()),
-            "roundtrip failed for parameter {}",
-            id
+            "roundtrip failed for parameter {id}"
         );
     }
 }
@@ -330,8 +329,7 @@ fn feed_forward_pre_empts_transient() {
     let max_out = buffer.iter().map(|&s| s.abs()).fold(0.0f32, f32::max);
     assert!(
         max_out < 1.0,
-        "feed-forward should pre-emptively limit transient, max_out={}",
-        max_out
+        "feed-forward should pre-emptively limit transient, max_out={max_out}"
     );
 }
 

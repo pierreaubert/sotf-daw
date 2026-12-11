@@ -109,10 +109,10 @@ mod tests {
             });
             let target = std::array::from_fn::<_, 16, _>(|i| {
                 let high = crate::params::PARAMS[indices[i]].clamp_f64(1000.0) as f32;
-                if initial[i] != high {
-                    high
-                } else {
+                if initial[i] == high {
                     crate::params::PARAMS[indices[i]].clamp_f64(-1000.0) as f32
+                } else {
+                    high
                 }
             });
             for (index, target) in indices.into_iter().zip(target) {

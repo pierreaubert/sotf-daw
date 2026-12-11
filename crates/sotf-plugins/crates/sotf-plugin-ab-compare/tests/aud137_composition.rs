@@ -422,7 +422,7 @@ fn path_config(
 
 fn chained_path_config(route: Route, stages: &[(&[f32], usize)]) -> PathConfig {
     assert!(matches!(route, Route::Rack | Route::Graph));
-    assert!(!stages.is_empty());
+    assert_ne!(stages, []);
     let stage_parameters = stages
         .iter()
         .map(|(taps, latency)| {
@@ -651,7 +651,7 @@ fn direct_reference(
     let response_a = convolve_f64(input, taps_a);
     let response_b = convolve_f64(input, taps_b);
     let mut expected = vec![0.0; output_frames * CHANNELS];
-    let mix_01 = (options.mix + 1.0) / 2.0;
+    let mix_01 = f32::midpoint(options.mix, 1.0);
     for frame in 0..output_frames {
         for channel in 0..CHANNELS {
             let a = response_a

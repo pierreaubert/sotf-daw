@@ -317,12 +317,12 @@ mod tests {
             let mut low = [0.0f32; 1];
             let mut high = [0.0f32; 1];
             for i in 0..frames {
-                let x = (2.0 * std::f64::consts::PI * fc * i as f64 / sr).sin() as f32;
+                let x = (2.0 * std::f64::consts::PI * fc * f64::from(i) / sr).sin() as f32;
                 xo.process_frame(&[x], &mut low, &mut high);
                 if i >= frames / 2 {
-                    let s = (low[0] + high[0]) as f64;
+                    let s = f64::from(low[0] + high[0]);
                     sum_energy += s * s;
-                    in_energy += (x as f64) * (x as f64);
+                    in_energy += f64::from(x) * f64::from(x);
                 }
             }
             let gain = (sum_energy / in_energy).sqrt();

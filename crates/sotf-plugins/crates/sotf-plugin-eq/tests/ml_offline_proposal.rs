@@ -40,7 +40,7 @@ fn exported_learned_proposal_matches_independent_bilinear_reference() {
     let d = map(1.0 / (a * 2.3));
     let mut maximum = 0.0_f64;
     for index in 0..257 {
-        let hz = 20.0 * 1000.0_f64.powf(index as f64 / 256.0);
+        let hz = 20.0 * 1000.0_f64.powf(f64::from(index) / 256.0);
         let omega = 2.0 * PI * hz / 48_000.0;
         let (mut real, mut imaginary) = (0.0, 0.0);
         for (n, &sample) in output.iter().enumerate() {
@@ -138,7 +138,7 @@ fn multiband_export_retains_exact_native_magnitude_and_phase_at_three_rates() {
         let mut max_db = 0.0_f64;
         let mut max_complex = 0.0_f64;
         for index in 0..97 {
-            let hz = 20.0 * 1000.0_f64.powf(index as f64 / 96.0);
+            let hz = 20.0 * 1000.0_f64.powf(f64::from(index) / 96.0);
             let omega = 2.0 * PI * hz / sample_rate;
             let mut actual = (0.0, 0.0);
             for (n, &sample) in output.iter().enumerate() {

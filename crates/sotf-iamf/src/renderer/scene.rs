@@ -16,7 +16,7 @@ pub struct SceneRenderer {
     ambi_channels: usize,
     /// Target output channel count
     output_channels: usize,
-    /// Decode matrix [output_channels × ambi_channels], row-major
+    /// Decode matrix [`output_channels` × `ambi_channels`], row-major
     decode_matrix: Vec<f32>,
     /// Ambisonics mode (mono or projection)
     mode: AmbisonicsMode,

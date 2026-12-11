@@ -101,6 +101,7 @@ impl TransientShaperPlugin {
         (&self.fast_env, &self.slow_env)
     }
 
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         let sr = 44_100.0;
         let mut p = Self {
@@ -184,6 +185,7 @@ impl TransientShaperPlugin {
     /// Convenience for compile-time/test configurations that are expected to
     /// be valid. Unlike the old constructor this never clamps malformed state.
     #[doc(hidden)]
+    #[must_use]
     pub fn from_validated_params(channels: usize, params: TransientShaperPluginParams) -> Self {
         Self::from_params(channels, params).expect("Transient Shaper parameters must be valid")
     }
@@ -336,7 +338,7 @@ impl TransientShaperPlugin {
                     self.mix_smoother.set_target(self.mix);
                 }
             }
-            _ => return Err(format!("Unknown parameter: {}", id)),
+            _ => return Err(format!("Unknown parameter: {id}")),
         }
         self.update_cached_parameter(id.as_str(), value);
         Ok(())

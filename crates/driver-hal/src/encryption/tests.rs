@@ -156,7 +156,7 @@ fn test_empty_samples() {
         .decrypt(&ciphertext, 1)
         .expect("decryption should succeed");
 
-    assert!(decrypted.is_empty());
+    assert_eq!(decrypted, [] as [f32; 0]);
 }
 
 #[test]

@@ -427,7 +427,7 @@ fn http_media_source_strips_icy_metadata() {
         thread::sleep(Duration::from_millis(200));
     });
 
-    let url = format!("http://{}/stream.mp3", addr);
+    let url = format!("http://{addr}/stream.mp3");
     let (mut source, rx) = HttpMediaSource::open(&url).expect("open");
 
     // Read both audio blocks; ICY metadata is stripped in between.
@@ -902,7 +902,7 @@ fn hls_source_reads_segments_from_mock_server() {
         }
     });
 
-    let url = format!("http://{}/playlist.m3u8", addr);
+    let url = format!("http://{addr}/playlist.m3u8");
     let mut source = HlsSource::open(&url).expect("open HLS source");
     assert_eq!(source.format_hint(), Some("aac".to_string()));
 

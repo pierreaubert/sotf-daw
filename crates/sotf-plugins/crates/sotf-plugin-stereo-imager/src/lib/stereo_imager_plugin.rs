@@ -149,6 +149,7 @@ impl StereoImagerPlugin {
         Ok(Self::new_validated(channels, params))
     }
 
+    #[must_use]
     pub fn new(channels: usize, params: StereoImagerPluginParams) -> Self {
         Self::try_new(channels, params).expect("invalid Stereo Imager parameters")
     }
@@ -197,6 +198,7 @@ impl StereoImagerPlugin {
         plugin
     }
 
+    #[must_use]
     pub fn from_params(channels: usize, params: StereoImagerPluginParams) -> Self {
         Self::new(channels, params)
     }
@@ -321,7 +323,7 @@ impl StereoImagerPlugin {
                     );
                 }
                 "mix" => mix = Some(Self::check_finite_range(id, value, 0.0, 1.0)?),
-                _ => return Err(format!("Unknown parameter: {}", id)),
+                _ => return Err(format!("Unknown parameter: {id}")),
             }
         }
         if low_mid_freq.unwrap_or(self.low_mid_freq) > mid_high_freq.unwrap_or(self.mid_high_freq)
@@ -537,7 +539,7 @@ impl ParametricInPlacePlugin for StereoImagerPlugin {
             buffer[idx + 1] = r;
 
             // M/S encode
-            let mid = (l + r) * 0.5;
+            let mid = f32::midpoint(l, r);
             let side = (l - r) * 0.5;
 
             // Advance targets at audio rate, but redesign crossover coefficients at a
@@ -592,12 +594,12 @@ impl ParametricInPlacePlugin for StereoImagerPlugin {
             if m == 0.0 || transparent_widths {
                 continue; // Preserve exact input bits on transparent routes.
             }
-            if m != 1.0 {
-                buffer[idx] = l + (wet_l - l) * m;
-                buffer[idx + 1] = r + (wet_r - r) * m;
-            } else {
+            if m == 1.0 {
                 buffer[idx] = wet_l;
                 buffer[idx + 1] = wet_r;
+            } else {
+                buffer[idx] = l + (wet_l - l) * m;
+                buffer[idx + 1] = r + (wet_r - r) * m;
             }
             // Do not flush neighboring transparent samples: preserving their
             // bits must also be independent of where a callback ends.

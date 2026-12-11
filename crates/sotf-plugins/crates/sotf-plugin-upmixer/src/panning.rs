@@ -81,7 +81,37 @@ impl UpmixerPlugin {
                     let prd_dl = prd * self.height.height_direct_leak.current() * h_leak_scale;
                     let dec = &self.decorrelation.blended_decorrelation_filters[ch];
 
-                    if !is_f {
+                    if is_f {
+                        // For front height: use standard L/R mapping
+                        let (a_primary, a_secondary, g_primary, g_secondary) = if spk.azimuth >= 0.0
+                        {
+                            (
+                                &self.main_buffers.ambient_left,
+                                &self.main_buffers.ambient_right,
+                                pla,
+                                pra,
+                            )
+                        } else {
+                            (
+                                &self.main_buffers.ambient_right,
+                                &self.main_buffers.ambient_left,
+                                pra,
+                                pla,
+                            )
+                        };
+
+                        for i in 0..spectrum_size {
+                            let dl_val = self.panning.direct_with_center_left[i];
+                            let dr_val = self.panning.direct_with_center_right[i];
+
+                            let d_comp = dl_val * pld_dl + dr_val * prd_dl;
+                            let a_stereo =
+                                a_primary[i] * g_primary + a_secondary[i] * (g_secondary * 0.3);
+                            let a_comp = a_stereo * dec[i];
+                            self.main_buffers.temp_freq_out[i] =
+                                (d_comp + a_comp) * (hg * self.height.height_band_gains[i]);
+                        }
+                    } else {
                         let rlr = self.surround.rear_late_reflection.current() * gra; // Scale by rear gain
                         // For non-front height: use dominant ambient side to preserve separation
                         let (a_primary, a_secondary, g_primary, g_secondary) = if spk.azimuth >= 0.0
@@ -116,36 +146,6 @@ impl UpmixerPlugin {
                             self.main_buffers.temp_freq_out[i] =
                                 (d_comp + a_comp) * (hg * self.height.height_band_gains[i]);
                         }
-                    } else {
-                        // For front height: use standard L/R mapping
-                        let (a_primary, a_secondary, g_primary, g_secondary) = if spk.azimuth >= 0.0
-                        {
-                            (
-                                &self.main_buffers.ambient_left,
-                                &self.main_buffers.ambient_right,
-                                pla,
-                                pra,
-                            )
-                        } else {
-                            (
-                                &self.main_buffers.ambient_right,
-                                &self.main_buffers.ambient_left,
-                                pra,
-                                pla,
-                            )
-                        };
-
-                        for i in 0..spectrum_size {
-                            let dl_val = self.panning.direct_with_center_left[i];
-                            let dr_val = self.panning.direct_with_center_right[i];
-
-                            let d_comp = dl_val * pld_dl + dr_val * prd_dl;
-                            let a_stereo =
-                                a_primary[i] * g_primary + a_secondary[i] * (g_secondary * 0.3);
-                            let a_comp = a_stereo * dec[i];
-                            self.main_buffers.temp_freq_out[i] =
-                                (d_comp + a_comp) * (hg * self.height.height_band_gains[i]);
-                        }
                     }
                 } else {
                     // Correctly power-balanced gain for the extracted center signal in the physical center speaker.
@@ -167,7 +167,19 @@ impl UpmixerPlugin {
                     let plds = p_l * dg;
                     let prds = p_r * dg;
 
-                    if !is_f {
+                    if is_f {
+                        // Front speakers: use standard L/R mix + extracted center
+                        for i in 0..spectrum_size {
+                            let d_val = self.main_buffers.direct[i];
+                            let dl_val = self.panning.direct_with_center_left[i];
+                            let dr_val = self.panning.direct_with_center_right[i];
+
+                            self.main_buffers.temp_freq_out[i] = (dl_val * plds + dr_val * prds)
+                                + (self.main_buffers.ambient_left[i] * pla
+                                    + self.main_buffers.ambient_right[i] * pra)
+                                + (d_val * p_direct_c);
+                        }
+                    } else {
                         let dec = &self.decorrelation.blended_decorrelation_filters[ch];
                         // Preserve stereo separation in surround ambient
                         let (a_primary, a_secondary, g_primary, g_secondary) = if spk.azimuth >= 0.0
@@ -212,18 +224,6 @@ impl UpmixerPlugin {
                             }
 
                             self.main_buffers.temp_freq_out[i] = out;
-                        }
-                    } else {
-                        // Front speakers: use standard L/R mix + extracted center
-                        for i in 0..spectrum_size {
-                            let d_val = self.main_buffers.direct[i];
-                            let dl_val = self.panning.direct_with_center_left[i];
-                            let dr_val = self.panning.direct_with_center_right[i];
-
-                            self.main_buffers.temp_freq_out[i] = (dl_val * plds + dr_val * prds)
-                                + (self.main_buffers.ambient_left[i] * pla
-                                    + self.main_buffers.ambient_right[i] * pra)
-                                + (d_val * p_direct_c);
                         }
                     }
                 }

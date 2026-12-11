@@ -7,6 +7,7 @@ use crate::mapping::{ControlBinding, MidiMapping, ValueScaling};
 use sotf_host::param_specs::{ParamSpec, ParamType};
 
 /// Determine which physical control kinds are best suited for a parameter
+#[must_use]
 pub fn control_affinity(spec: &ParamSpec) -> &'static [PhysicalControlKind] {
     match spec.param_type {
         ParamType::Float { min, max, .. } => {
@@ -53,6 +54,7 @@ pub fn control_affinity(spec: &ParamSpec) -> &'static [PhysicalControlKind] {
 }
 
 /// Determine the appropriate value scaling for a parameter
+#[must_use]
 pub fn scaling_for_param(spec: &ParamSpec) -> ValueScaling {
     match spec.param_type {
         ParamType::Float { min, max, .. } => {
@@ -84,6 +86,7 @@ pub fn scaling_for_param(spec: &ParamSpec) -> ValueScaling {
 ///
 /// Assigns parameters group-by-group to available controls, respecting
 /// affinity rules. Returns a `MidiMapping` with page information.
+#[must_use]
 pub fn auto_map(
     layout: &ControllerLayout,
     params: &[ParamSpec],

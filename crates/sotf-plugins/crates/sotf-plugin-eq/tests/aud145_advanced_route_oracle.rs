@@ -3,7 +3,7 @@
 //! The reference uses separate public math-audio realization instances and an
 //! independently written per-pair L/R/M/S composition loop. It checks route
 //! order and state partitioning; it is not an independent coefficient-design
-//! oracle for WarpedBiquad, Kautz, or SVF.
+//! oracle for `WarpedBiquad`, Kautz, or SVF.
 
 use math_audio_iir_fir::{
     Biquad, BiquadFilterType, KautzFilter, SvfFilter, SvfFilterType, WarpedBiquad, bark_lambda,
@@ -165,7 +165,7 @@ impl ReferenceStage {
                 for [left, right] in PAIRS {
                     let left_sample = f64::from(frame[left]);
                     let right_sample = f64::from(frame[right]);
-                    let mid = 0.5 * (left_sample + right_sample);
+                    let mid = f64::midpoint(left_sample, right_sample);
                     let side = 0.5 * (left_sample - right_sample);
                     let filtered_mid = self.filters_by_channel[left].process(mid);
                     frame[left] = (filtered_mid + side) as f32;
@@ -176,7 +176,7 @@ impl ReferenceStage {
                 for [left, right] in PAIRS {
                     let left_sample = f64::from(frame[left]);
                     let right_sample = f64::from(frame[right]);
-                    let mid = 0.5 * (left_sample + right_sample);
+                    let mid = f64::midpoint(left_sample, right_sample);
                     let side = 0.5 * (left_sample - right_sample);
                     let filtered_side = self.filters_by_channel[left].process(side);
                     frame[left] = (mid + filtered_side) as f32;

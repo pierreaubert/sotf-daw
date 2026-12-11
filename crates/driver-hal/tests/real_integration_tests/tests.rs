@@ -30,10 +30,10 @@ fn test_real_shared_memory_connection() {
     let channel_count = buffer.channel_count();
 
     println!("Connected to real shared memory:");
-    println!("  Path: {:?}", shm_path);
-    println!("  Sample rate: {} Hz", sample_rate);
-    println!("  Buffer frames: {}", buffer_frames);
-    println!("  Channels: {}", channel_count);
+    println!("  Path: {shm_path:?}");
+    println!("  Sample rate: {sample_rate} Hz");
+    println!("  Buffer frames: {buffer_frames}");
+    println!("  Channels: {channel_count}");
     println!("  Driver ready: {}", buffer.driver_ready());
     println!("  Active: {}", buffer.is_active());
     println!("  Encrypted: {}", buffer.is_encrypted());
@@ -41,18 +41,15 @@ fn test_real_shared_memory_connection() {
     // Verify reasonable values
     assert!(
         (44100..=192000).contains(&sample_rate),
-        "Sample rate {} out of expected range",
-        sample_rate
+        "Sample rate {sample_rate} out of expected range"
     );
     assert!(
         (64..=8192).contains(&buffer_frames),
-        "Buffer frames {} out of expected range",
-        buffer_frames
+        "Buffer frames {buffer_frames} out of expected range"
     );
     assert!(
         (1..=32).contains(&channel_count),
-        "Channel count {} out of expected range",
-        channel_count
+        "Channel count {channel_count} out of expected range"
     );
 }
 
@@ -83,7 +80,7 @@ fn test_real_shared_memory_read_audio() {
     let mut audio_data = vec![0.0f32; sample_count];
     let frames_read = buffer.read_audio(&mut audio_data);
 
-    println!("Read {} frames from shared memory", frames_read);
+    println!("Read {frames_read} frames from shared memory");
 
     assert!(
         frames_read > 0,
@@ -104,7 +101,7 @@ fn test_real_shared_memory_read_audio() {
         if sample > max_sample {
             max_sample = sample;
         }
-        sum += sample as f64;
+        sum += f64::from(sample);
         if sample != 0.0 {
             non_zero_count += 1;
         }
@@ -113,9 +110,9 @@ fn test_real_shared_memory_read_audio() {
     let avg = sum / (frames_read * channel_count) as f64;
 
     println!("Audio analysis:");
-    println!("  Min sample: {:.6}", min_sample);
-    println!("  Max sample: {:.6}", max_sample);
-    println!("  Average: {:.6}", avg);
+    println!("  Min sample: {min_sample:.6}");
+    println!("  Max sample: {max_sample:.6}");
+    println!("  Average: {avg:.6}");
     println!(
         "  Non-zero samples: {} / {}",
         non_zero_count,
@@ -126,9 +123,7 @@ fn test_real_shared_memory_read_audio() {
     // Verify audio is valid
     assert!(
         min_sample >= -1.5 && max_sample <= 1.5,
-        "Audio samples out of expected range [{}, {}]",
-        min_sample,
-        max_sample
+        "Audio samples out of expected range [{min_sample}, {max_sample}]"
     );
 }
 
@@ -152,8 +147,7 @@ fn test_real_config_status_readable() {
     let current_frames = buffer.buffer_frames();
 
     println!(
-        "Current config: {}Hz, {} frames",
-        current_rate, current_frames
+        "Current config: {current_rate}Hz, {current_frames} frames"
     );
 
     // Check config status
@@ -162,15 +156,15 @@ fn test_real_config_status_readable() {
     let config_source = buffer.config_source();
 
     println!("Config state:");
-    println!("  Changed: {}", config_changed);
-    println!("  Status: {}", config_status);
-    println!("  Source: {}", config_source);
+    println!("  Changed: {config_changed}");
+    println!("  Status: {config_status}");
+    println!("  Source: {config_source}");
 
     // Note: We don't actually request a config change here to avoid
     // disrupting the system. This test just verifies we can read the state.
 }
 
-/// Read the current engine_ready flag without changing it.
+/// Read the current `engine_ready` flag without changing it.
 #[test]
 #[ignore = "Requires HAL driver and daemon running"]
 fn test_real_engine_ready_flag_readable() {
@@ -241,7 +235,7 @@ fn test_real_shared_memory_concurrent_reads() {
     let mut total_frames = 0;
     for handle in handles {
         let (thread_id, frames) = handle.join().expect("Thread panicked");
-        println!("  Thread {}: {} total frames read", thread_id, frames);
+        println!("  Thread {thread_id}: {frames} total frames read");
         total_frames += frames;
     }
     assert!(total_frames > 0, "concurrent readers received no HAL audio");

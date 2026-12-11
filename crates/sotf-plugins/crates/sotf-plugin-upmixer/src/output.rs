@@ -8,7 +8,7 @@ use super::UpmixerPlugin;
 fn pack_output<const CHANNELS: usize>(channels: &[Vec<f32>], output: &mut [f32], scale: f32) {
     let frames = output.len() / CHANNELS;
     let channels: [&[f32]; CHANNELS] = std::array::from_fn(|channel| &channels[channel][..frames]);
-    for (index, frame) in output.chunks_exact_mut(CHANNELS).enumerate() {
+    for (index, frame) in output.as_chunks_mut::<CHANNELS>().0.iter_mut().enumerate() {
         for channel in 0..CHANNELS {
             frame[channel] = channels[channel][index] * scale;
         }
@@ -66,7 +66,7 @@ impl UpmixerPlugin {
         }
     }
 
-    /// Cap each emitted frame after AutoGain, overlap-add and HR/binaural mixing.
+    /// Cap each emitted frame after `AutoGain`, overlap-add and HR/binaural mixing.
     ///
     /// All channels share instantaneous attack and a physical-time release.
     /// No future frame can attenuate the current frame. The earlier per-FFT

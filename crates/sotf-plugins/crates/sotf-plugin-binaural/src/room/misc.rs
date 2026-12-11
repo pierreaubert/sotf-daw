@@ -2,7 +2,8 @@ use sotf_host::sofa::SourcePosition;
 use sotf_host::speaker_config::SpeakerPosition;
 use std::path::Path;
 
-/// Helper to convert SpeakerPosition to SourcePosition
+/// Helper to convert `SpeakerPosition` to `SourcePosition`
+#[must_use]
 pub fn speaker_to_source_position(speaker: &SpeakerPosition) -> SourcePosition {
     // Use a fixed distance of 1.0 for all speakers
     SourcePosition::new(speaker.azimuth, speaker.elevation, 1.0)
@@ -12,7 +13,7 @@ pub fn speaker_to_source_position(speaker: &SpeakerPosition) -> SourcePosition {
 /// Uses SOFA azimuth: zero is front and positive angles turn toward the left.
 pub(crate) fn azimuth_to_pan_gains(az: f32) -> (f32, f32) {
     let pan = az.sin(); // -1 = right, 0 = front/back, +1 = left
-    let left = ((1.0 + pan) * 0.5).sqrt();
+    let left = f32::midpoint(1.0, pan).sqrt();
     let right = ((1.0 - pan) * 0.5).sqrt();
     (left, right)
 }

@@ -154,8 +154,7 @@ fn test_engine_seek() {
     // Position should be around 1 second (with some tolerance for timing)
     assert!(
         (position - 1.0).abs() < 0.2,
-        "Position after seek should be ~1.0s, got {}s",
-        position
+        "Position after seek should be ~1.0s, got {position}s"
     );
 }
 
@@ -195,7 +194,7 @@ fn test_engine_volume_control() {
         std::thread::sleep(Duration::from_millis(20));
 
         let state = engine.get_state();
-        assert_eq!(state.volume, vol, "Volume should be set to {}", vol);
+        assert_eq!(state.volume, vol, "Volume should be set to {vol}");
     }
 
     // Out-of-range volumes are rejected and leave the latched volume alone.
@@ -546,8 +545,7 @@ fn test_engine_custom_sample_rate() {
             // May fail if hardware doesn't support 96kHz
             assert!(
                 e.contains("audio") || e.contains("device") || e.contains("rate"),
-                "Error should be audio-related: {}",
-                e
+                "Error should be audio-related: {e}"
             );
         }
     }
@@ -668,7 +666,7 @@ fn test_engine_rapid_plugin_updates_during_playback() {
 
     // Rapidly update plugin chain 10 times
     for i in 0..10 {
-        let gain = -(i as f64) * 0.5;
+        let gain = -f64::from(i) * 0.5;
         let plugins = vec![PluginConfig::new(
             "gain",
             serde_json::json!({"gain_db": gain}),

@@ -16,12 +16,12 @@ use crate::types::*;
 use sotf_host::speaker_config::SpeakerConfig;
 use std::collections::{HashMap, HashSet};
 
-/// IAMF channel order for a given loudspeaker_layout (IAMF v1.1.0 §7.3.2,
+/// IAMF channel order for a given `loudspeaker_layout` (IAMF v1.1.0 §7.3.2,
 /// referencing ITU-R BS.2051 system identifiers).
 ///
 /// Each returned `&str` is the canonical IAMF channel label. We then map it
-/// to a SotF `SpeakerPosition::label` via [`iamf_label_to_sotf`]. Channels
-/// with no SotF equivalent in the target layout are marked `usize::MAX`.
+/// to a `SotF` `SpeakerPosition::label` via [`iamf_label_to_sotf`]. Channels
+/// with no `SotF` equivalent in the target layout are marked `usize::MAX`.
 ///
 /// Spec channel names:
 ///   - `L`, `R` — front L/R
@@ -56,8 +56,8 @@ fn iamf_channel_labels(layout: IamfChannelLayout) -> &'static [&'static str] {
     }
 }
 
-/// Map an IAMF channel label to the canonical SotF `SpeakerPosition::label`.
-/// Returns `None` if the IAMF label has no fixed SotF equivalent.
+/// Map an IAMF channel label to the canonical `SotF` `SpeakerPosition::label`.
+/// Returns `None` if the IAMF label has no fixed `SotF` equivalent.
 fn iamf_label_to_sotf(label: &str) -> Option<&'static str> {
     match label {
         "L" => Some("L"),
@@ -83,7 +83,7 @@ fn iamf_label_to_sotf(label: &str) -> Option<&'static str> {
     }
 }
 
-/// Build the IAMF → SotF channel permutation. `channel_map[iamf_ch] = sotf_ch`
+/// Build the IAMF → `SotF` channel permutation. `channel_map[iamf_ch] = sotf_ch`
 /// or `usize::MAX` when no target speaker matches.
 ///
 /// Channels in the IAMF stream that have no matching target speaker (e.g. a
@@ -128,7 +128,7 @@ pub struct ChannelRenderer {
     /// Output channel count
     output_channels: usize,
     /// Channel mapping from element to output layout.
-    /// channel_map[element_ch] = output_ch (or usize::MAX to discard)
+    /// `channel_map`[`element_ch`] = `output_ch` (or `usize::MAX` to discard)
     channel_map: Vec<usize>,
     /// Stereo fallback coefficients in IAMF 5.1 channel order.
     stereo_downmix: Option<(usize, usize, Vec<[f32; 2]>)>,
@@ -209,8 +209,7 @@ impl ScalableState {
             IamfError::ParseError(format!("Reserved default dmixp_mode {default_mode}"))
         })?;
         let w = default_w
-            .map(|w| W_TABLE[(w.min(10)) as usize])
-            .unwrap_or(0.0);
+            .map_or(0.0, |w| W_TABLE[(w.min(10)) as usize]);
         Ok(Self {
             groups,
             first_layout,
@@ -333,7 +332,7 @@ impl ChannelRenderer {
     }
 
     /// Install the element's default demixing mode/weight, applied until
-    /// per-frame DemixingInfo blocks arrive.
+    /// per-frame `DemixingInfo` blocks arrive.
     pub fn set_default_demixing(&mut self, mode: u8, w: Option<u8>) -> IamfResult<()> {
         let Some(state) = self.scalable.as_mut() else {
             return Ok(());
@@ -342,7 +341,7 @@ impl ChannelRenderer {
             .ok_or_else(|| IamfError::ParseError(format!("Reserved default dmixp_mode {mode}")))?;
         state.default_mode = mode;
         state.default_w = w;
-        state.w = w.map(|w| W_TABLE[(w.min(10)) as usize]).unwrap_or(0.0);
+        state.w = w.map_or(0.0, |w| W_TABLE[(w.min(10)) as usize]);
         state.widx = 0;
         Ok(())
     }
@@ -366,8 +365,7 @@ impl ChannelRenderer {
             }
             state.w = state
                 .default_w
-                .map(|w| W_TABLE[(w.min(10)) as usize])
-                .unwrap_or(0.0);
+                .map_or(0.0, |w| W_TABLE[(w.min(10)) as usize]);
         }
     }
 
@@ -421,7 +419,7 @@ impl ChannelRenderer {
                         && let Some(bit) = gain_bit_for_role(group.layout, role)
                         && group.gain_flags & (1 << (5 - bit)) != 0
                     {
-                        for sample in buf.iter_mut() {
+                        for sample in &mut buf {
                             *sample *= gain_lin;
                         }
                     }
@@ -631,9 +629,9 @@ mod tests {
         assert!(output[2].abs() < 1e-6);
     }
 
-    /// 5.1 channel-map correctness: IAMF order is (L,R,Ls,Rs,C,LFE), SotF 5.1
+    /// 5.1 channel-map correctness: IAMF order is (L,R,Ls,Rs,C,LFE), `SotF` 5.1
     /// is (FL,FR,C,LFE,SL,SR). The permutation must place each IAMF channel
-    /// in the right SotF slot.
+    /// in the right `SotF` slot.
     #[test]
     fn channel_map_5_1_permutes_correctly() {
         let target = get_speaker_config("5.1").unwrap();
@@ -644,7 +642,7 @@ mod tests {
 
     /// End-to-end render test: a 5.1 layer where each IAMF channel carries a
     /// distinct marker sample. Output must place each marker at the right
-    /// SotF speaker slot.
+    /// `SotF` speaker slot.
     #[test]
     fn render_5_1_routes_each_channel_to_correct_speaker() {
         let config = ScalableChannelConfig {
@@ -725,7 +723,7 @@ mod tests {
     }
 
     /// 7.1 channel-map correctness: IAMF (L,R,Lss,Rss,Lrs,Rrs,C,LFE) ->
-    /// SotF 7.1 (FL,FR,C,LFE,SL,SR,BL,BR).
+    /// `SotF` 7.1 (FL,FR,C,LFE,SL,SR,BL,BR).
     #[test]
     fn channel_map_7_1_permutes_correctly() {
         let target = get_speaker_config("7.1").unwrap();

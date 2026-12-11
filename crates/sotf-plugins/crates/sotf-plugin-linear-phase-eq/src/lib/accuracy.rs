@@ -125,11 +125,9 @@ fn multiply(a: Matrix, b: Matrix) -> Matrix {
 fn singular_values(matrix: Matrix) -> (f64, f64) {
     let power = matrix.iter().flatten().map(Complex::norm_sqr).sum::<f64>();
     let determinant = (matrix[0][0] * matrix[1][1] - matrix[0][1] * matrix[1][0]).norm();
-    let maximum = ((power
-        + (power * power - 4.0 * determinant * determinant)
+    let maximum = f64::midpoint(power, (power * power - 4.0 * determinant * determinant)
             .max(0.0)
             .sqrt())
-        * 0.5)
         .sqrt();
     let minimum = if maximum > 0.0 {
         determinant / maximum
@@ -193,7 +191,7 @@ fn feature_frequencies(bands: &[EqBand], rate: f64) -> Vec<f64> {
     let mut points = vec![0.0, nyquist];
     // An independent logarithmic grid supplements uniformly spaced FFT bins.
     for i in 0..=256 {
-        points.push((nyquist.ln() * i as f64 / 256.0).exp().min(nyquist));
+        points.push((nyquist.ln() * f64::from(i) / 256.0).exp().min(nyquist));
     }
     for band in bands.iter().filter(|band| band.active) {
         // Resolve centers and Q-dependent transition neighborhoods without

@@ -200,7 +200,7 @@ fn test_stft_ola_output_not_silent() {
 /// Before the fix the update gate checked only channel 0, and the first
 /// 20 frames were always accepted regardless of energy level.  Verify that
 /// providing a high-energy signal on mic 1 only correctly raises the gate
-/// (i.e. is_noise=false) and does NOT corrupt the covariance.
+/// (i.e. `is_noise=false`) and does NOT corrupt the covariance.
 #[test]
 fn test_mvdr_noise_detection_uses_all_channels() {
     use crate::mvdr::MvdrBeamformer;

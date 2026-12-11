@@ -30,7 +30,7 @@ pub(super) fn apply_window_and_forward_fft(
 
 impl DenoiserPlugin {
     /// Apply Wiener gains and perform inverse FFT for all channels
-    /// Output: time_out_channels buffers are filled with processed samples
+    /// Output: `time_out_channels` buffers are filled with processed samples
     pub(super) fn apply_gains_and_inverse_fft(&mut self) -> Result<(), String> {
         for ch in 0..self.config.channels {
             // Apply smoothed Wiener gains to frequency domain
@@ -51,7 +51,7 @@ impl DenoiserPlugin {
                     &mut self.fft.freq_domain[ch],
                     &mut self.io.time_out_channels[ch],
                 )
-                .map_err(|e| format!("FFT inverse failed: {:?}", e))?;
+                .map_err(|e| format!("FFT inverse failed: {e:?}"))?;
         }
         Ok(())
     }

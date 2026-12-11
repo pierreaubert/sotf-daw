@@ -15,7 +15,7 @@ fn test_matrix_swap_channels_loopback_verification() {
     else {
         return;
     };
-    let sample_rate = out_config.sample_rate() as f64;
+    let sample_rate = f64::from(out_config.sample_rate());
 
     // Generate stereo signal with different frequencies per channel
     let duration_secs = 2.0;
@@ -41,7 +41,7 @@ fn test_matrix_swap_channels_loopback_verification() {
     let engine = match AudioEngine::new(config) {
         Ok(e) => e,
         Err(e) => {
-            common::loopback_unavailable(format_args!("Engine init failed: {}", e));
+            common::loopback_unavailable(format_args!("Engine init failed: {e}"));
             return;
         }
     };
@@ -60,10 +60,10 @@ fn test_matrix_swap_channels_loopback_verification() {
         let left = (t * left_freq * 2.0 * std::f64::consts::PI).sin() * 0.5;
         let right = (t * right_freq * 2.0 * std::f64::consts::PI).sin() * 0.5;
         writer
-            .write_sample((left * i16::MAX as f64) as i16)
+            .write_sample((left * f64::from(i16::MAX)) as i16)
             .unwrap();
         writer
-            .write_sample((right * i16::MAX as f64) as i16)
+            .write_sample((right * f64::from(i16::MAX)) as i16)
             .unwrap();
     }
     writer.finalize().unwrap();
@@ -78,7 +78,7 @@ fn test_matrix_swap_channels_loopback_verification() {
             move |data: &[f32], _: &_| {
                 capture_clone.lock().unwrap().extend_from_slice(data);
             },
-            move |err| eprintln!("Error: {}", err),
+            move |err| eprintln!("Error: {err}"),
             None,
         )
         .expect("Stream failed");
@@ -86,7 +86,7 @@ fn test_matrix_swap_channels_loopback_verification() {
 
     // Playback
     if let Err(e) = engine.play(temp_file.path().to_path_buf()) {
-        common::loopback_unavailable(format_args!("Playback failed: {}", e));
+        common::loopback_unavailable(format_args!("Playback failed: {e}"));
         return;
     }
     std::thread::sleep(Duration::from_secs_f64(duration_secs + 0.5));
@@ -104,16 +104,14 @@ fn test_matrix_swap_channels_loopback_verification() {
     }
 
     // Extract left and right channels
-    let captured_left: Vec<f32> = buffer.iter().step_by(channels).cloned().collect();
-    let captured_right: Vec<f32> = buffer.iter().skip(1).step_by(channels).cloned().collect();
+    let captured_left: Vec<f32> = buffer.iter().step_by(channels).copied().collect();
+    let captured_right: Vec<f32> = buffer.iter().skip(1).step_by(channels).copied().collect();
 
     // Calculate RMS for each channel
     let start_idx = (0.5 * sample_rate) as usize;
     let end_idx = start_idx + (1.0 * sample_rate) as usize;
 
-    if captured_left.len() < end_idx || captured_right.len() < end_idx {
-        panic!("Recording too short");
-    }
+    assert!(!(captured_left.len() < end_idx || captured_right.len() < end_idx), "Recording too short");
 
     let mut left_sum_sq = 0.0f32;
     let mut right_sum_sq = 0.0f32;
@@ -124,26 +122,23 @@ fn test_matrix_swap_channels_loopback_verification() {
     let left_rms = (left_sum_sq / (end_idx - start_idx) as f32).sqrt();
     let right_rms = (right_sum_sq / (end_idx - start_idx) as f32).sqrt();
 
-    println!("Left RMS: {:.4}, Right RMS: {:.4}", left_rms, right_rms);
+    println!("Left RMS: {left_rms:.4}, Right RMS: {right_rms:.4}");
 
     // Both channels should have signal (swapped)
     assert!(
         left_rms > 0.2,
-        "Left channel should have signal (from right input), got RMS: {:.4}",
-        left_rms
+        "Left channel should have signal (from right input), got RMS: {left_rms:.4}"
     );
     assert!(
         right_rms > 0.2,
-        "Right channel should have signal (from left input), got RMS: {:.4}",
-        right_rms
+        "Right channel should have signal (from left input), got RMS: {right_rms:.4}"
     );
 
     // The RMS values should be similar since both input signals have same amplitude
     let rms_diff = (left_rms - right_rms).abs();
     assert!(
         rms_diff < 0.1,
-        "Both channels should have similar RMS after swap, diff: {:.4}",
-        rms_diff
+        "Both channels should have similar RMS after swap, diff: {rms_diff:.4}"
     );
 
     println!("Test PASSED: Matrix channel swap verified.");
@@ -156,7 +151,7 @@ fn test_matrix_mono_sum_loopback_verification() {
     else {
         return;
     };
-    let sample_rate = out_config.sample_rate() as f64;
+    let sample_rate = f64::from(out_config.sample_rate());
 
     let duration_secs = 2.0;
     let num_samples = (duration_secs * sample_rate) as usize;
@@ -179,7 +174,7 @@ fn test_matrix_mono_sum_loopback_verification() {
     let engine = match AudioEngine::new(config) {
         Ok(e) => e,
         Err(e) => {
-            common::loopback_unavailable(format_args!("Engine init failed: {}", e));
+            common::loopback_unavailable(format_args!("Engine init failed: {e}"));
             return;
         }
     };
@@ -198,10 +193,10 @@ fn test_matrix_mono_sum_loopback_verification() {
         let left = (t * 440.0 * 2.0 * std::f64::consts::PI).sin() * 0.8;
         let right = 0.0; // Silent right channel
         writer
-            .write_sample((left * i16::MAX as f64) as i16)
+            .write_sample((left * f64::from(i16::MAX)) as i16)
             .unwrap();
         writer
-            .write_sample((right * i16::MAX as f64) as i16)
+            .write_sample((right * f64::from(i16::MAX)) as i16)
             .unwrap();
     }
     writer.finalize().unwrap();
@@ -216,7 +211,7 @@ fn test_matrix_mono_sum_loopback_verification() {
             move |data: &[f32], _: &_| {
                 capture_clone.lock().unwrap().extend_from_slice(data);
             },
-            move |err| eprintln!("Error: {}", err),
+            move |err| eprintln!("Error: {err}"),
             None,
         )
         .expect("Stream failed");
@@ -224,7 +219,7 @@ fn test_matrix_mono_sum_loopback_verification() {
 
     // Playback
     if let Err(e) = engine.play(temp_file.path().to_path_buf()) {
-        common::loopback_unavailable(format_args!("Playback failed: {}", e));
+        common::loopback_unavailable(format_args!("Playback failed: {e}"));
         return;
     }
     std::thread::sleep(Duration::from_secs_f64(duration_secs + 0.5));
@@ -241,15 +236,13 @@ fn test_matrix_mono_sum_loopback_verification() {
         panic!("No audio captured despite {callback_count} output callbacks");
     }
 
-    let captured_left: Vec<f32> = buffer.iter().step_by(channels).cloned().collect();
-    let captured_right: Vec<f32> = buffer.iter().skip(1).step_by(channels).cloned().collect();
+    let captured_left: Vec<f32> = buffer.iter().step_by(channels).copied().collect();
+    let captured_right: Vec<f32> = buffer.iter().skip(1).step_by(channels).copied().collect();
 
     let start_idx = (0.5 * sample_rate) as usize;
     let end_idx = start_idx + (1.0 * sample_rate) as usize;
 
-    if captured_left.len() < end_idx || captured_right.len() < end_idx {
-        panic!("Recording too short");
-    }
+    assert!(!(captured_left.len() < end_idx || captured_right.len() < end_idx), "Recording too short");
 
     let mut left_sum_sq = 0.0f32;
     let mut right_sum_sq = 0.0f32;
@@ -260,26 +253,23 @@ fn test_matrix_mono_sum_loopback_verification() {
     let left_rms = (left_sum_sq / (end_idx - start_idx) as f32).sqrt();
     let right_rms = (right_sum_sq / (end_idx - start_idx) as f32).sqrt();
 
-    println!("Left RMS: {:.4}, Right RMS: {:.4}", left_rms, right_rms);
+    println!("Left RMS: {left_rms:.4}, Right RMS: {right_rms:.4}");
 
     // Both channels should have signal (mono sum)
     assert!(
         left_rms > 0.1,
-        "Left channel should have signal from mono sum, got RMS: {:.4}",
-        left_rms
+        "Left channel should have signal from mono sum, got RMS: {left_rms:.4}"
     );
     assert!(
         right_rms > 0.1,
-        "Right channel should have signal from mono sum, got RMS: {:.4}",
-        right_rms
+        "Right channel should have signal from mono sum, got RMS: {right_rms:.4}"
     );
 
     // Both channels should be identical (mono)
     let rms_diff = (left_rms - right_rms).abs();
     assert!(
         rms_diff < 0.05,
-        "Both channels should have identical RMS (mono), diff: {:.4}",
-        rms_diff
+        "Both channels should have identical RMS (mono), diff: {rms_diff:.4}"
     );
 
     println!("Test PASSED: Matrix mono sum verified.");

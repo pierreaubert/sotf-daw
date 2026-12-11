@@ -21,6 +21,7 @@ pub enum PhysicalControlKind {
 }
 
 impl PhysicalControlKind {
+    #[must_use]
     pub fn is_continuous(self) -> bool {
         matches!(
             self,
@@ -41,7 +42,7 @@ pub enum MidiControlId {
 /// A single physical control on a controller
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhysicalControl {
-    /// Unique string identifier (e.g., "pot_1", "fader_3", "btn_top_2")
+    /// Unique string identifier (e.g., "`pot_1`", "`fader_3`", "`btn_top_2`")
     pub id: String,
     /// What kind of physical control this is
     pub kind: PhysicalControlKind,
@@ -49,7 +50,7 @@ pub struct PhysicalControl {
     pub column: u8,
     /// Row position on the controller (0-based)
     pub row: u8,
-    /// Logical group name (e.g., "top_knobs", "faders", "buttons")
+    /// Logical group name (e.g., "`top_knobs`", "faders", "buttons")
     pub group: String,
     /// Human-readable label (e.g., "K1", "F3", "B2")
     pub label: String,
@@ -80,6 +81,7 @@ pub struct ControllerLayout {
 
 impl ControllerLayout {
     /// Get all mappable controls (excluding reserved ones)
+    #[must_use]
     pub fn mappable_controls(&self) -> Vec<&PhysicalControl> {
         self.controls
             .iter()
@@ -88,6 +90,7 @@ impl ControllerLayout {
     }
 
     /// Get mappable controls filtered by kind
+    #[must_use]
     pub fn controls_of_kind(&self, kind: PhysicalControlKind) -> Vec<&PhysicalControl> {
         self.mappable_controls()
             .into_iter()
@@ -96,6 +99,7 @@ impl ControllerLayout {
     }
 
     /// Find a control by its MIDI control ID
+    #[must_use]
     pub fn find_by_midi_id(&self, midi_id: &MidiControlId) -> Option<&PhysicalControl> {
         self.controls
             .iter()
@@ -103,11 +107,13 @@ impl ControllerLayout {
     }
 
     /// Find a control by its string ID
+    #[must_use]
     pub fn find_by_id(&self, id: &str) -> Option<&PhysicalControl> {
         self.controls.iter().find(|c| c.id == id)
     }
 
     /// Count of mappable continuous controls (pots, encoders, faders)
+    #[must_use]
     pub fn continuous_control_count(&self) -> usize {
         self.mappable_controls()
             .iter()
@@ -116,6 +122,7 @@ impl ControllerLayout {
     }
 
     /// Count of mappable button controls
+    #[must_use]
     pub fn button_count(&self) -> usize {
         self.controls_of_kind(PhysicalControlKind::Button).len()
     }

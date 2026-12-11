@@ -14,7 +14,7 @@ fn benchmark_multichannel_auto_gain(c: &mut Criterion) {
     let mut group = c.benchmark_group("multichannel_auto_gain");
 
     for &frames in &[512, 1024, 4096] {
-        group.bench_function(format!("5_1_{}frames", frames), |b| {
+        group.bench_function(format!("5_1_{frames}frames"), |b| {
             let mut mag = MultichannelAutoGain::new(48000, enabled_params()).unwrap();
             let cfg = sotf_host::speaker_config::get_speaker_config("5.1").unwrap();
             let mut output = vec![0.5_f32; frames * cfg.total_channels];

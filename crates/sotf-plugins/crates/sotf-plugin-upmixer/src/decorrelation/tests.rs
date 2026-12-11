@@ -32,8 +32,7 @@ fn seeded_small_filter_matches_fixed_pulses_and_independent_complex_dft() {
         let mut impulse = vec![0.0_f64; n];
         for &(position, value) in pulses {
             let fade = if (fade_start..length).contains(&position) {
-                0.5 * (1.0
-                    + (std::f64::consts::PI * (position - fade_start) as f64 / fade_length as f64)
+                f64::midpoint(1.0, (std::f64::consts::PI * (position - fade_start) as f64 / fade_length as f64)
                         .cos())
             } else {
                 1.0

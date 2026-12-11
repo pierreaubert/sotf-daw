@@ -4,7 +4,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index↔field mapping (PluginParamDef impl)
+//! - Index↔field mapping (`PluginParamDef` impl)
 //!
 //! Adding a parameter: add to PARAMS, add field to Params, add match arms.
 //! Nothing else needs to change.
@@ -46,7 +46,7 @@ use d::d_mix;
 /// the correct default function is enough to support old presets that
 /// don't have the new field.
 ///
-/// Mode and preset are stored as usize indices into MODE_LABELS / PRESET_LABELS.
+/// Mode and preset are stored as usize indices into `MODE_LABELS` / `PRESET_LABELS`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Params {
     #[serde(default = "d_crossfeed_mode")]

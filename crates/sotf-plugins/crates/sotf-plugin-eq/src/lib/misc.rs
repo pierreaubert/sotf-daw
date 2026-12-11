@@ -7,7 +7,7 @@ pub(super) fn default_order() -> usize {
 /// Butterworth Q values for cascaded biquad sections.
 /// For an Nth-order Butterworth filter implemented as N/2 cascaded biquads,
 /// each section uses a Q derived from the analog prototype poles.
-/// Q_k = 1 / (2 * cos(pi * (2k + 1) / (2N))) for k = 0..N/2-1
+/// `Q_k` = 1 / (2 * cos(pi * (2k + 1) / (2N))) for k = 0..N/2-1
 pub(super) fn butterworth_q_values(order: usize) -> Vec<f64> {
     let n = order.max(2);
     let num_stages = n / 2;
@@ -49,7 +49,8 @@ pub(super) fn band_user_q(stages: &[Biquad], order: usize) -> f64 {
 /// Helper: create cascaded biquad stages for a given order.
 /// For order=2, returns a single biquad with the original Q.
 /// For order=4/6/8, returns N/2 biquads with Butterworth Q staggering,
-/// each with gain_db split equally across stages.
+/// each with `gain_db` split equally across stages.
+#[must_use]
 pub fn create_band_stages(
     filter_type: math_audio_iir_fir::BiquadFilterType,
     freq: f64,

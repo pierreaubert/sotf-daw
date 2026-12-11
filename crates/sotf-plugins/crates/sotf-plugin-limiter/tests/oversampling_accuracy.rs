@@ -215,7 +215,7 @@ fn coherent_alias_measurements_preserve_specific_improvements_without_factor_ord
         for frequency in [7000.0_f64, 11_000.0, 17_000.0, 21_000.0] {
             let mut input: Vec<_> = (0..96_000)
                 .map(|index| {
-                    (0.9 * (TAU * frequency * index as f64 / 48_000.0 + 0.37).sin()) as f32
+                    (0.9 * (TAU * frequency * f64::from(index) / 48_000.0 + 0.37).sin()) as f32
                 })
                 .collect();
             input.resize(input.len() + 8192, 0.0);

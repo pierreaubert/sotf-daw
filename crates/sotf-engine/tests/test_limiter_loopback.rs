@@ -14,7 +14,7 @@ fn test_limiter_loopback_verification() {
     else {
         return;
     };
-    let sample_rate = out_config.sample_rate() as f64;
+    let sample_rate = f64::from(out_config.sample_rate());
 
     // Parameters
     // Input: Sine Wave 0dBFS (Amplitude 1.0)
@@ -48,7 +48,7 @@ fn test_limiter_loopback_verification() {
     let engine = match AudioEngine::new(config) {
         Ok(e) => e,
         Err(e) => {
-            common::loopback_unavailable(format_args!("Engine init failed: {}", e));
+            common::loopback_unavailable(format_args!("Engine init failed: {e}"));
             return;
         }
     };
@@ -63,7 +63,7 @@ fn test_limiter_loopback_verification() {
     let temp_file = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
     let mut writer = hound::WavWriter::create(temp_file.path(), spec).unwrap();
     for &sample in &source_signal {
-        let amp = (sample * i16::MAX as f64) as i16;
+        let amp = (sample * f64::from(i16::MAX)) as i16;
         writer.write_sample(amp).unwrap();
         writer.write_sample(amp).unwrap();
     }
@@ -79,7 +79,7 @@ fn test_limiter_loopback_verification() {
             move |data: &[f32], _: &_| {
                 capture_clone.lock().unwrap().extend_from_slice(data);
             },
-            move |err| eprintln!("Error: {}", err),
+            move |err| eprintln!("Error: {err}"),
             None,
         )
         .expect("Stream failed");
@@ -87,7 +87,7 @@ fn test_limiter_loopback_verification() {
 
     // Playback
     if let Err(e) = engine.play(temp_file.path().to_path_buf()) {
-        common::loopback_unavailable(format_args!("Playback failed: {}", e));
+        common::loopback_unavailable(format_args!("Playback failed: {e}"));
         return;
     }
     std::thread::sleep(Duration::from_secs_f64(duration_secs + 0.5));
@@ -99,7 +99,7 @@ fn test_limiter_loopback_verification() {
         common::loopback_unavailable(format_args!("No audio captured from loopback device."));
         return;
     }
-    let captured_ch0: Vec<f32> = buffer.iter().step_by(channels).cloned().collect();
+    let captured_ch0: Vec<f32> = buffer.iter().step_by(channels).copied().collect();
 
     // Analyze steady state (skip first 0.5s)
     let start_idx = (0.5 * sample_rate) as usize;
@@ -126,8 +126,8 @@ fn test_limiter_loopback_verification() {
     let rms_db = 20.0 * rms.log10();
     let peak_db = 20.0 * max_peak.log10();
 
-    println!("Measured Peak: {:.4} ({:.2} dBFS)", max_peak, peak_db);
-    println!("Measured RMS:  {:.4} ({:.2} dBFS)", rms, rms_db);
+    println!("Measured Peak: {max_peak:.4} ({peak_db:.2} dBFS)");
+    println!("Measured RMS:  {rms:.4} ({rms_db:.2} dBFS)");
 
     if max_peak < 0.001 {
         common::loopback_unavailable(format_args!(
@@ -144,22 +144,18 @@ fn test_limiter_loopback_verification() {
 
     assert!(
         peak_db <= threshold_db + 0.5,
-        "Peak exceeded threshold significantly: {:.2} dB (Threshold: {:.2} dB)",
-        peak_db,
-        threshold_db
+        "Peak exceeded threshold significantly: {peak_db:.2} dB (Threshold: {threshold_db:.2} dB)"
     );
     assert!(
         peak_db >= threshold_db - 1.0,
-        "Signal attenuated too much: {:.2} dB",
-        peak_db
+        "Signal attenuated too much: {peak_db:.2} dB"
     );
 
     // Check if it's actually limited (source was 0dBFS)
     // If limiter was bypassed, peak would be ~0dBFS.
     assert!(
         peak_db < -1.0,
-        "Limiter inactive? Peak is {:.2} dBFS",
-        peak_db
+        "Limiter inactive? Peak is {peak_db:.2} dBFS"
     );
 
     println!("Test PASSED: Limiter clamped signal to threshold.");

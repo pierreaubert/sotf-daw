@@ -23,6 +23,7 @@ pub enum SpeakerLayout {
 }
 
 impl SpeakerLayout {
+    #[must_use]
     pub const fn id(self) -> &'static str {
         match self {
             Self::Stereo => "2.0",
@@ -55,6 +56,7 @@ impl SpeakerLayout {
         })
     }
 
+    #[must_use]
     pub const fn channels(self) -> usize {
         if matches!(self, Self::FiveOneSix) {
             return 12;
@@ -68,6 +70,7 @@ impl SpeakerLayout {
         }
     }
 
+    #[must_use]
     pub const fn vst3_arrangement(self) -> u64 {
         if matches!(self, Self::SevenZero) {
             // The 7.1 arrangement (0x063f) without the LFE speaker (bit 3).
@@ -86,6 +89,7 @@ impl SpeakerLayout {
         }
     }
 
+    #[must_use]
     pub fn host_to_sotf(self, api: PluginApi, channel: usize) -> Option<usize> {
         if api != PluginApi::Vst3 {
             return (channel < self.channels()).then_some(channel);
@@ -346,6 +350,7 @@ const fn make_layouts<const N: usize>(pairs: &[LayoutPair; N]) -> [AudioIOLayout
 pub static VST3_LAYOUTS: [AudioIOLayout; 32] = make_layouts(&VST3_PAIRS);
 pub static CLAP_LAYOUTS: [AudioIOLayout; 22] = make_layouts(&CLAP_PAIRS);
 
+#[must_use]
 pub fn pair(index: usize, api: PluginApi) -> Option<LayoutPair> {
     match api {
         PluginApi::Clap => CLAP_PAIRS.get(index).copied(),
@@ -353,6 +358,7 @@ pub fn pair(index: usize, api: PluginApi) -> Option<LayoutPair> {
     }
 }
 
+#[must_use]
 pub fn layout_index(layout: &AudioIOLayout, api: PluginApi) -> Option<usize> {
     let layouts: &[AudioIOLayout] = match api {
         PluginApi::Clap => &CLAP_LAYOUTS,
@@ -361,6 +367,7 @@ pub fn layout_index(layout: &AudioIOLayout, api: PluginApi) -> Option<usize> {
     layouts.iter().position(|candidate| candidate == layout)
 }
 
+#[must_use]
 pub fn vst3_bus_arrangement(index: usize, is_input: bool, bus_index: usize) -> Option<u64> {
     if bus_index != 0 {
         return None;
@@ -369,6 +376,7 @@ pub fn vst3_bus_arrangement(index: usize, is_input: bool, bus_index: usize) -> O
     Some(if is_input { pair.input } else { pair.output }.vst3_arrangement())
 }
 
+#[must_use]
 pub fn clap_channel_map(index: usize, is_input: bool, port_index: usize) -> Option<&'static [u8]> {
     if port_index != 0 {
         return None;
@@ -377,6 +385,7 @@ pub fn clap_channel_map(index: usize, is_input: bool, port_index: usize) -> Opti
     if is_input { pair.input } else { pair.output }.clap_channel_map()
 }
 
+#[must_use]
 pub fn clap_channel_mask_supported(mask: u64) -> bool {
     (0..CLAP_PAIRS.len()).any(|index| {
         [true, false].into_iter().any(|is_input| {

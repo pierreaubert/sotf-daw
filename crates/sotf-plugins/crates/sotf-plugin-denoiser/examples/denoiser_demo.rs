@@ -60,7 +60,7 @@ fn main() {
         }
     };
     let total_frames = samples.len() / channels;
-    let duration_s = total_frames as f64 / sample_rate as f64;
+    let duration_s = total_frames as f64 / f64::from(sample_rate);
     println!("  Duration:     {duration_s:.2} s ({total_frames} frames)");
     println!();
 
@@ -101,7 +101,7 @@ fn main() {
     let latency = plugin.latency_samples();
     println!(
         "Plugin latency: {latency} samples ({:.2} ms)",
-        latency as f64 * 1000.0 / sample_rate as f64
+        latency as f64 * 1000.0 / f64::from(sample_rate)
     );
 
     // ── Process in blocks ───────────────────────────────────────────────
@@ -143,11 +143,11 @@ fn main() {
     let len = usable_input.len().min(output_trimmed.len());
     let input_energy: f64 = usable_input[..len]
         .iter()
-        .map(|&x| (x as f64).powi(2))
+        .map(|&x| f64::from(x).powi(2))
         .sum();
     let output_energy: f64 = output_trimmed[..len]
         .iter()
-        .map(|&x| (x as f64).powi(2))
+        .map(|&x| f64::from(x).powi(2))
         .sum();
 
     println!();
@@ -190,7 +190,7 @@ fn main() {
     println!("Output: {output_path}");
     println!(
         "  Frames: {output_frames} ({:.2} s)",
-        output_frames as f64 / sample_rate as f64
+        output_frames as f64 / f64::from(sample_rate)
     );
     println!("\n=== Done ===");
 }

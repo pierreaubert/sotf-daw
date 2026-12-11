@@ -84,7 +84,7 @@ fn sixty_four_channel_aiff_reaches_order_seven_engine_plugin() {
         algorithm: "allrad".to_string(),
         custom_layout: None,
     }
-    .to_plugin_config(TEST_SAMPLE_RATE as f64);
+    .to_plugin_config(f64::from(TEST_SAMPLE_RATE));
     let config = EngineConfig {
         frame_size: TEST_FRAMES as usize,
         input_channels: 64,

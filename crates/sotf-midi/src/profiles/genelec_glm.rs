@@ -86,6 +86,7 @@ impl GenelecGLMProfile {
     pub const SOLO_MUTE_DEV_CC: u8 = 109; // Value = MIDI ID of device
 
     /// Create a device profile for Genelec GLM
+    #[must_use]
     pub fn create_profile() -> DeviceProfile {
         let mut profile = DeviceProfile::new("Genelec GLM".to_string());
         profile.description = Some(
@@ -115,6 +116,7 @@ impl GenelecGLMProfile {
     /// * `mute_cc` - CC for mute toggle
     /// * `dim_cc` - CC for dim function
     /// * `solo_cc` - CC for solo function
+    #[must_use]
     pub fn create_custom_profile(
         volume_cc: u8,
         mute_cc: u8,

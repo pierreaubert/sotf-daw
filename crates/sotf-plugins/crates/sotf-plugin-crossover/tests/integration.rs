@@ -17,7 +17,7 @@ fn info_is_reported() {
     assert_eq!(info.name, "Crossover");
     assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
     assert_eq!(info.author, "SotF");
-    assert!(!info.description.is_empty());
+    assert_ne!(info.description, "");
 }
 
 #[test]
@@ -113,7 +113,7 @@ fn mode_is_structural_and_requires_rebuild() {
     );
     let got = plugin
         .get_parameter(&ParameterId::from("mode"))
-        .and_then(|v| v.as_string().map(|s| s.to_owned()))
+        .and_then(|v| v.as_string().map(std::borrow::ToOwned::to_owned))
         .unwrap();
     assert_eq!(got, "lowpass");
     assert_eq!(plugin.output_channels(), 1);
@@ -420,7 +420,7 @@ fn per_channel_mode_roundtrip() {
         .unwrap();
     let got = plugin
         .get_parameter(&ParameterId::from("channel_mode_0"))
-        .and_then(|v| v.as_string().map(|s| s.to_owned()))
+        .and_then(|v| v.as_string().map(std::borrow::ToOwned::to_owned))
         .unwrap();
     assert_eq!(got, "mute");
 }

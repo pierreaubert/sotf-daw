@@ -114,7 +114,7 @@ fn parameter_roundtrip() {
         let read = plugin
             .parametric_get_parameter(&id)
             .expect("parameter should exist");
-        assert_eq!(read, value, "round-trip failed for {}", id);
+        assert_eq!(read, value, "round-trip failed for {id}");
     }
 
     assert_eq!(plugin.input_channels(), 1);

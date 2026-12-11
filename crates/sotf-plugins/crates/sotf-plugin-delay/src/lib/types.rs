@@ -61,6 +61,6 @@ mod tests {
             p.allpass_coeff,
             pk(PARAMS, "allpass_coeff").default_f64() as f32
         );
-        assert!(p.channel_delays_ms.is_empty());
+        assert_eq!(p.channel_delays_ms, [] as [f32; 0]);
     }
 }

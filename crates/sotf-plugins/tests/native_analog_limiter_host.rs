@@ -1,4 +1,4 @@
-//! Loaded CLAP/VST3 tests for the native AnalogLimiter route.
+//! Loaded CLAP/VST3 tests for the native `AnalogLimiter` route.
 //!
 //! UNEXECUTED: requires fresh analog-limiter binaries plus
 //! `SOTF_TEST_ANALOG_LIMITER_CLAP_PLUGIN` /

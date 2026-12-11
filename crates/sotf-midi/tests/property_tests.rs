@@ -370,7 +370,7 @@ fn decode_vlq_for_test(data: &[u8], pos: &mut usize) -> Result<u64, String> {
         }
         let byte = data[*pos];
         *pos += 1;
-        value = (value << 7) | (byte & 0x7F) as u64;
+        value = (value << 7) | u64::from(byte & 0x7F);
         if byte & 0x80 == 0 {
             return Ok(value);
         }
@@ -422,7 +422,7 @@ proptest! {
         let bytes = write_vlq(value);
         let mut pos = 0usize;
         let decoded = decode_vlq_for_test(&bytes, &mut pos).unwrap();
-        prop_assert_eq!(decoded, value as u64, "VLQ decode did not round-trip");
+        prop_assert_eq!(decoded, u64::from(value), "VLQ decode did not round-trip");
         prop_assert_eq!(pos, bytes.len(), "decode did not consume all bytes");
     }
 }

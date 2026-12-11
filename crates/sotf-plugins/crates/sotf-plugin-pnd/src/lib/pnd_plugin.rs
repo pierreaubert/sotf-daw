@@ -163,6 +163,7 @@ impl PndPlugin {
         Ok(())
     }
 
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         let mut p = Self {
             channels,
@@ -359,6 +360,7 @@ impl PndPlugin {
     /// Convenience for compile-time/test configurations that are expected to
     /// be valid. Malformed state is never replaced with defaults.
     #[doc(hidden)]
+    #[must_use]
     pub fn from_validated_params(channels: usize, params: PndPluginParams) -> Self {
         Self::from_params(channels, params).expect("PND parameters must be valid")
     }
@@ -550,8 +552,8 @@ impl PndPlugin {
                 (0, 0)
             } else {
                 let total_matched: usize =
-                    self.analyzers.iter().map(|a| a.matched_partials()).sum();
-                let total_pk: usize = self.analyzers.iter().map(|a| a.total_peaks()).sum();
+                    self.analyzers.iter().map(super::analysis::PndAnalyzer::matched_partials).sum();
+                let total_pk: usize = self.analyzers.iter().map(super::analysis::PndAnalyzer::total_peaks).sum();
                 (total_matched, total_pk)
             };
             self.cache.update(|d| {

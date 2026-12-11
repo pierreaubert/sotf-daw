@@ -196,7 +196,7 @@ mod tests {
 
         // Save state
         let state = save_state(&*plugin);
-        assert!(!state.is_empty());
+        assert_ne!(state, [] as [u8; 0]);
 
         // Create a fresh plugin and load state
         let mut plugin2 = create_plugin("Gain", 2, 48000.0, "{}").unwrap();
