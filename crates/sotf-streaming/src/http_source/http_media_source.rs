@@ -55,7 +55,7 @@ pub struct HttpMediaSource {
     pub(super) buffer_len: usize,
     /// Content type from HTTP response.
     pub(super) content_type: Option<String>,
-    /// Reusable temporary buffer for fill_buffer (avoids per-call allocation).
+    /// Reusable temporary buffer for `fill_buffer` (avoids per-call allocation).
     pub(super) tmp_buf: Vec<u8>,
     /// Next time the decoder thread may attempt a reconnect without blocking.
     pub(super) next_reconnect_at: Option<Instant>,
@@ -189,7 +189,7 @@ impl HttpMediaSource {
             .header("User-Agent", "SOTF/1.0");
 
         if offset > 0 {
-            request = request.header(RANGE, format!("bytes={}-", offset));
+            request = request.header(RANGE, format!("bytes={offset}-"));
             if let Some(validator) = self
                 .entity_tag
                 .as_ref()
@@ -348,8 +348,7 @@ impl HttpMediaSource {
             return Err(io::Error::new(
                 io::ErrorKind::ConnectionAborted,
                 format!(
-                    "Failed to reconnect after {} attempts",
-                    MAX_RECONNECT_ATTEMPTS
+                    "Failed to reconnect after {MAX_RECONNECT_ATTEMPTS} attempts"
                 ),
             ));
         }
@@ -441,7 +440,7 @@ impl HttpMediaSource {
         self.reader.read_exact(&mut meta_buf)?;
 
         let metadata = IcyMetadata::parse(&meta_buf);
-        log::debug!("[HttpMediaSource] ICY metadata: {:?}", metadata);
+        log::debug!("[HttpMediaSource] ICY metadata: {metadata:?}");
         let _ = self.metadata_tx.send(StreamMetadata::Icy(metadata));
 
         Ok(())
@@ -495,21 +494,25 @@ impl HttpMediaSource {
     }
 
     /// The detected content type of the stream (e.g. "audio/mpeg", "audio/flac").
+    #[must_use]
     pub fn content_type(&self) -> Option<&str> {
         self.content_type.as_deref()
     }
 
     /// Whether the source supports seeking (server supports Range requests).
+    #[must_use]
     pub fn is_seekable(&self) -> bool {
         self.seekable
     }
 
     /// Total content length in bytes, if known.
+    #[must_use]
     pub fn content_length(&self) -> Option<u64> {
         self.content_length
     }
 
     /// Infer a Symphonia format hint from the URL or content type.
+    #[must_use]
     pub fn format_hint(&self) -> Option<String> {
         // Try URL extension first
         if let Some(hint) = url_extension_hint(&self.url) {

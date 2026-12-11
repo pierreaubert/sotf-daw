@@ -20,8 +20,8 @@ impl Drop for CallbackActive<'_> {
     }
 }
 
-/// CoreAudio render callback — called on the real-time audio thread.
-/// Reads from ring buffer, applies volume/clamp, writes to AudioBufferList.
+/// `CoreAudio` render callback — called on the real-time audio thread.
+/// Reads from ring buffer, applies volume/clamp, writes to `AudioBufferList`.
 pub(super) unsafe extern "C" fn render_callback(
     in_ref_con: *mut std::os::raw::c_void,
     _io_action_flags: *mut u32,
@@ -36,7 +36,7 @@ pub(super) unsafe extern "C" fn render_callback(
     }
     // SAFETY: AudioUnitHandle retains the raw-boxed context until RemoteIO stops;
     // RemoteIO serializes this callback and supplies a writable interleaved buffer.
-    let ctx = unsafe { &mut *(in_ref_con as *mut RenderContext) };
+    let ctx = unsafe { &mut *in_ref_con.cast::<RenderContext>() };
     ctx.state.callback_active.store(true, Ordering::Release);
     let _active = CallbackActive(&ctx.state.callback_active);
     ensure_callback_ftz();
@@ -55,7 +55,7 @@ pub(super) unsafe extern "C" fn render_callback(
     let output_samples = buffer_capacity_samples.min(requested_samples);
     // SAFETY: The configured AudioUnit format is interleaved f32, and
     // `output_samples <= buffer_capacity_samples`.
-    let out = unsafe { std::slice::from_raw_parts_mut(buf.data as *mut f32, output_samples) };
+    let out = unsafe { std::slice::from_raw_parts_mut(buf.data.cast::<f32>(), output_samples) };
 
     // Handle flush: discard ring buffer contents, output silence. A
     // latched Stop discards identically; the latch persists here
@@ -186,17 +186,17 @@ mod tests {
             buffers: [ca::AudioBuffer {
                 number_channels: 2,
                 data_byte_size: (out_buf.len() * std::mem::size_of::<f32>()) as u32,
-                data: out_buf.as_mut_ptr() as *mut _,
+                data: out_buf.as_mut_ptr().cast(),
             }],
         };
         let status = unsafe {
             render_callback(
-                ref_con as *mut _,
+                ref_con.cast(),
                 ptr::null_mut(),
                 ptr::null(),
                 0,
                 4,
-                &mut abl as *mut _,
+                &raw mut abl,
             )
         };
         assert_eq!(status, ca::noErr);
@@ -221,7 +221,7 @@ mod tests {
 
         let status = unsafe {
             render_callback(
-                ref_con as *mut _,
+                ref_con.cast(),
                 ptr::null_mut(),
                 ptr::null(),
                 0,
@@ -241,12 +241,12 @@ mod tests {
         };
         let status = unsafe {
             render_callback(
-                ref_con as *mut _,
+                ref_con.cast(),
                 ptr::null_mut(),
                 ptr::null(),
                 0,
                 4,
-                &mut empty_abl as *mut _,
+                &raw mut empty_abl,
             )
         };
         assert_ne!(status, ca::noErr);

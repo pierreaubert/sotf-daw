@@ -29,6 +29,10 @@ pub(super) enum DecoderLoopAction {
     clippy::too_many_arguments,
     reason = "shared decoder command dispatcher across all loop entry points"
 )]
+#[expect(
+    clippy::same_functions_in_if_condition,
+    reason = "cancellation watermark is deliberately re-read after load and seek; it can advance during either"
+)]
 fn handle_decoder_command(
     cmd: DecoderCommand,
     state: &mut DecoderState,
@@ -56,7 +60,7 @@ fn handle_decoder_command(
             #[cfg(feature = "streaming")]
             state.clear_stream_metadata(event_tx);
             if let Err(e) = state.play(source, target_sample_rate, frame_size) {
-                log::warn!("[Decoder Thread] Play failed: {}", e);
+                log::warn!("[Decoder Thread] Play failed: {e}");
                 event_tx
                     .try_send(
                         ThreadEvent::DecoderError(e).with_decode_attempt(state.current_attempt),
@@ -92,7 +96,7 @@ fn handle_decoder_command(
             #[cfg(feature = "streaming")]
             state.clear_stream_metadata(event_tx);
             if let Err(e) = state.play(source, target_sample_rate, frame_size) {
-                log::warn!("[Decoder Thread] PlayAt (load) failed: {}", e);
+                log::warn!("[Decoder Thread] PlayAt (load) failed: {e}");
                 event_tx
                     .try_send(
                         ThreadEvent::DecoderError(e).with_decode_attempt(state.current_attempt),
@@ -109,7 +113,7 @@ fn handle_decoder_command(
                     .send(DecoderResponse::Error("Play request cancelled".into()))
                     .ok();
             } else if let Err(e) = state.seek(position) {
-                log::warn!("[Decoder Thread] PlayAt (seek) failed: {}", e);
+                log::warn!("[Decoder Thread] PlayAt (seek) failed: {e}");
                 // Revert the wrong-position load so it never emits from the wrong position.
                 state.stop();
                 event_tx
@@ -155,7 +159,7 @@ fn handle_decoder_command(
         DecoderCommand::Seek(position) => {
             message_tx.send(DecoderMessage::Flush).ok();
             if let Err(e) = state.seek(position) {
-                log::warn!("[Decoder Thread] Seek failed: {}", e);
+                log::warn!("[Decoder Thread] Seek failed: {e}");
                 response_tx.send(DecoderResponse::Error(e)).ok();
             } else {
                 event_tx
@@ -197,6 +201,10 @@ fn handle_decoder_command(
     clippy::too_many_arguments,
     reason = "thread entry point: one argument per decoder runtime resource"
 )]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "thread entry point keeps a Result so spawn plumbing can surface startup failures"
+)]
 pub(super) fn run_decoder_thread(
     message_tx: crossbeam::channel::Sender<DecoderMessage>,
     command_rx: crossbeam::channel::Receiver<DecoderCommand>,
@@ -227,10 +235,10 @@ pub(super) fn run_decoder_thread(
         ) {
             Ok(true) => log::info!("[Decoder Thread] Audio-work priority set successfully"),
             Ok(false) => {
-                log::debug!("[Decoder Thread] Audio-work priority unavailable on platform")
+                log::debug!("[Decoder Thread] Audio-work priority unavailable on platform");
             }
             Err(error) => {
-                log::warn!("[Decoder Thread] Failed to set audio-work priority: {error}")
+                log::warn!("[Decoder Thread] Failed to set audio-work priority: {error}");
             }
         }
     }
@@ -239,9 +247,7 @@ pub(super) fn run_decoder_thread(
     let mut consecutive_empty_driver_polls: u32 = 0;
 
     log::info!(
-        "[Decoder Thread] Started - target {}Hz, frame size {}",
-        target_sample_rate,
-        frame_size
+        "[Decoder Thread] Started - target {target_sample_rate}Hz, frame size {frame_size}"
     );
 
     loop {
@@ -364,7 +370,7 @@ pub(super) fn run_decoder_thread(
                 #[cfg(not(all(target_os = "macos", feature = "hal")))]
                 {
                     let frame_duration_ms =
-                        (frame_size as f64 / target_sample_rate as f64 * 1000.0) as u64;
+                        (frame_size as f64 / f64::from(target_sample_rate) * 1000.0) as u64;
                     std::thread::sleep(Duration::from_millis(frame_duration_ms));
                 }
             }

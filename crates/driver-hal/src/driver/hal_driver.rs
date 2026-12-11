@@ -49,7 +49,7 @@ pub(super) fn initial_shared_memory_geometry() -> (u32, u32, u32) {
     }
 }
 
-/// macOS CoreAudio HAL driver.
+/// macOS `CoreAudio` HAL driver.
 ///
 /// Reads audio from the shared memory region created by the Swift HAL virtual device.
 /// The Swift driver captures system audio and writes it to `/tmp/sotf-{uid}/audio.shm`;
@@ -69,6 +69,7 @@ pub struct HalDriver {
 }
 
 impl HalDriver {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             reader: None,
@@ -192,7 +193,7 @@ impl HalDriver {
                 self.heartbeat_thread = Some(handle);
             }
             Err(e) => {
-                log::warn!("[HalDriver] Failed to start daemon heartbeat thread: {}", e);
+                log::warn!("[HalDriver] Failed to start daemon heartbeat thread: {e}");
             }
         }
     }
@@ -365,8 +366,7 @@ impl AudioDriver for HalDriver {
                 return ConfigResult::error(DriverError::invalid_config(
                     "channel_count",
                     format!(
-                        "HAL channel count must be between 1 and {}, got {}",
-                        MAX_HAL_CHANNEL_COUNT, requested_channels
+                        "HAL channel count must be between 1 and {MAX_HAL_CHANNEL_COUNT}, got {requested_channels}"
                     ),
                 ));
             }
@@ -390,10 +390,7 @@ impl AudioDriver for HalDriver {
             };
 
             log::info!(
-                "[HalDriver] Config request: {}Hz, {} frames, {} channels",
-                requested_rate,
-                requested_frames,
-                requested_channels
+                "[HalDriver] Config request: {requested_rate}Hz, {requested_frames} frames, {requested_channels} channels"
             );
             Self::wait_for_daemon_config_ack(buf, request_id)
         } else {
