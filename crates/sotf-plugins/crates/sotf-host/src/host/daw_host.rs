@@ -4354,6 +4354,12 @@ impl DawHost {
     /// `process_unpadded`, `process_f64`, or `drain`. Those entries refuse
     /// (silencing their output) while mutations are pending or the graph
     /// is unbuilt, exactly like the terminal-sink entries; call this first.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a queued mutation cannot be applied or the
+    /// resulting graph fails to build; the host then stays unbuilt and
+    /// the processing entries keep refusing until a settle succeeds.
     pub fn settle_graph_mutations(&mut self) -> Result<(), String> {
         self.drain_graph_mutations()?;
         if !self.built {

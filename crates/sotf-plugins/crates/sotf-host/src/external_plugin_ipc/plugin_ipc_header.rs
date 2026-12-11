@@ -79,6 +79,10 @@ pub(super) fn header_from_mmap(mmap: &MmapMut) -> io::Result<&PluginIpcHeader> {
     header_from_raw(mmap.as_ptr(), mmap.len())
 }
 
+#[expect(
+    clippy::cast_ptr_alignment,
+    reason = "alignment is checked at runtime immediately before the cast"
+)]
 pub(super) fn header_from_raw<'a>(ptr: *const u8, len: usize) -> io::Result<&'a PluginIpcHeader> {
     if len < std::mem::size_of::<PluginIpcHeader>() {
         return Err(invalid_data("external-plugin IPC header is truncated"));

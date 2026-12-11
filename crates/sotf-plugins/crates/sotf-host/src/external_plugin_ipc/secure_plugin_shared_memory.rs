@@ -85,6 +85,12 @@ impl SecurePluginSharedMemory {
         Ok(offset..offset + len)
     }
 
+    /// Publish a control request for the peer process.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the shared-memory mapping is absent; construction
+    /// always installs it, so this cannot happen in practice.
     pub fn publish_control_request(
         &mut self,
         sequence: u64,
@@ -111,6 +117,12 @@ impl SecurePluginSharedMemory {
         Ok(())
     }
 
+    /// Take a published control request, if one is pending.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the shared-memory mapping is absent; construction
+    /// always installs it, so this cannot happen in practice.
     pub fn take_control_request(&self) -> io::Result<Option<(u64, PluginIpcControlRequest)>> {
         let header = self.header();
         if header.control.state.load(Ordering::Acquire) != 1 {
@@ -133,6 +145,12 @@ impl SecurePluginSharedMemory {
         Ok(Some((sequence, request)))
     }
 
+    /// Publish a control response for the peer process.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the shared-memory mapping is absent; construction
+    /// always installs it, so this cannot happen in practice.
     pub fn publish_control_response(
         &mut self,
         sequence: u64,
@@ -160,6 +178,12 @@ impl SecurePluginSharedMemory {
         Ok(())
     }
 
+    /// Take a published control response, if one is pending.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the shared-memory mapping is absent; construction
+    /// always installs it, so this cannot happen in practice.
     pub fn take_control_response(
         &self,
         sequence: u64,
