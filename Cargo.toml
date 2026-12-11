@@ -251,6 +251,43 @@ perf = { level = "warn", priority = -1 }
 style = { level = "warn", priority = -1 }
 suspicious = { level = "warn", priority = -1 }
 # nursery = { level = "warn", priority = -1 }  # optional, might cause more false positives
+# Domain allowances: DSP numeric code converts constantly between sample
+# indices, channel counts, rates, and coefficients; those values are bounded
+# in every constructor and the casts are intentional (f32 coefficient math is
+# the plugin contract). The same holds for exact float comparisons, which
+# encode unity-gain dry paths and bit-exact test expectations.
+cast_possible_truncation = { level = "allow" }
+cast_possible_wrap = { level = "allow" }
+cast_precision_loss = { level = "allow" }
+cast_sign_loss = { level = "allow" }
+float_cmp = { level = "allow" }
+# DSP formulae use textbook math notation (single letters, parallel names).
+many_single_char_names = { level = "allow" }
+similar_names = { level = "allow" }
+# Large DSP and engine functions are measured hot paths; size refactors are
+# tracked as design work, not lint style.
+too_many_arguments = { level = "allow" }
+too_many_lines = { level = "allow" }
+# Parameter structs mirror host control surfaces verbatim (one bool per
+# toggle), and public host signatures are contracts that cannot change
+# shape to satisfy pass-by-value advice.
+fn_params_excessive_bools = { level = "allow" }
+needless_pass_by_value = { level = "allow" }
+struct_excessive_bools = { level = "allow" }
+# Test modules import their parent (`super::*`) and plugin preludes.
+enum_glob_use = { level = "allow" }
+wildcard_imports = { level = "allow" }
+# Hot per-sample helpers are marked inline deliberately.
+inline_always = { level = "allow" }
+# Workspace crates are internal and unpublished; duplicate transitive
+# versions come from the upstream GPUI tree and cannot be unified locally
+# (tracked in RELEASE_READINESS_AUDIT.md).
+cargo_common_metadata = { level = "allow" }
+multiple_crate_versions = { level = "allow" }
+# Deferred documentation debt: canonical Errors/Panics sections are added
+# per crate as docs are completed; re-enable per crate when done.
+missing_errors_doc = { level = "allow" }
+missing_panics_doc = { level = "allow" }
 
 [profile.dev]
 opt-level = 1
