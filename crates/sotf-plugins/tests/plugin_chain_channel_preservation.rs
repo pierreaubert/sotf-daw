@@ -98,6 +98,7 @@ fn channel_preserving_chain_maintains_count() {
 
         let input = interleaved_sine(channels, FRAMES);
         let mut output = vec![0.0f32; FRAMES * channels];
+        host.settle_graph_mutations().unwrap();
         host.process(&input, &mut output)
             .expect("process should succeed");
 
@@ -146,6 +147,7 @@ fn upmix_then_downmix_returns_to_stereo() {
     let frames = 16_384;
     let input = interleaved_sine(2, frames);
     let mut output = vec![0.0f32; frames * 2];
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output)
         .expect("upmix->downmix chain should process (warm-up)");
 
@@ -269,6 +271,7 @@ fn mismatched_plugin_at_end_is_rejected_gracefully() {
 
     let input = interleaved_sine(2, FRAMES);
     let mut output = vec![0.0f32; FRAMES * 2];
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output)
         .expect("original chain should still process");
     assert_all_finite(&output, "chain-after-mismatch-rejection");
@@ -313,6 +316,7 @@ fn mono_stereo_chain_changes_and_restores_count() {
 
     let input = interleaved_sine(2, FRAMES);
     let mut output = vec![0.0f32; FRAMES * 2];
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output)
         .expect("mono-stereo chain should process");
     assert_all_finite(&output, "mono-stereo chain");

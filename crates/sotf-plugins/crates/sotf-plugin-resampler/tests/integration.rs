@@ -474,6 +474,7 @@ fn host_negotiates_resampler_output_rate_for_downstream_nodes() {
     .unwrap();
     let input = vec![0.25; 64];
     let mut output = vec![0.0; host.output_frames_for_input(64)];
+    host.settle_graph_mutations().unwrap();
     assert!(host.process(&input, &mut output).unwrap() > 0);
     let mut tail = vec![0.0; host.drain_output_frames_max()];
     let mut tail_frames = 0;

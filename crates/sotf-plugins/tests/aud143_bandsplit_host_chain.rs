@@ -210,6 +210,7 @@ fn dawhost_band_split_merge_chain_matches_legacy_complex_capture() {
         assert_eq!(host.plugin_count(), 2);
 
         let mut output = vec![0.0_f32; TOTAL_FRAMES * 2];
+        host.settle_graph_mutations().unwrap();
         let processed = host.process(&input, &mut output).unwrap();
         assert_eq!(processed, TOTAL_FRAMES);
         assert!(output.iter().all(|sample| sample.is_finite()));
@@ -312,6 +313,7 @@ fn factory_defaults_and_legacy_presets_reconstruct_through_host() {
                 host.add_plugin(Box::new(BandMergePlugin::new(2, bands).unwrap()))
                     .unwrap();
                 let mut output = vec![0.0; input.len()];
+                host.settle_graph_mutations().unwrap();
                 host.process(&input, &mut output).unwrap();
                 let expected = if legacy {
                     legacy_sum(slope, cutoffs)

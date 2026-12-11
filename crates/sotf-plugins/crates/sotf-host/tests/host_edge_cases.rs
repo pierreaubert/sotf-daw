@@ -221,6 +221,7 @@ fn host_chain_upmixes_then_processes_stereo_output() {
     let input: Vec<f32> = (0..frames).map(|i| i as f32 * 0.1).collect();
     let mut output = vec![0.0_f32; frames * 2];
 
+    host.settle_graph_mutations().unwrap();
     let processed = host.process(&input, &mut output).unwrap();
 
     assert_eq!(host.input_channels(), 1);
@@ -249,6 +250,7 @@ fn host_chain_downmixes_then_processes_mono_output() {
         .collect();
     let mut output = vec![0.0_f32; frames];
 
+    host.settle_graph_mutations().unwrap();
     let processed = host.process(&input, &mut output).unwrap();
 
     assert_eq!(host.input_channels(), 2);
@@ -289,6 +291,7 @@ fn host_passes_expected_num_frames_to_plugins() {
     host.add_plugin(Box::new(recorder_b)).unwrap();
 
     let frame_sizes = [64usize, 127, 256, 512, 1023];
+    host.settle_graph_mutations().unwrap();
     for &frames in &frame_sizes {
         let input = vec![0.25_f32; frames * 2];
         let mut output = vec![0.0_f32; frames * 2];
@@ -416,6 +419,7 @@ fn host_applies_different_oversampling_factors_to_chain_plugins() {
     let frames = 32usize;
     let input = vec![0.5_f32; frames * 2];
     let mut output = vec![0.0_f32; frames * 2];
+    host.settle_graph_mutations().unwrap();
     let processed = host.process(&input, &mut output).unwrap();
     assert_eq!(processed, frames);
 }
@@ -526,6 +530,7 @@ fn host_catches_conditional_process_panic_without_aborting() {
     let mut output = vec![0.0_f32; input.len()];
 
     // Normal processing: plugin applies its gain.
+    host.settle_graph_mutations().unwrap();
     let frames = host.process(&input, &mut output).unwrap();
     assert_eq!(frames, 2);
     for (out, inp) in output.iter().zip(input.iter()) {
@@ -615,6 +620,7 @@ fn host_catches_f64_process_panic_without_aborting() {
     let input = vec![0.25_f64, -0.5, 1.0, -1.0];
     let mut output = vec![0.0_f64; input.len()];
 
+    host.settle_graph_mutations().unwrap();
     let frames = host.process_f64(&input, &mut output).unwrap();
     assert_eq!(frames, 2);
     assert_eq!(output, input);

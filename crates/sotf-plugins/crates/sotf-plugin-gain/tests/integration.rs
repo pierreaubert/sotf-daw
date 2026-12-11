@@ -269,6 +269,7 @@ fn compiled_host_reloads_static_gain_after_automation() {
 
     let input = vec![1.0_f32; FRAMES * 2];
     let mut output = vec![0.0_f32; input.len()];
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
     assert!(output.iter().all(|sample| (*sample - 1.0).abs() < 1e-6));
 

@@ -178,6 +178,7 @@ fn native_host_sample_accurate_delay_automation_matches_direct_processing() {
         .collect();
     let mut host_output = vec![0.0; input.len() * 2];
     let mut direct_output = vec![0.0; input.len() * 2];
+    host.settle_graph_mutations().unwrap();
     host.process(&input[..2048], &mut host_output[..4096])
         .unwrap();
     direct

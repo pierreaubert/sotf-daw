@@ -490,6 +490,7 @@ fn host_chain_three_factory_gains() {
     let input = vec![1.0_f32; frames * 2];
     let mut output = vec![0.0_f32; frames * 2];
 
+    host.settle_graph_mutations().unwrap();
     let processed = host.process(&input, &mut output).unwrap();
     assert_eq!(processed, frames);
 
@@ -532,6 +533,7 @@ fn host_chain_gain_eq_gain_roundtrip() {
     let input = vec![0.8_f32; frames * 2];
     let mut output = vec![0.0_f32; frames * 2];
 
+    host.settle_graph_mutations().unwrap();
     let processed = host.process(&input, &mut output).unwrap();
     assert_eq!(processed, frames);
 
@@ -617,6 +619,7 @@ fn host_remove_plugin_rewires_chain() {
     let frames = 64;
     let input = vec![1.0_f32; frames * 2];
     let mut output = vec![0.0_f32; frames * 2];
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
 
     let expected = 10.0_f32.powf(-12.0 / 20.0);
@@ -651,6 +654,7 @@ fn host_reset_maintains_chain() {
     let frames = 64;
     let input = vec![1.0_f32; frames * 2];
     let mut output_before = vec![0.0_f32; frames * 2];
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output_before).unwrap();
 
     host.reset();

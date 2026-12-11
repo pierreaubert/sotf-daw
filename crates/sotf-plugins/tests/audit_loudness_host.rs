@@ -99,12 +99,14 @@ fn host_bypass_is_exact_while_pre_and_post_gain_modes_resume_finitely() {
         let mut output = vec![0.0; input.len()];
         host.process(&input, &mut output).unwrap();
         host.bypass_plugin(0).unwrap();
+        host.settle_graph_mutations().unwrap();
         host.process(&input, &mut output).unwrap();
         assert!(
             output == input,
             "{position}: bypass must not apply EQ or AutoGain"
         );
         host.unbypass_plugin(0).unwrap();
+        host.settle_graph_mutations().unwrap();
         host.process(&input, &mut output).unwrap();
         assert!(output.iter().all(|x| x.is_finite() && x.abs() < 0.5));
         let energy = |samples: &[f32]| samples.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>();

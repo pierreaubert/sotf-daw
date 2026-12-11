@@ -100,6 +100,7 @@ fn host_rejects_recursive_eof_without_consuming_future_audio() {
     let make_host = || {
         let mut host = sotf_host::host::DawHost::new(2, 48_000);
         host.add_plugin(Box::new(make(false))).unwrap();
+        host.settle_graph_mutations().unwrap();
         host
     };
     let mut actual = make_host();

@@ -16,6 +16,7 @@ fn host_color_off_does_not_jump_at_automation_sample() {
     host.add_plugin(Box::new(ParametricInPlacePluginAdapter::new(plugin)))
         .unwrap();
     let mut warm = vec![0.0; 4096];
+    host.settle_graph_mutations().unwrap();
     host.process(&vec![0.25; 4096], &mut warm).unwrap();
     host.set_plugin_parameter_at(0, "analog_color", ParameterValue::Float(0.0), 64)
         .unwrap();
@@ -46,6 +47,7 @@ fn host_rejects_live_model_replacement_without_changing_audio() {
         let mut host = sotf_host::host::DawHost::new(1, 48_000);
         host.add_plugin(Box::new(ParametricInPlacePluginAdapter::new(plugin)))
             .unwrap();
+        host.settle_graph_mutations().unwrap();
         host
     };
     let mut host = make();

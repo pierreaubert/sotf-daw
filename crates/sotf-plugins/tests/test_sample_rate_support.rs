@@ -291,6 +291,7 @@ fn test_plugin_chain_multi_sample_rate() {
         let input = generate_sine_stereo(sr, 440.0, 0.5, chain_frames);
         let mut output = vec![0.0_f32; chain_frames * 2];
 
+        host.settle_graph_mutations().unwrap();
         host.process(&input, &mut output).unwrap();
         assert_all_finite(&output, &format!("Chain@{}Hz", sr));
 
@@ -328,6 +329,7 @@ fn test_dynamics_chain_multi_sample_rate() {
         let input = generate_sine_stereo(sr, 440.0, 0.8, NUM_FRAMES);
         let mut output = vec![0.0_f32; NUM_FRAMES * 2];
 
+        host.settle_graph_mutations().unwrap();
         host.process(&input, &mut output).unwrap();
         assert_all_finite(&output, &format!("DynamicsChain@{}Hz", sr));
     }

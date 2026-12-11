@@ -25,6 +25,7 @@ fn chain(rate: u32, channels: usize, phase: usize, bypass: Option<usize>) -> Daw
 }
 
 fn finite_output(host: &mut DawHost, input: &[f32], channels: usize, block: usize) -> Vec<f32> {
+    host.settle_graph_mutations().unwrap();
     let mut result = Vec::new();
     for input in input.chunks(block * channels) {
         let mut output = vec![123.0; input.len()];

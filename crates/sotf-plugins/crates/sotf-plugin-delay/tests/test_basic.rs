@@ -18,6 +18,7 @@ fn test_delay_plugin() {
     input[1] = 1.0; // Right impulse
 
     let mut output = vec![0.0; 2000];
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
 
     // 10ms at 44100Hz = 441 samples

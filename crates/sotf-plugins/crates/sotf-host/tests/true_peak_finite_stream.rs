@@ -82,6 +82,7 @@ fn linear_host_drain_measures_final_impulse_without_extending_programme() {
         host.add_plugin(Box::new(LoudnessMonitorPlugin::new(1).unwrap()))
             .unwrap();
         let mut output = vec![f32::NAN; input.len()];
+        host.settle_graph_mutations().unwrap();
         assert_eq!(host.process(&input, &mut output).unwrap(), input.len());
         assert_eq!(output, input);
         assert_eq!(host.drain_output_frames_max(), 0);
@@ -561,6 +562,7 @@ fn host_includes_upstream_tail_before_finishing_downstream_meter() {
         host.add_plugin(Box::new(LoudnessMonitorPlugin::new(1).unwrap()))
             .unwrap();
         let mut output = [f32::NAN; 64];
+        host.settle_graph_mutations().unwrap();
         assert_eq!(host.process(&[0.0; 64], &mut output).unwrap(), 64);
         assert_eq!(output, [0.0; 64]);
         let mut emitted = Vec::new();

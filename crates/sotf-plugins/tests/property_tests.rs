@@ -95,6 +95,7 @@ proptest! {
         let mut host = PluginHost::new(2, 48000);
 
         let mut output = vec![0.0f32; input.len()];
+        host.settle_graph_mutations().unwrap();
         host.process(&input, &mut output).unwrap();
 
         let mut max_error = 0.0f32;
@@ -114,6 +115,7 @@ proptest! {
             .unwrap();
 
         let mut output = vec![0.0f32; input.len()];
+        host.settle_graph_mutations().unwrap();
         host.process(&input, &mut output).unwrap();
 
         let expected_scale = 10.0_f32.powf(3.0 / 20.0);
@@ -181,6 +183,7 @@ proptest! {
             .unwrap();
 
         let mut output = vec![0.0f32; input.len()];
+        host.settle_graph_mutations().unwrap();
         let result = host.process(&input, &mut output);
 
         prop_assert!(result.is_ok(), "Processing should succeed");

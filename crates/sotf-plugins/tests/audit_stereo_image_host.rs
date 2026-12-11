@@ -71,9 +71,11 @@ fn preset_reload_and_queued_controls_match_the_native_factory_path() {
             }
         }
         host.bypass_plugin(0).unwrap();
+        host.settle_graph_mutations().unwrap();
         host.process(&input, &mut actual).unwrap();
         assert!(actual == input, "host bypass must be exact");
         host.unbypass_plugin(0).unwrap();
+        host.settle_graph_mutations().unwrap();
         host.process(&input, &mut actual).unwrap();
         assert!(actual.iter().all(|x| x.is_finite() && x.abs() < 1.0));
         for (out, src) in actual

@@ -173,6 +173,7 @@ fn test_gate_silences_quiet_signals() {
     let input = vec![quiet_level; 2048 * 2];
     let mut output = vec![0.0; 2048 * 2];
 
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
 
     // Output should be more attenuated than input
@@ -204,6 +205,7 @@ fn test_gate_passes_loud_signals() {
     let input = vec![loud_level; 2048 * 2];
     let mut output = vec![0.0; 2048 * 2];
 
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
 
     // Output should be similar to input (gate is open)

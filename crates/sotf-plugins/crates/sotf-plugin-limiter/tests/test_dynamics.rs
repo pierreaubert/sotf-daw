@@ -22,6 +22,7 @@ fn test_limiter_prevents_clipping() {
     }
     let mut output = vec![0.0; 2048 * 2];
 
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
 
     // All output samples should be <= 1.0
@@ -56,6 +57,7 @@ fn test_limiter_soft_mode() {
     }
     let mut output = vec![0.0; 2048 * 2];
 
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
 
     // All output samples should be <= 1.0 (soft limiter still respects threshold)

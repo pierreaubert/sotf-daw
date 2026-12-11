@@ -935,6 +935,7 @@ fn host_automation_chain_matches_f64_reference() {
         .unwrap();
     let input = deterministic_pattern(FRAMES * 2);
     let mut output = vec![0.0f32; input.len()];
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
     let mut worst_score = 0.0f64;
     let mut worst_case = (0usize, 0.0f32);

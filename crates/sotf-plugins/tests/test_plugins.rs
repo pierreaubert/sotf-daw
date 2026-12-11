@@ -13,6 +13,7 @@ fn test_plugin_host_single_plugin() {
     let input = vec![1.0, 1.0, 1.0, 1.0]; // 2 frames, 2 channels
     let mut output = vec![0.0; 4];
 
+    host.settle_graph_mutations().unwrap();
     let frames = host.process(&input, &mut output).unwrap();
     assert_eq!(frames, 2);
 
@@ -38,6 +39,7 @@ fn test_plugin_host_chain() {
     let input = vec![1.0, 1.0, 1.0, 1.0];
     let mut output = vec![0.0; 4];
 
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
 
     // -6dB + -6dB = -12dB ≈ 0.25x amplitude
@@ -54,6 +56,7 @@ fn test_empty_plugin_host() {
     let input = vec![1.0, 2.0, 3.0, 4.0];
     let mut output = vec![0.0; 4];
 
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
     assert_eq!(output, input);
 }

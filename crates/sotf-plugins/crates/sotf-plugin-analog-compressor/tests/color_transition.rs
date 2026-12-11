@@ -16,6 +16,7 @@ fn host_color_off_is_continuous_and_settles_to_dry_core() {
         let mut host = sotf_host::host::DawHost::new(1, 48_000);
         host.add_plugin(Box::new(ParametricInPlacePluginAdapter::new(plugin)))
             .unwrap();
+        host.settle_graph_mutations().unwrap();
         host
     };
     let mut actual = make(1.0);

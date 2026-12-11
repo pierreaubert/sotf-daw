@@ -25,6 +25,7 @@ fn host_with_strength(sample_rate: u32, strength: f32) -> Result<DawHost, String
 }
 
 fn process(host: &mut DawHost, input: &[f32]) -> Vec<f32> {
+    host.settle_graph_mutations().unwrap();
     let frames = input.len() / CHANNELS;
     assert_eq!(input.len() % CHANNELS, 0);
     let mut output = vec![1234.0; input.len()];

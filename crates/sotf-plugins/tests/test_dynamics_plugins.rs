@@ -40,6 +40,7 @@ fn test_dynamics_chain() {
     }
     let mut output = vec![0.0; 2048 * 2];
 
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
 
     // Check that output is controlled

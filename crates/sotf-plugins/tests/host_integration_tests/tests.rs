@@ -97,6 +97,7 @@ fn test_upmixer_frame_count_during_fillup() {
     );
     let mut g = DawHost::new(2, 48000);
     g.add_plugin(Box::new(up)).unwrap();
+    g.settle_graph_mutations().unwrap();
     let nf = 256;
     let i = vec![0.5; nf * 2];
     let mut o = vec![0.0; nf * 5];
@@ -118,6 +119,7 @@ fn test_xtc_in_host() {
     let xtc = XtcPlugin::new(XtcPluginParams::default(), 48000).unwrap();
     let mut g = DawHost::new(2, 48000);
     g.add_plugin(Box::new(xtc)).unwrap();
+    g.settle_graph_mutations().unwrap();
     let nf = 256;
     let i = vec![0.5; nf * 2];
     let mut o = vec![0.0; nf * 2];
@@ -140,6 +142,7 @@ fn test_denoiser_in_host() {
     let mut g = DawHost::new(2, 48000);
     g.add_plugin(Box::new(ParametricInPlacePluginAdapter::new(d)))
         .unwrap();
+    g.settle_graph_mutations().unwrap();
     let nf = 256;
     let i = vec![0.5; nf * 2];
     let mut o = vec![0.0; nf * 2];
@@ -155,6 +158,7 @@ fn test_downmix_in_host() {
     let mut g = DawHost::new(2, 48000);
     g.add_plugin(Box::new(up)).unwrap();
     g.add_plugin(Box::new(dm)).unwrap();
+    g.settle_graph_mutations().unwrap();
     let nf = 256;
     let i = vec![0.5; nf * 2];
     let mut o = vec![0.0; nf * 2];
