@@ -686,7 +686,7 @@ fn test_hostile_crossover_values_rejected_with_state_untouched() {
             "mid_high_freq={bad} must be rejected"
         );
     }
-    // Joint in-range set that violates low < mid ordering.
+    // Joint in-range set that violates low <= mid ordering.
     let mut both = ParameterSet::new();
     both.insert(
         ParameterId::from("low_mid_freq"),
@@ -698,7 +698,13 @@ fn test_hostile_crossover_values_rejected_with_state_untouched() {
     );
     assert!(plugin.apply_values(both).is_err());
 
-    // Equal boundaries (low == mid == 1000) also violate strict ordering.
+    assert_eq!(plugin.low_mid_freq, 250.0);
+    assert_eq!(plugin.mid_high_freq, 4000.0);
+    assert!((plugin.low_mid_freq_smoother.target() - 250.0).abs() <= f32::EPSILON);
+    assert!((plugin.mid_high_freq_smoother.target() - 4000.0).abs() <= f32::EPSILON);
+
+    // Equal boundaries (low == mid == 1000) are a valid ordered pair
+    // (low <= high): hosts may save and restore them, so they apply.
     let mut equal = ParameterSet::new();
     equal.insert(
         ParameterId::from("low_mid_freq"),
@@ -708,12 +714,9 @@ fn test_hostile_crossover_values_rejected_with_state_untouched() {
         ParameterId::from("mid_high_freq"),
         ParameterValue::Float(1000.0),
     );
-    assert!(plugin.apply_values(equal).is_err());
-
-    assert_eq!(plugin.low_mid_freq, 250.0);
-    assert_eq!(plugin.mid_high_freq, 4000.0);
-    assert!((plugin.low_mid_freq_smoother.target() - 250.0).abs() <= f32::EPSILON);
-    assert!((plugin.mid_high_freq_smoother.target() - 4000.0).abs() <= f32::EPSILON);
+    plugin.apply_values(equal).unwrap();
+    assert_eq!(plugin.low_mid_freq, 1000.0);
+    assert_eq!(plugin.mid_high_freq, 1000.0);
 }
 
 #[test]

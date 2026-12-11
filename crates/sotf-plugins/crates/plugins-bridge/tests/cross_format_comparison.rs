@@ -258,14 +258,22 @@ fn nondefault_normalized_parameters_match_direct_typed_audio() {
 // ============================================================================
 
 #[test]
-fn stereo_imager_factory_rejects_invalid_configuration_without_panicking() {
+fn stereo_imager_factory_handles_boundary_configurations_without_panicking() {
+    // Equal cutoffs (low == mid == 1000) are a valid ordered pair
+    // (low <= high): hosts may save and restore them, and the
+    // zero-width mid band is stable. Wrong channel counts still fail.
     let equal_cutoffs = r#"{"low_mid_freq":1000.0,"mid_high_freq":1000.0}"#;
     for name in ["StereoImager", "stereo_imager"] {
-        let error = match create_plugin(name, 2, 48_000.0, equal_cutoffs) {
-            Ok(_) => panic!("equal cutoffs must be rejected"),
-            Err(error) => error,
-        };
-        assert!(error.contains("low_mid_freq"), "{error}");
+        let plugin = create_plugin(name, 2, 48_000.0, equal_cutoffs)
+            .unwrap_or_else(|error| panic!("{name}: equal cutoffs must construct: {error}"));
+        assert_eq!(
+            plugin.get_parameter(&ParameterId::from("low_mid_freq")),
+            Some(ParameterValue::Float(1000.0))
+        );
+        assert_eq!(
+            plugin.get_parameter(&ParameterId::from("mid_high_freq")),
+            Some(ParameterValue::Float(1000.0))
+        );
         assert!(create_plugin(name, 1, 48_000.0, "{}").is_err());
         assert!(create_plugin(
             name,
