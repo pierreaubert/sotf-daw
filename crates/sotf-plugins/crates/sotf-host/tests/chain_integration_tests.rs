@@ -131,6 +131,7 @@ fn host_empty_graph_passthrough() {
     let input = vec![1.0_f32, 2.0, 3.0, 4.0];
     let mut output = vec![0.0_f32; 4];
 
+    host.settle_graph_mutations().unwrap();
     let frames = host.process(&input, &mut output).unwrap();
     assert_eq!(frames, 2);
     assert_eq!(output, input);
@@ -145,6 +146,7 @@ fn host_chain_two_gains() {
     let input = vec![1.0_f32; 8];
     let mut output = vec![0.0_f32; 8];
 
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
     for &sample in &output {
         assert!(
@@ -164,6 +166,7 @@ fn host_chain_three_gains() {
     let input = vec![1.0_f32; 8];
     let mut output = vec![0.0_f32; 8];
 
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
     for &sample in &output {
         assert!(
@@ -198,6 +201,7 @@ fn host_process_f64_chain() {
     let input = vec![0.25_f64, -0.5, 1.0, -1.0];
     let mut output = vec![0.0_f64; 4];
 
+    host.settle_graph_mutations().unwrap();
     let frames = host.process_f64(&input, &mut output).unwrap();
     assert_eq!(frames, 2);
     for (out, inp) in output.iter().zip(input.iter()) {
@@ -216,6 +220,7 @@ fn host_input_output_roundtrip_with_identity_chain() {
     let input = vec![0.1_f32, -0.2, 0.3, -0.4];
     let mut output = vec![0.0_f32; 4];
 
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
     for (out, inp) in output.iter().zip(input.iter()) {
         assert!(
@@ -236,6 +241,7 @@ fn host_reset_maintains_deterministic_output() {
 
     let input = vec![0.5_f32; 8];
     let mut before = vec![0.0_f32; 8];
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut before).unwrap();
 
     host.reset();
@@ -265,6 +271,7 @@ fn host_set_plugin_parameter_via_trait() {
 
     let input = vec![1.0_f32; 8];
     let mut output = vec![0.0_f32; 8];
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
 
     for &sample in &output {
@@ -287,6 +294,7 @@ fn host_remove_plugin_rewires_chain() {
 
     let input = vec![1.0_f32; 8];
     let mut output = vec![0.0_f32; 8];
+    host.settle_graph_mutations().unwrap();
     host.process(&input, &mut output).unwrap();
 
     for &sample in &output {
