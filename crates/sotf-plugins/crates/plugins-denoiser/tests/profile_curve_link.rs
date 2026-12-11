@@ -516,12 +516,15 @@ fn spectral_link_vetoes_split_program_and_preserves_dual_mono() {
 }
 
 #[test]
-fn time_domain_link_shares_depth_and_keeps_quiet_channel_exact() {
+fn time_domain_link_least_attenuation_vetoes_quiet_channel() {
     // Split program: quiet hiss left (detector engages), loud low tone
     // right (high-band energy above the threshold keeps its detector
-    // off, so its depth stays exactly zero). Linked, both channels must
-    // follow the shared max depth with equal attenuation, while the
-    // quiet channel matches its independent render bit-exactly.
+    // off, so its depth stays exactly zero). Linked mode shares the
+    // least per-channel depth (least-attenuation semantics since
+    // ee7ec09b, matching the spectral veto), so the loud channel's
+    // exact zero vetoes reduction on both channels and the linked
+    // render stays bit-exact dry, while the independent quiet channel
+    // is reduced.
     // Fixture margin: the loud channel never crosses the threshold, so
     // its depth is exactly 0.0 for the whole render with ~3 ms of
     // margin (threshold crossing would need ~1296 samples of buildup
@@ -545,12 +548,12 @@ fn time_domain_link_shares_depth_and_keeps_quiet_channel_exact() {
     let ind_out = render_hiss(&mut independent, 2, &stereo, &PARTITIONS);
     let link_out = render_hiss(&mut linked, 2, &stereo, &PARTITIONS);
 
-    // The quiet channel shares its own depth (max with exactly zero),
-    // so linked matches independent bit-exactly from the first frame.
+    // The shared depth is min(quiet depth, exactly zero) at every
+    // frame, so target gain is 1.0 throughout and the linked render
+    // is the dry input bit-exactly on both channels.
     assert_eq!(
-        channel(&link_out, 2, 0),
-        channel(&ind_out, 2, 0),
-        "linked quiet channel must equal its independent render"
+        link_out, stereo,
+        "linked veto must keep both channels bit-exact dry"
     );
 
     // Steady-state high-band attenuation per channel (last second).
@@ -578,9 +581,13 @@ fn time_domain_link_shares_depth_and_keeps_quiet_channel_exact() {
         ind_l_db - ind_r_db < -3.0,
         "independent channels unexpectedly agree: L {ind_l_db:.2} dB, R {ind_r_db:.2} dB"
     );
-    assert!(
-        link_l_db < -2.0,
-        "linked hiss suppression too weak: {link_l_db:.2} dB"
+    assert_eq!(
+        link_l_db, 0.0,
+        "linked veto failed: left changed by {link_l_db:.2} dB"
+    );
+    assert_eq!(
+        link_r_db, 0.0,
+        "linked right changed by {link_r_db:.2} dB"
     );
 
     // Independent loud channel is bit-exact dry: its detector depth
@@ -592,53 +599,13 @@ fn time_domain_link_shares_depth_and_keeps_quiet_channel_exact() {
         "independent loud channel must equal dry bit-exactly"
     );
 
-    // Oracle correction (r6): re-filtered high-band power on the loud
-    // tone is dominated by tone-fundamental leakage (|1-H| ~ 0.14 at
-    // 750 Hz) and provably capped at -0.15 dB for ANY gain in [0, 1]
-    // (see documented_link_oracle_leakage_arithmetic), so the old
-    // link_r < -2.0 dB and attenuation-equality bounds were unpassable
-    // for correct DSP. The shared per-band gain is instead estimated per
-    // channel as difference-vs-residual power: out-dry = -(1-g)*high, so
-    // drag estimates mean((1-g)^2): -inf with the link off (bit-exact
-    // dry), ~-6.5 dB engaged (g ~ 0.53 from the measured -5.53 dB
-    // hiss-channel attenuation). Same convention as the Hiss-lane R5-T1
-    // correction, with backend-derived bounds.
-    let drag_db = |linked: &[f32], ch: usize| {
-        let out_ch = channel(&linked[steady * 2..], 2, ch);
-        let dry_ch = channel(&stereo[steady * 2..], 2, ch);
-        let diff: Vec<f32> = out_ch
-            .iter()
-            .zip(dry_ch.iter())
-            .map(|(o, d)| o - d)
-            .collect();
-        power_db(mean_power(&diff) / one_pole_high_power(&dry_ch, 4_000.0, RATE))
-    };
-    let drag_l_db = drag_db(&link_out, 0);
-    let drag_r_db = drag_db(&link_out, 1);
-    // Deep shared gain on the loud channel (proves g < 0.65; expected
-    // ~-6.5 dB). Discriminates engaged drag from link-off (-inf) with
-    // 2.5 dB of margin below the derived value.
-    assert!(
-        drag_r_db > -9.0,
-        "linked loud channel was not dragged down: {drag_r_db:.2} dB"
-    );
-    // Both channels estimate the same shared (1-g)^2 through different
-    // weighting signals: equal per-band gains, preserved image. Replaces
-    // the attenuation-equality bound (equal gains never implied equal
-    // re-filtered attenuations on different signals).
-    assert!(
-        (drag_l_db - drag_r_db).abs() < 1.5,
-        "linked per-band gains differ: L {drag_l_db:.2} dB, R {drag_r_db:.2} dB"
-    );
-    // The old quantity pinned as the leakage-regime characterization
-    // (r6 measured -0.13 dB): documents why the bound was replaced and
-    // trips if future DSP wrongly touches the tone fundamental.
-    assert!(
-        (-0.5..0.1).contains(&link_r_db),
-        "leakage-regime pin moved: {link_r_db:.2} dB"
-    );
+    // Under least-attenuation linking the linked render above is dry
+    // bit-exactly, which subsumes the retired max-depth drag oracle:
+    // every re-filtered reading is exactly 0 dB by construction (see
+    // documented_link_oracle_leakage_arithmetic for why re-filtered
+    // readings cannot measure a shared gain on this fixture anyway).
 
-    // Time-domain dual-mono link identity: max(d, d) == d exactly.
+    // Time-domain dual-mono link identity: min(d, d) == d exactly.
     let dual = interleave(&left, &left);
     let mut dual_linked = HissReducer::new(2);
     dual_linked.initialize(SR).unwrap();
@@ -1204,11 +1171,12 @@ fn spectral_guard_toggle_converges_without_clicks() {
 #[test]
 fn time_domain_link_toggle_converges_without_clicks() {
     // Split program (quiet hiss left, loud low tone right): link on
-    // drags the loud channel down to the shared depth, link off lets
-    // the channels diverge again. Per-frame depths switch instantly but
-    // per-sample gain smoothing (1 ms attack / 50 ms release) keeps the
-    // transition continuous; envelopes re-converge within the last
-    // second. Same fixture family as the static link test.
+    // vetoes the quiet channel's reduction (the shared least depth is
+    // the loud channel's exact zero), link off lets it re-engage.
+    // Per-frame depths switch instantly but per-sample gain smoothing
+    // (30 ms close / 5 ms open) keeps the transition continuous;
+    // outputs re-converge within the last second. Same fixture family
+    // as the static link test.
     let frames = SR as usize * 3;
     let mut state = 0x7e5f_0001u32;
     let left: Vec<f32> = (0..frames).map(|_| 0.02 * lcg(&mut state)).collect();
@@ -1274,30 +1242,27 @@ fn time_domain_link_toggle_converges_without_clicks() {
         }
     }
 
-    // Link-on converges to the dragged image: same residual-drag oracle
-    // as the static test (re-filtered attenuation on the loud tone is
-    // leakage-capped; see documented_link_oracle_leakage_arithmetic).
     let in_l = high_power(&stereo, 0);
     let in_r = high_power(&stereo, 1);
-    let drag_db = |linked: &[f32], ch: usize| {
-        let out_ch = channel(&linked[steady * 2..], 2, ch);
-        let dry_ch = channel(&stereo[steady * 2..], 2, ch);
-        let diff: Vec<f32> = out_ch
-            .iter()
-            .zip(dry_ch.iter())
-            .map(|(o, d)| o - d)
-            .collect();
-        power_db(mean_power(&diff) / one_pole_high_power(&dry_ch, 4_000.0, RATE))
-    };
-    let drag_l_db = drag_db(&linked_out, 0);
-    let drag_r_db = drag_db(&linked_out, 1);
+
+    // Link-on converges to the veto image: the shared least depth is
+    // the loud channel's exact zero, so gains return to (a few f32
+    // ulps of) 1.0 and the last second matches dry to that residue.
+    // Bit-exactness is not reachable here: approaching 1.0 from
+    // below, the smoother update rounds back to the same float a few
+    // ulps (2^-24 ~ 6e-8 each) under target, and the 1e-8 snap in the
+    // gain stage sits below that spacing, so the gain rests at its
+    // f32 fixed point instead of snapping. Residue bound: the fixed
+    // point is < 1e-5 of gain, i.e. < 1e-6 of output on this fixture
+    // (measured 1.5e-7), still four orders below a stuck gain.
+    let residue = linked_out[steady * 2..]
+        .iter()
+        .zip(&stereo[steady * 2..])
+        .map(|(out, dry)| (out - dry).abs())
+        .fold(0.0f32, f32::max);
     assert!(
-        drag_r_db > -9.0,
-        "toggled link did not drag the loud channel: {drag_r_db:.2} dB"
-    );
-    assert!(
-        (drag_l_db - drag_r_db).abs() < 1.5,
-        "toggled-link per-band gains differ: L {drag_l_db:.2} dB, R {drag_r_db:.2} dB"
+        residue <= 1e-6,
+        "toggled link did not restore dry output: residue {residue:e}"
     );
 
     // Link-off re-establishes separation toward the independent > 3 dB.
