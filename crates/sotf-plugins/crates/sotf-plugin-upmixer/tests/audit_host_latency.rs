@@ -100,6 +100,9 @@ fn all_structural_controls_are_rejected_by_every_live_admission_route() {
                 );
                 assert_eq!(host.pending_parameter_events(), 0);
                 assert_eq!(host.get_plugin(0).unwrap().get_parameter(id), before);
+                // Processing entries refuse unsettled graphs; settle on
+                // the control thread first (a no-op when already built).
+                host.settle_graph_mutations().unwrap();
                 assert_eq!(host.process(&[0.0; 34], &mut [0.0; 34]).unwrap(), 17);
                 assert_eq!(host.total_latency_samples(), 512);
                 assert_eq!(host.get_plugin(0).unwrap().latency_samples(), 512);
