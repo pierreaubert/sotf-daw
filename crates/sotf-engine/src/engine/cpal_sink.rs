@@ -103,6 +103,7 @@ impl CpalSink {
     /// Format and surface stream errors recorded by the cpal error
     /// callback. Runs on the sink owner thread, never on the driver thread.
     fn drain_stream_errors(&self) {
+        static EVENT_GATE: AtomicU64 = AtomicU64::new(0);
         let Some(state) = &self.state else {
             return;
         };
@@ -117,7 +118,6 @@ impl CpalSink {
             snapshot.total,
             snapshot.dropped
         );
-        static EVENT_GATE: AtomicU64 = AtomicU64::new(0);
         if crate::rate_limit::allow(&EVENT_GATE, 5_000_000_000)
             && let Some(event_tx) = &self.event_tx
         {

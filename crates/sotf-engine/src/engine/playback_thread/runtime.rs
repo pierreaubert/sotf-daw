@@ -1855,6 +1855,7 @@ impl PlaybackRuntime {
     /// Format and surface stream errors recorded by the cpal error
     /// callback. Runs on the runtime thread, never on the driver thread.
     fn drain_stream_errors(&mut self) {
+        static EVENT_GATE: AtomicU64 = AtomicU64::new(0);
         let Some(snapshot) = take_stream_error(&self.state) else {
             return;
         };
@@ -1866,7 +1867,6 @@ impl PlaybackRuntime {
             snapshot.total,
             snapshot.dropped
         );
-        static EVENT_GATE: AtomicU64 = AtomicU64::new(0);
         if crate::rate_limit::allow(&EVENT_GATE, 5_000_000_000) {
             send_playback_event(
                 &self.event_tx,
