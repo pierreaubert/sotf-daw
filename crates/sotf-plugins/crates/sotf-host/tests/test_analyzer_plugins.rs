@@ -105,9 +105,18 @@ fn explicit_wide_layouts_apply_semantic_bs1770_weights() {
     let rear_height = render_layout_role("9.1.6", TopBackLeft);
 
     assert!((front.integrated_lufs - height.integrated_lufs).abs() < 0.05);
-    assert!((front.integrated_lufs - wide.integrated_lufs).abs() < 0.05);
     assert!((front.integrated_lufs - rear_height.integrated_lufs).abs() < 0.05);
+    // Wide sits at ±60° azimuth, inside the 60°–120° band that carries the
+    // +1.5 dB coefficient under the intentional BS.1770-4/5 table of
+    // 6f17ce37, so Wide matches Side rather than Front. This assertion
+    // previously expected Wide at unity, which 6f17ce37 superseded.
     let expected_surround_offset = 10.0 * 1.41_f64.log10();
+    assert!(
+        (wide.integrated_lufs - front.integrated_lufs - expected_surround_offset).abs() < 0.05,
+        "front={} wide={} expected offset={expected_surround_offset}",
+        front.integrated_lufs,
+        wide.integrated_lufs
+    );
     assert!(
         (surround.integrated_lufs - front.integrated_lufs - expected_surround_offset).abs() < 0.05,
         "front={} surround={} expected offset={expected_surround_offset}",

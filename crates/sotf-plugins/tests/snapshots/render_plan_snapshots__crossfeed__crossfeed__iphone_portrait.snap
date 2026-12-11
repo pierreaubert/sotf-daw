@@ -1,6 +1,5 @@
 ---
 source: crates/sotf-plugins/tests/render_plan_snapshots.rs
-assertion_line: 58
 expression: plan
 ---
 {
@@ -92,7 +91,7 @@ expression: plan
           "unit": "dB",
           "range": [
             -60.0,
-            15.0
+            0.0
           ],
           "read_only": false,
           "enabled": true
@@ -122,7 +121,7 @@ expression: plan
           "unit": "dB",
           "range": [
             -60.0,
-            15.0
+            0.0
           ],
           "read_only": false,
           "enabled": true
@@ -134,7 +133,7 @@ expression: plan
           "unit": "dB",
           "range": [
             -60.0,
-            15.0
+            0.0
           ],
           "read_only": false,
           "enabled": true

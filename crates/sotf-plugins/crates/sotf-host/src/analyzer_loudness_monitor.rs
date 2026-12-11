@@ -787,16 +787,17 @@ impl LoudnessMonitor {
         if let Some(layout) = &channel_layout {
             layout.validate_for_width(channels as usize)?;
         }
-        // math-dsp's 5/6-channel meters embed a fixed assumed order. Use a
-        // seven-channel unity-weight meter for explicit 5.0/5.1 layouts, then
-        // supply role weights through sample scaling. Wider explicit layouts
-        // use one mono meter per non-LFE channel because the dependency's
-        // fixed map drops channels at index six and above.
-        let explicit_wide_layout = channel_layout.is_some() && channels > 6;
-        let loudness_channels = if explicit_wide_layout {
+        // The dependency meter embeds a fixed positional channel map: for
+        // seven channels its weights are [1, 1, 1, 0, 1.41, 1.41, 0] by
+        // physical index, so a permuted explicit layout would weight (and
+        // exclude) the wrong channels and remapping roles onto those slots
+        // collides whenever two roles claim one slot. Every explicit layout
+        // therefore uses one mono meter per non-LFE channel with the role's
+        // BS.1770 weight applied as a sample gain (see
+        // ExplicitLoudnessMeters), which is independent of physical order.
+        let explicit_layout = channel_layout.is_some();
+        let loudness_channels = if explicit_layout {
             1
-        } else if channel_layout.is_some() && matches!(channels, 5 | 6) {
-            7
         } else {
             channels as usize
         };
@@ -809,7 +810,7 @@ impl LoudnessMonitor {
             .map_err(|e| format!("{:?}", e))?;
         // Programme retention is owned by the prepared host histories below.
         // Backend I mode retains the whole programme and can grow in callbacks.
-        let integrated_ebur128 = (!explicit_wide_layout)
+        let integrated_ebur128 = (!explicit_layout)
             .then(|| {
                 EbuR128::new(loudness_channels as u32, sr, Mode::M | Mode::S)
                     .map_err(|error| format!("{error:?}"))
@@ -817,12 +818,12 @@ impl LoudnessMonitor {
             .transpose()?;
         let explicit_loudness = channel_layout
             .as_ref()
-            .filter(|_| explicit_wide_layout)
+            .filter(|_| explicit_layout)
             .map(|layout| ExplicitLoudnessMeters::new(layout, sr))
             .transpose()?;
         let integrated_explicit_loudness = channel_layout
             .as_ref()
-            .filter(|_| explicit_wide_layout)
+            .filter(|_| explicit_layout)
             .map(|layout| ExplicitLoudnessMeters::new(layout, sr))
             .transpose()?;
         let peak_meter = channel_layout
@@ -844,7 +845,7 @@ impl LoudnessMonitor {
                     .collect()
             })
             .unwrap_or_default();
-        let loudness_channel_indices = if explicit_wide_layout {
+        let loudness_channel_indices = if explicit_layout {
             Vec::new()
         } else {
             channel_layout
@@ -1151,11 +1152,7 @@ impl LoudnessMonitor {
             {
                 for (channel, sample) in input_frame.iter().enumerate().take(input_channels) {
                     let output_channel = self.loudness_channel_indices[channel];
-                    output_frame[output_channel] = if self.loudness_channels == 7 {
-                        *sample
-                    } else {
-                        *sample * self.loudness_gains[channel]
-                    };
+                    output_frame[output_channel] = *sample * self.loudness_gains[channel];
                 }
             }
             &*scratch

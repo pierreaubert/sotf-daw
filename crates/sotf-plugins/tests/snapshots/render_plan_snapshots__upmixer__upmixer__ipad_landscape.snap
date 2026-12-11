@@ -1,6 +1,5 @@
 ---
 source: crates/sotf-plugins/tests/render_plan_snapshots.rs
-assertion_line: 134
 expression: plan
 ---
 {
@@ -35,7 +34,7 @@ expression: plan
       "unit": "",
       "range": [
         0.0,
-        9.0
+        11.0
       ],
       "read_only": false,
       "enabled": true
@@ -47,7 +46,7 @@ expression: plan
       "unit": "",
       "range": [
         0.0,
-        4.0
+        5.0
       ],
       "read_only": false,
       "enabled": true

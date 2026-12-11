@@ -227,18 +227,23 @@ fn weighted_mono_reference(
         };
         // Keep this reference independent from the production layout-weight
         // method so a shared weighting defect cannot make the comparison pass.
+        // Weights follow the intentional BS.1770-4/5 table of 6f17ce37:
+        // horizontal roles with 60° <= |azimuth| <= 120° (Wide at ±60°, Side
+        // at ±90°–±110°) carry 1.41; Back at |azimuth| > 120° and the height
+        // roles carry unity. This reference previously grouped Back with
+        // Side at 1.41 and Wide at unity, which 6f17ce37 superseded.
         let weight = match role {
             ChannelRole::Lfe => 0.0,
-            ChannelRole::SideLeft
-            | ChannelRole::SideRight
-            | ChannelRole::BackLeft
-            | ChannelRole::BackRight => 1.41,
+            ChannelRole::WideLeft
+            | ChannelRole::WideRight
+            | ChannelRole::SideLeft
+            | ChannelRole::SideRight => 1.41,
             ChannelRole::Mono
             | ChannelRole::FrontLeft
             | ChannelRole::FrontRight
             | ChannelRole::FrontCenter
-            | ChannelRole::WideLeft
-            | ChannelRole::WideRight
+            | ChannelRole::BackLeft
+            | ChannelRole::BackRight
             | ChannelRole::TopFrontLeft
             | ChannelRole::TopFrontRight
             | ChannelRole::TopMiddleLeft

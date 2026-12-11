@@ -18,10 +18,17 @@ fn workspace_source(relative: &str) -> String {
 fn eq_ui_uses_shared_plugins_gpui_curve_cache() {
     let render = crate_source("src/ui/render.rs");
 
+    // 4570b3f5 replaced the string-signature API (eq_curve_signature +
+    // get_or_build on the shared u8 cache) with the typed signature API:
+    // render.rs now holds a static EqCurveRenderCache<EqBandView> from
+    // plugins-gpui and keys it with for_bands(filters, ...), so the band
+    // slice itself is the cache signature. The cache type and the static
+    // frequency grid remain the shared plugins-gpui ones.
     assert!(render.contains("eq_frequency_points"));
-    assert!(render.contains("eq_curve_cache"));
-    assert!(render.contains("get_or_build"));
-    assert!(render.contains("eq_curve_signature(filters, freq_points.len())"));
+    assert!(render.contains("EqCurveRenderCache<EqBandView>"));
+    assert!(render.contains("cached_eq_curves"));
+    assert!(render.contains(".for_bands("));
+    assert!(render.contains("eq_frequency_points()"));
     assert!(
         !render.contains("let freq_points: Vec<f64>"),
         "EQ UI must not rebuild the frequency grid during render"
