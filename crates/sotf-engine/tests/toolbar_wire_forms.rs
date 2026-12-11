@@ -18,6 +18,7 @@ use sotf_audio::{PluginSettings, PluginType};
 use sotf_plugins::factory::{create_plugin, supported_plugin_types};
 use sotf_plugins::param_specs::ParamType;
 use sotf_plugins::parameters::{ParameterId, ParameterValue};
+use sotf_plugins::speaker_config::{get_speaker_config, ChannelLayout, LEGACY_SPEAKER_CONFIG_IDS};
 
 const SAMPLE_RATE: u32 = 48_000;
 
@@ -232,6 +233,69 @@ fn toolbar_choice_forms_survive_factory_create_for_all_plugins() {
                 continue;
             }
 
+            // Upmixer `speaker_config` integers in factory JSON are the
+            // frozen v1 preset indices (LEGACY_SPEAKER_CONFIG_IDS), not
+            // ParamSpec choice indices: the orders diverged when new
+            // layouts were appended to the spec list, and every decoder
+            // resolves numeric presets through the one v1 table. Audit
+            // each namespace on its own path: spec choices through the
+            // settings accessor (which emits the label string), spec
+            // labels directly, and v1 integers as the preset form.
+            if plugin_type == "upmixer" && spec.engine_key == "speaker_config" {
+                for (index, label) in labels.iter().enumerate() {
+                    let mut selected = settings.clone();
+                    selected.set_param_value(
+                        spec_index,
+                        f64::from(u32::try_from(index).expect("speaker choice index fits u32")),
+                    );
+                    let config = selected.to_plugin_config(f64::from(SAMPLE_RATE));
+                    if config.parameters["speaker_config"] != serde_json::json!(label) {
+                        failures.push(format!(
+                            "upmixer.speaker_config choice {index} ({label:?}) serialized as {}, expected {label:?}",
+                            config.parameters["speaker_config"]
+                        ));
+                        continue;
+                    }
+                    if let Err(error) =
+                        create_plugin(plugin_type, &config.parameters, channels, SAMPLE_RATE)
+                    {
+                        failures.push(format!(
+                            "upmixer.speaker_config choice {index} ({label:?}) rejected: {error}"
+                        ));
+                    }
+                    let mut label_form = defaults.clone();
+                    label_form[spec.engine_key] = serde_json::json!(label);
+                    if let Err(error) =
+                        create_plugin(plugin_type, &label_form, channels, SAMPLE_RATE)
+                    {
+                        failures.push(format!(
+                            "upmixer.speaker_config label {label:?} rejected: {error}"
+                        ));
+                    }
+                }
+                for (index, label) in LEGACY_SPEAKER_CONFIG_IDS.iter().enumerate() {
+                    let mut legacy_form = defaults.clone();
+                    legacy_form[spec.engine_key] = serde_json::json!(index);
+                    if let Err(error) =
+                        create_plugin(plugin_type, &legacy_form, channels, SAMPLE_RATE)
+                    {
+                        failures.push(format!(
+                            "upmixer.speaker_config legacy index {index} ({label:?}) rejected: {error}"
+                        ));
+                    }
+                }
+                let mut out_of_range = defaults.clone();
+                out_of_range[spec.engine_key] =
+                    serde_json::json!(LEGACY_SPEAKER_CONFIG_IDS.len());
+                if create_plugin(plugin_type, &out_of_range, channels, SAMPLE_RATE).is_ok() {
+                    failures.push(
+                        "upmixer.speaker_config out-of-range legacy index must be refused"
+                            .into(),
+                    );
+                }
+                continue;
+            }
+
             // The toolbar sends whatever JSON type the daemon defaults carry
             // for this field, so report it: a failure only breaks the UI
             // when the rejected form matches the default's type.
@@ -359,12 +423,30 @@ fn toolbar_choice_forms_survive_factory_create_for_all_plugins() {
                 let calibrated = plugin_type == "loudness_compensation"
                     && spec.engine_key == "mode"
                     && index == 2;
+                // Surround bass modes legitimately require a surround
+                // input layout; probe them in their valid configuration
+                // so the audit tests the wire form, not the validation.
+                let bass_layout = (plugin_type == "upmixer" && spec.engine_key == "bass_mode")
+                    .then(|| {
+                        serde_json::to_value(
+                            ChannelLayout::from_speaker_config(
+                                get_speaker_config("5.0").expect("5.0 layout exists"),
+                            )
+                            .expect("5.0 layout is valid"),
+                        )
+                        .expect("layout serializes")
+                    });
+                // A 5.0 layout requires the host to supply 5 channels.
+                let form_channels = if bass_layout.is_some() { 5 } else { channels };
                 let mut int_form = defaults.clone();
                 int_form[spec.engine_key] = serde_json::json!(index);
                 if calibrated {
                     int_form["auto_calibrated"] = serde_json::json!(true);
                 }
-                if let Err(error) = create_plugin(plugin_type, &int_form, channels, SAMPLE_RATE) {
+                if let Some(layout) = &bass_layout {
+                    int_form["input_layout"] = layout.clone();
+                }
+                if let Err(error) = create_plugin(plugin_type, &int_form, form_channels, SAMPLE_RATE) {
                     failures.push(format!(
                         "{plugin_type}.{} [{default_form}]: index {index} rejected: {error}",
                         spec.engine_key
@@ -375,7 +457,10 @@ fn toolbar_choice_forms_survive_factory_create_for_all_plugins() {
                 if calibrated {
                     label_form["auto_calibrated"] = serde_json::json!(true);
                 }
-                if let Err(error) = create_plugin(plugin_type, &label_form, channels, SAMPLE_RATE) {
+                if let Some(layout) = &bass_layout {
+                    label_form["input_layout"] = layout.clone();
+                }
+                if let Err(error) = create_plugin(plugin_type, &label_form, form_channels, SAMPLE_RATE) {
                     failures.push(format!(
                         "{plugin_type}.{} [{default_form}]: label {label:?} rejected: {error}",
                         spec.engine_key
