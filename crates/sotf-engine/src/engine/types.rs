@@ -31,7 +31,7 @@ pub type PluginDataVec = Vec<Option<Arc<dyn Any + Send + Sync>>>;
 
 /// Shared cache for plugin analyzer data.
 /// The processing thread writes after each frame; the UI reads without
-/// blocking the audio pipeline via lock-free ArcSwap.
+/// blocking the audio pipeline via lock-free `ArcSwap`.
 pub type PluginDataCache = Arc<arc_swap::ArcSwap<PluginDataVec>>;
 
 /// A complete plugin-host replacement prepared away from the processing thread.
@@ -441,7 +441,7 @@ pub enum DecoderMessage {
     /// Flush the queue (used during seek)
     ///
     /// Ordering invariant (load-bearing for playback-epoch attribution):
-    /// every decoder command that resets stream position (Play, PlayAt,
+    /// every decoder command that resets stream position (Play, `PlayAt`,
     /// Seek, Stop) sends this BEFORE its acknowledgement, so downstream
     /// stages observe the boundary before the manager acts on the ack.
     /// The Play/PlayAt sites are the epoch-fence dependency: the manager
@@ -531,7 +531,7 @@ pub enum DecoderCommand {
     Seek(f64),
     /// Queue the next source for gapless playback.
     /// When the current source ends, the decoder seamlessly transitions to this source
-    /// without sending EndOfStream or Flush, avoiding any gap in audio output.
+    /// without sending `EndOfStream` or Flush, avoiding any gap in audio output.
     QueueNext(AudioSource),
     /// Cancel a previously queued next source.
     CancelNext,
@@ -545,8 +545,8 @@ pub enum DecoderCommand {
 ///
 /// True exactly for the commands whose every arm (top-of-loop plus
 /// both interrupt mirrors) sends one [`DecoderMessage::Flush`] before
-/// attempting its work: Play, PlayAt, Seek, Stop. All other commands
-/// (Pause, Resume, QueueNext, CancelNext, StartSilentSource,
+/// attempting its work: Play, `PlayAt`, Seek, Stop. All other commands
+/// (Pause, Resume, `QueueNext`, `CancelNext`, `StartSilentSource`,
 /// Shutdown) emit none. The manager funnels every send of a true
 /// command through the counted-send helper so `flushes_sent` stays
 /// exact; any new Flush-emitting command must extend this predicate
@@ -700,6 +700,7 @@ pub struct PlaybackStopRequest {
 
 impl PlaybackStopRequest {
     /// Pair a Stop request with its acknowledgment receiver.
+    #[must_use]
     pub fn new() -> (Self, Receiver<PlaybackStopAck>) {
         let (reply_tx, reply_rx) = std::sync::mpsc::sync_channel(1);
         (Self { reply_tx }, reply_rx)
@@ -967,9 +968,9 @@ pub enum ThreadEvent {
     },
     /// Playback buffer underrun count update
     PlaybackUnderrun(u64),
-    /// Processing error (fatal — sets PlaybackState::Stopped)
+    /// Processing error (fatal — sets `PlaybackState::Stopped`)
     ProcessingError(String),
-    /// Non-fatal processing warning (sets last_error but does NOT change playback state)
+    /// Non-fatal processing warning (sets `last_error` but does NOT change playback state)
     ProcessingWarning(String),
     /// Thread panicked
     ThreadPanic(String),
@@ -1151,7 +1152,7 @@ mod event_channel_tests {
         let (tx, rx) = event_channel(4);
         // Saturate the bounded telemetry channel beyond capacity.
         for i in 0..32 {
-            let _ = tx.try_send(ThreadEvent::PositionUpdate(i as f64));
+            let _ = tx.try_send(ThreadEvent::PositionUpdate(f64::from(i)));
         }
         // Lifecycle events must still be delivered reliably and prioritized.
         tx.try_send(ThreadEvent::SeekComplete).unwrap();

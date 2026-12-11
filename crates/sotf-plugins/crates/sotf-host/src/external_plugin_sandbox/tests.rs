@@ -50,10 +50,9 @@ fn untrusted_requires_platform_enforcement() {
             target_os = "windows"
         ))
     );
-    assert!(
+    assert_eq!(
         ExternalPluginSandboxPolicy::for_trust(ExternalPluginTrust::Unknown)
-            .require_platform_sandbox
-            == cfg!(any(
+            .require_platform_sandbox, cfg!(any(
                 target_os = "linux",
                 target_os = "macos",
                 target_os = "windows"

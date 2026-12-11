@@ -52,7 +52,7 @@ impl AudioEngine {
         let _guard = self
             .command_lock
             .lock()
-            .map_err(|e| format!("Failed to lock command channel: {}", e))?;
+            .map_err(|e| format!("Failed to lock command channel: {e}"))?;
         let request_id = self.manager.send_command(command)?;
         self.expect_ok_response(request_id)
     }
@@ -61,7 +61,7 @@ impl AudioEngine {
         let _guard = self
             .command_lock
             .lock()
-            .map_err(|e| format!("Failed to lock command channel: {}", e))?;
+            .map_err(|e| format!("Failed to lock command channel: {e}"))?;
         let request_id = self.manager.send_command(command)?;
         self.manager.recv_response_for(request_id, RESPONSE_TIMEOUT)
     }
@@ -328,7 +328,7 @@ impl AudioEngine {
         let _guard = self
             .command_lock
             .lock()
-            .map_err(|e| format!("Failed to lock command channel: {}", e))?;
+            .map_err(|e| format!("Failed to lock command channel: {e}"))?;
         if self.shutdown_state.load(Ordering::Acquire) == SHUTDOWN_COMPLETE {
             return Ok(());
         }
@@ -367,8 +367,7 @@ impl AudioEngine {
             Ok(ManagerResponse::Error(error)) => Err(error),
             Ok(_) => Err("Unexpected shutdown response from engine manager".to_string()),
             Err(error) => Err(format!(
-                "Engine shutdown response timed out after {:?}: {}",
-                SHUTDOWN_RESPONSE_TIMEOUT, error
+                "Engine shutdown response timed out after {SHUTDOWN_RESPONSE_TIMEOUT:?}: {error}"
             )),
         }
     }

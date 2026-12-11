@@ -544,7 +544,7 @@ fn drain_call_bound_tracks_full_capacity_partial_empty_and_reset() {
     let uninitialized =
         MultibandExpanderPlugin::from_params(2, MultibandExpanderPluginParams::default());
     assert!(sotf_host::ParametricInPlacePlugin::drain_call_bound(&uninitialized).is_none());
-    for rate in [44100, 192000] {
+    for rate in [44100, 192_000] {
         for (bands, mix) in [(1, 1.), (3, 0.), (3, 1.)] {
             for lookahead in [0., 0.001, 5., 20.] {
                 for partial in [0, 1, 255] {

@@ -8,6 +8,7 @@ pub enum PluginSandboxAuthorizationGrant {
 }
 
 impl PluginSandboxAuthorizationGrant {
+    #[must_use]
     pub fn satisfies(&self, requested: &Self) -> bool {
         matches!(self, Self::Any) || self == requested
     }

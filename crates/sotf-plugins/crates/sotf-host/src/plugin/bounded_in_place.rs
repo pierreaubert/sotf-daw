@@ -180,7 +180,7 @@ pub(crate) fn legacy_f64_out_of_place(
             // Widen backwards so that writing each f64 cannot overwrite an
             // f32 sample that has yet to be read.
             for i in (0..input.len()).rev() {
-                let pair: [f32; 2] = bytemuck::cast(samples[i] as f64);
+                let pair: [f32; 2] = bytemuck::cast(f64::from(samples[i]));
                 samples[2 * i..2 * i + 2].copy_from_slice(&pair);
             }
             Ok(frames)

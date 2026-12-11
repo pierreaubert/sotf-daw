@@ -55,7 +55,7 @@ impl Plugin for WorkPlugin {
         1
     }
     fn output_sample_rate(&self, input_rate: f64) -> f64 {
-        self.rate.map(f64::from).unwrap_or(input_rate)
+        self.rate.map_or(input_rate, f64::from)
     }
     fn parameters(&self) -> Vec<Parameter> {
         vec![Parameter::new_bool("restart", "Restart", false)]

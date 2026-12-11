@@ -147,7 +147,7 @@ fn write_source_wav(path: &std::path::Path, frames: usize) {
     let mut writer = hound::WavWriter::create(path, spec).expect("wav writer must open");
     for frame in 0..frames {
         let time = frame as f32 / RATE as f32;
-        let dither = ((frame * 7919 % 104729) as f32 / 104729.0 - 0.5) * 0.02;
+        let dither = ((frame * 7919 % 104_729) as f32 / 104_729.0 - 0.5) * 0.02;
         let left = (time * 440.0 * std::f32::consts::TAU).sin() * 0.35
             + (time * 1000.0 * std::f32::consts::TAU).sin() * 0.15
             + dither;

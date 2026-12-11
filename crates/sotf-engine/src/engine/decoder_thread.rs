@@ -129,7 +129,7 @@ impl DecoderThread {
                 match &result {
                     Ok(Ok(())) => {}
                     Ok(Err(e)) => {
-                        log::error!("[Decoder Thread] Error: {}", e);
+                        log::error!("[Decoder Thread] Error: {e}");
                         let _ = error_tx.try_send(ThreadEvent::DecoderError(format!(
                             "Decoder thread exited with an error: {e}"
                         )));
@@ -141,7 +141,7 @@ impl DecoderThread {
                 }
                 record_worker_exit(&worker_exit_status, &result);
             })
-            .map_err(|e| format!("Failed to spawn decoder thread: {}", e))?;
+            .map_err(|e| format!("Failed to spawn decoder thread: {e}"))?;
 
         Ok(Self {
             command_tx,
@@ -164,7 +164,7 @@ impl DecoderThread {
     /// Thin transport: staleness selection and application live in
     /// the manager helpers (pure over the drained vec — see
     /// `select_current_decoder_errors`), so this stays untestable
-    /// wiring by design (no ManagerContext double exists).
+    /// wiring by design (no `ManagerContext` double exists).
     pub(in crate::engine) fn drain_async_errors(&self) -> Vec<DecoderAsyncError> {
         self.async_error_rx.try_iter().collect()
     }
@@ -323,8 +323,7 @@ impl DecoderThread {
             && super::join_timeout(handle, timeout).is_err()
         {
             log::warn!(
-                "[Decoder Thread] Shutdown join timed out after {:?}; thread left detached",
-                timeout
+                "[Decoder Thread] Shutdown join timed out after {timeout:?}; thread left detached"
             );
         }
     }

@@ -51,7 +51,7 @@ pub trait InstrumentPlugin: Send {
 /// A MIDI track on the timeline.
 ///
 /// Contains MIDI regions, an instrument plugin (synthesizer) that generates audio,
-/// and an optional effect chain (DawHost) for post-processing.
+/// and an optional effect chain (`DawHost`) for post-processing.
 pub struct MidiTrack {
     /// Track name
     pub name: String,
@@ -237,6 +237,7 @@ struct Voice {
 }
 
 impl TestSynth {
+    #[must_use]
     pub fn new(channels: usize, sample_rate: u32) -> Self {
         Self {
             sample_rate: sample_rate as f32,
@@ -247,7 +248,7 @@ impl TestSynth {
     }
 
     fn note_to_freq(note: u8) -> f32 {
-        440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0)
+        440.0 * 2.0f32.powf((f32::from(note) - 69.0) / 12.0)
     }
 }
 
@@ -300,14 +301,14 @@ impl InstrumentPlugin for TestSynth {
                         let existing = self.voices.iter_mut().find(|v| v.note == *note);
                         if let Some(v) = existing {
                             v.active = true;
-                            v.velocity = *velocity as f32 / 127.0;
+                            v.velocity = f32::from(*velocity) / 127.0;
                         } else {
                             self.voices.push(Voice {
                                 note: *note,
                                 frequency: Self::note_to_freq(*note),
                                 phase: 0.0,
                                 active: true,
-                                velocity: *velocity as f32 / 127.0,
+                                velocity: f32::from(*velocity) / 127.0,
                             });
                         }
                     }

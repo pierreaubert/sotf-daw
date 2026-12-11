@@ -607,7 +607,7 @@ impl Plugin for CostClassPlugin {
     }
 
     fn output_sample_rate(&self, input_rate: f64) -> f64 {
-        self.output_sample_rate.map(f64::from).unwrap_or(input_rate)
+        self.output_sample_rate.map_or(input_rate, f64::from)
     }
 }
 
@@ -1153,8 +1153,7 @@ fn test_parallel_variable_frame_consistent_cf() {
 
     assert_eq!(
         recorded_cf, 100,
-        "Downstream received cf={}, expected 100 (min of parallel outputs)",
-        recorded_cf,
+        "Downstream received cf={recorded_cf}, expected 100 (min of parallel outputs)",
     );
 }
 

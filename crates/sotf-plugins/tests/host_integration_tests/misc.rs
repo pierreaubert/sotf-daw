@@ -3,7 +3,7 @@ use sotf_plugins::{DawHost, GainPlugin, GraphEdge, ParametricPluginAdapter};
 fn process_until_settled(host: &mut DawHost, input: &[f32], output: &mut [f32]) {
     host.settle_graph_mutations().unwrap();
     let nf = input.len() / host.input_channels();
-    for _ in 0..=(100000 / nf) {
+    for _ in 0..=(100_000 / nf) {
         host.process(input, output).unwrap();
     }
 }

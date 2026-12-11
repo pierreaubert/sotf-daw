@@ -106,7 +106,7 @@ mod tests {
     fn test_buffer_comparison_bit_accurate() {
         let buf1 = vec![0.1, 0.2, 0.3];
         let buf2 = vec![0.1, 0.2, 0.3];
-        let buf3 = vec![0.1, 0.2, 0.3000001];
+        let buf3 = vec![0.1, 0.2, 0.300_000_1];
 
         assert!(BufferComparison::compare_bit_accurate(&buf1, &buf2));
         assert!(!BufferComparison::compare_bit_accurate(&buf1, &buf3));

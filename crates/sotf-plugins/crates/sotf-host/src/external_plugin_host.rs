@@ -81,6 +81,7 @@ impl ExternalPluginHostProxy {
         Ok(Self::from_shared(shared, deadline))
     }
 
+    #[must_use]
     pub fn from_shared(shared: SecurePluginSharedMemory, _deadline: Duration) -> Self {
         let layout = shared.layout();
         #[cfg(unix)]
@@ -158,26 +159,32 @@ impl ExternalPluginHostProxy {
         self.parameter_ids = ids;
     }
 
+    #[must_use]
     pub fn shared_path(&self) -> &Path {
         self.shared.path()
     }
 
+    #[must_use]
     pub fn timeout_count(&self) -> u64 {
         self.timeout_count
     }
 
+    #[must_use]
     pub fn worker_failure_count(&self) -> u64 {
         self.worker_failure_count
     }
 
+    #[must_use]
     pub fn wrong_sequence_count(&self) -> u64 {
         self.wrong_sequence_count
     }
 
+    #[must_use]
     pub fn worker_sandbox_status(&self) -> PluginSandboxRuntimeStatus {
         self.shared.worker_sandbox_status()
     }
 
+    #[must_use]
     pub fn worker_latency_samples(&self) -> Option<usize> {
         self.shared.worker_latency_samples()
     }
@@ -185,6 +192,7 @@ impl ExternalPluginHostProxy {
     /// Return tail metadata only when it belongs to the latest completed
     /// worker request. A pending or degraded block makes the cached value
     /// untrustworthy until the worker publishes its completion.
+    #[must_use]
     pub fn worker_tail_length(&self) -> PluginIpcTailLength {
         if self.emitted_degraded_output {
             return PluginIpcTailLength::Unknown;
@@ -199,12 +207,14 @@ impl ExternalPluginHostProxy {
     }
 
     /// Fixed transport latency reserved by the isolated graph contract.
+    #[must_use]
     pub fn pipeline_latency_samples(&self) -> usize {
         self.shared.layout().max_frames as usize
     }
 
     /// Whether any callback has already emitted timeout/failure fallback.
     /// EOS must not report that fallback as successfully drained plugin audio.
+    #[must_use]
     pub fn emitted_degraded_output(&self) -> bool {
         self.emitted_degraded_output
     }
@@ -278,7 +288,7 @@ impl ExternalPluginHostProxy {
         Ok(status)
     }
 
-    /// Clear transport history after the worker confirms Plugin::reset_checked.
+    /// Clear transport history after the worker confirms `Plugin::reset_checked`.
     /// Native DSP and host-owned timeline state therefore restart together.
     pub fn reset_timeline_after_drain(&mut self) -> Result<(), String> {
         if self.pending.is_some() {

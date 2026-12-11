@@ -141,7 +141,7 @@ fn test_formant_preservation_floors_gains_at_peaks() {
             .sum::<f32>()
             / NUM_HARMONICS as f32
             * signal_amp;
-        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         let noise = (seed as f32 / u32::MAX as f32 * 2.0 - 1.0) * noise_amp;
         *s = signal + noise;
     }

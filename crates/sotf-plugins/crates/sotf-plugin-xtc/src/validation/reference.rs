@@ -6,6 +6,7 @@ use std::f32::consts::PI;
 /// ITD = (r/c) * (θ + sin(θ)) for spherical head model.
 /// Returns ITD in milliseconds.
 #[inline]
+#[must_use]
 pub fn reference_itd_ms(speaker_angle_deg: f32, head_radius_m: f32) -> f32 {
     let theta = speaker_angle_deg * PI / 180.0;
     let itd_seconds = (head_radius_m / SPEED_OF_SOUND) * (theta + theta.sin());
@@ -14,6 +15,7 @@ pub fn reference_itd_ms(speaker_angle_deg: f32, head_radius_m: f32) -> f32 {
 
 /// Reference ILD in dB from head shadowing model.
 #[inline]
+#[must_use]
 pub fn reference_ild_db(freq_hz: f32, source_angle_deg: f32, head_radius_m: f32) -> f32 {
     let shadow_angle = (90.0 + source_angle_deg).min(180.0);
     let theta = shadow_angle * PI / 180.0;

@@ -101,6 +101,7 @@ pub struct Timeline {
 }
 
 impl Timeline {
+    #[must_use]
     pub fn new(output_channels: usize, sample_rate: u32, frame_size: usize) -> Self {
         let buf_size = frame_size * output_channels;
         Self {
@@ -133,7 +134,7 @@ impl Timeline {
         idx
     }
 
-    /// Build all track chains and the master chain. Must be called before process().
+    /// Build all track chains and the master chain. Must be called before `process()`.
     pub fn build(&mut self) -> Result<(), String> {
         for track in &mut self.tracks {
             track.build()?;
@@ -336,7 +337,7 @@ impl Timeline {
 
     /// Get the total duration in seconds.
     pub fn duration_seconds(&self) -> f64 {
-        self.duration_samples() as f64 / self.transport.sample_rate as f64
+        self.duration_samples() as f64 / f64::from(self.transport.sample_rate)
     }
 }
 
@@ -372,7 +373,7 @@ fn mix_with_channel_adapt(
         for f in 0..num_frames {
             let src_idx = f * 2;
             if src_idx + 1 < src.len() && f < dst.len() {
-                dst[f] += (src[src_idx] + src[src_idx + 1]) * 0.5;
+                dst[f] += f32::midpoint(src[src_idx], src[src_idx + 1]);
             }
         }
     } else {

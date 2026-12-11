@@ -69,7 +69,7 @@ fn scalar_block_and_discarded_steps_share_absolute_control_timeline() {
         (0, 6.0),
         (137, -9.0),
         (8193, 4.5),
-        (20000, -0.000004),
+        (20000, -0.000_004),
         (33000, 0.0),
     ];
     for rate in [48_000, 192_000] {
@@ -181,7 +181,7 @@ fn rounded_fixed_points_and_near_target_steps_match_scalar() {
         meter.gain_db = 5.0;
         meter.target_gain_db = 5.0;
         meter.set_gain_target(6.0);
-        meter.current_gain_linear = (6.0 * (std::f64::consts::LN_10 / 20.0)).exp() - 0.000001;
+        meter.current_gain_linear = (6.0 * (std::f64::consts::LN_10 / 20.0)).exp() - 0.000_001;
     }
     let mut actual = [1.0; 137];
     block.apply_compensation(&mut actual, 137);
@@ -223,10 +223,10 @@ fn disabled_setter_reset_and_rate_changes_preserve_scalar_semantics() {
 fn unity_shortcut_requires_exact_gain_and_db_states() {
     let mut meter = gain(1, 48_000, 100.0);
     assert!(meter.is_unity_gain_stable());
-    meter.current_gain_linear = 1.0 + 0.000001;
+    meter.current_gain_linear = 1.0 + 0.000_001;
     assert!(!meter.is_unity_gain_stable());
     meter.current_gain_linear = 1.0;
-    meter.set_gain_target(0.000001);
+    meter.set_gain_target(0.000_001);
     assert!(!meter.is_unity_gain_stable());
     meter.set_enabled(false);
     assert!(meter.is_unity_gain_stable());

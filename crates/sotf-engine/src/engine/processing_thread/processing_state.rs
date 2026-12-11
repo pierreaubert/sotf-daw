@@ -69,14 +69,14 @@ pub(super) struct ProcessingState {
     pub(super) first_frame_time: Option<std::time::Instant>,
     /// Sample rate (for effective rate calculation)
     pub(super) sample_rate: u32,
-    /// Spare Arc from previous plugin_data_cache swap, reused via Arc::get_mut
+    /// Spare Arc from previous `plugin_data_cache` swap, reused via `Arc::get_mut`
     /// to avoid per-frame Vec allocation when no UI reader holds a reference.
     pub(super) spare_cache_arc: Option<std::sync::Arc<super::super::PluginDataVec>>,
     /// RT diagnostics: how many frames hit the cache fallback (allocation) path
     pub(super) cache_fallback_count: u64,
     /// RT diagnostics: how many frames reused the spare Arc (zero-alloc fast path)
     pub(super) cache_reuse_count: u64,
-    /// RT diagnostics: max process_frame duration in the current reporting window
+    /// RT diagnostics: max `process_frame` duration in the current reporting window
     pub(super) max_frame_duration: std::time::Duration,
     /// RT diagnostics: how many frames took longer than the frame period
     pub(super) frames_over_budget: u64,
@@ -625,8 +625,7 @@ pub(super) fn handle_processing_command(
         ProcessingCommand::CommitHostUpdate(update) => {
             let output_channels = update.output_channels;
             log::trace!(
-                "[Processing Thread] CommitHostUpdate: committing prepared host, output_channels={}",
-                output_channels
+                "[Processing Thread] CommitHostUpdate: committing prepared host, output_channels={output_channels}"
             );
 
             let (
@@ -686,10 +685,7 @@ pub(super) fn handle_processing_command(
             value,
         } => {
             log::trace!(
-                "[Processing Thread] Set parameter: plugin {} param {} = {}",
-                plugin_index,
-                param_id,
-                value
+                "[Processing Thread] Set parameter: plugin {plugin_index} param {param_id} = {value}"
             );
 
             // Parse string value to ParameterValue
@@ -717,8 +713,7 @@ pub(super) fn handle_processing_command(
             {
                 Ok(_) => {
                     log::debug!(
-                        "[Processing Thread] Parameter set successfully on plugin {}",
-                        plugin_index
+                        "[Processing Thread] Parameter set successfully on plugin {plugin_index}"
                     );
                     let output_channels = state.host.output_channels();
                     if output_channels != state.channels && state.prev_host.is_some() {
@@ -760,14 +755,11 @@ pub(super) fn handle_processing_command(
                 }
                 Err(e) => {
                     log::warn!(
-                        "[Processing Thread] Failed to set parameter on plugin {}: {}",
-                        plugin_index,
-                        e
+                        "[Processing Thread] Failed to set parameter on plugin {plugin_index}: {e}"
                     );
                     response_tx
                         .send(ProcessingResponse::Error(format!(
-                            "Failed to set parameter: {}",
-                            e
+                            "Failed to set parameter: {e}"
                         )))
                         .ok();
                 }
@@ -786,7 +778,7 @@ pub(super) fn handle_processing_command(
                 state.crossfade_through_silence = false;
             }
             state.bypassed = bypass;
-            log::debug!("[Processing Thread] Bypass: {}", bypass);
+            log::debug!("[Processing Thread] Bypass: {bypass}");
             response_tx.send(ProcessingResponse::Ok).ok();
         }
         ProcessingCommand::GetPluginData(index) => {
@@ -953,9 +945,7 @@ pub(super) fn run_processing_thread(
     state.gc_tx = Some(gc_tx);
 
     log::info!(
-        "[Processing Thread] Started - {}Hz, {} channels",
-        sample_rate,
-        channels
+        "[Processing Thread] Started - {sample_rate}Hz, {channels} channels"
     );
 
     let mut terminal_rate_error = None;
@@ -1036,7 +1026,7 @@ pub(super) fn run_processing_thread(
                         }
                         // Budget = frame_period. If processing exceeds it, the pipeline falls behind.
                         let frame_budget = std::time::Duration::from_secs_f64(
-                            frame.num_frames as f64 / state.sample_rate as f64,
+                            frame.num_frames as f64 / f64::from(state.sample_rate),
                         );
                         if frame_elapsed > frame_budget {
                             state.frames_over_budget += 1;
@@ -1151,7 +1141,7 @@ pub(super) fn run_processing_thread(
                                     // Sent successfully
                                 }
                                 Err(e) => {
-                                    log::debug!("[Processing Thread] Send error: {}", e);
+                                    log::debug!("[Processing Thread] Send error: {e}");
                                     if let Some(ProcessingMessage::Frame(frame)) =
                                         pending_msg.take()
                                     {
@@ -1408,7 +1398,7 @@ pub(super) fn run_processing_thread(
         } else {
             0
         };
-        let audio_duration_secs = total_frames as f64 / state.sample_rate as f64;
+        let audio_duration_secs = total_frames as f64 / f64::from(state.sample_rate);
         let effective_rate = if elapsed_secs > 0.0 {
             (total_frames as f64 / elapsed_secs) as u64
         } else {

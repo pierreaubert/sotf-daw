@@ -120,7 +120,7 @@ fn signed_displacement_and_room_mismatch_are_not_hidden() {
         let inverse = production_inverse(design, 0.01, 4.0);
         for coefficient in inverse.into_iter().flatten() {
             maximum_gain = maximum_gain.max(coefficient.norm());
-            assert!(coefficient.norm() <= 4.000001);
+            assert!(coefficient.norm() <= 4.000_001);
         }
         for x in [-0.1, -0.02, 0.0, 0.02, 0.1] {
             for yaw in [-0.3, 0.0, 0.3] {
@@ -197,7 +197,7 @@ fn inverse_gain_limiting_preserves_each_input_steering_ray() {
                                     a[0].norm().max(a[1].norm()) > f64::from(ceiling) * 0.5,
                                 );
                                 assert!(
-                                    b.iter().all(|v| v.norm() <= f64::from(ceiling) * 1.000001)
+                                    b.iter().all(|v| v.norm() <= f64::from(ceiling) * 1.000_001)
                                 );
                                 columns += 1;
                             }
@@ -247,7 +247,7 @@ fn normalization_never_worsens_reachable_regularized_columns() {
                                 assert!(
                                     normalized
                                         .iter()
-                                        .all(|row| row[column].norm() <= ceiling * 1.000001)
+                                        .all(|row| row[column].norm() <= ceiling * 1.000_001)
                                 );
                                 columns += 1;
                             }

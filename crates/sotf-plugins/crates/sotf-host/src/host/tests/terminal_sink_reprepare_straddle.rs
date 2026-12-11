@@ -22,7 +22,7 @@
 //!    envelopes dominate live values (growth-only). The lifecycle test
 //!    pins the exact
 //!    prepared capacities across a ring doubling plus allocation-free
-//!    post-reprepare blocks (odd and MAX_BLOCK) with bitwise content.
+//!    post-reprepare blocks (odd and `MAX_BLOCK`) with bitwise content.
 //!    A retention variant reprepares with a non-empty pending span on a
 //!    latency-bearing route and pins span preservation, latency
 //!    stability, and delayed-bitwise continuity.

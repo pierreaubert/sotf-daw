@@ -26,6 +26,7 @@ pub struct EnginePlayback {
 
 impl EnginePlayback {
     /// Idle backend; playback starts with [`SweepPlayback::start`].
+    #[must_use]
     pub fn new(allow_virtual_output: bool, log_tag: &'static str) -> Self {
         Self {
             manager: None,
@@ -90,9 +91,7 @@ impl SweepPlayback for EnginePlayback {
         log::info!(
             "[{tag}] Output device: {}",
             output_device
-                .description()
-                .map(|d| d.name().to_string())
-                .unwrap_or_else(|_| "Unknown Device".to_string())
+                .description().map_or_else(|_| "Unknown Device".to_string(), |d| d.name().to_string())
         );
 
         // Hardware channel count keeps the original fallible query (not
@@ -108,8 +107,7 @@ impl SweepPlayback for EnginePlayback {
             .unwrap_or_else(|| {
                 output_device
                     .default_output_config()
-                    .map(|cfg| cfg.channels() as usize)
-                    .unwrap_or(2)
+                    .map_or(2, |cfg| cfg.channels() as usize)
             });
 
         // Effective stream width (sotf#258): the caller's declared
@@ -134,8 +132,7 @@ impl SweepPlayback for EnginePlayback {
             Some(width) => usize::from(width),
             None if width_is_fictional => output_device
                 .default_output_config()
-                .map(|cfg| cfg.channels() as usize)
-                .unwrap_or(2),
+                .map_or(2, |cfg| cfg.channels() as usize),
             None => hardware_channels,
         }
         .max(usize::from(channel) + 1);
@@ -261,7 +258,7 @@ fn sweep_route(
 /// Measurement playback backend chosen per output device.
 ///
 /// Server/virtual sinks (PipeWire/Pulse through ALSA) get the native
-/// PipeWire backend when compiled in — it declares explicit channel
+/// `PipeWire` backend when compiled in — it declares explicit channel
 /// positions, so routing survives sinks whose position order is not
 /// ALSA's. Everything else uses the engine backend as before. Call
 /// sites construct this instead of [`EnginePlayback`] directly so
@@ -287,6 +284,7 @@ impl std::fmt::Debug for MeasurementPlayback {
 impl MeasurementPlayback {
     /// Pick the backend for `device` (display name or stable id as
     /// passed to [`SweepPlayback::start`]; `None` = system default).
+    #[must_use]
     pub fn new_for_device(
         allow_virtual_output: bool,
         log_tag: &'static str,

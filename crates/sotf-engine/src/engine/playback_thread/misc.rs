@@ -117,9 +117,7 @@ pub(super) fn select_playback_device(
     allow_virtual_output: bool,
 ) -> Result<Device, String> {
     let get_name = |d: &Device| -> String {
-        d.description()
-            .map(|desc| desc.name().to_string())
-            .unwrap_or_else(|_| "Unknown".to_string())
+        d.description().map_or_else(|_| "Unknown".to_string(), |desc| desc.name().to_string())
     };
 
     let find_physical_output = || -> Result<Device, String> {
@@ -142,14 +140,12 @@ pub(super) fn select_playback_device(
 
     if let Some(device_identifier) = output_device {
         log::debug!(
-            "[Playback Thread] Looking for device: '{}'",
-            device_identifier
+            "[Playback Thread] Looking for device: '{device_identifier}'"
         );
 
         if is_virtual_output_device_name(device_identifier) && !allow_virtual_output {
             log::info!(
-                "[Playback Thread] Explicit virtual output device '{}' requested; honoring selection",
-                device_identifier
+                "[Playback Thread] Explicit virtual output device '{device_identifier}' requested; honoring selection"
             );
         }
 
@@ -160,13 +156,10 @@ pub(super) fn select_playback_device(
             }
             Err(e) => {
                 log::warn!(
-                    "[Playback Thread] Explicit output device '{}' was not found: {}",
-                    device_identifier,
-                    e
+                    "[Playback Thread] Explicit output device '{device_identifier}' was not found: {e}"
                 );
                 Err(format!(
-                    "Selected output device '{}' is not available: {}",
-                    device_identifier, e
+                    "Selected output device '{device_identifier}' is not available: {e}"
                 ))
             }
         }

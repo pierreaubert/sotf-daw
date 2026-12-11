@@ -96,7 +96,7 @@ fn measurement_distinguishes_gain_loss_distortion_and_silence() {
 }
 
 fn mix(clean: &[f32], snr: f64) -> Vec<f32> {
-    let mut state = 0x9812abcd_u32;
+    let mut state = 0x9812_abcd_u32;
     let mut low = 0.0_f32;
     let noise: Vec<_> = clean
         .iter()

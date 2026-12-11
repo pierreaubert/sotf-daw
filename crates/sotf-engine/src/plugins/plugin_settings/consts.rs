@@ -25,6 +25,7 @@ pub const MAX_AMBISONICS_CUSTOM_LABEL_LEN: usize = 16;
 /// out-of-range angles, all-LFE) and for layouts above
 /// [`MAX_AMBISONICS_CUSTOM_SPEAKERS`]. Missing geometry (`None`) is handled
 /// by the caller, not here.
+#[must_use]
 pub fn valid_ambisonics_custom_layout(layout: &AmbisonicsCustomLayoutSettings) -> bool {
     if layout.name.is_empty() || layout.name.chars().count() > MAX_AMBISONICS_CUSTOM_NAME_LEN {
         return false;

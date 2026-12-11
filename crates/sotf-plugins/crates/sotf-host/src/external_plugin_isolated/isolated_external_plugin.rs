@@ -192,8 +192,7 @@ impl IsolatedExternalPlugin {
             opaque_state: config
                 .initial_state
                 .as_ref()
-                .map(|state| state.opaque_state.clone())
-                .unwrap_or_default(),
+                .map_or_default(|state| state.opaque_state.clone()),
             state_file_path,
             parameters: Vec::new(),
             parameter_values: HashMap::new(),
@@ -226,8 +225,7 @@ impl IsolatedExternalPlugin {
                 if let Ok(Some(ExternalPluginProcessEvent::Exited { status })) = supervisor.poll() {
                     let detail = supervisor
                         .last_stderr()
-                        .map(|stderr| format!(": {stderr}"))
-                        .unwrap_or_default();
+                        .map_or_default(|stderr| format!(": {stderr}"));
                     error = format!(
                         "isolated external plugin '{}' worker exited with {status} before publishing latency metadata{detail}",
                         plugin.descriptor.name,
@@ -298,18 +296,22 @@ impl IsolatedExternalPlugin {
         }
     }
 
+    #[must_use]
     pub fn descriptor(&self) -> &PluginDescriptor {
         &self.descriptor
     }
 
+    #[must_use]
     pub fn plugin_instance_id(&self) -> Option<usize> {
         self.plugin_instance_id
     }
 
+    #[must_use]
     pub fn hosting_plan(&self) -> ExternalPluginHostingPlan {
         plan_external_plugin_hosting(&self.descriptor)
     }
 
+    #[must_use]
     pub fn placeholder_state(&self) -> ExternalPluginState {
         let mut state = ExternalPluginState::new(
             self.descriptor.clone(),
@@ -360,6 +362,7 @@ impl IsolatedExternalPlugin {
         Self::new(state.descriptor.clone(), sample_rate, config)
     }
 
+    #[must_use]
     pub fn launch_error(&self) -> Option<&str> {
         self.launch_error.as_deref()
     }
@@ -449,6 +452,7 @@ impl IsolatedExternalPlugin {
                 .is_some_and(ExternalPluginProcessSupervisor::quarantined)
     }
 
+    #[must_use]
     pub fn worker_quarantine_reason(&self) -> Option<&str> {
         self.launch_error.as_deref()
     }
@@ -462,22 +466,27 @@ impl IsolatedExternalPlugin {
             .map(|stderr| stderr.to_string())
     }
 
+    #[must_use]
     pub fn block_timeout_count(&self) -> u64 {
         self.proxy.timeout_count()
     }
 
+    #[must_use]
     pub fn block_worker_failure_count(&self) -> u64 {
         self.proxy.worker_failure_count()
     }
 
+    #[must_use]
     pub fn block_wrong_sequence_count(&self) -> u64 {
         self.proxy.wrong_sequence_count()
     }
 
+    #[must_use]
     pub fn worker_sandbox_status(&self) -> PluginSandboxRuntimeStatus {
         self.proxy.worker_sandbox_status()
     }
 
+    #[must_use]
     pub fn worker_reported_latency_samples(&self) -> Option<usize> {
         self.proxy.worker_latency_samples()
     }

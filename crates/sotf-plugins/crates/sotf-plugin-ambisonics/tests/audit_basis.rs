@@ -82,16 +82,16 @@ fn sn3d_gram_matrix_has_the_analytic_full_sphere_normalization() {
     // Eight-point Gauss-Legendre elevation quadrature and 16 uniform azimuths
     // integrate every degree<=14 product exactly (order-7 basis inner products).
     let nodes = [
-        0.1834346424956498,
-        0.525532409916329,
-        0.7966664774136267,
-        0.9602898564975363,
+        0.183_434_642_495_649_8,
+        0.525_532_409_916_329,
+        0.796_666_477_413_626_7,
+        0.960_289_856_497_536_3,
     ];
     let weights = [
-        0.362683783378362,
-        0.3137066458778873,
-        0.2223810344533745,
-        0.1012285362903763,
+        0.362_683_783_378_362,
+        0.313_706_645_877_887_3,
+        0.222_381_034_453_374_5,
+        0.101_228_536_290_376_3,
     ];
     let mut gram = vec![0.0_f64; 64 * 64];
     for (node, weight) in nodes.into_iter().zip(weights) {

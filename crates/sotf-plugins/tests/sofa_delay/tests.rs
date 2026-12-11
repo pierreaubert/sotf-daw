@@ -229,7 +229,7 @@ fn signed_fractional_delays_match_independent_full_response_oracle() {
 
                 let mut previous_phase = 0.0;
                 for step in 1..=180 {
-                    let frequency = step as f64 * 0.0025;
+                    let frequency = f64::from(step) * 0.0025;
                     let actual = dtft(response, frequency);
                     let magnitude = actual.0.hypot(actual.1);
                     let magnitude_error_db = 20.0 * (magnitude / amplitude).log10();
@@ -318,7 +318,7 @@ fn subnormal_and_adjacent_to_integer_delays_remain_finite_and_accurate() {
 
                 let mut previous_phase = 0.0;
                 for step in 1..=180 {
-                    let frequency = step as f64 * 0.0025;
+                    let frequency = f64::from(step) * 0.0025;
                     let actual = dtft(response, frequency);
                     let magnitude = actual.0.hypot(actual.1);
                     let magnitude_error_db = 20.0 * (magnitude / amplitude).log10();

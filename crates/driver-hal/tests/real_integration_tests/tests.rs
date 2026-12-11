@@ -40,7 +40,7 @@ fn test_real_shared_memory_connection() {
 
     // Verify reasonable values
     assert!(
-        (44100..=192000).contains(&sample_rate),
+        (44100..=192_000).contains(&sample_rate),
         "Sample rate {sample_rate} out of expected range"
     );
     assert!(

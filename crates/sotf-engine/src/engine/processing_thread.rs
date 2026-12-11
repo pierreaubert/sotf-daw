@@ -192,7 +192,7 @@ impl ProcessingThread {
                 match &result {
                     Ok(Ok(())) => {}
                     Ok(Err(e)) => {
-                        log::error!("[Processing Thread] Error: {}", e);
+                        log::error!("[Processing Thread] Error: {e}");
                         let _ = error_tx.try_send(ThreadEvent::ProcessingError(format!(
                             "Processing thread exited with an error: {e}"
                         )));
@@ -205,7 +205,7 @@ impl ProcessingThread {
                 }
                 record_worker_exit(&worker_exit_status, &result);
             })
-            .map_err(|e| format!("Failed to spawn processing thread: {}", e))?;
+            .map_err(|e| format!("Failed to spawn processing thread: {e}"))?;
 
         Ok(Self {
             command_tx,

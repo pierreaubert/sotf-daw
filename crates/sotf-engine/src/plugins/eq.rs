@@ -45,6 +45,7 @@ fn default_filter_order() -> usize {
 }
 
 impl EQFilter {
+    #[must_use]
     pub fn new(filter_type: BiquadFilterType, frequency: f64, q: f64, gain_db: f64) -> Self {
         Self {
             filter_type,
@@ -63,6 +64,7 @@ impl EQFilter {
 
     /// Construct a warped-biquad filter. `lambda = None` selects the
     /// Bark-scale warping coefficient for the runtime sample rate.
+    #[must_use]
     pub fn new_warped(
         filter_type: BiquadFilterType,
         frequency: f64,
@@ -88,6 +90,7 @@ impl EQFilter {
     /// Construct a Kautz modal filter from a list of pole sections. When the
     /// section list is empty the scalar `frequency`/`q`/`gain_db` act as a
     /// single-section fallback (matches the plugin's deserialization behaviour).
+    #[must_use]
     pub fn new_kautz(
         frequency: f64,
         q: f64,
@@ -109,6 +112,7 @@ impl EQFilter {
         }
     }
 
+    #[must_use]
     pub fn to_biquad(&self, sample_rate: f64) -> Biquad {
         let frequency = if self.frequency.is_finite() && self.frequency > 0.0 {
             let nyquist = sample_rate * 0.5;
@@ -182,7 +186,7 @@ impl EQFilter {
         } else if line.contains(" BP ") {
             BiquadFilterType::Bandpass
         } else {
-            return Err(format!("Unknown filter type in line: {}", line));
+            return Err(format!("Unknown filter type in line: {line}"));
         };
 
         // Parse frequency (look for "Fc" followed by number)
@@ -191,7 +195,7 @@ impl EQFilter {
             .skip_while(|&s| s != "Fc")
             .nth(1)
             .and_then(|s| s.parse::<f64>().ok())
-            .ok_or_else(|| format!("Could not parse frequency from line: {}", line))?;
+            .ok_or_else(|| format!("Could not parse frequency from line: {line}"))?;
 
         // Parse gain (look for "Gain" followed by number)
         let gain_db = line
@@ -223,7 +227,7 @@ impl EQFilter {
     /// ```
     pub fn from_apo_file(path: &std::path::Path) -> Result<Vec<Self>, String> {
         let content =
-            std::fs::read_to_string(path).map_err(|e| format!("Failed to read file: {}", e))?;
+            std::fs::read_to_string(path).map_err(|e| format!("Failed to read file: {e}"))?;
 
         let mut filters = Vec::new();
 
@@ -244,7 +248,7 @@ impl EQFilter {
             if line.to_lowercase().contains("filter") && line.contains(':') {
                 match Self::from_apo_line(line) {
                     Ok(filter) => filters.push(filter),
-                    Err(e) => log::warn!("Skipping line '{}': {}", line, e),
+                    Err(e) => log::warn!("Skipping line '{line}': {e}"),
                 }
             }
         }

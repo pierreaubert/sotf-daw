@@ -952,7 +952,7 @@ impl MultibandCompressorPlugin {
     const BUTTERWORTH_Q_ORDER2: f64 = std::f64::consts::FRAC_1_SQRT_2;
 
     /// Fourth-order Butterworth Q pair (low-Q section first).
-    const BUTTERWORTH_Q_ORDER4: [f64; 2] = [0.541196100146197, 1.3065629648763766];
+    const BUTTERWORTH_Q_ORDER4: [f64; 2] = [0.541_196_100_146_197, 1.306_562_964_876_376_6];
 
     /// Maximum preallocated HPF sections per band and channel (4th order).
     const MAX_HPF_SECTIONS: usize = 2;

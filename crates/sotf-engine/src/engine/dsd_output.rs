@@ -34,6 +34,7 @@ impl DsdOutputPlan {
     }
 }
 
+#[must_use]
 pub fn plan_dsd_output(requested: DsdOutputMode) -> DsdOutputPlan {
     match requested {
         DsdOutputMode::Disabled => DsdOutputPlan::new(

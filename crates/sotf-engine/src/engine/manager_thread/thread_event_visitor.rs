@@ -95,11 +95,11 @@ pub fn visit<V: ThreadEventVisitor>(
         }
         ThreadEvent::DecoderEndOfStream => visitor.decoder_end_of_stream(state),
         ThreadEvent::DecoderGaplessTransition(source) => {
-            visitor.decoder_gapless_transition(state, source)
+            visitor.decoder_gapless_transition(state, source);
         }
         ThreadEvent::DecoderError(err) => visitor.decoder_error(state, err),
         ThreadEvent::StreamMetadataChanged(metadata) => {
-            visitor.stream_metadata_changed(state, metadata)
+            visitor.stream_metadata_changed(state, metadata);
         }
         ThreadEvent::PlaybackOutputChanged {
             incident,
@@ -161,11 +161,11 @@ pub fn visit<V: ThreadEventVisitor>(
         ThreadEvent::PositionUpdate(position) => visitor.position_update(state, position),
         ThreadEvent::SeekComplete => visitor.seek_complete(state),
         ThreadEvent::PluginLatencyUpdate(latency_samples) => {
-            visitor.plugin_latency_update(state, latency_samples)
+            visitor.plugin_latency_update(state, latency_samples);
         }
         #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
         ThreadEvent::IsolatedExternalPluginWorkerStatuses(statuses) => {
-            visitor.isolated_external_plugin_worker_statuses(state, statuses)
+            visitor.isolated_external_plugin_worker_statuses(state, statuses);
         }
     }
 }
@@ -242,11 +242,11 @@ pub(crate) fn reset_output_meter(state: &mut AudioEngineState) {
 
 /// Record a decoder failure into transport state.
 ///
-/// Shared by the DecoderError event arm and the PlayAt command's
+/// Shared by the `DecoderError` event arm and the `PlayAt` command's
 /// ack-failure path, so a known decoder failure is always visible in
 /// state without depending on the lossy event channel.
 pub(crate) fn record_decoder_error(state: &mut AudioEngineState, err: String) {
-    log::debug!("[Manager Thread] Decoder error: {}", err);
+    log::debug!("[Manager Thread] Decoder error: {err}");
     state.playback_state = PlaybackState::Stopped;
     reset_output_meter(state);
     state.last_error = Some(err);
@@ -476,21 +476,21 @@ impl ThreadEventVisitor for AudioEngineStateUpdater {
     fn playback_underrun(&mut self, state: &mut AudioEngineState, underruns: u64) {
         state.underruns = underruns;
         if underruns == 1 || (underruns <= 1000 && underruns.is_multiple_of(100)) {
-            log::warn!("[Manager Thread] Playback underrun count: {}", underruns);
+            log::warn!("[Manager Thread] Playback underrun count: {underruns}");
         } else if underruns.is_multiple_of(10000) {
-            log::debug!("[Manager Thread] Playback underrun count: {}", underruns);
+            log::debug!("[Manager Thread] Playback underrun count: {underruns}");
         }
     }
 
     fn processing_error(&mut self, state: &mut AudioEngineState, err: String) {
-        log::debug!("[Manager Thread] Processing error: {}", err);
+        log::debug!("[Manager Thread] Processing error: {err}");
         state.playback_state = PlaybackState::Stopped;
         reset_output_meter(state);
         state.last_error = Some(err);
     }
 
     fn processing_warning(&mut self, state: &mut AudioEngineState, warning: String) {
-        log::warn!("[Manager Thread] Processing warning: {}", warning);
+        log::warn!("[Manager Thread] Processing warning: {warning}");
         // Death-text preservation: the warning text is preserved in the
         // log above; it must not overwrite a death record in state.
         if !state.worker_death_poisoned {
@@ -499,10 +499,10 @@ impl ThreadEventVisitor for AudioEngineStateUpdater {
     }
 
     fn thread_panic(&mut self, state: &mut AudioEngineState, thread_name: String) {
-        log::debug!("[Manager Thread] Thread panicked: {}", thread_name);
+        log::debug!("[Manager Thread] Thread panicked: {thread_name}");
         state.playback_state = PlaybackState::Stopped;
         reset_output_meter(state);
-        state.last_error = Some(format!("Thread panicked: {}", thread_name));
+        state.last_error = Some(format!("Thread panicked: {thread_name}"));
     }
 
     fn position_update(&mut self, state: &mut AudioEngineState, position: f64) {
@@ -511,7 +511,7 @@ impl ThreadEventVisitor for AudioEngineStateUpdater {
                 && state.latency_compensation_enabled
                 && !state.processing_bypassed
             {
-                state.plugin_latency_samples as f64 / state.sample_rate as f64
+                state.plugin_latency_samples as f64 / f64::from(state.sample_rate)
             } else {
                 0.0
             };
@@ -533,7 +533,7 @@ impl ThreadEventVisitor for AudioEngineStateUpdater {
             && old_latency != latency_samples
         {
             let delta_sec =
-                (latency_samples as f64 - old_latency as f64) / state.sample_rate as f64;
+                (latency_samples as f64 - old_latency as f64) / f64::from(state.sample_rate);
             state.position = (state.position - delta_sec).max(0.0);
         }
     }
@@ -582,7 +582,7 @@ pub fn update_state_with_events(
 /// Clear a seeking indicator older than the display timeout.
 ///
 /// Called once per manager tick. Drain safety never reads the flag;
-/// this only bounds how long a dropped SeekComplete can freeze the
+/// this only bounds how long a dropped `SeekComplete` can freeze the
 /// position display.
 pub fn expire_seeking_display(state: &Arc<ArcSwap<AudioEngineState>>) {
     let current = state.load();
@@ -621,7 +621,7 @@ mod batch_tests {
             let mut times = Vec::with_capacity(1000);
             for tick in 0..1000 {
                 let events =
-                    (0..256).map(|event| ThreadEvent::PositionUpdate((tick * 256 + event) as f64));
+                    (0..256).map(|event| ThreadEvent::PositionUpdate(f64::from(tick * 256 + event)));
                 let start = Instant::now();
                 if batch {
                     update_state_with_events(events, &state);
@@ -632,7 +632,7 @@ mod batch_tests {
                 }
                 times.push(start.elapsed().as_nanos() as u64);
             }
-            assert_eq!(state.load().position, 255999.0);
+            assert_eq!(state.load().position, 255_999.0);
             times.sort_unstable();
             let p = |n: usize| times[((times.len() - 1) * n).div_ceil(1000)];
             println!(

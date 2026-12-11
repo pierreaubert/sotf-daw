@@ -9,7 +9,7 @@ const MAX_DOWNMIX_CH: usize = 32;
 /// Whether `name` denotes a virtual or null endpoint that must never
 /// be treated as the physical output by accident. Delegates to the
 /// shared endpoint classifier in sotf-capture (which also covers the
-/// Linux names: monitor sources, PipeWire loopbacks, the ALSA sample
+/// Linux names: monitor sources, `PipeWire` loopbacks, the ALSA sample
 /// discarder); `is_null_device` stays as a belt-and-braces check for
 /// name forms the classifier maps to `Null` via device id only.
 pub(super) fn is_virtual_output_device_name(name: &str) -> bool {
@@ -50,7 +50,7 @@ pub(super) fn write_chunk_bulk(mut chunk: WriteChunkUninit<'_, f32>, data: &[f32
 }
 
 pub(super) fn playback_buffer_capacity(sample_rate: u32, channels: usize, buffer_ms: u32) -> usize {
-    let samples = sample_rate as u128 * buffer_ms as u128 * channels as u128;
+    let samples = u128::from(sample_rate) * u128::from(buffer_ms) * channels as u128;
     samples.div_ceil(1000).min(usize::MAX as u128) as usize
 }
 

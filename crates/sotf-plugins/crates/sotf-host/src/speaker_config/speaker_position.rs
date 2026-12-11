@@ -30,6 +30,7 @@ impl SpeakerPosition {
     /// LFE speakers have no physical direction; this still returns the
     /// vector implied by their azimuth/elevation fields (typically `[0, 1, 0]`).
     /// Callers that care about LFE should filter on `is_lfe` first.
+    #[must_use]
     pub fn to_cartesian(&self) -> [f32; 3] {
         let az = self.azimuth.to_radians();
         let el = self.elevation.to_radians();

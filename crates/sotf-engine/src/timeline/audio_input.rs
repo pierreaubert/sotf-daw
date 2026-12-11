@@ -58,6 +58,7 @@ pub struct AudioInputState {
 }
 
 impl AudioInputState {
+    #[must_use]
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
             frames_captured: AtomicU64::new(0),
@@ -188,8 +189,9 @@ impl AudioInput {
         })
     }
 
-    /// Create a dummy AudioInput for testing (no actual hardware).
+    /// Create a dummy `AudioInput` for testing (no actual hardware).
     /// Manually push samples via the returned producer.
+    #[must_use]
     pub fn dummy(
         channels: usize,
         sample_rate: u32,

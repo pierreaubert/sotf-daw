@@ -87,6 +87,7 @@ impl PluginSandboxPolicy {
         policy
     }
 
+    #[must_use]
     pub fn disabled() -> Self {
         Self {
             timing: ExternalPluginSandboxTiming::Disabled,
@@ -100,6 +101,7 @@ impl PluginSandboxPolicy {
         }
     }
 
+    #[must_use]
     pub fn from_legacy(policy: &ExternalPluginSandboxPolicy) -> Self {
         let mut file_access = Vec::new();
         file_access.push(PluginSandboxFileGrant::PluginBundleReadExecute);
@@ -138,6 +140,7 @@ impl PluginSandboxPolicy {
         }
     }
 
+    #[must_use]
     pub fn to_legacy_policy(&self) -> ExternalPluginSandboxPolicy {
         let mut extra_read_paths = Vec::new();
         let mut extra_write_paths = Vec::new();
@@ -190,6 +193,7 @@ impl PluginSandboxPolicy {
         Ok(vec!["--sandbox-policy-json".to_string(), json])
     }
 
+    #[must_use]
     pub fn launch_plan(&self, backend: PluginSandboxLaunchBackend) -> PluginSandboxLaunchPlan {
         let capabilities = backend.capabilities();
         PluginSandboxLaunchPlan {
@@ -200,10 +204,12 @@ impl PluginSandboxPolicy {
         }
     }
 
+    #[must_use]
     pub fn current_backend_launch_plan(&self) -> PluginSandboxLaunchPlan {
         self.launch_plan(current_plugin_sandbox_launch_backend())
     }
 
+    #[must_use]
     pub fn legacy_worker_adapter_issues(&self) -> Vec<PluginSandboxPolicyAdapterIssue> {
         if self.timing == ExternalPluginSandboxTiming::Disabled {
             return Vec::new();
@@ -343,6 +349,7 @@ impl PluginSandboxPolicy {
             .map(|protected| (path.clone(), protected.clone()))
     }
 
+    #[must_use]
     pub fn support_issues(
         &self,
         capabilities: PluginSandboxBackendCapabilities,
@@ -386,10 +393,12 @@ impl PluginSandboxPolicy {
         issues
     }
 
+    #[must_use]
     pub fn current_backend_support_issues(&self) -> Vec<PluginSandboxPolicySupportIssue> {
         self.support_issues(current_plugin_sandbox_backend_capabilities())
     }
 
+    #[must_use]
     pub fn is_supported_by(&self, capabilities: PluginSandboxBackendCapabilities) -> bool {
         self.support_issues(capabilities).is_empty()
     }

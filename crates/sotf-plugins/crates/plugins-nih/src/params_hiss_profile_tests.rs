@@ -1678,7 +1678,7 @@ fn hiss_native_host_action_cancel_preserves_accepted_profile() {
 
     <HissWiringWrapper as nih_plug::prelude::Plugin>::reset(&mut wrapper);
     set_hiss_toggle(&params, "learn_noise", true);
-    let partial = interleave_dual_mono(&first_difference_hiss(12000, 0.035, 0xca4ce1));
+    let partial = interleave_dual_mono(&first_difference_hiss(12000, 0.035, 0x00ca_4ce1));
     hiss_wiring_process_blocks(&mut wrapper, &partial, 256);
     let snapshot = hiss_snapshot(wrapper.inner.as_ref().expect("live DSP").as_ref()).unwrap();
     let (active, progress) = snapshot.capture_state();

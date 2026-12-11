@@ -15,6 +15,7 @@ impl ProcessUsage {
     /// Subtract an earlier snapshot without hiding counter decreases.
     ///
     /// Returns `None` if any counter decreased. Use snapshots of the same process.
+    #[must_use]
     pub fn checked_delta_since(self, earlier: Self) -> Option<Self> {
         Some(Self {
             minor_faults: self.minor_faults.checked_sub(earlier.minor_faults)?,
@@ -34,6 +35,7 @@ impl ProcessUsage {
 /// Returns `None` on unsupported platforms, kernel errors, or invalid fields.
 /// These counters include instrumentation and other threads of the process.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+#[must_use]
 pub fn process_usage() -> Option<ProcessUsage> {
     // SAFETY: On these libc targets rusage contains integer/timeval fields;
     // all-zero is a valid initialized representation, including unused fields.

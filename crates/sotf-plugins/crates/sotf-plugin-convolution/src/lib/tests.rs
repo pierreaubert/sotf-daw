@@ -648,7 +648,7 @@ fn resampled_ir_delta_at_start_has_no_rubato_startup_delay() {
         let output = resampled_delta(source_rate, target_rate, 4097, 0);
         assert_eq!(
             output.len(),
-            (4097.0 * target_rate as f64 / source_rate as f64).ceil() as usize,
+            (4097.0 * f64::from(target_rate) / f64::from(source_rate)).ceil() as usize,
             "resampled clip length must be rounded from the source clip length"
         );
         let start_peak = output[..output.len().min(32)]
@@ -670,7 +670,7 @@ fn resampled_ir_delta_at_tail_preserves_the_last_response() {
         let source_len = 4097;
         let output = resampled_delta(source_rate, target_rate, source_len, source_len - 1);
         let expected_index =
-            ((source_len - 1) as f64 * target_rate as f64 / source_rate as f64).round() as usize;
+            ((source_len - 1) as f64 * f64::from(target_rate) / f64::from(source_rate)).round() as usize;
         let search_start = expected_index.saturating_sub(8);
         let search_end = (expected_index + 9).min(output.len());
         let local_peak = output[search_start..search_end]
@@ -896,7 +896,7 @@ fn test_set_parameter_long_ir_loads_without_process_allocations() {
         sample_rate: u32,
     ) -> std::io::Result<()> {
         let bits_per_sample: u16 = 16;
-        let byte_rate = sample_rate * (channels as u32) * (bits_per_sample as u32) / 8;
+        let byte_rate = sample_rate * u32::from(channels) * u32::from(bits_per_sample) / 8;
         let block_align = channels * bits_per_sample / 8;
         let data_len = (frames * channels as usize * (bits_per_sample as usize / 8)) as u32;
         let riff_len = 36 + data_len;

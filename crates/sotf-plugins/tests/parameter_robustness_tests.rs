@@ -193,17 +193,17 @@ fn test_parameter_bounds_and_types() {
             // 2. Test out of bounds
             if let Some(min) = param.min_value.clone() {
                 if let ParameterValue::Float(m) = min {
-                    let _ = plugin.set_parameter(id.clone(), ParameterValue::Float(m - 1000000.0));
+                    let _ = plugin.set_parameter(id.clone(), ParameterValue::Float(m - 1_000_000.0));
                 } else if let ParameterValue::Int(m) = min {
-                    let _ = plugin.set_parameter(id.clone(), ParameterValue::Int(m - 1000000));
+                    let _ = plugin.set_parameter(id.clone(), ParameterValue::Int(m - 1_000_000));
                 }
             }
 
             if let Some(max) = param.max_value.clone() {
                 if let ParameterValue::Float(m) = max {
-                    let _ = plugin.set_parameter(id.clone(), ParameterValue::Float(m + 1000000.0));
+                    let _ = plugin.set_parameter(id.clone(), ParameterValue::Float(m + 1_000_000.0));
                 } else if let ParameterValue::Int(m) = max {
-                    let _ = plugin.set_parameter(id.clone(), ParameterValue::Int(m + 1000000));
+                    let _ = plugin.set_parameter(id.clone(), ParameterValue::Int(m + 1_000_000));
                 }
             }
 

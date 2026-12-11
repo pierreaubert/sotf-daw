@@ -426,7 +426,7 @@ fn test_noise_shaping_feedback_excludes_dither_term() {
     plugin.initialize(48000.0).unwrap();
 
     // Use a deterministic sample and capture the next TPDF token before processing.
-    let input = 0.123456_f32;
+    let input = 0.123_456_f32;
     let saved_rng_state = plugin.rng_state.clone();
     let tpdf = plugin.next_tpdf(0);
     plugin.rng_state = saved_rng_state;
@@ -484,7 +484,7 @@ fn test_truncate_mode_quantizes_without_rounding() {
     plugin.initialize(48000.0).unwrap();
 
     let scale_16 = 32768.0_f32;
-    let mut buffer = vec![-0.123456, 0.123456];
+    let mut buffer = vec![-0.123_456, 0.123_456];
     let num_frames = buffer.len();
     plugin
         .process_in_place(&mut buffer, &make_context(num_frames))
@@ -493,12 +493,12 @@ fn test_truncate_mode_quantizes_without_rounding() {
     // Truncation is toward zero, so results are different from rounding for
     // these non-symmetric test points.
     assert!(
-        (buffer[0] - ((-0.123456_f32 * scale_16).trunc() * (1.0 / scale_16))).abs() < 1e-7,
+        (buffer[0] - ((-0.123_456_f32 * scale_16).trunc() * (1.0 / scale_16))).abs() < 1e-7,
         "truncate should apply for negative value, got {}",
         buffer[0]
     );
     assert!(
-        (buffer[1] - ((0.123456_f32 * scale_16).trunc() * (1.0 / scale_16))).abs() < 1e-7,
+        (buffer[1] - ((0.123_456_f32 * scale_16).trunc() * (1.0 / scale_16))).abs() < 1e-7,
         "truncate should apply for positive value, got {}",
         buffer[1]
     );
@@ -517,7 +517,7 @@ fn test_24bit_quantization_grid() {
     );
     plugin.initialize(48000.0).unwrap();
 
-    let scale_24 = 8388608.0_f32; // 2^23
+    let scale_24 = 8_388_608.0_f32; // 2^23
     let num_frames = 256;
     let mut buffer: Vec<f32> = (0..num_frames)
         .map(|i| (i as f32 / num_frames as f32) * 0.1)

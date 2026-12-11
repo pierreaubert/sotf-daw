@@ -105,7 +105,7 @@ impl Load {
                     ready.wait();
                     while !stop.load(Ordering::Relaxed) {
                         for value in &mut state {
-                            *value = black_box((*value * 1.000001 + 0.01).sin());
+                            *value = black_box((*value * 1.000_001 + 0.01).sin());
                         }
                         black_box(&state);
                     }
@@ -459,7 +459,7 @@ fn main() -> Result<(), String> {
         || args
             .rates
             .iter()
-            .any(|r| ![44100, 48000, 96000, 192000].contains(r))
+            .any(|r| ![44100, 48000, 96000, 192_000].contains(r))
         || args.blocks.iter().any(|b| *b > 8192)
         || args
             .max_budget_fraction

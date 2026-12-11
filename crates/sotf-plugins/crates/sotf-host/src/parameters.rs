@@ -32,11 +32,13 @@ impl fmt::Display for ParameterId {
 
 impl ParameterId {
     /// Get the parameter ID as a string slice
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
     /// Consume the wrapper and return the inner `Arc<str>`.
+    #[must_use]
     pub fn into_arc(self) -> Arc<str> {
         self.0
     }
@@ -53,6 +55,7 @@ pub enum ParameterValue {
 
 impl ParameterValue {
     /// Get as float, returns None if not a float
+    #[must_use]
     pub fn as_float(&self) -> Option<f32> {
         match self {
             ParameterValue::Float(v) => Some(*v),
@@ -61,6 +64,7 @@ impl ParameterValue {
     }
 
     /// Get as int, returns None if not an int
+    #[must_use]
     pub fn as_int(&self) -> Option<i32> {
         match self {
             ParameterValue::Int(v) => Some(*v),
@@ -69,6 +73,7 @@ impl ParameterValue {
     }
 
     /// Get as bool, returns None if not a bool
+    #[must_use]
     pub fn as_bool(&self) -> Option<bool> {
         match self {
             ParameterValue::Bool(v) => Some(*v),
@@ -76,11 +81,12 @@ impl ParameterValue {
         }
     }
 
-    /// Parse a string value into a ParameterValue.
+    /// Parse a string value into a `ParameterValue`.
     ///
     /// Detection order: Bool ("true"/"false") → Int (no decimal point) → Float → String.
     /// Values containing a decimal point are never parsed as Int, preventing
     /// type mismatches when Float values happen to be whole numbers (e.g. "-18.0").
+    #[must_use]
     pub fn parse(value: &str) -> Self {
         if value == "true" {
             return Self::Bool(true);
@@ -101,6 +107,7 @@ impl ParameterValue {
     }
 
     /// Get as string, returns None if not a string
+    #[must_use]
     pub fn as_string(&self) -> Option<&str> {
         match self {
             ParameterValue::String(v) => Some(v),
@@ -112,10 +119,10 @@ impl ParameterValue {
 impl fmt::Display for ParameterValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ParameterValue::Float(v) => write!(f, "{:.2}", v),
-            ParameterValue::Int(v) => write!(f, "{}", v),
-            ParameterValue::Bool(v) => write!(f, "{}", v),
-            ParameterValue::String(v) => write!(f, "{}", v),
+            ParameterValue::Float(v) => write!(f, "{v:.2}"),
+            ParameterValue::Int(v) => write!(f, "{v}"),
+            ParameterValue::Bool(v) => write!(f, "{v}"),
+            ParameterValue::String(v) => write!(f, "{v}"),
         }
     }
 }
@@ -178,6 +185,7 @@ pub struct Parameter {
 
 impl Parameter {
     /// Create a new float parameter
+    #[must_use]
     pub fn new_float(id: &str, name: &str, default: f32, min: f32, max: f32) -> Self {
         Self {
             id: ParameterId::from(id),
@@ -198,6 +206,7 @@ impl Parameter {
     }
 
     /// Create a new integer parameter
+    #[must_use]
     pub fn new_int(id: &str, name: &str, default: i32, min: i32, max: i32) -> Self {
         Self {
             id: ParameterId::from(id),
@@ -218,6 +227,7 @@ impl Parameter {
     }
 
     /// Create a new boolean parameter
+    #[must_use]
     pub fn new_bool(id: &str, name: &str, default: bool) -> Self {
         Self {
             id: ParameterId::from(id),
@@ -238,6 +248,7 @@ impl Parameter {
     }
 
     /// Create a new string parameter (for JSON-serialized complex types)
+    #[must_use]
     pub fn new_string(id: &str, name: &str, default: String) -> Self {
         Self {
             id: ParameterId::from(id),
@@ -258,36 +269,42 @@ impl Parameter {
     }
 
     /// Override the default realtime update policy.
+    #[must_use]
     pub fn with_update_mode(mut self, update_mode: UpdateMode) -> Self {
         self.update_mode = update_mode;
         self
     }
 
     /// Set unit string
+    #[must_use]
     pub fn with_unit(mut self, unit: &str) -> Self {
         self.unit = unit.to_string();
         self
     }
 
     /// Set logarithmic scaling
+    #[must_use]
     pub fn with_logarithmic(mut self, logarithmic: bool) -> Self {
         self.logarithmic = logarithmic;
         self
     }
 
     /// Set description
+    #[must_use]
     pub fn with_description(mut self, description: &str) -> Self {
         self.description = Some(description.to_string());
         self
     }
 
     /// Set group
+    #[must_use]
     pub fn with_group(mut self, group: &str) -> Self {
         self.group = group.to_string();
         self
     }
 
     /// Set importance
+    #[must_use]
     pub fn with_importance(mut self, importance: ParameterImportance) -> Self {
         self.importance = importance;
         self
@@ -295,6 +312,7 @@ impl Parameter {
 
     /// Build the parameter (return self for method chaining)
     #[inline]
+    #[must_use]
     pub fn build(self) -> Self {
         self
     }
@@ -313,12 +331,12 @@ impl Parameter {
                 if let Some(ParameterValue::Float(min)) = self.min_value
                     && *v < min
                 {
-                    return Err(format!("Value {} is below minimum {}", v, min));
+                    return Err(format!("Value {v} is below minimum {min}"));
                 }
                 if let Some(ParameterValue::Float(max)) = self.max_value
                     && *v > max
                 {
-                    return Err(format!("Value {} is above maximum {}", v, max));
+                    return Err(format!("Value {v} is above maximum {max}"));
                 }
                 Ok(())
             }
@@ -326,12 +344,12 @@ impl Parameter {
                 if let Some(ParameterValue::Int(min)) = self.min_value
                     && *v < min
                 {
-                    return Err(format!("Value {} is below minimum {}", v, min));
+                    return Err(format!("Value {v} is below minimum {min}"));
                 }
                 if let Some(ParameterValue::Int(max)) = self.max_value
                     && *v > max
                 {
-                    return Err(format!("Value {} is above maximum {}", v, max));
+                    return Err(format!("Value {v} is above maximum {max}"));
                 }
                 Ok(())
             }

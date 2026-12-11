@@ -41,8 +41,8 @@ impl Lcg {
     fn next(&mut self) -> f32 {
         self.0 = self
             .0
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         ((self.0 >> 33) as f32 / 2_147_483_648.0) * 2.0 - 1.0
     }
 }
@@ -135,7 +135,7 @@ fn drain_all(plugin: &mut DenoiserPlugin, channels: usize) -> Vec<f32> {
 
 #[test]
 fn audition_off_matches_default_bit_exact() {
-    let input = white_noise(8193, 2, 0xA0D170, 0.12);
+    let input = white_noise(8193, 2, 0x00A0_D170, 0.12);
     for low_latency in [false, true] {
         let mut reference = DenoiserPlugin::from_params(
             2,
@@ -193,7 +193,7 @@ fn cleaned_plus_residual_reconstructs_input() {
     for low_latency in [false, true] {
         for channels in [1, 2] {
             let frames = 12_289;
-            let input = white_noise(frames, channels, 0xDEC1B3, 0.2);
+            let input = white_noise(frames, channels, 0x00DE_C1B3, 0.2);
             let base = DenoiserPluginParams {
                 low_latency,
                 reduction_db: 24.0,
@@ -1063,7 +1063,7 @@ fn profile_learn_and_clear_preserve_audition_and_curve() {
     plugin
         .parametric_set_parameter(ParameterId::from("learn_noise"), ParameterValue::Bool(true))
         .unwrap();
-    let noise = white_noise(96_000, 1, 0x90F11E, 0.1);
+    let noise = white_noise(96_000, 1, 0x0090_F11E, 0.1);
     let output = process_all(&mut plugin, &noise, 1, &[1024, 63]);
     assert!(output.iter().all(|s| s.is_finite()));
     let data = plugin

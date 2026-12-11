@@ -55,7 +55,7 @@ fn convex_transition_is_finite_for_opposite_f32_extremes_and_has_exact_endpoints
 
 #[test]
 fn ramp_frames_snapshots_reversal_and_reset_follow_the_sample_clock() {
-    for rate in [44100, 48000, 96000, 192000] {
+    for rate in [44100, 48000, 96000, 192_000] {
         let mut p = make(128, rate, true, false);
         let frames = (rate as usize + 50) / 100;
         enabled(&mut p, false);

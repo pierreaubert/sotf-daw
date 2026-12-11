@@ -42,6 +42,7 @@ pub enum EngineLifecycle {
 
 impl EngineLifecycle {
     /// Construct a fresh lifecycle in `Initializing`.
+    #[must_use]
     pub fn new() -> Self {
         Self::Initializing
     }
@@ -129,6 +130,7 @@ pub enum TransportState {
 
 impl TransportState {
     /// Current active `StreamSeq` for this transport state.
+    #[must_use]
     pub fn stream_seq(&self) -> StreamSeq {
         match self {
             Self::Stopped {
@@ -142,6 +144,7 @@ impl TransportState {
     }
 
     /// Current latched peak max linear value.
+    #[must_use]
     pub fn peak_max(&self) -> f32 {
         match self {
             Self::Stopped { last_peak_max, .. } => *last_peak_max,
@@ -171,6 +174,7 @@ pub struct TopologyState {
 }
 
 impl TopologyState {
+    #[must_use]
     pub fn new(
         input_sample_rate: u32,
         host_output_sample_rate: u32,
@@ -199,6 +203,7 @@ impl TopologyState {
 
     /// Single invariant used by `TopologyCommitted`, `ParameterCommitted`, and `BypassProcessing`.
     #[inline]
+    #[must_use]
     pub fn effective_output_rate(&self) -> u32 {
         if self.bypassed {
             self.input_sample_rate
@@ -209,6 +214,7 @@ impl TopologyState {
 
     /// Effective playback channel count clamped to device capacity.
     #[inline]
+    #[must_use]
     pub fn effective_playback_channels(&self) -> usize {
         if self.max_output_channels > 0 {
             self.host_output_channels.min(self.max_output_channels)

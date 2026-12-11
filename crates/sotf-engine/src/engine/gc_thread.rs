@@ -69,7 +69,7 @@ impl GcThread {
                     }
                 }
             })
-            .map_err(|e| format!("Failed to spawn GC thread: {}", e))?;
+            .map_err(|e| format!("Failed to spawn GC thread: {e}"))?;
 
         Ok(Self {
             sender: tx,
@@ -77,6 +77,7 @@ impl GcThread {
         })
     }
 
+    #[must_use]
     pub fn sender(&self) -> GcSender {
         self.sender.clone()
     }

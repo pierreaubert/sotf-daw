@@ -5,7 +5,7 @@
 //! - Parameter specs (PARAMS array)
 //! - UI layout (LAYOUT)
 //! - Serializable state (Params struct with serde defaults)
-//! - Index↔field mapping (param_value / set_param_value)
+//! - Index↔field mapping (`param_value` / `set_param_value`)
 //! - JSON schema versioning and migration
 
 use crate::param_specs::ParamSpec;
@@ -60,6 +60,7 @@ pub trait PluginParamDef: Serialize + DeserializeOwned + Clone + std::fmt::Debug
     fn set_param_value(&mut self, index: usize, value: f64);
 
     /// Migrate old JSON to current schema. Override when bumping VERSION.
+    #[must_use]
     fn migrate(value: serde_json::Value, _from_version: u32) -> serde_json::Value {
         value
     }

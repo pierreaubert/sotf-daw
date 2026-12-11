@@ -330,8 +330,8 @@ fn above512_source_tagged_hr_keeps_autogain_reference_on_the_main_clock() {
                 with_hr.safety.auto_gain_reference_position,
                 hr_output
                     .iter()
-                    .fold(0xcbf29ce484222325_u64, |digest, sample| {
-                        digest.wrapping_mul(0x100000001b3) ^ u64::from(sample.to_bits())
+                    .fold(0xcbf2_9ce4_8422_2325_u64, |digest, sample| {
+                        digest.wrapping_mul(0x0100_0000_01b3) ^ u64::from(sample.to_bits())
                     }),
             );
         }

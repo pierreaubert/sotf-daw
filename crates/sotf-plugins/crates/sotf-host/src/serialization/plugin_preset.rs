@@ -37,6 +37,7 @@ pub struct PluginPreset {
 
 impl PluginPreset {
     /// Create a new preset with basic fields
+    #[must_use]
     pub fn new(name: String, plugin_id: String, version: String) -> Self {
         Self {
             name,
@@ -54,6 +55,7 @@ impl PluginPreset {
     /// separately via [`Self::is_version_compatible`] so callers can decide
     /// whether to attempt a [`SerializablePlugin::deserialize`] or trigger a
     /// migration path.
+    #[must_use]
     pub fn is_compatible(&self, plugin_id: &str) -> bool {
         self.plugin_id == plugin_id
     }
@@ -63,6 +65,7 @@ impl PluginPreset {
     ///
     /// Compatibility requires both a matching plugin identifier and a compatible
     /// major-version check.
+    #[must_use]
     pub fn is_loadable_for(&self, plugin_id: &str, current_version: &str) -> bool {
         self.is_compatible(plugin_id) && self.is_version_compatible(current_version)
     }
@@ -76,6 +79,7 @@ impl PluginPreset {
     /// tolerated by parsing the first `.`-separated component as an unsigned
     /// integer. Unparseable versions fall back to strict string equality, so
     /// the function never accepts a clearly unknown format.
+    #[must_use]
     pub fn is_version_compatible(&self, current_version: &str) -> bool {
         match (
             major_component(&self.version),

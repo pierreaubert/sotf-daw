@@ -35,7 +35,7 @@ pub(super) struct ProcessBuffers<T: AudioSample> {
     /// (checked arithmetic; the build refuses on overflow).
     pub(super) merge_queue_caps: Vec<usize>,
     /// Per-node scratch buffers for parallel stage processing.
-    /// Each entry: (scratch_input, scratch_output, merge_buffer).
+    /// Each entry: (`scratch_input`, `scratch_output`, `merge_buffer`).
     /// Only allocated for nodes in stages with 2+ nodes.
     #[allow(dead_code)]
     pub(super) parallel_scratch: Vec<(Vec<T>, Vec<T>, Vec<T>)>,

@@ -87,7 +87,7 @@ fn sidechain_key_graph(program_select: [usize; 2], key_select: [usize; 2]) -> Pl
     .unwrap()
 }
 
-/// Program matrix -> external-key DeEsser via audio, key matrix -> DeEsser
+/// Program matrix -> external-key `DeEsser` via audio, key matrix -> `DeEsser`
 /// via sidechain. Selections index the 4-channel host input.
 fn sidechain_deesser_key_graph(
     program_select: [usize; 2],
@@ -391,7 +391,7 @@ fn graph_sidechain_refuses_overwide_key_routing() {
     // Key width past the target key bus would truncate silently in the
     // host merge, so the build refuses it: once via a single 4ch key
     // source, once via cumulative packing across two key edges.
-    let identity_4x4: Vec<f32> = (0..16).map(|i| f32::from((i % 5 == 0) as u8)).collect();
+    let identity_4x4: Vec<f32> = (0..16).map(|i| f32::from(u8::from(i % 5 == 0))).collect();
     let wide_key = PluginGraphConfig::try_new(
         vec![
             PluginGraphNodeConfig::try_new(1, "matrix", sidechain_matrix_params([0, 1]), 4)
@@ -448,7 +448,7 @@ fn graph_sidechain_refuses_overwide_key_routing() {
     };
     let message = error.message.as_str();
     assert!(
-        message.contains("4") && message.contains("2-channel key bus"),
+        message.contains('4') && message.contains("2-channel key bus"),
         "cumulative key width must be reported, got: {message}"
     );
 }

@@ -14,11 +14,13 @@ use gpui_builder::{LayoutPreferences, solve};
 ///
 /// This is now a compatibility wrapper over the generic `gpui-builder`
 /// constraint solver, preserving the existing `SolvedLayout` public shape.
+#[must_use]
 pub fn solve_layout(constraints: &[ColumnConstraint], available_width: f32) -> SolvedLayout {
     solve_layout_with_ds(constraints, available_width, &DesignSystem::neutral())
 }
 
 /// Solve the layout with dimensions scaled to the host's effective UI scale.
+#[must_use]
 pub fn solve_layout_scaled(
     constraints: &[ColumnConstraint],
     available_width: f32,
@@ -33,6 +35,7 @@ pub fn solve_layout_scaled(
 }
 
 /// Solve the layout for the given constraints, available space, and design system.
+#[must_use]
 pub fn solve_layout_with_ds(
     constraints: &[ColumnConstraint],
     available_width: f32,

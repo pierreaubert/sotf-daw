@@ -36,6 +36,7 @@ pub use rtrb::PushError as RtPushError;
 /// # Panics
 ///
 /// Panics when `capacity` is zero (`rtrb` requires a nonzero ring).
+#[must_use]
 pub fn rt_mailbox<T>(capacity: usize) -> (RtProducer<T>, RtConsumer<T>) {
     rtrb::RingBuffer::new(capacity)
 }

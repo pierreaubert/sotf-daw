@@ -11,6 +11,7 @@ pub struct ValidationReport {
 }
 
 impl ValidationReport {
+    #[must_use]
     pub fn new(results: Vec<ValidationResult>) -> Self {
         let passed_count = results.iter().filter(|r| r.passed).count();
         let failed_count = results.len() - passed_count;
@@ -43,6 +44,7 @@ impl ValidationReport {
         }
     }
 
+    #[must_use]
     pub fn all_passed(&self) -> bool {
         self.failed_count == 0
     }

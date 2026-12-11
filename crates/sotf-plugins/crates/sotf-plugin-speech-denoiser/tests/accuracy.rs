@@ -241,7 +241,7 @@ fn shaped_noise(frames: usize, seed: u32) -> Vec<f32> {
 ///
 /// First half carries a 115 Hz vowel, second half a 193 Hz vowel, each at
 /// the 0.5 single-speaker level. Each half is single-speaker by
-/// construction, matching conversational turn-taking and RNNoise's
+/// construction, matching conversational turn-taking and `RNNoise`'s
 /// single-speaker training domain.
 fn sequential_speakers(frames: usize) -> Vec<f32> {
     assert!(frames.is_multiple_of(2));
@@ -336,7 +336,7 @@ fn harness_baseline_matches_mixing_snr() {
     // ~34 dB artifact a 960-frame misalignment produces (validation-r1 read
     // -33.93 dB on a 0 dB mixture). It is fixed here before any re-execution
     // and must not be widened to absorb harness drift.
-    for (snr_db, seed) in [(0.0, 0xBA5E11), (-5.0, 0xBA5E12)] {
+    for (snr_db, seed) in [(0.0, 0x00BA_5E11), (-5.0, 0x00BA_5E12)] {
         let frames = 2 * RATE as usize;
         let clean = voiced(frames, 130.0, 0.5);
         let noise = white_noise(frames, seed);
@@ -383,7 +383,7 @@ fn single_speaker_denoising_improves_sisdr() {
     let clean_mono = voiced(frames, 130.0, 0.5);
     for channels in [1, 2] {
         let (clean, mut noisy) = if channels == 1 {
-            let noise = white_noise(frames, 0xA015E1);
+            let noise = white_noise(frames, 0x00A0_15E1);
             let noisy = mix_at_snr_db(&clean_mono, &noise, 0.0);
             (clean_mono.clone(), noisy)
         } else {
@@ -678,7 +678,7 @@ fn supported_rate_contract_includes_prepared_host_adaptation() {
     let mut plugin = SpeechDenoiserPlugin::new(1);
     assert!(plugin.initialize(44100.0).is_ok());
     assert!(plugin.initialize(96000.0).is_ok());
-    assert!(plugin.initialize(192000.0).is_ok());
+    assert!(plugin.initialize(192_000.0).is_ok());
     plugin.initialize(48000.0).unwrap();
 }
 

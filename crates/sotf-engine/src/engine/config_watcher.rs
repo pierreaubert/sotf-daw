@@ -72,10 +72,10 @@ impl ConfigWatcher {
                     shutdown_rx,
                     startup_tx,
                 ) {
-                    log::debug!("[Config Watcher] Error: {}", e);
+                    log::debug!("[Config Watcher] Error: {e}");
                 }
             })
-            .map_err(|e| format!("Failed to spawn config watcher thread: {}", e))?;
+            .map_err(|e| format!("Failed to spawn config watcher thread: {e}"))?;
 
         match startup_rx.recv() {
             Ok(Ok(())) => {}
@@ -97,6 +97,7 @@ impl ConfigWatcher {
     }
 
     /// Try to receive a config event (non-blocking)
+    #[must_use]
     pub fn try_recv(&self) -> Option<ConfigEvent> {
         self.event_rx.try_recv().ok()
     }
@@ -133,8 +134,8 @@ fn run_config_watcher(
     startup_tx: Sender<Result<(), String>>,
 ) -> Result<(), String> {
     log::debug!("[Config Watcher] Starting");
-    log::debug!("[Config Watcher]   Config file: {:?}", config_path);
-    log::debug!("[Config Watcher]   Watch signals: {}", watch_signals);
+    log::debug!("[Config Watcher]   Config file: {config_path:?}");
+    log::debug!("[Config Watcher]   Watch signals: {watch_signals}");
 
     let poll_config_path = config_path
         .as_ref()
@@ -258,7 +259,7 @@ fn setup_file_watcher(
 ) -> Result<notify::RecommendedWatcher, String> {
     use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Watcher};
 
-    log::debug!("[Config Watcher] Watching file: {:?}", config_path);
+    log::debug!("[Config Watcher] Watching file: {config_path:?}");
 
     let match_config_path = normalized_config_path(&config_path);
     let config_path_clone = match_config_path.clone();
@@ -273,8 +274,7 @@ fn setup_file_watcher(
 
                     if is_config_change_event(event.kind) {
                         log::debug!(
-                            "[Config Watcher] File changed: {:?} (debouncing)",
-                            config_path_clone
+                            "[Config Watcher] File changed: {config_path_clone:?} (debouncing)"
                         );
                         // Update the debounce state
                         let mut state = debounce_state
@@ -285,13 +285,13 @@ fn setup_file_watcher(
                     }
                 }
                 Err(e) => {
-                    log::debug!("[Config Watcher] Watch error: {}", e);
+                    log::debug!("[Config Watcher] Watch error: {e}");
                 }
             }
         },
         Config::default(),
     )
-    .map_err(|e| format!("Failed to create file watcher: {}", e))?;
+    .map_err(|e| format!("Failed to create file watcher: {e}"))?;
 
     let Some(parent) = match_config_path.parent() else {
         return Err("Invalid config path".to_string());
@@ -300,11 +300,10 @@ fn setup_file_watcher(
     if match_config_path.exists() {
         watcher
             .watch(&match_config_path, RecursiveMode::NonRecursive)
-            .map_err(|e| format!("Failed to watch config path: {}", e))?;
+            .map_err(|e| format!("Failed to watch config path: {e}"))?;
     } else {
         log::info!(
-            "[Config Watcher] File doesn't exist, watching parent directory: {:?}",
-            parent
+            "[Config Watcher] File doesn't exist, watching parent directory: {parent:?}"
         );
     }
 
@@ -314,7 +313,7 @@ fn setup_file_watcher(
 
     watcher
         .watch(&watch_path, RecursiveMode::NonRecursive)
-        .map_err(|e| format!("Failed to watch path: {}", e))?;
+        .map_err(|e| format!("Failed to watch path: {e}"))?;
 
     Ok(watcher)
 }
@@ -332,9 +331,7 @@ fn normalized_config_path(config_path: &Path) -> PathBuf {
     };
 
     parent
-        .canonicalize()
-        .map(|canonical_parent| canonical_parent.join(file_name))
-        .unwrap_or_else(|_| config_path.to_path_buf())
+        .canonicalize().map_or_else(|_| config_path.to_path_buf(), |canonical_parent| canonical_parent.join(file_name))
 }
 
 fn event_paths_match_config(event: &notify::Event, config_path: &Path) -> bool {
@@ -404,13 +401,13 @@ fn setup_signal_handler() -> Result<SignalFlags, String> {
 
     // Register signal handlers using signal-hook
     flag::register(SIGTERM, Arc::clone(&shutdown))
-        .map_err(|e| format!("Failed to register SIGTERM handler: {}", e))?;
+        .map_err(|e| format!("Failed to register SIGTERM handler: {e}"))?;
 
     flag::register(SIGINT, Arc::clone(&shutdown))
-        .map_err(|e| format!("Failed to register SIGINT handler: {}", e))?;
+        .map_err(|e| format!("Failed to register SIGINT handler: {e}"))?;
 
     flag::register(SIGHUP, Arc::clone(&reload))
-        .map_err(|e| format!("Failed to register SIGHUP handler: {}", e))?;
+        .map_err(|e| format!("Failed to register SIGHUP handler: {e}"))?;
 
     log::debug!("[Config Watcher] Signal handlers registered successfully");
 

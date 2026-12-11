@@ -58,6 +58,7 @@ pub enum PluginType {
 }
 
 impl PluginType {
+    #[must_use]
     pub fn name(&self) -> &'static str {
         catalog_entry(self.wire_name())
             .map(|entry| entry.metadata.exposed_name)
@@ -65,6 +66,7 @@ impl PluginType {
     }
 
     /// Wire / serde-friendly identifier used in `PluginConfig.plugin_type` and the factory.
+    #[must_use]
     pub fn wire_name(&self) -> &'static str {
         match self {
             Self::EQ => "eq",
@@ -117,6 +119,7 @@ impl PluginType {
         }
     }
 
+    #[must_use]
     pub fn description(&self) -> &str {
         match self {
             Self::EQ => "Parametric Equalizer IIR",
@@ -171,6 +174,7 @@ impl PluginType {
         }
     }
 
+    #[must_use]
     pub fn all() -> Vec<Self> {
         generic_app_catalog_entries()
             .map(|entry| {
@@ -181,6 +185,7 @@ impl PluginType {
     }
 
     /// Resolve a canonical factory name or compatibility alias.
+    #[must_use]
     pub fn from_wire_name(name: &str) -> Option<Self> {
         match catalog_entry(name)?.canonical_type {
             "eq" => Some(Self::EQ),
@@ -238,6 +243,7 @@ impl PluginType {
     ///
     /// Accepts both human names (e.g. `"Loudness Compensation"`) and short
     /// serde names (e.g. `"loudnesscompensation"`, `"eq"`, `"EQ"`).
+    #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
         let lower = name.to_lowercase();
         Self::all()
@@ -247,13 +253,14 @@ impl PluginType {
                 // Also try matching with spaces/hyphens/underscores stripped
                 let normalized = lower.replace([' ', '-', '_'], "");
                 Self::all().into_iter().find(|pt| {
-                    let variant = format!("{:?}", pt).to_lowercase();
+                    let variant = format!("{pt:?}").to_lowercase();
                     variant == normalized
                 })
             })
     }
 
     /// Returns true if this is a monitoring/analyzer plugin (non-processing)
+    #[must_use]
     pub fn is_monitoring(&self) -> bool {
         matches!(
             self,
@@ -262,6 +269,7 @@ impl PluginType {
     }
 
     /// Returns the maturity level of this plugin type.
+    #[must_use]
     pub fn maturity(&self) -> ReleaseChannel {
         match catalog_entry(self.wire_name())
             .expect("every PluginType must have canonical catalog metadata")

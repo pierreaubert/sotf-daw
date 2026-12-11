@@ -146,8 +146,7 @@ fn resampled_ir_tail_uses_prepared_length_and_matches_direct_sum() {
                             .checked_sub(latency + delay)
                             .and_then(|index| coefficients.get(index))
                             .copied()
-                            .map(f64::from)
-                            .unwrap_or(0.0)
+                            .map_or(0.0, f64::from)
                     };
                     let expected = 0.5 * tap(0) - 0.25 * tap(17);
                     assert!(

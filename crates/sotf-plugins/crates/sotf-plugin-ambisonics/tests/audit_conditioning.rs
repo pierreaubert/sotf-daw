@@ -12,7 +12,7 @@ fn foa(s: &CustomSpeaker) -> [f64; 4] {
 #[test]
 fn near_coincident_geometry_is_rejected_or_has_truthful_bounded_mode_matching_diagnostics() {
     let (mut accepted, mut rejected, mut max_error) = (0, 0, 0.0_f64);
-    for width in [0.0_f32, 0.000001, 0.001, 0.1, 1.0, 10.0, 30.0, 90.0] {
+    for width in [0.0_f32, 0.000_001, 0.001, 0.1, 1.0, 10.0, 30.0, 90.0] {
         let layout = CustomLayout {
             name: format!("collapse-{width}"),
             speakers: (0..6)

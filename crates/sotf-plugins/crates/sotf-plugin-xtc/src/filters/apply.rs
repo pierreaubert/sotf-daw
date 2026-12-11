@@ -167,7 +167,7 @@ mod tests {
                         for row in result {
                             let power: f64 = row.into_iter().map(|v| wide(v).norm_sqr()).sum();
                             budget_failures += usize::from(
-                                !power.is_finite() || power > f64::from(ceiling).powi(2) * 1.000002,
+                                !power.is_finite() || power > f64::from(ceiling).powi(2) * 1.000_002,
                             );
                         }
                         for col in 0..2 {
@@ -297,7 +297,7 @@ mod tests {
                 let denominator = (a[0].norm_sqr() + a[1].norm_sqr()).sqrt()
                     * (b[0].norm_sqr() + b[1].norm_sqr()).sqrt();
                 assert!((a[0] * b[1] - a[1] * b[0]).norm() / denominator < 2e-6);
-                assert!(b.iter().all(|v| v.norm() <= 4.000004));
+                assert!(b.iter().all(|v| v.norm() <= 4.000_004));
                 println!(
                     "normalization_gain level={level} column={column} before={before} after={after} worsening={worsening}"
                 );

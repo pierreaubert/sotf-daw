@@ -108,7 +108,7 @@ pub(super) struct XtcFftConfig {
     /// FFT size (must be power of 2)
     pub(super) fft_size: usize,
 
-    /// Hop size for overlap-add (75% overlap = fft_size / 4)
+    /// Hop size for overlap-add (75% overlap = `fft_size` / 4)
     pub(super) hop_size: usize,
 
     /// Sample rate
@@ -129,12 +129,12 @@ pub(super) struct XtcFftConfig {
 
 /// Input staging buffers.
 pub(super) struct XtcInputBuffers {
-    /// Input buffer: holds fft_size samples per channel
+    /// Input buffer: holds `fft_size` samples per channel
     /// Uses linear buffer with shift instead of ring buffer to avoid modulo
     pub(super) input_buffer_l: Vec<f32>,
     pub(super) input_buffer_r: Vec<f32>,
 
-    /// Number of samples currently in input buffer (0 to fft_size)
+    /// Number of samples currently in input buffer (0 to `fft_size`)
     pub(super) input_fill: usize,
 
     /// Temporary buffers for block processing (avoid per-call allocation)
@@ -151,7 +151,7 @@ pub(super) struct XtcWorkBuffers {
     pub(super) ifft_input: Vec<Complex<f32>>,
     pub(super) ifft_output: Vec<f32>,
 
-    /// Working buffer for crossfade: holds IFFT of prev_filters result
+    /// Working buffer for crossfade: holds IFFT of `prev_filters` result
     pub(super) prev_ifft_output: Vec<f32>,
     /// Preallocated scratch buffers for realfft (zero RT allocations)
     pub(super) fft_scratch: Vec<Complex<f32>>,
@@ -174,7 +174,7 @@ pub(super) struct XtcFilterState {
     /// Audio-owned current filters; only explicit adoption replaces this Arc.
     pub(super) cached_current_filters: Arc<XtcFilters>,
 
-    /// Prepared bounded exchange. The callback only uses try_lock; the worker
+    /// Prepared bounded exchange. The callback only uses `try_lock`; the worker
     /// destroys displaced publications and retired owners outside the lock.
     pub(super) exchange: Arc<Mutex<XtcFilterExchange>>,
 
@@ -201,7 +201,7 @@ pub(super) struct XtcFilterState {
     /// Crossfade progress (0.0 = prev, 1.0 = current)
     pub(super) crossfade_progress: f32,
 
-    /// Cached progress increment per STFT hop (recomputed in update_filters)
+    /// Cached progress increment per STFT hop (recomputed in `update_filters`)
     pub(super) progress_per_hop: f32,
 
     /// Loaded HRTF transfer functions (from SOFA file)
@@ -218,9 +218,9 @@ pub(super) struct XtcFilterState {
 pub(super) struct XtcOutputBuffers {
     /// Output accumulator for overlap-add (flat interleaved ring buffer)
     /// Layout: [L0, R0, L1, R1, ...]
-    /// Buffer size in frames is always power-of-2 (4 * fft_size) for efficient masking
+    /// Buffer size in frames is always power-of-2 (4 * `fft_size`) for efficient masking
     pub(super) output_accumulator: Vec<f32>,
-    /// Bitmask for ring buffer frame index (buffer_frames - 1)
+    /// Bitmask for ring buffer frame index (`buffer_frames` - 1)
     pub(super) output_accumulator_mask: usize,
     /// Number of valid frames in output accumulator
     pub(super) output_accumulator_fill: usize,
@@ -375,7 +375,7 @@ pub(super) struct XtcDiagnostics {
     /// Diagnostic data cache (Real-time safe)
     pub(super) cache: RealTimeCache<XtcData>,
 
-    /// Frames since the last sample-clock AutoGain measurement refresh
+    /// Frames since the last sample-clock `AutoGain` measurement refresh
     pub(super) auto_gain_frames: usize,
 
     pub(super) cached_parameters: Vec<Parameter>,
@@ -481,8 +481,7 @@ impl XtcPlugin {
             }
             "synthetic" => Ok(()),
             other => Err(format!(
-                "source_mode must be 'synthetic', 'hrtf_file', or 'roomeq_recommended', got '{}'",
-                other
+                "source_mode must be 'synthetic', 'hrtf_file', or 'roomeq_recommended', got '{other}'"
             )),
         }
     }
@@ -518,8 +517,7 @@ impl XtcPlugin {
             "synthetic" | "hrtf_file" | "roomeq_recommended" => {}
             other => {
                 return Err(format!(
-                    "source_mode must be 'synthetic', 'hrtf_file', or 'roomeq_recommended', got '{}'",
-                    other
+                    "source_mode must be 'synthetic', 'hrtf_file', or 'roomeq_recommended', got '{other}'"
                 ));
             }
         }
@@ -545,7 +543,7 @@ impl XtcPlugin {
             .as_ref()
             .filter(|p| !std::path::Path::new(p.as_str()).exists())
         {
-            return Err(format!("Room IR file not found: {}", ir_path));
+            return Err(format!("Room IR file not found: {ir_path}"));
         }
 
         let fft_size = params.fft_size;
@@ -632,7 +630,7 @@ impl XtcPlugin {
                         smoothing_ms: params.auto_gain_smoothing_ms,
                     },
                 )
-                .map_err(|e| format!("AutoGain init failed: {}", e))?,
+                .map_err(|e| format!("AutoGain init failed: {e}"))?,
             )
         } else {
             None
@@ -733,22 +731,22 @@ impl XtcPlugin {
     }
 
     /// Get the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
+    /// Order must match `params::PARAMS` exactly.
     pub(super) fn param_value(&self, index: usize) -> Option<f64> {
         match index {
-            0 => Some(self.params.distance_m as f64),
-            1 => Some(self.params.speaker_angle_deg as f64),
-            2 => Some(self.params.head_radius_m as f64),
-            3 => Some(self.params.head_offset_x as f64),
-            4 => Some(self.params.head_offset_z as f64),
-            5 => Some(self.params.head_yaw_deg as f64),
-            6 => Some(self.params.head_tracking_smooth_s as f64),
-            7 => Some(self.params.beta_base as f64),
-            8 => Some(self.params.beta_low_freq_boost as f64),
-            9 => Some(self.params.beta_high_freq_boost as f64),
-            10 => Some(self.params.head_shadow_cutoff_hz as f64),
-            11 => Some(self.params.head_shadow_slope_db_per_octave as f64),
-            12 => Some(self.params.max_gain_db as f64),
+            0 => Some(f64::from(self.params.distance_m)),
+            1 => Some(f64::from(self.params.speaker_angle_deg)),
+            2 => Some(f64::from(self.params.head_radius_m)),
+            3 => Some(f64::from(self.params.head_offset_x)),
+            4 => Some(f64::from(self.params.head_offset_z)),
+            5 => Some(f64::from(self.params.head_yaw_deg)),
+            6 => Some(f64::from(self.params.head_tracking_smooth_s)),
+            7 => Some(f64::from(self.params.beta_base)),
+            8 => Some(f64::from(self.params.beta_low_freq_boost)),
+            9 => Some(f64::from(self.params.beta_high_freq_boost)),
+            10 => Some(f64::from(self.params.head_shadow_cutoff_hz)),
+            11 => Some(f64::from(self.params.head_shadow_slope_db_per_octave)),
+            12 => Some(f64::from(self.params.max_gain_db)),
             13 => Some(if self.params.spectral_normalization {
                 1.0
             } else {
@@ -765,10 +763,10 @@ impl XtcPlugin {
                 0.0
             }),
             16 => None, // room_ir_file (FilePath) is handled as structural string state.
-            17 => Some(self.params.room_width_m as f64),
-            18 => Some(self.params.room_depth_m as f64),
-            19 => Some(self.params.wall_absorption as f64),
-            20 => Some(self.params.reflection_beta_boost as f64),
+            17 => Some(f64::from(self.params.room_width_m)),
+            18 => Some(f64::from(self.params.room_depth_m)),
+            19 => Some(f64::from(self.params.wall_absorption)),
+            20 => Some(f64::from(self.params.reflection_beta_boost)),
             21 => Some(if self.params.bypass_xtc_filters {
                 1.0
             } else {
@@ -789,15 +787,15 @@ impl XtcPlugin {
             } else {
                 0.0
             }),
-            25 => Some(self.params.auto_gain_max_db as f64),
-            26 => Some(self.params.auto_gain_smoothing_ms as f64),
+            25 => Some(f64::from(self.params.auto_gain_max_db)),
+            26 => Some(f64::from(self.params.auto_gain_smoothing_ms)),
             27 => Some(self.params.head_model as f64),
             _ => None,
         }
     }
 
     /// Set the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
+    /// Order must match `params::PARAMS` exactly.
     pub(super) fn set_param_value(&mut self, index: usize, value: f64) {
         match index {
             0 => self.params.distance_m = XT[0].clamp_f64(value) as f32,
@@ -1798,7 +1796,7 @@ impl XtcPlugin {
         }
     }
 
-    /// Shift input buffer left by hop_size and clear tail
+    /// Shift input buffer left by `hop_size` and clear tail
     #[inline(always)]
     pub(super) fn shift_input_buffer(&mut self) {
         let overlap = self.fft.fft_size - self.fft.hop_size;
@@ -1959,8 +1957,7 @@ impl Plugin for XtcPlugin {
                 .ok_or_else(|| "itd_modeling must be a string".to_string())?;
             if v != "phase_only" && v != "explicit_delay" {
                 return Err(format!(
-                    "itd_modeling must be 'phase_only' or 'explicit_delay', got '{}'",
-                    v
+                    "itd_modeling must be 'phase_only' or 'explicit_delay', got '{v}'"
                 ));
             }
             self.params.itd_modeling = v.to_string();

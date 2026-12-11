@@ -232,7 +232,7 @@ fn test_content_aware_ignores_steady_centered_music() {
     p.params.dialogue_attenuation_db = 12.0;
 
     let sr = 48000.0_f32;
-    for i in 0..144000 {
+    for i in 0..144_000 {
         let t = i as f32 / sr;
         let sample = (std::f32::consts::TAU * 220.0 * t).sin() * 0.4;
         p.dialogue_duck_for_frame(sample, sample);

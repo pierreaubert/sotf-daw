@@ -726,7 +726,7 @@ mod tests {
 
     #[test]
     fn stereo_detector_reference_is_independent_of_channel_order() {
-        let mut state = 0x3289abcd_u32;
+        let mut state = 0x3289_abcd_u32;
         let mut random = || {
             state ^= state << 13;
             state ^= state >> 17;

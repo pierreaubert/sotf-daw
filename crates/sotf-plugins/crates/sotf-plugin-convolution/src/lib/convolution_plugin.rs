@@ -276,7 +276,7 @@ pub struct ConvolutionPlugin {
     pub(super) output_accum: Vec<Vec<f32>>,
     /// Per-channel output ring buffer: stores completed partition output so
     /// partial-block boundaries are handled correctly (fix for issue #1).
-    /// Size: PARTITION_SIZE samples per channel (one completed partition).
+    /// Size: `PARTITION_SIZE` samples per channel (one completed partition).
     pub(super) output_ring: Vec<Vec<f32>>,
     /// Read pointer into `output_ring` (next sample to be drained).
     pub(super) output_ring_read: usize,
@@ -289,7 +289,7 @@ pub struct ConvolutionPlugin {
     pub(super) fft_spectrum: Vec<Complex<f32>>,
     pub(super) fft_sum: Vec<Complex<f32>>,
     pub(super) cached_parameters: Vec<Parameter>,
-    /// When use_nupc is true, per-channel NUPC engines for low-latency convolution
+    /// When `use_nupc` is true, per-channel NUPC engines for low-latency convolution
     pub(super) use_nupc: bool,
     pub(super) zero_latency_head: bool,
     pub(super) head_taps: usize,
@@ -579,13 +579,13 @@ impl ConvolutionPlugin {
     /// delay, input, scratch, and FFT working arrays are included. The plan
     /// allowance is 26 complex values per transform point plus 4 KiB of
     /// metadata per forward/inverse pair; scratch reserves 8 complex values
-    /// per point. RustFFT 6.4.1 can select butterflies, RadixN/Radix4,
+    /// per point. `RustFFT` 6.4.1 can select butterflies, RadixN/Radix4,
     /// mixed-radix/Good-Thomas, Rader, or Bluestein plans. Bluestein's selected
     /// inner transform is less than four times the requested size. The focused
     /// test derives every NUPC transform size at the estimator's admission
     /// boundary for each supported integer head setting (32 through 512),
     /// then measures the actual default-planner allocations and scratch. This
-    /// validates the reserve for the locked RustFFT version and current target;
+    /// validates the reserve for the locked `RustFFT` version and current target;
     /// revalidate when either planner implementation or target changes. A
     /// 12.5% margin covers vector/level metadata and allocator rounding.
     /// Temporary decoded or resampled IR copies remain control-thread
@@ -893,12 +893,12 @@ impl ConvolutionPlugin {
     }
 
     /// Get the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
+    /// Order must match `params::PARAMS` exactly.
     pub(super) fn param_value(&self, index: usize) -> Option<f64> {
         match index {
             0 => None, // ir_file (FilePath -- handled separately)
-            1 => Some(self.mix_value as f64),
-            2 => Some(self.gain_db_value as f64),
+            1 => Some(f64::from(self.mix_value)),
+            2 => Some(f64::from(self.gain_db_value)),
             3 => Some(if self.use_nupc { 1.0 } else { 0.0 }),
             4 => Some(if self.zero_latency_head { 1.0 } else { 0.0 }),
             5 => Some(self.head_taps as f64),
@@ -908,7 +908,7 @@ impl ConvolutionPlugin {
     }
 
     /// Set the f64 value of parameter at PARAMS index.
-    /// Order must match params::PARAMS exactly.
+    /// Order must match `params::PARAMS` exactly.
     pub(super) fn set_param_value(&mut self, index: usize, value: f64) {
         match index {
             0 => {} // ir_file (FilePath -- handled separately)
@@ -1143,9 +1143,9 @@ impl ConvolutionPlugin {
         if !params.ir_file.is_empty() {
             plugin.load_ir(&params.ir_file)?;
         }
-        plugin.set_param_value(1, params.mix as f64);
+        plugin.set_param_value(1, f64::from(params.mix));
         plugin.mix.reset(plugin.mix_value);
-        plugin.set_param_value(2, params.gain_db as f64);
+        plugin.set_param_value(2, f64::from(params.gain_db));
         plugin
             .gain_linear
             .reset(10.0f32.powf(plugin.gain_db_value / 20.0));
@@ -1201,9 +1201,7 @@ impl ConvolutionPlugin {
 
         let ir_samples = if ir_sample_rate != 0 && f64::from(ir_sample_rate) != sample_rate {
             log::info!(
-                "Resampling IR from {} Hz to {} Hz",
-                ir_sample_rate,
-                sample_rate
+                "Resampling IR from {ir_sample_rate} Hz to {sample_rate} Hz"
             );
             Self::resample_ir(&ir_samples, ir_sample_rate, sample_rate)?
         } else {
@@ -1415,7 +1413,7 @@ impl ConvolutionPlugin {
 
     /// Load an audio file using Symphonia's format probing.
     /// Supports WAV, FLAC, and AIFF formats.
-    /// Returns (channel_samples, sample_rate).
+    /// Returns (`channel_samples`, `sample_rate`).
     pub(super) fn load_audio_file(path: &str) -> Result<(Vec<Vec<f32>>, u32), String> {
         use std::fs::File;
         use std::sync::LazyLock;
@@ -1466,8 +1464,7 @@ impl ConvolutionPlugin {
         let num_channels = codec_params
             .channels
             .as_ref()
-            .map(|c| c.count())
-            .unwrap_or(0);
+            .map_or(0, |c| c.count());
         let mut samples = DecodedIr::new(sample_rate, num_channels, track.num_frames)?;
 
         let mut decoder = IR_CODEC_REGISTRY

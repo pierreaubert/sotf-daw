@@ -34,44 +34,43 @@ impl fmt::Display for AudioDecoderError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             AudioDecoderError::FileNotFound(path) => {
-                write!(f, "Audio file not found: {}", path)
+                write!(f, "Audio file not found: {path}")
             }
             AudioDecoderError::UnsupportedFormat(format) => {
-                write!(f, "Unsupported audio format: {}", format)
+                write!(f, "Unsupported audio format: {format}")
             }
             AudioDecoderError::UnsupportedCodec(reason) => {
                 write!(
                     f,
-                    "{}. Convert the file to a supported audio format and try again.",
-                    reason
+                    "{reason}. Convert the file to a supported audio format and try again."
                 )
             }
             AudioDecoderError::InvalidFile(reason) => {
-                write!(f, "Invalid audio file: {}", reason)
+                write!(f, "Invalid audio file: {reason}")
             }
             AudioDecoderError::DecodingFailed(reason) => {
-                write!(f, "Audio decoding failed: {}", reason)
+                write!(f, "Audio decoding failed: {reason}")
             }
             AudioDecoderError::StreamEnded => {
                 write!(f, "Audio stream ended unexpectedly")
             }
             AudioDecoderError::IoError(reason) => {
-                write!(f, "I/O error: {}", reason)
+                write!(f, "I/O error: {reason}")
             }
             AudioDecoderError::ConfigError(reason) => {
-                write!(f, "Configuration error: {}", reason)
+                write!(f, "Configuration error: {reason}")
             }
             AudioDecoderError::SeekFailed(reason) => {
-                write!(f, "Seek operation failed: {}", reason)
+                write!(f, "Seek operation failed: {reason}")
             }
             AudioDecoderError::NetworkError(reason) => {
-                write!(f, "Network error: {}", reason)
+                write!(f, "Network error: {reason}")
             }
             AudioDecoderError::BufferUnderrun => {
                 write!(f, "Buffer underrun during streaming")
             }
             AudioDecoderError::ServiceError(reason) => {
-                write!(f, "Streaming service error: {}", reason)
+                write!(f, "Streaming service error: {reason}")
             }
         }
     }
@@ -98,7 +97,7 @@ impl From<SymphoniaError> for AudioDecoderError {
             SymphoniaError::SeekError(_) => {
                 AudioDecoderError::SeekFailed("Symphonia seek error".to_string())
             }
-            _ => AudioDecoderError::DecodingFailed(format!("Symphonia error: {:?}", err)),
+            _ => AudioDecoderError::DecodingFailed(format!("Symphonia error: {err:?}")),
         }
     }
 }
@@ -107,6 +106,7 @@ impl From<SymphoniaError> for AudioDecoderError {
 pub type AudioDecoderResult<T> = Result<T, AudioDecoderError>;
 
 /// Helper function to create user-friendly error messages for the UI
+#[must_use]
 pub fn user_friendly_error(error: &AudioDecoderError) -> String {
     match error {
         AudioDecoderError::FileNotFound(_) => {

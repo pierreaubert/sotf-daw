@@ -28,14 +28,17 @@ impl ExternalPluginWorkerCommand {
     pub const DEFAULT_WINDOWS_SANDBOX_LAUNCHER_BINARY: &'static str =
         "sotf-windows-sandbox-launcher";
 
+    #[must_use]
     pub fn default_worker_binary() -> Self {
         Self::sibling_binary(Self::DEFAULT_WORKER_BINARY)
     }
 
+    #[must_use]
     pub fn default_macos_sandbox_helper_binary() -> Self {
         Self::sibling_binary(Self::DEFAULT_MACOS_SANDBOX_HELPER_BINARY)
     }
 
+    #[must_use]
     pub fn default_windows_sandbox_launcher_binary() -> Self {
         Self::sibling_binary(Self::DEFAULT_WINDOWS_SANDBOX_LAUNCHER_BINARY)
     }
@@ -43,16 +46,14 @@ impl ExternalPluginWorkerCommand {
     fn sibling_binary(name: &'static str) -> Self {
         let program = std::env::current_exe()
             .ok()
-            .and_then(|exe| exe.parent().map(|parent| parent.join(name)))
-            .map(|mut path| {
+            .and_then(|exe| exe.parent().map(|parent| parent.join(name))).map_or_else(|| PathBuf::from(name), |mut path| {
                 // Windows executables carry the `.exe` extension; without it
                 // CreateProcess cannot find the sibling binary.
                 if !std::env::consts::EXE_EXTENSION.is_empty() {
                     path.set_extension(std::env::consts::EXE_EXTENSION);
                 }
                 path
-            })
-            .unwrap_or_else(|| PathBuf::from(name));
+            });
         Self::new(program)
     }
 
@@ -79,14 +80,17 @@ impl ExternalPluginWorkerCommand {
         self
     }
 
+    #[must_use]
     pub fn program(&self) -> &Path {
         &self.program
     }
 
+    #[must_use]
     pub fn command_args(&self) -> &[String] {
         &self.args
     }
 
+    #[must_use]
     pub fn command_env(&self) -> &[(String, String)] {
         &self.env
     }
@@ -329,26 +333,32 @@ impl ExternalPluginProcessSupervisor {
         Ok(self.snapshot.load().running)
     }
 
+    #[must_use]
     pub fn start_count(&self) -> u64 {
         self.snapshot.load().start_count
     }
 
+    #[must_use]
     pub fn exit_count(&self) -> u64 {
         self.snapshot.load().exit_count
     }
 
+    #[must_use]
     pub fn quarantined(&self) -> bool {
         self.snapshot.load().quarantined
     }
 
+    #[must_use]
     pub fn launch_failure_count(&self) -> u64 {
         self.snapshot.load().launch_failure_count
     }
 
+    #[must_use]
     pub fn last_stderr(&self) -> Option<Arc<str>> {
         self.snapshot.load().last_stderr.clone()
     }
 
+    #[must_use]
     pub fn shared_memory_path(&self) -> &Path {
         &self.shared_memory_path
     }

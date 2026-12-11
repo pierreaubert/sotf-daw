@@ -13,13 +13,14 @@ pub enum PluginSandboxPermission {
 }
 
 impl PluginSandboxPermission {
+    #[must_use]
     pub fn satisfies(&self, requested: &Self) -> bool {
         match (self, requested) {
             (Self::ReadPath { path: granted }, Self::ReadPath { path: requested }) => {
                 path_is_within(granted, requested)
             }
-            (Self::WritePath { path: granted }, Self::ReadPath { path: requested })
-            | (Self::WritePath { path: granted }, Self::WritePath { path: requested }) => {
+            (Self::WritePath { path: granted },
+Self::ReadPath { path: requested } | Self::WritePath { path: requested }) => {
                 path_is_within(granted, requested)
             }
             (Self::Network(granted), Self::Network(requested)) => granted.satisfies(requested),
@@ -60,7 +61,7 @@ fn normalize_authorization_path(path: &Path) -> Option<PathBuf> {
             Component::CurDir => {}
             Component::ParentDir => return None,
             Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
-                normalized.push(component.as_os_str())
+                normalized.push(component.as_os_str());
             }
         }
     }

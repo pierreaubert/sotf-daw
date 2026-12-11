@@ -1,4 +1,4 @@
-//! RemoteIO feeder protocol, independently testable without an AudioUnit.
+//! `RemoteIO` feeder protocol, independently testable without an `AudioUnit`.
 
 use super::super::{PlaybackCommand, PlaybackStopAck, ProcessingMessage, ThreadEvent};
 use super::misc::{SPIN_MS_RINGBUFFER, write_chunk_bulk};
@@ -118,18 +118,14 @@ pub(super) fn run_feeder(
                 PlaybackCommand::UpdateSampleRate(new_rate) => {
                     if new_rate != sample_rate {
                         log::warn!(
-                            "[Playback Thread iOS] Sample rate change {}→{} not supported at runtime on iOS",
-                            sample_rate,
-                            new_rate
+                            "[Playback Thread iOS] Sample rate change {sample_rate}→{new_rate} not supported at runtime on iOS"
                         );
                     }
                 }
                 PlaybackCommand::UpdateChannels(new_ch) => {
                     if new_ch != channels {
                         log::warn!(
-                            "[Playback Thread iOS] Channel count change {}→{} not supported at runtime on iOS",
-                            channels,
-                            new_ch
+                            "[Playback Thread iOS] Channel count change {channels}→{new_ch} not supported at runtime on iOS"
                         );
                     }
                 }

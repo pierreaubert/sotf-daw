@@ -53,7 +53,7 @@ fn render(control: &str, target: f32, case: Case, pattern: &[usize], snapshots: 
         .unwrap();
     let frames = 16_387;
     let warm = 32_768;
-    let mut random = 0x9812abcd_u32;
+    let mut random = 0x9812_abcd_u32;
     let input: Vec<_> = (0..warm + frames)
         .flat_map(|frame| {
             random ^= random << 13;

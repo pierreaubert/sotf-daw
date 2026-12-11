@@ -25,8 +25,7 @@ impl AudioFrame {
     fn expected_samples(num_frames: usize, num_channels: usize) -> Result<usize, String> {
         num_frames.checked_mul(num_channels).ok_or_else(|| {
             format!(
-                "AudioFrame dimensions overflow usize: num_frames ({}) * num_channels ({})",
-                num_frames, num_channels
+                "AudioFrame dimensions overflow usize: num_frames ({num_frames}) * num_channels ({num_channels})"
             )
         })
     }
@@ -62,7 +61,8 @@ impl AudioFrame {
     /// This is a load-bearing invariant — downstream DSP code indexes the
     /// flat buffer with that arithmetic and a mismatch would silently corrupt
     /// audio in release builds, so we assert unconditionally (not just under
-    /// debug_assertions).
+    /// `debug_assertions`).
+    #[must_use]
     pub fn new(data: Vec<f32>, num_frames: usize, num_channels: usize, sample_rate: u32) -> Self {
         Self::try_new(data, num_frames, num_channels, sample_rate)
             .unwrap_or_else(|err| panic!("AudioFrame::new: {err}"))
@@ -84,12 +84,14 @@ impl AudioFrame {
     }
 
     /// Create an empty (silent) audio frame
+    #[must_use]
     pub fn silent(num_frames: usize, num_channels: usize, sample_rate: u32) -> Self {
         Self::try_silent(num_frames, num_channels, sample_rate)
             .unwrap_or_else(|err| panic!("AudioFrame::silent: {err}"))
     }
 
     /// Total number of samples (frames x channels)
+    #[must_use]
     pub fn num_samples(&self) -> usize {
         self.num_frames * self.num_channels
     }
@@ -350,6 +352,7 @@ pub struct PlaybackIncident {
 
 impl PlaybackIncident {
     /// Whether no explicit callback-proven resolution has been published.
+    #[must_use]
     pub fn is_active(&self) -> bool {
         self.resolution.is_none()
     }
@@ -541,8 +544,8 @@ pub struct AudioEngineState {
     ///
     /// Transport safety never depends on this flag: drain completion
     /// is gated by epoch plus flush generation. Cleared on
-    /// SeekComplete, on the next stream command, or by the manager
-    /// tick after the display timeout, so a dropped SeekComplete
+    /// `SeekComplete`, on the next stream command, or by the manager
+    /// tick after the display timeout, so a dropped `SeekComplete`
     /// cannot wedge anything but a stale indicator.
     pub seeking: bool,
     /// When the current seek display interval started.

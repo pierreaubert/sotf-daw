@@ -81,8 +81,7 @@ impl PluginSettings {
 
         let effective_count = frequencies
             .as_ref()
-            .map(|cuts| cuts.len().saturating_add(1))
-            .unwrap_or(*num_bands);
+            .map_or(*num_bands, |cuts| cuts.len().saturating_add(1));
         let effective_frequency = |cutoff_index: usize, fallback: f64| match frequencies {
             // An explicitly empty vector is invalid input and must remain
             // visible as such instead of reading stale compatibility fields.
@@ -177,6 +176,7 @@ impl PluginSettings {
     /// Returns `None` for structural params, file paths, out-of-range indices,
     /// and plugins with no editable params. For plugins where PARAMS ordering
     /// matches the GPUI param index, this replaces the manual per-plugin mapping.
+    #[must_use]
     pub fn engine_param_at(&self, idx: usize) -> Option<(String, String)> {
         let specs = self.param_specs();
         let spec = specs.get(idx)?;
@@ -194,7 +194,8 @@ impl PluginSettings {
     ///
     /// Unlike `param_value()` which returns f64, this returns the raw string value
     /// suitable for JSON serialization to the plugin engine. String-typed choices
-    /// (speaker_config, crossover_type) are returned as their string values.
+    /// (`speaker_config`, `crossover_type`) are returned as their string values.
+    #[must_use]
     pub fn param_value_string(&self, index: usize) -> Option<String> {
         let specs = self.param_specs();
         let spec = specs.get(index)?;

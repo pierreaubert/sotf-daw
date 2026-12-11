@@ -576,7 +576,7 @@ fn check_call_bound(mut plugin: Box<dyn Plugin>, rate: u32, partial: usize) {
 fn drain_call_bound_tracks_full_capacity_partial_empty_and_reset() {
     let uninitialized = LimiterPlugin::from_params(2, settings(5., false, 1.));
     assert!(sotf_host::ParametricInPlacePlugin::drain_call_bound(&uninitialized).is_none());
-    for rate in [44100, 192000] {
+    for rate in [44100, 192_000] {
         for isp in [false, true] {
             // ISP needs at least six lookahead samples at low input rates.
             // Zero/tiny delay remain covered by the ordinary limiter cases.

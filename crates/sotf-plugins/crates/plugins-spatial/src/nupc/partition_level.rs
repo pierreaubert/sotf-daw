@@ -19,9 +19,9 @@ pub(super) struct PartitionLevel {
     /// Frequency Domain delay Line [partition][bin]
     pub(super) fdl: Vec<Vec<Complex<f32>>>,
     pub(super) fdl_head: usize,
-    /// Overlap-add accumulator (length = fft_size)
+    /// Overlap-add accumulator (length = `fft_size`)
     pub(super) output_accum: Vec<f32>,
-    /// Ready output queue (length = block_size, filled after each process_block)
+    /// Ready output queue (length = `block_size`, filled after each `process_block`)
     pub(super) output_queue: Vec<f32>,
     pub(super) output_queue_pos: usize,
     /// Additional delay needed to place this level at its absolute IR offset.

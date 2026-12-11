@@ -25,8 +25,8 @@ fn programme(frames: usize, channels: usize, scale: f32) -> Vec<f32> {
     let mut state = 0x1234_5678_u32;
     (0..frames * channels)
         .map(|_| {
-            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
-            ((state >> 8) as f32 / 8388608.0 - 1.0) * scale
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            ((state >> 8) as f32 / 8_388_608.0 - 1.0) * scale
         })
         .collect()
 }

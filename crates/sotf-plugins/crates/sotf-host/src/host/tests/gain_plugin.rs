@@ -268,8 +268,7 @@ fn test_automation_basic() {
 
     assert!(
         (gain_after_first_block - 0.25).abs() < 1e-6,
-        "After first process(), gain should be 0.25 (step 0), got {}",
-        gain_after_first_block
+        "After first process(), gain should be 0.25 (step 0), got {gain_after_first_block}"
     );
 
     // Verify the audio was actually scaled by 0.25.
@@ -290,8 +289,7 @@ fn test_automation_basic() {
 
     assert!(
         (gain_after_second_block - 0.75).abs() < 1e-6,
-        "After second process(), gain should be 0.75 (step 1), got {}",
-        gain_after_second_block
+        "After second process(), gain should be 0.75 (step 1), got {gain_after_second_block}"
     );
 
     // Verify audio was scaled by 0.75.

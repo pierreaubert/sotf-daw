@@ -23,6 +23,7 @@ pub struct ParamSpec {
 
 #[allow(clippy::too_many_arguments)]
 impl ParamSpec {
+    #[must_use]
     pub const fn float(
         name: &'static str,
         engine_key: &'static str,
@@ -51,6 +52,7 @@ impl ParamSpec {
         }
     }
 
+    #[must_use]
     pub const fn int(
         name: &'static str,
         engine_key: &'static str,
@@ -79,6 +81,7 @@ impl ParamSpec {
         }
     }
 
+    #[must_use]
     pub const fn bool_param(
         name: &'static str,
         engine_key: &'static str,
@@ -102,6 +105,7 @@ impl ParamSpec {
         }
     }
 
+    #[must_use]
     pub const fn bool_labeled(
         name: &'static str,
         engine_key: &'static str,
@@ -127,6 +131,7 @@ impl ParamSpec {
         }
     }
 
+    #[must_use]
     pub const fn choice(
         name: &'static str,
         engine_key: &'static str,
@@ -150,6 +155,7 @@ impl ParamSpec {
         }
     }
 
+    #[must_use]
     pub const fn file_path(
         name: &'static str,
         engine_key: &'static str,
@@ -169,6 +175,7 @@ impl ParamSpec {
     }
 
     /// Mark this parameter as requiring a structural rebuild.
+    #[must_use]
     pub const fn structural(self) -> Self {
         Self {
             update_mode: UpdateMode::Structural,
@@ -176,7 +183,8 @@ impl ParamSpec {
         }
     }
 
-    /// Set display_scale: multiplier from internal to display value.
+    /// Set `display_scale`: multiplier from internal to display value.
+    #[must_use]
     pub const fn scaled(self, display_scale: f64) -> Self {
         Self {
             display_scale,
@@ -185,6 +193,7 @@ impl ParamSpec {
     }
 
     /// Set category to Setup (left column).
+    #[must_use]
     pub const fn setup(self) -> Self {
         Self {
             category: ParamCategory::Setup,
@@ -193,6 +202,7 @@ impl ParamSpec {
     }
 
     /// Set category to Output (right column).
+    #[must_use]
     pub const fn output(self) -> Self {
         Self {
             category: ParamCategory::Output,
@@ -201,6 +211,7 @@ impl ParamSpec {
     }
 
     /// Set category to Secondary with a tab name (center-bottom tabs).
+    #[must_use]
     pub const fn secondary(self, tab: &'static str) -> Self {
         Self {
             category: ParamCategory::Secondary(tab),
@@ -209,6 +220,7 @@ impl ParamSpec {
     }
 
     /// Set category to Diagnostic (center-bottom diagnostic tab).
+    #[must_use]
     pub const fn diagnostic(self) -> Self {
         Self {
             category: ParamCategory::Diagnostic,
@@ -217,11 +229,13 @@ impl ParamSpec {
     }
 
     /// Set a documentation string for display in the simple editor.
+    #[must_use]
     pub const fn doc(self, doc: &'static str) -> Self {
         Self { doc, ..self }
     }
 
     /// Clamp a raw internal value to this param's valid range.
+    #[must_use]
     pub fn clamp_f64(&self, value: f64) -> f64 {
         match self.param_type {
             ParamType::Float { min, max, .. } => value.clamp(min, max),
@@ -247,6 +261,7 @@ impl ParamSpec {
     /// For Float/Int: applies delta * step and clamps.
     /// For Bool: toggles (ignores delta direction).
     /// For Choice: cycles forward/backward through labels.
+    #[must_use]
     pub fn adjust_f64(&self, current: f64, delta: f64) -> f64 {
         match self.param_type {
             ParamType::Float { min, max, step, .. } => (current + delta * step).clamp(min, max),
@@ -278,6 +293,7 @@ impl ParamSpec {
     }
 
     /// Get the default value as f64.
+    #[must_use]
     pub fn default_f64(&self) -> f64 {
         match self.param_type {
             ParamType::Float { default, .. } => default,
@@ -295,6 +311,7 @@ impl ParamSpec {
     }
 
     /// Get the default value as bool, returning `None` if not a Bool param.
+    #[must_use]
     pub fn try_default_bool(&self) -> Option<bool> {
         match self.param_type {
             ParamType::Bool { default, .. } => Some(default),
@@ -303,27 +320,32 @@ impl ParamSpec {
     }
 
     /// Get the default value as bool (panics if not a Bool param).
+    #[must_use]
     pub fn default_bool(&self) -> bool {
         self.try_default_bool()
             .unwrap_or_else(|| panic!("default_bool() called on non-Bool param '{}'", self.name))
     }
 
     /// Get the default value as usize.
+    #[must_use]
     pub fn default_usize(&self) -> usize {
         self.default_f64() as usize
     }
 
     /// Get the default value as i32.
+    #[must_use]
     pub fn default_i32(&self) -> i32 {
         self.default_f64() as i32
     }
 
     /// Get the default value as f32.
+    #[must_use]
     pub fn default_f32(&self) -> f32 {
         self.default_f64() as f32
     }
 
     /// Get the minimum value as f64.
+    #[must_use]
     pub fn min_f64(&self) -> f64 {
         match self.param_type {
             ParamType::Float { min, .. } => min,
@@ -335,6 +357,7 @@ impl ParamSpec {
     }
 
     /// Get the maximum value as f64.
+    #[must_use]
     pub fn max_f64(&self) -> f64 {
         match self.param_type {
             ParamType::Float { max, .. } => max,
@@ -352,6 +375,7 @@ impl ParamSpec {
     }
 
     /// Derive display precision from step size.
+    #[must_use]
     pub fn precision(&self) -> usize {
         match self.param_type {
             ParamType::Float { step, .. } => {
@@ -372,6 +396,7 @@ impl ParamSpec {
     }
 
     /// Format a f64 value according to this param's type, precision, and labels.
+    #[must_use]
     pub fn format_value(&self, value: f64) -> String {
         match self.param_type {
             ParamType::Float { .. } => {
@@ -379,11 +404,11 @@ impl ParamSpec {
                     format!("{:.0}%", value * 100.0)
                 } else {
                     match self.precision() {
-                        0 => format!("{:.0}", value),
-                        1 => format!("{:.1}", value),
-                        2 => format!("{:.2}", value),
-                        3 => format!("{:.3}", value),
-                        _ => format!("{:.4}", value),
+                        0 => format!("{value:.0}"),
+                        1 => format!("{value:.1}"),
+                        2 => format!("{value:.2}"),
+                        3 => format!("{value:.3}"),
+                        _ => format!("{value:.4}"),
                     }
                 }
             }
@@ -404,7 +429,7 @@ impl ParamSpec {
                 if idx < labels.len() {
                     labels[idx].to_string()
                 } else {
-                    format!("{}", idx)
+                    format!("{idx}")
                 }
             }
             ParamType::FilePath => String::new(),
@@ -413,16 +438,17 @@ impl ParamSpec {
 
     /// Format a raw f64 value as the engine expects it.
     /// Float: raw number, Int: integer, Bool: "true"/"false", Choice: index as integer.
+    #[must_use]
     pub fn engine_value_string(&self, value: f64) -> String {
         match self.param_type {
             ParamType::Float { .. } => {
-                let s = format!("{}", value);
+                let s = format!("{value}");
                 // Ensure float strings always contain a decimal point so
                 // ParameterValue::parse() classifies them as Float, not Int.
                 if s.contains('.') || s.contains('e') || s.contains('E') {
                     s
                 } else {
-                    format!("{}.0", s)
+                    format!("{s}.0")
                 }
             }
             ParamType::Int { .. } => format!("{}", value as i64),
@@ -439,6 +465,7 @@ impl ParamSpec {
     }
 
     /// Get the labels for a Choice parameter (empty slice for other types).
+    #[must_use]
     pub fn choice_labels(&self) -> &'static [&'static str] {
         match self.param_type {
             ParamType::Choice { labels, .. } => labels,
@@ -448,6 +475,7 @@ impl ParamSpec {
 
     /// Get the default label for a Choice parameter as a String.
     /// Panics if not a Choice param or if the default index is out of range.
+    #[must_use]
     pub fn default_choice_label(&self) -> String {
         match self.param_type {
             ParamType::Choice {
@@ -472,6 +500,7 @@ impl ParamSpec {
 /// ```ignore
 /// const GAIN_IDX: usize = index_of(gain::PARAMS, "gain_db");
 /// ```
+#[must_use]
 pub const fn index_of(params: &[ParamSpec], key: &str) -> usize {
     let key_bytes = key.as_bytes();
     let mut i = 0;
@@ -496,11 +525,12 @@ pub const fn index_of(params: &[ParamSpec], key: &str) -> usize {
     panic!("index_of: no ParamSpec with the given engine_key")
 }
 
+#[must_use]
 pub fn find_by_key<'a>(params: &'a [ParamSpec], key: &str) -> &'a ParamSpec {
     params
         .iter()
         .find(|s| s.engine_key == key)
-        .unwrap_or_else(|| panic!("no ParamSpec with engine_key '{}'", key))
+        .unwrap_or_else(|| panic!("no ParamSpec with engine_key '{key}'"))
 }
 
 #[cfg(test)]

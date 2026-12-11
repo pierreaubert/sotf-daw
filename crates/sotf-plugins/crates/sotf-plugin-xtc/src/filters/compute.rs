@@ -158,7 +158,7 @@ pub(crate) fn compute_geometry_cache(
     // The mean is a common smooth reference under lateral mirroring. Using
     // min(range_L, range_R) created a cusp and a first-order common phase shift
     // at the centered pose, despite smooth physical source motion.
-    let reference_range = (ranges[0] + ranges[1]) * 0.5;
+    let reference_range = f64::midpoint(ranges[0], ranges[1]);
     let (sin_yaw, cos_yaw) = yaw_rad.sin_cos();
     let sources = std::array::from_fn(|speaker| {
         let x = [left_x, right_x][speaker];
@@ -192,7 +192,7 @@ pub(crate) fn compute_geometry_cache(
 /// Compute crosstalk cancellation filters in frequency domain
 ///
 /// This is the main filter computation function that handles:
-/// - Symmetric case (yaw = 0): returns None for filter_rl/filter_rr
+/// - Symmetric case (yaw = 0): returns None for `filter_rl/filter_rr`
 /// - Asymmetric case (yaw != 0): returns full 4-filter matrix
 ///
 /// Uses improved Woodworth head shadowing model for better accuracy.
@@ -411,8 +411,8 @@ fn compute_xtc_filters_asymmetric_with_cache(
 ///
 /// The HRTF transfer functions replace the Woodworth analytical model.
 /// The plant matrix C(f) is:
-///   C = [[h_ll, h_lr],   (Speaker L->EarL, Speaker R->EarL)
-///        [h_rl, h_rr]]   (Speaker L->EarR, Speaker R->EarR)
+///   C = [[`h_ll`, `h_lr`],   (Speaker L->EarL, Speaker R->EarL)
+///        [`h_rl`, `h_rr`]]   (Speaker L->EarR, Speaker R->EarR)
 ///
 /// This always produces a full 4-filter (asymmetric) result since measured
 /// HRTFs are inherently asymmetric between ears.
@@ -512,12 +512,12 @@ fn compute_xtc_filters_hrtf(
 
 /// Compute crosstalk cancellation filters in frequency domain (symmetric version)
 ///
-/// Since the XTC matrix is symmetric (filter_rl == filter_lr and filter_rr == filter_ll),
+/// Since the XTC matrix is symmetric (`filter_rl` == `filter_lr` and `filter_rr` == `filter_ll`),
 /// we only need to compute and store 2 filters instead of 4.
 ///
-/// Returns (filter_ll, filter_lr) where:
-/// - filter_ll: diagonal filter (direct path processing)
-/// - filter_lr: cross filter (crosstalk cancellation)
+/// Returns (`filter_ll`, `filter_lr`) where:
+/// - `filter_ll`: diagonal filter (direct path processing)
+/// - `filter_lr`: cross filter (crosstalk cancellation)
 ///
 /// Geometry is prepared once; magnitude design remains off the audio thread.
 fn compute_xtc_filters_symmetric_with_cache(
@@ -598,8 +598,8 @@ fn compute_xtc_filters_symmetric_with_cache(
 /// This improves broadband cancellation depth by correcting residual errors
 /// from regularization, similar to the crosstalk cancellation literature.
 ///
-/// Returns (w_ipsi, w_contra) filter coefficients.
-/// max_gain_linear limits the magnitude of each output coefficient.
+/// Returns (`w_ipsi`, `w_contra`) filter coefficients.
+/// `max_gain_linear` limits the magnitude of each output coefficient.
 #[inline]
 pub(crate) fn compute_2x2_inverse(
     h_ipsi: Complex<f32>,
@@ -622,10 +622,10 @@ pub(crate) fn compute_2x2_inverse(
 
 /// Compute full 2x2 regularized inverse for asymmetric crosstalk cancellation.
 ///
-/// Matrix C = [[h_ll, h_lr],
-///             [h_rl, h_rr]]
+/// Matrix C = [[`h_ll`, `h_lr`],
+///             [`h_rl`, `h_rr`]]
 ///
-/// Returns (w_ll, w_lr, w_rl, w_rr) such that W = (C^H * C + beta * I)^-1 * C^H.
+/// Returns (`w_ll`, `w_lr`, `w_rl`, `w_rr`) such that W = (C^H * C + beta * I)^-1 * C^H.
 #[inline]
 fn compute_full_2x2_inverse(
     h_ll: Complex<f32>,
@@ -764,7 +764,7 @@ fn compute_full_2x2_inverse(
 
 /// Compute condition-number based regularization parameter β(f).
 ///
-/// β(f) = β_base × max(1, κ(f) / κ_target)
+/// β(f) = `β_base` × max(1, κ(f) / `κ_target`)
 ///
 /// This automatically increases regularization at frequency bins where the
 /// plant matrix is ill-conditioned (high condition number), without needing
@@ -822,7 +822,7 @@ mod singular_plant_tests {
         }
         // Positive beta makes the Gram matrix invertible even at small scale;
         // its zero adjoint yields zero, rather than an absolute-threshold fallback.
-        for beta in [0.000001, 0.01] {
+        for beta in [0.000_001, 0.01] {
             assert_eq!(
                 compute_full_2x2_inverse(zero, zero, zero, zero, beta, 4.0, true),
                 (zero, zero, zero, zero)

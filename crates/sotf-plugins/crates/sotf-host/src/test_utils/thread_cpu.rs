@@ -8,6 +8,7 @@ use std::time::Duration;
 /// timestamp. There is no wall-clock fallback. Sampling adds measurement work;
 /// keep it outside plugin correctness and allocation assertions.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+#[must_use]
 pub fn thread_cpu_time() -> Option<Duration> {
     let mut timestamp = libc::timespec {
         tv_sec: 0,
@@ -74,7 +75,7 @@ mod tests {
         for _ in 0..1_000_000 {
             accumulator = std::hint::black_box(
                 accumulator
-                    .wrapping_mul(6364136223846793005)
+                    .wrapping_mul(6_364_136_223_846_793_005)
                     .wrapping_add(1),
             );
         }

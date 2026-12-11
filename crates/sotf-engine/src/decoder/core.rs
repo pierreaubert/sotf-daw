@@ -20,6 +20,7 @@ pub struct AudioSpec {
 
 impl AudioSpec {
     /// Duration at the declared sample rate, if both frame count and clock are known.
+    #[must_use]
     pub fn duration(&self) -> Option<Duration> {
         let frames = self.total_frames?;
         let rate = u64::from(self.sample_rate);
@@ -29,8 +30,9 @@ impl AudioSpec {
     }
 
     /// Calculate bytes per frame (all channels)
+    #[must_use]
     pub fn bytes_per_frame(&self) -> u32 {
-        (self.channels as u32) * (self.bits_per_sample as u32) / 8
+        u32::from(self.channels) * u32::from(self.bits_per_sample) / 8
     }
 }
 
@@ -47,6 +49,7 @@ pub struct DecodedAudio {
 }
 
 impl DecodedAudio {
+    #[must_use]
     pub fn new(spec: AudioSpec) -> Self {
         Self {
             spec,
@@ -56,6 +59,7 @@ impl DecodedAudio {
     }
 
     /// Get the number of frames in this buffer
+    #[must_use]
     pub fn frame_count(&self) -> usize {
         self.samples
             .len()
@@ -64,6 +68,7 @@ impl DecodedAudio {
     }
 
     /// Check if buffer is empty
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.samples.is_empty()
     }
@@ -74,6 +79,7 @@ impl DecodedAudio {
     }
 
     /// Convert samples to bytes for streaming to external processes
+    #[must_use]
     pub fn to_bytes_f32_le(&self) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(self.samples.len() * 4);
         for sample in &self.samples {
@@ -182,8 +188,7 @@ fn create_dsd_decoder(
 ) -> AudioDecoderResult<Box<dyn AudioDecoder>> {
     match dsd_output {
         DsdOutputMode::Disabled => Err(AudioDecoderError::UnsupportedFormat(format!(
-            "{} is recognized, but DSD output is disabled in the engine config",
-            format
+            "{format} is recognized, but DSD output is disabled in the engine config"
         ))),
         DsdOutputMode::PcmDecode | DsdOutputMode::DopPreferred | DsdOutputMode::NativePreferred => {
             match format {
@@ -197,12 +202,10 @@ fn create_dsd_decoder(
             }
         }
         DsdOutputMode::DopRequired => Err(AudioDecoderError::UnsupportedFormat(format!(
-            "{} requires DoP output, but the current playback backend cannot carry bit-perfect DoP frames",
-            format
+            "{format} requires DoP output, but the current playback backend cannot carry bit-perfect DoP frames"
         ))),
         DsdOutputMode::NativeRequired => Err(AudioDecoderError::UnsupportedFormat(format!(
-            "{} requires native DSD output, but the current playback backend cannot carry native DSD frames",
-            format
+            "{format} requires native DSD output, but the current playback backend cannot carry native DSD frames"
         ))),
     }
 }
@@ -411,8 +414,7 @@ pub fn create_decoder_from_source_with_dsd_mode_and_metadata(
                 Some(Err(err)) => Err(AudioDecoderError::ServiceError(err)),
                 // No resolver installed: the service wasn't configured.
                 None => Err(AudioDecoderError::ServiceError(format!(
-                    "Service {} not configured — cannot stream {}",
-                    service, track_id
+                    "Service {service} not configured — cannot stream {track_id}"
                 ))),
             }
         }
@@ -461,7 +463,7 @@ mod tests {
             sample_rate: 48000,
             channels: 2,
             bits_per_sample: 24,
-            total_frames: Some(240000), // 5 seconds at 48kHz
+            total_frames: Some(240_000), // 5 seconds at 48kHz
         };
 
         assert_eq!(spec.duration(), Some(Duration::from_secs(5)));

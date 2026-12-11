@@ -33,7 +33,7 @@ pub(super) fn device_supported_sample_rates(device_name: &str) -> Vec<u32> {
     use cpal::traits::{DeviceTrait, HostTrait};
     let host = cpal::default_host();
 
-    let candidates = [44100, 48000, 88200, 96000, 176400, 192000];
+    let candidates = [44100, 48000, 88200, 96000, 176_400, 192_000];
     let mut supported = Vec::new();
 
     for device in host.output_devices().into_iter().flatten() {

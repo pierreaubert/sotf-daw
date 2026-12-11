@@ -28,7 +28,7 @@ fn finite_extreme_transients_preserve_ratios_and_diagnostic_bypass() {
             );
             assert!(output.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
             assert!((output[1] + output[0] * 0.125).abs() < 2e-7);
-            assert!(output[0].signum() == source[0].signum());
+            assert_eq!(output[0].signum(), source[0].signum());
         }
     }
     plugin.reset();

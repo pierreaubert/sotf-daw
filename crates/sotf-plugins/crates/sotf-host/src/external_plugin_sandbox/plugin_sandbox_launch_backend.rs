@@ -10,6 +10,7 @@ pub enum PluginSandboxLaunchBackend {
 }
 
 impl PluginSandboxLaunchBackend {
+    #[must_use]
     pub fn backend_id(self) -> &'static str {
         match self {
             Self::LinuxLandlockWorker => "linux-landlock-worker",
@@ -19,6 +20,7 @@ impl PluginSandboxLaunchBackend {
         }
     }
 
+    #[must_use]
     pub fn capabilities(self) -> PluginSandboxBackendCapabilities {
         match self {
             Self::LinuxLandlockWorker => PluginSandboxBackendCapabilities {
@@ -61,6 +63,7 @@ impl PluginSandboxLaunchBackend {
         }
     }
 
+    #[must_use]
     pub fn requires_host_launcher(self) -> bool {
         matches!(
             self,
@@ -68,6 +71,7 @@ impl PluginSandboxLaunchBackend {
         )
     }
 
+    #[must_use]
     pub fn uses_direct_worker_binary(self) -> bool {
         !self.requires_host_launcher()
     }

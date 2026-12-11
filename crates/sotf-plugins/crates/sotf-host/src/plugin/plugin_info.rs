@@ -12,7 +12,7 @@ pub struct PluginInfo {
 }
 
 impl PluginInfo {
-    /// Create a new PluginInfo with empty description
+    /// Create a new `PluginInfo` with empty description
     pub fn new(
         name: impl Into<String>,
         version: impl Into<String>,
@@ -26,7 +26,7 @@ impl PluginInfo {
         }
     }
 
-    /// Add a description to the PluginInfo (builder pattern)
+    /// Add a description to the `PluginInfo` (builder pattern)
     pub fn with_description(mut self, description: impl Into<String>) -> Self {
         self.description = description.into();
         self

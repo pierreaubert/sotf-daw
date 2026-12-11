@@ -73,8 +73,7 @@ pub(super) fn upmixer_frequency_resolution_label(frequency_resolution: usize) ->
         2 => "per_bin",
         other => {
             log::warn!(
-                "Invalid upmixer frequency_resolution {}; falling back to erb",
-                other
+                "Invalid upmixer frequency_resolution {other}; falling back to erb"
             );
             "erb"
         }

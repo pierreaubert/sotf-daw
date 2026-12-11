@@ -165,8 +165,7 @@ fn test_panning_gain_elevation() {
     let gain = calculate_panning_gain(0.0, 0.0, 0.0, 45.0);
     assert!(
         gain > 0.80 && gain < 0.90,
-        "Expected gain ~0.841, got {}",
-        gain
+        "Expected gain ~0.841, got {gain}"
     );
 }
 
@@ -178,8 +177,7 @@ fn test_panning_gain_5_1_4_scenario() {
     let gain_fl = calculate_panning_gain(30.0, 0.0, 30.0, 0.0);
     assert!(
         (gain_fl - 1.0).abs() < 0.001,
-        "FL should have gain ~1.0, got {}",
-        gain_fl
+        "FL should have gain ~1.0, got {gain_fl}"
     );
 
     // To TFL (30°, 45°) - same azimuth, 45° elevation difference
@@ -187,8 +185,7 @@ fn test_panning_gain_5_1_4_scenario() {
     let gain_tfl = calculate_panning_gain(30.0, 0.0, 30.0, 45.0);
     assert!(
         gain_tfl > 0.80 && gain_tfl < 0.90,
-        "TFL should have gain ~0.841, got {}",
-        gain_tfl
+        "TFL should have gain ~0.841, got {gain_tfl}"
     );
 
     // To C (0°, 0°) - 30° azimuth difference
@@ -196,8 +193,7 @@ fn test_panning_gain_5_1_4_scenario() {
     let gain_c = calculate_panning_gain(30.0, 0.0, 0.0, 0.0);
     assert!(
         gain_c > 0.90 && gain_c < 0.95,
-        "C should have gain ~0.930, got {}",
-        gain_c
+        "C should have gain ~0.930, got {gain_c}"
     );
 
     // TFL should have reasonable gain compared to FL (not too attenuated)
@@ -215,8 +211,7 @@ fn test_panning_gain_wraparound_back_left() {
     let standard_gain = calculate_panning_gain(30.0, 0.0, 150.0, 0.0);
     assert!(
         standard_gain < 0.01,
-        "Standard panning should give ~0 for BL, got {}",
-        standard_gain
+        "Standard panning should give ~0 for BL, got {standard_gain}"
     );
 
     // With wraparound, BL should receive signal from wrapped source at -150°
@@ -226,8 +221,7 @@ fn test_panning_gain_wraparound_back_left() {
     let wrapped_gain = calculate_panning_gain_with_wraparound(30.0, 0.0, 150.0, 0.0, 0.7);
     assert!(
         wrapped_gain > 0.4 && wrapped_gain < 0.6,
-        "Wraparound should give ~0.495 for BL, got {}",
-        wrapped_gain
+        "Wraparound should give ~0.495 for BL, got {wrapped_gain}"
     );
 }
 
@@ -237,8 +231,7 @@ fn test_panning_gain_wraparound_back_right() {
     let standard_gain = calculate_panning_gain(-30.0, 0.0, -150.0, 0.0);
     assert!(
         standard_gain < 0.01,
-        "Standard panning should give ~0 for BR, got {}",
-        standard_gain
+        "Standard panning should give ~0 for BR, got {standard_gain}"
     );
 
     // With wraparound, BR should receive signal from wrapped source at 150°
@@ -246,8 +239,7 @@ fn test_panning_gain_wraparound_back_right() {
     let wrapped_gain = calculate_panning_gain_with_wraparound(-30.0, 0.0, -150.0, 0.0, 0.7);
     assert!(
         wrapped_gain > 0.4 && wrapped_gain < 0.6,
-        "Wraparound should give ~0.495 for BR, got {}",
-        wrapped_gain
+        "Wraparound should give ~0.495 for BR, got {wrapped_gain}"
     );
 }
 
@@ -260,9 +252,7 @@ fn test_panning_gain_wraparound_front_unchanged() {
     // Should be identical for front speakers
     assert!(
         (standard_gain - wrapped_gain).abs() < 0.001,
-        "Front speaker gains should match: standard={}, wrapped={}",
-        standard_gain,
-        wrapped_gain
+        "Front speaker gains should match: standard={standard_gain}, wrapped={wrapped_gain}"
     );
 }
 
@@ -274,7 +264,7 @@ fn test_panning_gain_wraparound_7_1_config() {
     const RIGHT_AZIMUTH: f32 = -30.0;
     const WRAP_ATTENUATION: f32 = 0.7;
 
-    for speaker in config.speakers.iter() {
+    for speaker in config.speakers {
         if speaker.is_lfe {
             continue; // LFE uses fixed 0.5 gains
         }

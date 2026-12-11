@@ -13,7 +13,7 @@ use crate::analyzer::CorrelationData;
 /// products are only ever computed on aligned frames.
 pub struct ChannelCorrelationMonitor {
     pub(super) channels: usize,
-    /// Decay factor per frame: state *= (1 - 1/window_samples).
+    /// Decay factor per frame: state *= (1 - `1/window_samples`).
     /// At equilibrium, centered weighted covariance/variance approximate a
     /// Pearson window over the last `~window_samples` frames.
     pub(super) decay: f64,
@@ -69,6 +69,7 @@ impl ChannelCorrelationMonitor {
     /// Total frames processed since the last `reset`. UI consumers use this
     /// to distinguish "no data yet" from "all channels are uncorrelated".
     #[inline]
+    #[must_use]
     pub fn samples_seen(&self) -> u64 {
         self.samples_seen
     }
@@ -99,7 +100,7 @@ impl ChannelCorrelationMonitor {
                 .extend_from_slice(&samples[..need_from_head]);
             debug_assert_eq!(self.partial_frame.len(), n);
             for ch in 0..n {
-                self.frame_scratch[ch] = self.partial_frame[ch] as f64;
+                self.frame_scratch[ch] = f64::from(self.partial_frame[ch]);
             }
             self.decay_state(1);
             self.fma_frame();
@@ -152,7 +153,7 @@ impl ChannelCorrelationMonitor {
             for f in 0..tile {
                 let base = (frame_offset + f) * n;
                 for ch in 0..n {
-                    self.frame_scratch[ch] = body[base + ch] as f64;
+                    self.frame_scratch[ch] = f64::from(body[base + ch]);
                 }
                 self.fma_frame_weighted(w);
                 w *= inv_decay;
@@ -169,13 +170,13 @@ impl ChannelCorrelationMonitor {
     pub(super) fn decay_state(&mut self, num_frames: usize) {
         let bulk_decay = self.decay.powi(num_frames as i32);
         self.weight *= bulk_decay;
-        for v in self.sum_x.iter_mut() {
+        for v in &mut self.sum_x {
             *v *= bulk_decay;
         }
-        for v in self.sum_xx.iter_mut() {
+        for v in &mut self.sum_xx {
             *v *= bulk_decay;
         }
-        for v in self.sum_xy.iter_mut() {
+        for v in &mut self.sum_xy {
             *v *= bulk_decay;
         }
     }
@@ -274,8 +275,7 @@ mod tests {
         let r = d.matrix[1];
         assert!(
             (r - 1.0).abs() < 0.01,
-            "expected r≈1 for identical signals, got {}",
-            r
+            "expected r≈1 for identical signals, got {r}"
         );
     }
 
@@ -299,8 +299,7 @@ mod tests {
         let r = d.matrix[1];
         assert!(
             r.abs() < 0.05,
-            "expected r≈0 for sin/cos (quadrature), got {}",
-            r
+            "expected r≈0 for sin/cos (quadrature), got {r}"
         );
     }
 
@@ -320,8 +319,7 @@ mod tests {
         let r = d.matrix[1];
         assert!(
             (r + 1.0).abs() < 0.01,
-            "expected r≈-1 for anti-phase, got {}",
-            r
+            "expected r≈-1 for anti-phase, got {r}"
         );
     }
 
@@ -340,9 +338,7 @@ mod tests {
                     assert_eq!(
                         d.matrix[i * n + j],
                         0.0,
-                        "silence off-diagonal ({},{}) not zero",
-                        i,
-                        j
+                        "silence off-diagonal ({i},{j}) not zero"
                     );
                 }
             }
@@ -357,7 +353,7 @@ mod tests {
         let n = 5; // 5-channel, so frame size = 5 (odd) — perfect for catching off-by-one mid-frame splits.
         let frames = 4096;
         let samples = synth_interleaved(frames, n, |f, ch| {
-            let phase = (f.wrapping_mul(2654435761) ^ ch.wrapping_mul(40503)) as u32;
+            let phase = (f.wrapping_mul(2_654_435_761) ^ ch.wrapping_mul(40503)) as u32;
             ((phase >> 9) as f32 / (1u32 << 23) as f32) - 0.5
         });
 
@@ -410,10 +406,7 @@ mod tests {
             let expected = if ch.is_multiple_of(2) { 1.0 } else { -1.0 };
             assert!(
                 (r - expected).abs() < 0.01,
-                "channel {} r expected {}, got {}",
-                ch,
-                expected,
-                r
+                "channel {ch} r expected {expected}, got {r}"
             );
         }
     }
@@ -438,7 +431,7 @@ mod tests {
         let num_frames = 8192;
         let samples = synth_interleaved(num_frames, n, |f, ch| {
             // LCG-ish deterministic bit pattern, channel-specific phase.
-            let phase = (f.wrapping_mul(2654435761) ^ ch.wrapping_mul(40503)) as u32;
+            let phase = (f.wrapping_mul(2_654_435_761) ^ ch.wrapping_mul(40503)) as u32;
             ((phase >> 9) as f32 / (1u32 << 23) as f32) - 0.5
         });
         m.add_frames(&samples);
@@ -450,11 +443,7 @@ mod tests {
                 let b = d.matrix[j * n + i];
                 assert!(
                     (a - b).abs() < 1e-5,
-                    "asymmetry at ({},{}): {} vs {}",
-                    i,
-                    j,
-                    a,
-                    b
+                    "asymmetry at ({i},{j}): {a} vs {b}"
                 );
             }
         }

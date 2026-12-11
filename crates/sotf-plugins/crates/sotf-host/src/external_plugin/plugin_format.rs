@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 /// Supported external plugin formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PluginFormat {
-    /// CLAP (CLever Audio Plugin) — modern, open standard
+    /// CLAP (`CLever` Audio Plugin) — modern, open standard
     Clap,
     /// VST3 (Virtual Studio Technology 3) — Steinberg standard
     Vst3,
@@ -14,6 +14,7 @@ pub enum PluginFormat {
 
 impl PluginFormat {
     /// File extension for plugin bundles on the current platform.
+    #[must_use]
     pub fn extension(&self) -> &str {
         match self {
             PluginFormat::Clap => "clap",
@@ -23,6 +24,7 @@ impl PluginFormat {
     }
 
     /// Scanner status implied by the current build's native hosting features.
+    #[must_use]
     pub fn build_scan_status(self) -> PluginScanStatus {
         match self {
             PluginFormat::Clap if cfg!(feature = "external-plugin-clap") => {

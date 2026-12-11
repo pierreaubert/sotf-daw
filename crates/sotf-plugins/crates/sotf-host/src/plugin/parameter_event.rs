@@ -9,6 +9,7 @@ pub struct ParameterEvent {
 }
 
 impl ParameterEvent {
+    #[must_use]
     pub fn new(sample_offset: usize, parameter_id: ParameterId, value: ParameterValue) -> Self {
         Self {
             sample_offset,

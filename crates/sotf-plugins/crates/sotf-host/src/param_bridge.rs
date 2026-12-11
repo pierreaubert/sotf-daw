@@ -33,7 +33,7 @@ use crate::parameters::{Parameter, ParameterId, ParameterValue};
 /// Build the full `Vec<Parameter>` from a PARAMS spec and a value getter.
 ///
 /// This replaces hand-coded `rebuild_cached_parameters()` methods.
-/// FilePath params are included with an empty string default (the actual
+/// `FilePath` params are included with an empty string default (the actual
 /// path is managed separately by the plugin).
 pub fn build_parameters(
     specs: &[ParamSpec],
@@ -90,7 +90,7 @@ pub fn set_parameter(
                     .collect::<Vec<_>>()
                     .join(", ")
             );
-            format!("Unknown parameter: {}", id)
+            format!("Unknown parameter: {id}")
         })?;
 
     let f64_val = param_value_to_f64(spec, value)?;
@@ -165,11 +165,11 @@ fn param_value_to_f64(spec: &ParamSpec, value: &ParameterValue) -> Result<f64, S
             if v.is_infinite() {
                 return Err(format!("{}: value is infinite", spec.engine_key));
             }
-            let clamped = (*v as f64).clamp(*min, *max);
+            let clamped = f64::from(*v).clamp(*min, *max);
             Ok(clamped)
         }
         (ParamType::Int { min, max, .. }, ParameterValue::Int(v)) => {
-            let clamped = (*v as i64).clamp(*min, *max);
+            let clamped = i64::from(*v).clamp(*min, *max);
             Ok(clamped as f64)
         }
         (ParamType::Bool { .. }, ParameterValue::Bool(v)) => Ok(if *v { 1.0 } else { 0.0 }),
@@ -199,7 +199,7 @@ fn param_value_to_f64(spec: &ParamSpec, value: &ParameterValue) -> Result<f64, S
         }
         // Allow Int→Float coercion
         (ParamType::Float { min, max, .. }, ParameterValue::Int(v)) => {
-            let clamped = (*v as f64).clamp(*min, *max);
+            let clamped = f64::from(*v).clamp(*min, *max);
             Ok(clamped)
         }
         _ => Err(format!(

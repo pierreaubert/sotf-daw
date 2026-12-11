@@ -19,6 +19,7 @@ use super::types::MeterGroupSpec;
 use super::types::SpeakerConfig;
 
 /// Get speaker configuration by ID
+#[must_use]
 pub fn get_speaker_config(id: &str) -> Option<&'static SpeakerConfig> {
     match id {
         "1.0" => Some(&CONFIG_1_0),
@@ -43,6 +44,7 @@ pub fn get_speaker_config(id: &str) -> Option<&'static SpeakerConfig> {
 }
 
 /// Get all available configuration IDs
+#[must_use]
 pub fn get_available_configs() -> &'static [&'static str] {
     &[
         "1.0", "2.0", "2.1", "5.0", "5.1", "7.0", "7.1", "5.1.2", "5.1.4", "7.1.2", "7.1.4",
@@ -52,6 +54,7 @@ pub fn get_available_configs() -> &'static [&'static str] {
 
 /// Get speaker configuration by number of channels
 /// Returns the most common configuration for the given channel count
+#[must_use]
 pub fn get_speaker_config_by_channels(num_channels: usize) -> Option<&'static SpeakerConfig> {
     match num_channels {
         1 => Some(&CONFIG_1_0),
@@ -82,6 +85,7 @@ pub const LEGACY_SPEAKER_CONFIG_IDS: &[&str] = &[
 ];
 
 /// Resolve a legacy numeric `speaker_config` index to its configuration ID.
+#[must_use]
 pub fn speaker_config_id_from_legacy_index(index: u64) -> Option<&'static str> {
     LEGACY_SPEAKER_CONFIG_IDS
         .get(usize::try_from(index).ok()?)
@@ -89,11 +93,13 @@ pub fn speaker_config_id_from_legacy_index(index: u64) -> Option<&'static str> {
 }
 
 /// Get meter groups for a speaker configuration ID, or generate fallback for unknown configs
+#[must_use]
 pub fn get_meter_groups(config_id: &str) -> Option<&'static [MeterGroupSpec]> {
     get_speaker_config(config_id).map(|c| c.meter_groups)
 }
 
 /// Get meter groups by channel count, or None if unknown
+#[must_use]
 pub fn get_meter_groups_by_channels(num_channels: usize) -> Option<&'static [MeterGroupSpec]> {
     get_speaker_config_by_channels(num_channels).map(|c| c.meter_groups)
 }

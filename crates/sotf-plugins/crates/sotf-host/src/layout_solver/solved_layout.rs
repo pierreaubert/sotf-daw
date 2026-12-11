@@ -26,6 +26,7 @@ pub struct SolvedLayout {
 
 impl SolvedLayout {
     /// Returns the allocated width for a given column role, or None if collapsed.
+    #[must_use]
     pub fn column_width(&self, role: ColumnRole) -> Option<f32> {
         self.columns
             .iter()
@@ -34,11 +35,13 @@ impl SolvedLayout {
     }
 
     /// Returns true if a column with the given role is visible (not collapsed).
+    #[must_use]
     pub fn is_visible(&self, role: ColumnRole) -> bool {
         self.columns.iter().any(|c| c.role == role)
     }
 
     /// Returns true if a column with the given role was collapsed into a tab.
+    #[must_use]
     pub fn is_collapsed(&self, role: ColumnRole) -> bool {
         self.collapsed_tabs.iter().any(|t| t.role == role)
     }

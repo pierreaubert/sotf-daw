@@ -9,6 +9,7 @@ pub struct RenderProgress {
 
 impl RenderProgress {
     /// Returns completion percentage (0.0 to 100.0) if total is known.
+    #[must_use]
     pub fn percent(&self) -> Option<f32> {
         self.total_frames
             .map(|t| (self.frames_processed as f32 / t.max(1) as f32) * 100.0)

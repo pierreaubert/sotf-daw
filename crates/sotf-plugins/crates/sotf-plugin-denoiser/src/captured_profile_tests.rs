@@ -73,7 +73,7 @@ fn retained_profile_reduces_the_first_frame_while_live_estimation_bootstraps() {
             .fold(0.0, f32::max);
         println!("profile_first_frame low_latency={low_latency} maximum_gain={maximum}");
         assert!(
-            maximum <= 0.010001,
+            maximum <= 0.010_001,
             "valid profile must override warm-up bypass"
         );
         p.noise_profile.use_captured_profile = false;
@@ -127,7 +127,7 @@ fn captured_silence_does_not_learn_wanted_audio_in_the_small_fft_arm() {
                 ParameterValue::Bool(true),
             )
             .unwrap();
-            let mut seed = 0x12345678;
+            let mut seed = 0x1234_5678;
             // Independent fixed profiles: left has captured silence, right noise.
             let capture: Vec<f32> = (0..rate as usize * 3 / 2)
                 .flat_map(|_| [0.0, noise(&mut seed) * 0.2])
@@ -224,7 +224,7 @@ fn captured_silence_does_not_learn_wanted_audio_in_the_small_fft_arm() {
 fn small_profile_matches_independent_periodograms_and_commits_new_gains_together() {
     use super::multi_resolution::{MultiResState, SmallProfileControl};
     const N: usize = 512;
-    let mut seed = 0x2468ace1;
+    let mut seed = 0x2468_ace1;
     let source: Vec<f32> = (0..2048)
         .flat_map(|frame| {
             let a = if frame < 1536 { 0.01 } else { 0.2 };
@@ -299,7 +299,7 @@ fn small_profile_matches_independent_periodograms_and_commits_new_gains_together
 fn profile_capture_is_partition_invariant_and_padding_does_not_measure_noise() {
     for low in [false, true] {
         let rate = 48_000;
-        let mut seed = 0x13579bdf;
+        let mut seed = 0x1357_9bdf;
         let source: Vec<f32> = (0..rate as usize * 5 / 4)
             .flat_map(|_| [noise(&mut seed) * 0.03, noise(&mut seed) * 0.1])
             .collect();

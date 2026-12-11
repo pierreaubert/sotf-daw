@@ -108,7 +108,7 @@ fn randomized_high_frequency_phases_respect_final_emitted_isp_criterion() {
                 let mut p = make(rate, choice, link);
                 for frequency in [0.227, 0.371, 0.437, 0.473, 0.491] {
                     for _ in 0..4 {
-                        state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                         let phase = TAU * f64::from(state) / f64::from(u32::MAX);
                         p.reset();
                         let output = render(&mut p, rate, &source(frequency, phase), &[1, 31, 257]);

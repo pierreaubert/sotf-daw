@@ -282,7 +282,7 @@ impl Plugin for ClockPlugin {
         vec![Parameter::new_float("gain", "Gain", 1.0, 0.0, 4.0)]
     }
     fn set_parameter(&mut self, _: ParameterId, value: ParameterValue) -> Result<(), String> {
-        self.gain = value.as_float().ok_or("expected float")? as f64;
+        self.gain = f64::from(value.as_float().ok_or("expected float")?);
         Ok(())
     }
     fn get_parameter(&self, _: &ParameterId) -> Option<ParameterValue> {
@@ -325,7 +325,7 @@ impl Plugin for ClockPlugin {
         context: &ProcessContext,
     ) -> Result<usize, String> {
         Ok(self.run(
-            input.iter().map(|sample| *sample as f64),
+            input.iter().map(|sample| f64::from(*sample)),
             |index, sample| output[index] = sample as f32,
             context,
         ))
@@ -427,7 +427,7 @@ fn mixed_rate_branches_align_in_each_clock_f32_and_f64() {
             let input: Vec<f64> = (0..256)
                 .map(|index| {
                     if index < 200 {
-                        ((index * 17 % 31) as f64 - 15.0) * 0.01
+                        (f64::from(index * 17 % 31) - 15.0) * 0.01
                     } else {
                         0.0
                     }
@@ -614,7 +614,7 @@ fn fractional_and_buffered_clocks_follow_accepted_frames_through_drain() {
                     crate::assert_no_allocs("fractional f32 clock", || {
                         count = host.process(&input, &mut output).unwrap();
                     });
-                    actual.extend(output[..count].iter().map(|v| *v as f64));
+                    actual.extend(output[..count].iter().map(|v| f64::from(*v)));
                 } else {
                     let mut output = vec![0.0; capacity];
                     let mut count = 0;
@@ -640,7 +640,7 @@ fn fractional_and_buffered_clocks_follow_accepted_frames_through_drain() {
                 crate::assert_no_allocs("fractional clock drain", || {
                     result = host.drain(&mut tail).unwrap();
                 });
-                actual.extend(tail[..result.frames].iter().map(|v| *v as f64));
+                actual.extend(tail[..result.frames].iter().map(|v| f64::from(*v)));
                 if result.complete {
                     break;
                 }
@@ -704,7 +704,7 @@ fn nonlinear_graph_drain_delivers_joined_mixed_rate_tail() {
                 2.0 * (index - delay) as f64 + 2.0
             };
             assert!(
-                (sample as f64 - expected).abs() <= 1e-9,
+                (f64::from(sample) - expected).abs() <= 1e-9,
                 "join={join} sample {index}: {sample} vs {expected}"
             );
         }

@@ -58,7 +58,7 @@ pub(super) trait NativeExternalPluginBackend: Send {
     }
 
     /// Reads the selected band count and native bus representation for the
-    /// exact supported BandSplit plugin. `None` means the schema is absent.
+    /// exact supported `BandSplit` plugin. `None` means the schema is absent.
     fn band_split_layout_parameters(
         &self,
     ) -> Result<Option<(i32, NativeBandSplitOutputLayout)>, String> {
@@ -80,7 +80,7 @@ pub(super) trait NativeExternalPluginBackend: Send {
         Err("native backend does not support deliberate Ambisonics reconfiguration".into())
     }
 
-    /// Selects a deliberate BandSplit route on a disposable candidate instance.
+    /// Selects a deliberate `BandSplit` route on a disposable candidate instance.
     fn reconfigure_band_split_audio_setup(
         &mut self,
         _setup: &NativePluginAudioSetup,

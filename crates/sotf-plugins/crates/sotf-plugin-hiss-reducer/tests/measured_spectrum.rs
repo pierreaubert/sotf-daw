@@ -1326,7 +1326,7 @@ fn v1_guard_fixture_retained_and_measured_guard_meets_bounds() {
         },
     );
     profiler.initialize(f64::from(RATE)).unwrap();
-    let capture = first_difference_hiss(RATE as usize, 0.035, 0x9a5516);
+    let capture = first_difference_hiss(RATE as usize, 0.035, 0x009a_5516);
     start_capture(&mut profiler);
     process_all(&mut profiler, &capture, 1, &[4096]);
     let v2 = profiler.persisted_params().captured_profile.unwrap();

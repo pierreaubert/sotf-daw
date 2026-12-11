@@ -85,6 +85,7 @@ pub struct PluginCompileMetadata {
 }
 
 impl PluginCompileMetadata {
+    #[must_use]
     pub fn boundary(cost_class: PluginCostClass, latency_samples: usize) -> Self {
         Self {
             cost_class,
@@ -102,6 +103,7 @@ impl PluginCompileMetadata {
         }
     }
 
+    #[must_use]
     pub fn linear_transform(
         cost_class: PluginCostClass,
         compiled_op: Option<PluginCompiledOp>,
@@ -126,6 +128,7 @@ impl PluginCompileMetadata {
         }
     }
 
+    #[must_use]
     pub fn nonlinear(
         cost_class: PluginCostClass,
         compiled_op: Option<PluginCompiledOp>,
@@ -148,6 +151,7 @@ impl PluginCompileMetadata {
         }
     }
 
+    #[must_use]
     pub fn routing(
         cost_class: PluginCostClass,
         compiled_op: Option<PluginCompiledOp>,
@@ -169,6 +173,7 @@ impl PluginCompileMetadata {
         }
     }
 
+    #[must_use]
     pub fn analyzer(compiled_op: Option<PluginCompiledOp>) -> Self {
         Self {
             cost_class: PluginCostClass::Analyzer,

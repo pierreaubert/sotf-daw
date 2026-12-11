@@ -183,8 +183,7 @@ fn instrument_from_config(
             .parameters
             .get("channels")
             .and_then(serde_json::Value::as_u64)
-            .map(|channels| channels as usize)
-            .unwrap_or(default_channels)
+            .map_or(default_channels, |channels| channels as usize)
             .max(1);
         return Ok(Box::new(TestSynth::new(channels, sample_rate)));
     }

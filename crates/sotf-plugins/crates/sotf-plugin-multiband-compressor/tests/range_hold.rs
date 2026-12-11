@@ -275,7 +275,7 @@ fn cap_is_enforced_immediately_when_automated_during_reduction() {
     plugin
         .process_in_place(&mut one, &ProcessContext::new(48_000, 1))
         .unwrap();
-    assert!(reduction(one[0], 1.0) <= 3.000001);
+    assert!(reduction(one[0], 1.0) <= 3.000_001);
     plugin
         .set_parameter(ParameterId::from("range_db"), ParameterValue::Float(0.0))
         .unwrap();

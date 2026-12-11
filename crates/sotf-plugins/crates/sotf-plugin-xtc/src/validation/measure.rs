@@ -117,8 +117,9 @@ pub(crate) fn prediction_with_filters(
 /// obtained matrices for those comparisons.
 ///
 /// Returns `None` for invalid frequency/rate/grid/geometry or resource-dependent
-/// HRTF, RoomEQ and room-reflection configurations. It never loads those resources
+/// HRTF, `RoomEQ` and room-reflection configurations. It never loads those resources
 /// or silently substitutes a different plant.
+#[must_use]
 pub fn predict_analytic_cancellation(
     params: &XtcPluginParams,
     sample_rate: u32,
@@ -164,14 +165,14 @@ pub(crate) fn scalar_depth(metrics: CancellationMetrics) -> f32 {
 /// This compatibility helper is an uncapped model prediction, not an acoustic
 /// measurement. See [`predict_analytic_cancellation`] for frequency/model scope
 /// and intended-signal metrics. Invalid or unsupported predictions return `NaN`.
+#[must_use]
 pub fn measure_cancellation_depth_db(
     params: &XtcPluginParams,
     sample_rate: u32,
     freq_hz: f32,
 ) -> f32 {
     predict_analytic_cancellation(params, sample_rate, freq_hz)
-        .map(|p| scalar_depth(p.metrics))
-        .unwrap_or(f32::NAN)
+        .map_or(f32::NAN, |p| scalar_depth(p.metrics))
 }
 
 /// Return signed analytical predictions while reusing one computed filter set.
@@ -179,6 +180,7 @@ pub fn measure_cancellation_depth_db(
 /// Frequencies use the same selection and validity rules as
 /// [`predict_analytic_cancellation`]. Unsupported configurations return `NaN`
 /// for each requested frequency without loading resources.
+#[must_use]
 pub fn measure_cancellation_depth_spectrum(
     params: &XtcPluginParams,
     sample_rate: u32,

@@ -148,7 +148,7 @@ pub(super) fn load_audio_file(path: &PathBuf) -> Result<(Vec<f32>, usize, u32), 
                             for ch in 0..channels_count {
                                 audio_data.push(
                                     buf.plane(ch).expect("decoded channel")[frame].inner() as f32
-                                        / 8388608.0
+                                        / 8_388_608.0
                                         - 1.0,
                                 );
                             }
@@ -159,7 +159,7 @@ pub(super) fn load_audio_file(path: &PathBuf) -> Result<(Vec<f32>, usize, u32), 
                             for ch in 0..channels_count {
                                 audio_data.push(
                                     buf.plane(ch).expect("decoded channel")[frame] as f32
-                                        / 2147483648.0
+                                        / 2_147_483_648.0
                                         - 1.0,
                                 );
                             }
@@ -188,7 +188,7 @@ pub(super) fn load_audio_file(path: &PathBuf) -> Result<(Vec<f32>, usize, u32), 
                             for ch in 0..channels_count {
                                 audio_data.push(
                                     buf.plane(ch).expect("decoded channel")[frame].inner() as f32
-                                        / 8388608.0,
+                                        / 8_388_608.0,
                                 );
                             }
                         }
@@ -198,7 +198,7 @@ pub(super) fn load_audio_file(path: &PathBuf) -> Result<(Vec<f32>, usize, u32), 
                             for ch in 0..channels_count {
                                 audio_data.push(
                                     buf.plane(ch).expect("decoded channel")[frame] as f32
-                                        / 2147483648.0,
+                                        / 2_147_483_648.0,
                                 );
                             }
                         }

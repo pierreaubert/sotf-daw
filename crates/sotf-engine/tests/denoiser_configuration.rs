@@ -30,8 +30,8 @@ fn lcg_noise(frames: usize, channels: usize, amplitude: f32, seed: u64) -> Vec<f
     (0..frames * channels)
         .map(|_| {
             state = state
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             ((state >> 33) as f32 / 2_147_483_648.0) * 2.0 - 1.0
         })
         .map(|sample| sample * amplitude)
@@ -514,7 +514,7 @@ fn engine_denoiser_legacy_settings_keep_defaults_metadata_and_audio() {
     // every other key must already agree (the macro-generated serde
     // mirrors read the same PARAMS as `default_for`), proven
     // field-by-field before the audio oracle runs.
-    let input = lcg_noise(8192, CHANNELS, 0.05, 0x1e6ac7);
+    let input = lcg_noise(8192, CHANNELS, 0.05, 0x001e_6ac7);
     let (legacy_out, _) = render_hosted_through_settings(&legacy, CHANNELS, &input);
     let mut explicit = denoiser_settings_with(1.0, 1.0, 1.0, false);
     let PluginSettings::Denoiser { reduction_db, .. } = &mut explicit else {
@@ -663,7 +663,7 @@ fn engine_denoiser_profile_learn_and_use_end_to_end() {
         .set_parameter(ParameterId::from("learn_noise"), ParameterValue::Bool(true))
         .unwrap();
     // 24 whole blocks (96 STFT hops): capture needs 47 hops at 48 kHz.
-    let noise = lcg_noise(24 * BLOCK_FRAMES, CHANNELS, 0.05, 0x90a115);
+    let noise = lcg_noise(24 * BLOCK_FRAMES, CHANNELS, 0.05, 0x0090_a115);
     let mut sink = vec![0.0; BLOCK_FRAMES * CHANNELS];
     for chunk in noise.chunks(BLOCK_FRAMES * CHANNELS) {
         assert_eq!(
@@ -687,7 +687,7 @@ fn engine_denoiser_profile_learn_and_use_end_to_end() {
     profiled.reset();
     // The captured profile audibly engages DSP on a mixture: profiled vs
     // unprofiled twins diverge, both render nonzero audio.
-    let (input, _) = tone_plus_noise(16_384, CHANNELS, 0x90a115);
+    let (input, _) = tone_plus_noise(16_384, CHANNELS, 0x0090_a115);
     let mut profiled_out = vec![f32::NAN; input.len()];
     for start in (0..16_384).step_by(BLOCK_FRAMES) {
         let range = start * CHANNELS..(start + BLOCK_FRAMES) * CHANNELS;

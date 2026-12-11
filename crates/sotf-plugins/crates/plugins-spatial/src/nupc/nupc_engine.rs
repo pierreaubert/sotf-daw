@@ -39,6 +39,7 @@ pub struct NupcKernel {
 }
 
 impl NupcKernel {
+    #[must_use]
     pub fn new(ir: &[f32], min_block: usize) -> Self {
         let specs = coalesce_partition_levels(plan_partitions(ir.len(), min_block));
         let mut planner = RealFftPlanner::new();
@@ -65,6 +66,7 @@ impl NupcKernel {
     /// # Panics
     ///
     /// Panics if the IR is empty or the block sizes do not satisfy those conditions.
+    #[must_use]
     pub fn new_two_tier(ir: &[f32], min_block: usize, tail_block: usize) -> Self {
         assert!(min_block > 0 && tail_block >= min_block && tail_block.is_multiple_of(min_block));
         assert!(!ir.is_empty());
@@ -120,6 +122,7 @@ impl NupcKernel {
     /// # Panics
     ///
     /// Panics if `min_block` is zero and the IR extends beyond the direct head.
+    #[must_use]
     pub fn new_with_head(ir: &[f32], min_block: usize, head_taps: usize) -> Self {
         let head_len = head_taps.min(ir.len());
         if head_len == 0 {
@@ -170,6 +173,7 @@ impl NupcKernel {
         }
     }
 
+    #[must_use]
     pub fn instantiate(&self) -> NupcEngine {
         self.instantiate_with_phase(0, 1)
     }
@@ -196,6 +200,7 @@ impl NupcKernel {
     /// # Panics
     ///
     /// Panics if `phase_count` is zero or `phase_index >= phase_count`.
+    #[must_use]
     pub fn instantiate_with_phase(&self, phase_index: usize, phase_count: usize) -> NupcEngine {
         assert!(phase_count > 0 && phase_index < phase_count);
         NupcEngine {
@@ -267,6 +272,7 @@ impl NupcEngine {
     /// assert_eq!(delay.process_sample(0.0), 0.0);
     /// assert_eq!(delay.process_sample(0.0), 1.0);
     /// ```
+    #[must_use]
     pub fn new_unit_delay(delay_samples: usize) -> Self {
         Self {
             levels: Vec::new(),
@@ -282,6 +288,7 @@ impl NupcEngine {
     /// # Arguments
     /// * `ir` - Impulse response samples (single channel)
     /// * `min_block` - Minimum block size (determines latency)
+    #[must_use]
     pub fn new(ir: &[f32], min_block: usize) -> Self {
         NupcKernel::new(ir, min_block).instantiate()
     }
@@ -291,6 +298,7 @@ impl NupcEngine {
     /// The first `head_taps` samples of the IR are processed in the time domain
     /// (zero latency). The remaining IR is handled by the FFT levels.
     /// The FFT partition plan starts at offset `head_taps` into the IR.
+    #[must_use]
     pub fn new_with_head(ir: &[f32], min_block: usize, head_taps: usize) -> Self {
         NupcKernel::new_with_head(ir, min_block, head_taps).instantiate()
     }
@@ -325,6 +333,7 @@ impl NupcEngine {
     }
 
     /// Whether this engine uses the distributed two-tier plan.
+    #[must_use]
     pub fn has_distributed_tail(&self) -> bool {
         self.levels.iter().any(|level| level.spread_partitions)
     }
@@ -332,6 +341,7 @@ impl NupcEngine {
     /// Return the largest prepared FFT block, excluding direct taps.
     ///
     /// Returns zero when no FFT levels are needed, including a pure direct head.
+    #[must_use]
     pub fn largest_block_size(&self) -> usize {
         self.levels
             .iter()
@@ -341,6 +351,7 @@ impl NupcEngine {
     }
 
     /// Returns the number of IR samples handled by the time-domain head (0 if disabled).
+    #[must_use]
     pub fn head_taps(&self) -> usize {
         self.td_head_len
     }
@@ -371,6 +382,7 @@ impl NupcEngine {
     }
 
     /// Return the processing latency, including the optional direct convolution head.
+    #[must_use]
     pub fn latency_samples(&self) -> usize {
         if self.td_head.is_some() {
             0
@@ -379,6 +391,7 @@ impl NupcEngine {
         }
     }
 
+    #[must_use]
     pub fn shares_ir_kernel_with(&self, other: &Self) -> bool {
         if self.identity_delay.is_some() || other.identity_delay.is_some() {
             return false;

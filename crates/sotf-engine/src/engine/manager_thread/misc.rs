@@ -49,15 +49,14 @@ pub(super) fn start_network_stream_server(
             new_state.last_error = None;
             state.store(Arc::new(new_state));
             log::info!(
-                "[Manager Thread] Network PCM streaming endpoint running at http://{}/stream.wav",
-                local_addr
+                "[Manager Thread] Network PCM streaming endpoint running at http://{local_addr}/stream.wav"
             );
             Some((server, handle))
         }
         Err(e) => {
             let mut new_state = (**state.load()).clone();
             new_state.network_endpoint_status = NetworkEndpointStatus::EndpointUnavailable;
-            new_state.last_error = Some(format!("Network streaming endpoint failed: {}", e));
+            new_state.last_error = Some(format!("Network streaming endpoint failed: {e}"));
             state.store(Arc::new(new_state));
             log::warn!(
                 "[Manager Thread] Network PCM streaming endpoint failed to start on {}:{}: {}",

@@ -43,6 +43,7 @@ impl ParameterSmoother {
     /// * `initial_value` - Starting value
     /// * `time_ms` - Smoothing time in milliseconds
     /// * `sample_rate` - Sample rate in Hz
+    #[must_use]
     pub fn new(initial_value: f32, time_ms: f32, sample_rate: f32) -> Self {
         let smoothing_samples = smoothing_samples(time_ms, sample_rate);
         let coeff = smoothing_coeff(smoothing_samples);
@@ -121,6 +122,7 @@ impl ParameterSmoother {
 
     /// Get the current value
     #[inline]
+    #[must_use]
     pub fn value(&self) -> f32 {
         self.current
     }

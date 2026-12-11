@@ -49,13 +49,13 @@ impl AudioFormat {
             #[cfg(feature = "iamf")]
             "iamf" => Ok(AudioFormat::Iamf),
             _ => Err(AudioDecoderError::UnsupportedFormat(format!(
-                "Unsupported file extension: {}",
-                extension
+                "Unsupported file extension: {extension}"
             ))),
         }
     }
 
     /// Get the format name as a string
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             AudioFormat::Unknown => "Unknown",
@@ -76,6 +76,7 @@ impl AudioFormat {
     }
 
     /// Get the file extension for this format
+    #[must_use]
     pub fn extension(&self) -> &'static str {
         match self {
             AudioFormat::Unknown => "",
@@ -96,6 +97,7 @@ impl AudioFormat {
     }
 
     /// Check if the format is lossless
+    #[must_use]
     pub fn is_lossless(&self) -> bool {
         match self {
             AudioFormat::Unknown => false,
@@ -116,6 +118,7 @@ impl AudioFormat {
     }
 
     /// Check if the format carries DSD/SACD audio.
+    #[must_use]
     pub fn is_dsd(&self) -> bool {
         matches!(
             self,
@@ -124,6 +127,7 @@ impl AudioFormat {
     }
 
     /// Report DSD/SACD decode support without attempting to open the file.
+    #[must_use]
     pub fn dsd_decode_capability(&self) -> DsdDecodeCapability {
         match self {
             AudioFormat::DsdDsf => DsdDecodeCapability::PcmDecodeAvailable,
@@ -134,6 +138,7 @@ impl AudioFormat {
     }
 
     /// Get all supported formats
+    #[must_use]
     pub fn supported_formats() -> Vec<AudioFormat> {
         #[allow(unused_mut)]
         let mut formats = vec![
@@ -152,6 +157,7 @@ impl AudioFormat {
     }
 
     /// Get recognized DSD/SACD containers that currently need a dedicated decoder path.
+    #[must_use]
     pub fn recognized_dsd_formats() -> Vec<AudioFormat> {
         vec![
             AudioFormat::DsdDsf,
@@ -161,6 +167,7 @@ impl AudioFormat {
     }
 
     /// User-facing DSD/SACD capability rows for settings and diagnostics.
+    #[must_use]
     pub fn dsd_capabilities() -> Vec<(AudioFormat, DsdDecodeCapability)> {
         Self::recognized_dsd_formats()
             .into_iter()
@@ -169,6 +176,7 @@ impl AudioFormat {
     }
 
     /// User-friendly summary of the current DSD/SACD decode surface.
+    #[must_use]
     pub fn dsd_capabilities_string() -> String {
         Self::dsd_capabilities()
             .into_iter()
@@ -180,6 +188,7 @@ impl AudioFormat {
     }
 
     /// Get a user-friendly description of supported formats
+    #[must_use]
     pub fn supported_formats_string() -> String {
         let formats: Vec<&str> = Self::supported_formats()
             .iter()

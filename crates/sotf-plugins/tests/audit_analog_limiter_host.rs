@@ -108,7 +108,7 @@ fn post_downsampling_isp_stage_bounds_the_final_host_chain_during_color_changes(
     for rate in [44_100, 48_000, 96_000, 192_000] {
         for model in sotf_plugin_analog_common::MODEL_NAMES {
             for factor in [1, 2, 4] {
-                random = random.wrapping_mul(1664525).wrapping_add(1013904223);
+                random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                 let phase = TAU * f64::from(random) / f64::from(u32::MAX);
                 let mut a = host(rate, model, factor, 1.0, true);
                 let mut b = host(rate, model, factor, 1.0, true);

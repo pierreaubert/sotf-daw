@@ -21,7 +21,7 @@ pub(super) fn load_hrtf_for_xtc(
     let sample_rate = sample_rate.into();
     let path = std::path::Path::new(hrtf_path);
     if !path.exists() {
-        return Err(format!("HRTF file not found: {}", hrtf_path));
+        return Err(format!("HRTF file not found: {hrtf_path}"));
     }
 
     let loaded = load_sofa(path)?;
@@ -38,9 +38,8 @@ pub(super) fn load_hrtf_for_xtc(
     })?;
     if (sofa_sr - sample_rate).abs() > 1.0 {
         return Err(format!(
-            "SOFA sample rate ({} Hz) differs from plugin sample rate ({} Hz). \
-             Resample the SOFA file or match sample rates.",
-            sofa_sr, sample_rate
+            "SOFA sample rate ({sofa_sr} Hz) differs from plugin sample rate ({sample_rate} Hz). \
+             Resample the SOFA file or match sample rates."
         ));
     }
 
@@ -148,9 +147,9 @@ pub(super) fn load_roomeq_recommended_filters(
 ) -> Result<XtcFilters, String> {
     let sample_rate = sample_rate.into();
     let bytes = std::fs::read(artifact_path)
-        .map_err(|e| format!("Failed to read roomEQ recommended matrix: {}", e))?;
+        .map_err(|e| format!("Failed to read roomEQ recommended matrix: {e}"))?;
     let artifact: RoomeqRecommendedMatrix = serde_json::from_slice(&bytes)
-        .map_err(|e| format!("Invalid roomEQ recommended matrix JSON: {}", e))?;
+        .map_err(|e| format!("Invalid roomEQ recommended matrix JSON: {e}"))?;
     if f64::from(artifact.sample_rate) != sample_rate {
         return Err(format!(
             "roomEQ recommended matrix sample rate {} Hz differs from plugin sample rate {} Hz",
@@ -179,8 +178,7 @@ pub(super) fn load_roomeq_recommended_filters(
             .find(|filter| filter.speaker == speaker && filter.target_ear == target_ear)
             .ok_or_else(|| {
                 format!(
-                    "roomEQ recommended matrix missing filter speaker='{}', target_ear='{}'",
-                    speaker, target_ear
+                    "roomEQ recommended matrix missing filter speaker='{speaker}', target_ear='{target_ear}'"
                 )
             })?;
         fir_taps_to_half_spectrum(&filter.taps, num_bins)

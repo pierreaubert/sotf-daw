@@ -267,7 +267,7 @@ fn idle_callbacks_observe_readiness_without_reading_audio_or_counting_missing_fr
 #[test]
 fn callback_publication_and_recovery_follow_an_independent_observation_model() {
     let mut events = 0;
-    let mut seed = 0x13579bdf_u32;
+    let mut seed = 0x1357_9bdf_u32;
     let mut random = || {
         seed ^= seed << 13;
         seed ^= seed >> 17;

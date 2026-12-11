@@ -11,6 +11,7 @@ pub struct MidiEvent {
 
 impl MidiEvent {
     /// Create a block-relative MIDI event.
+    #[must_use]
     pub const fn new(sample_offset: usize, message: MidiMessage) -> Self {
         Self {
             sample_offset,

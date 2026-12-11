@@ -23,7 +23,7 @@ fn negotiated_large_blocks_match_split_callbacks_without_heap_activity() {
     for kind in ["Denoiser", "DynamicEQ"] {
         for frames in [16_384, 32_769] {
             let input: Vec<f32> = (0..frames * 2)
-                .map(|i| ((i * 7919 % 104729) as f32 / 104729.0 - 0.5) * 0.2)
+                .map(|i| ((i * 7919 % 104_729) as f32 / 104_729.0 - 0.5) * 0.2)
                 .collect();
             let mut large = make(kind, frames);
             let mut split = make(kind, frames);

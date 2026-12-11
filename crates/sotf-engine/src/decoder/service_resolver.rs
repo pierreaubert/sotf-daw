@@ -95,9 +95,8 @@ pub(crate) fn check_service_pcm_conformance(
 ) -> Result<(), String> {
     if channels as usize != expected_channels {
         return Err(format!(
-            "service PCM channel mismatch: resolver returned {} channels \
+            "service PCM channel mismatch: resolver returned {channels} channels \
              but the plugin chain expects {expected_channels}",
-            channels,
         ));
     }
     Ok(())

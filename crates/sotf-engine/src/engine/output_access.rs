@@ -37,6 +37,7 @@ impl OutputAccessPlan {
     }
 }
 
+#[must_use]
 pub fn plan_output_access(
     requested: OutputAccessMode,
     output_device: Option<&str>,

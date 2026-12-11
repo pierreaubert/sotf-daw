@@ -369,7 +369,7 @@ mod tests {
             let mut bit_dec = DsdPcmDecimator::new(2);
             let mut state = 0x1234_5678u32;
             let mut next_byte = || {
-                state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                 (state >> 24) as u8
             };
             let mut compared = 0usize;

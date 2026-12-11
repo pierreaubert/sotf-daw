@@ -8,10 +8,12 @@ pub enum PluginSandboxChildProcessGrant {
 }
 
 impl PluginSandboxChildProcessGrant {
+    #[must_use]
     pub fn allows_any_child_process(&self) -> bool {
         matches!(self, Self::AllowAny)
     }
 
+    #[must_use]
     pub fn satisfies(&self, requested: &Self) -> bool {
         match (self, requested) {
             (Self::AllowAny, _) => true,

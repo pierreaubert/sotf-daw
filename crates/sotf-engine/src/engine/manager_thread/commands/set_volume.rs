@@ -25,7 +25,7 @@ impl ManagerCommandHandler for SetVolumeCommand {
                 "playback volume must be finite and between 0 and 1".into(),
             );
         }
-        log::debug!("[Manager Thread] Set volume: {:.2}", volume);
+        log::debug!("[Manager Thread] Set volume: {volume:.2}");
 
         // A dead processing worker still permits sink-side volume latching.
         // A live worker must acknowledge the same attenuation used by the sink.
@@ -49,8 +49,7 @@ impl ManagerCommandHandler for SetVolumeCommand {
             .send_command(PlaybackCommand::SetVolume(volume))
         {
             log::debug!(
-                "[Manager Thread] SetVolume send failed (playback ended): {}",
-                e
+                "[Manager Thread] SetVolume send failed (playback ended): {e}"
             );
         }
 

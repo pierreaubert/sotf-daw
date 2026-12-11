@@ -5,7 +5,7 @@ pub struct PartitionSpec {
     pub offset: usize,
     /// Block size for this level
     pub block_size: usize,
-    /// FFT size (2 * block_size)
+    /// FFT size (2 * `block_size`)
     pub fft_size: usize,
     /// Number of IR partitions at this level
     pub count: usize,
@@ -21,6 +21,7 @@ pub struct PartitionSpec {
 ///
 /// # Returns
 /// List of partition specifications
+#[must_use]
 pub fn plan_partitions(ir_length: usize, min_block: usize) -> Vec<PartitionSpec> {
     if ir_length == 0 {
         return Vec::new();

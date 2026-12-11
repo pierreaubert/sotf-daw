@@ -268,7 +268,7 @@ impl DecoderState {
             .unwrap_or_else(Instant::now);
         let (decoder, metadata_rx) =
             create_decoder_from_source_with_dsd_mode_and_metadata(&source, self.dsd_output)
-                .map_err(|e| format!("Failed to create decoder: {:?}", e))?;
+                .map_err(|e| format!("Failed to create decoder: {e:?}"))?;
 
         // Get audio spec
         let spec = decoder.spec().clone();
@@ -285,13 +285,11 @@ impl DecoderState {
         // Create resampler if needed
         let resampler = if source_sample_rate != target_sample_rate {
             log::info!(
-                "[Decoder Thread] Resampling: {}Hz -> {}Hz",
-                source_sample_rate,
-                target_sample_rate
+                "[Decoder Thread] Resampling: {source_sample_rate}Hz -> {target_sample_rate}Hz"
             );
             let rs =
                 ResamplerPlugin::new(channels, source_sample_rate, target_sample_rate, frame_size)
-                    .map_err(|e| format!("Failed to create resampler: {}", e))?;
+                    .map_err(|e| format!("Failed to create resampler: {e}"))?;
             Some(rs)
         } else {
             None
@@ -330,7 +328,7 @@ impl DecoderState {
         let current_spec = self.spec.as_ref().ok_or("No spec")?.clone();
         let (next_decoder, metadata_rx) =
             create_decoder_from_source_with_dsd_mode_and_metadata(&next_source, self.dsd_output)
-                .map_err(|e| format!("Failed to create decoder: {:?}", e))?;
+                .map_err(|e| format!("Failed to create decoder: {e:?}"))?;
         let next_spec = next_decoder.spec().clone();
 
         let compatible = current_spec.channels == next_spec.channels
@@ -633,7 +631,7 @@ impl DecoderState {
                                 &mut self.resample_output_buffer,
                                 &context,
                             )
-                            .map_err(|e| format!("Resampling failed: {}", e))?;
+                            .map_err(|e| format!("Resampling failed: {e}"))?;
                         total_resample_time += r_start.elapsed();
 
                         // Accumulate resampled output into staging buffer.
@@ -734,8 +732,7 @@ impl DecoderState {
                 let position_sec = self
                     .decoder
                     .as_ref()
-                    .map(|decoder| decoder.position() as f64 / source_sample_rate as f64)
-                    .unwrap_or(0.0);
+                    .map_or(0.0, |decoder| decoder.position() as f64 / f64::from(source_sample_rate));
                 if position_update_due(self.last_position_update.elapsed()) {
                     event_tx
                         .try_send(
@@ -768,8 +765,8 @@ impl DecoderState {
                     }
                     Ok(None) => {}
                     Err(e) => {
-                        let msg = format!("Gapless transition failed: {}", e);
-                        log::warn!("[Decoder Thread] {}", msg);
+                        let msg = format!("Gapless transition failed: {e}");
+                        log::warn!("[Decoder Thread] {msg}");
                         event_tx
                             .try_send(
                                 ThreadEvent::DecoderError(msg)
@@ -788,9 +785,7 @@ impl DecoderState {
                         let remaining_frames = remaining_samples / channels;
 
                         log::info!(
-                            "[Decoder Thread] Flushing {} remaining samples ({} frames)",
-                            remaining_samples,
-                            remaining_frames
+                            "[Decoder Thread] Flushing {remaining_samples} remaining samples ({remaining_frames} frames)"
                         );
 
                         // Use chunk_buffer for padded chunk.
@@ -824,13 +819,12 @@ impl DecoderState {
                                         &self.resample_output_buffer[..frame_len],
                                     );
                                     log::debug!(
-                                        "[Decoder Thread] Flushed {} frames through resampler",
-                                        actual_output_frames
+                                        "[Decoder Thread] Flushed {actual_output_frames} frames through resampler"
                                     );
                                 }
                             }
                             Err(e) => {
-                                log::warn!("[Decoder Thread] Failed to flush resampler: {}", e);
+                                log::warn!("[Decoder Thread] Failed to flush resampler: {e}");
                             }
                         }
                     }
@@ -905,7 +899,7 @@ impl DecoderState {
                                 next_source.display_name(),
                                 e
                             );
-                            log::warn!("[Decoder Thread] {}, falling through to EndOfStream", msg);
+                            log::warn!("[Decoder Thread] {msg}, falling through to EndOfStream");
                             event_tx
                                 .try_send(
                                     ThreadEvent::DecoderError(msg)
@@ -932,8 +926,7 @@ impl DecoderState {
                 let final_position_sec = self
                     .decoder
                     .as_ref()
-                    .map(|decoder| decoder.position() as f64 / source_sample_rate as f64)
-                    .unwrap_or(0.0);
+                    .map_or(0.0, |decoder| decoder.position() as f64 / f64::from(source_sample_rate));
                 event_tx
                     .try_send(
                         ThreadEvent::PositionUpdate(final_position_sec)
@@ -960,7 +953,7 @@ impl DecoderState {
                 }
             }
             Err(e) => {
-                let err_msg = format!("Decode error: {:?}", e);
+                let err_msg = format!("Decode error: {e:?}");
                 event_tx
                     .try_send(
                         ThreadEvent::DecoderError(err_msg.clone())
@@ -976,10 +969,10 @@ impl DecoderState {
     /// Seek to position in seconds
     pub(super) fn seek(&mut self, position: f64) -> Result<(), String> {
         if let (Some(decoder), Some(spec)) = (&mut self.decoder, &self.spec) {
-            let frame_position = (position * spec.sample_rate as f64) as u64;
+            let frame_position = (position * f64::from(spec.sample_rate)) as u64;
             decoder
                 .seek(frame_position)
-                .map_err(|e| format!("Seek failed: {:?}", e))?;
+                .map_err(|e| format!("Seek failed: {e:?}"))?;
 
             // Clear resampler buffer
             self.resampler_buffer.clear();
@@ -991,9 +984,7 @@ impl DecoderState {
             }
 
             log::info!(
-                "[Decoder Thread] Seeked to {:.2}s (frame {})",
-                position,
-                frame_position
+                "[Decoder Thread] Seeked to {position:.2}s (frame {frame_position})"
             );
             Ok(())
         } else {
@@ -1222,10 +1213,7 @@ impl DecoderState {
 
                 if config_changed {
                     log::info!(
-                        "[Decoder Thread] Creating HAL resampler: {}Hz {}ch -> {}Hz",
-                        hal_sample_rate,
-                        hal_channels,
-                        target_sample_rate
+                        "[Decoder Thread] Creating HAL resampler: {hal_sample_rate}Hz {hal_channels}ch -> {target_sample_rate}Hz"
                     );
                     self.resampler = Some(
                         ResamplerPlugin::new(
@@ -1234,7 +1222,7 @@ impl DecoderState {
                             target_sample_rate,
                             frame_size,
                         )
-                        .map_err(|e| format!("Failed to create HAL resampler: {}", e))?,
+                        .map_err(|e| format!("Failed to create HAL resampler: {e}"))?,
                     );
                     self.last_hal_sample_rate = Some(hal_sample_rate);
                     self.last_hal_channels = Some(hal_channels);
@@ -1260,7 +1248,7 @@ impl DecoderState {
                         &mut self.resample_output_buffer,
                         &context,
                     )
-                    .map_err(|e| format!("HAL resampling failed: {}", e))?;
+                    .map_err(|e| format!("HAL resampling failed: {e}"))?;
 
                 // Live capture must obey the same output block contract as
                 // file decoding. Upsampling can produce more than frame_size
@@ -1318,7 +1306,7 @@ impl DecoderState {
                         return Ok((false, Some(cmd)));
                     }
                     Ok(None) => {}
-                    Err(e) => return Err(format!("Failed to send HAL frame: {}", e)),
+                    Err(e) => return Err(format!("Failed to send HAL frame: {e}")),
                 }
             }
 

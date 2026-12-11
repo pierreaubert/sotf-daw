@@ -137,7 +137,7 @@ fn latency_constant_matches_backend_and_documented_delay() {
 #[test]
 fn default_and_disabled_audio_match_the_backend_bit_exactly() {
     for channels in [1, 2] {
-        let input = signal(3 * SPEECH_DENOISER_FRAME_SIZE + 73, channels, 0xC0FFEE);
+        let input = signal(3 * SPEECH_DENOISER_FRAME_SIZE + 73, channels, 0x00C0_FFEE);
         for blocks in [&[480][..], &[1, 137, 479, 481, 1024]] {
             let mut enabled_plugin = configured(channels, true, 1.0);
             assert_eq!(
@@ -180,7 +180,7 @@ fn strength_zero_enabled_matches_disabled_dry_exactly() {
 #[test]
 fn constant_strength_is_partition_invariant() {
     for channels in [1, 2] {
-        let input = signal(5 * SPEECH_DENOISER_FRAME_SIZE + 17, channels, 0x9A8711);
+        let input = signal(5 * SPEECH_DENOISER_FRAME_SIZE + 17, channels, 0x009A_8711);
         for strength in [0.0, 0.25, 0.5, 0.75, 1.0] {
             let mut continuous = configured(channels, true, strength);
             let mut partitioned = configured(channels, true, strength);

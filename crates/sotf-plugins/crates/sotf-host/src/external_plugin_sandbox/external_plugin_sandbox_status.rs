@@ -11,6 +11,7 @@ pub enum ExternalPluginSandboxStatus {
 }
 
 impl ExternalPluginSandboxStatus {
+    #[must_use]
     pub fn is_enforced(&self) -> bool {
         matches!(self, Self::Enforced { .. })
     }

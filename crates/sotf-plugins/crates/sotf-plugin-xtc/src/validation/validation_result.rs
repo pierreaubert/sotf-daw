@@ -15,6 +15,7 @@ pub struct ValidationResult {
 
 impl ValidationResult {
     /// Create a new validation result with pass/fail determination.
+    #[must_use]
     pub fn check(name: &str, expected: f32, measured: f32, tolerance: f32) -> Self {
         let passed = expected.is_finite()
             && measured.is_finite()
@@ -31,6 +32,7 @@ impl ValidationResult {
     }
 
     /// Create a validation result for a minimum threshold test.
+    #[must_use]
     pub fn check_min(name: &str, min_value: f32, measured: f32) -> Self {
         let passed = min_value.is_finite() && measured.is_finite() && measured >= min_value;
         Self {

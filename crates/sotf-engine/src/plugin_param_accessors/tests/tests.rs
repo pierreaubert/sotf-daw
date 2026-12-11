@@ -5,7 +5,7 @@ use sotf_plugins::param_specs;
 ///
 /// Iterates all plugin types dynamically so new plugins are automatically covered.
 /// This prevents the class of bug where a layout built for one param set
-/// (e.g., multiband GLOBAL_PARAMS with crossover entries at 0-5) is accidentally
+/// (e.g., multiband `GLOBAL_PARAMS` with crossover entries at 0-5) is accidentally
 /// paired with a different param set (e.g., single-band PARAMS starting at threshold=0).
 #[test]
 fn validate_all_plugin_layout_indices() {
@@ -156,7 +156,7 @@ fn band_split_empty_explicit_vector_is_forwarded_and_rejected_by_plugin_factory(
     );
 }
 
-/// Validate that every non-structural PARAMS engine_key that `engine_param_at()`
+/// Validate that every non-structural PARAMS `engine_key` that `engine_param_at()`
 /// can emit actually exists in the DSP plugin's parameter list.
 ///
 /// This catches the bug where a parameter is declared in PARAMS (so the UI
@@ -185,7 +185,7 @@ fn validate_engine_keys_exist_in_dsp_plugin() {
         ) {
             Ok(p) => p,
             Err(e) => {
-                all_errors.push(format!("{}: failed to create DSP plugin: {}", name, e));
+                all_errors.push(format!("{name}: failed to create DSP plugin: {e}"));
                 continue;
             }
         };
@@ -470,7 +470,7 @@ fn crossover_active_band_count_controls_factory_width_without_dropping_dormant_c
     }
 
     for (count, expected_width) in [(2, 4), (3, 6), (4, 8)] {
-        settings.set_param_value(5, (count - 2) as f64);
+        settings.set_param_value(5, f64::from(count - 2));
         let config = settings.to_plugin_config(48_000.0);
         assert_eq!(
             config.parameters["extra_frequencies"],
@@ -615,8 +615,8 @@ fn crossover_count_expansion_materializes_defaults_and_refuses_an_exhausted_rang
     };
     assert_eq!(*band_count, Some(4));
     assert_eq!(extra_frequencies.len(), 2);
-    assert!((extra_frequencies[0] - 19_333.333333333332).abs() < 1e-9);
-    assert!((extra_frequencies[1] - 19_666.666666666668).abs() < 1e-9);
+    assert!((extra_frequencies[0] - 19_333.333_333_333_332).abs() < 1e-9);
+    assert!((extra_frequencies[1] - 19_666.666_666_666_668).abs() < 1e-9);
     let config = near_upper_limit.to_plugin_config(48_000.0);
     sotf_plugins::create_plugin(&config.plugin_type, &config.parameters, 2, 48_000)
         .expect("interpolated cutoffs near the upper limit remain factory-valid");
@@ -1022,7 +1022,7 @@ fn compressor_detector_engine_chain_processes_audio() {
             let omega = 2.0 * std::f64::consts::PI * 50.0 / 48_000.0;
             let coefficient = 2.0 * omega.cos();
             let (mut s1, mut s2) = (0.0f64, 0.0f64);
-            for sample in left.iter() {
+            for sample in &left {
                 let s0 = *sample + coefficient * s1 - s2;
                 s2 = s1;
                 s1 = s0;

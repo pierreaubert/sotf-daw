@@ -26,6 +26,7 @@ impl PluginSandboxPermissionRequest {
         }
     }
 
+    #[must_use]
     pub fn deny(self) -> PluginSandboxPermissionDecision {
         PluginSandboxPermissionDecision {
             request: self,
@@ -34,14 +35,17 @@ impl PluginSandboxPermissionRequest {
         }
     }
 
+    #[must_use]
     pub fn grant_until_restart(self) -> PluginSandboxPermissionDecision {
         self.grant(PluginSandboxGrantPersistence::UntilRestart)
     }
 
+    #[must_use]
     pub fn grant_remembered(self) -> PluginSandboxPermissionDecision {
         self.grant(PluginSandboxGrantPersistence::RememberForPlugin)
     }
 
+    #[must_use]
     pub fn grant_already_active(self) -> PluginSandboxPermissionDecision {
         let grant = PluginSandboxUserGrant {
             identity: self.identity.clone(),

@@ -2,6 +2,7 @@
 
 /// Returns the list of presets valid for the given channel configuration.
 /// Identity is always available. Other presets require specific channel counts.
+#[must_use]
 pub fn available_matrix_presets(in_ch: usize, out_ch: usize) -> Vec<&'static str> {
     let mut presets = vec!["Identity"];
     if in_ch >= 2 && out_ch >= 2 {
@@ -19,6 +20,7 @@ pub fn available_matrix_presets(in_ch: usize, out_ch: usize) -> Vec<&'static str
 }
 
 /// Detect which preset a matrix matches, if any
+#[must_use]
 pub fn detect_matrix_preset(in_ch: usize, out_ch: usize, matrix: &[f32]) -> &'static str {
     if is_identity_matrix(in_ch, out_ch, matrix) {
         "Identity"
@@ -108,7 +110,7 @@ fn is_ms_encode_matrix(in_ch: usize, out_ch: usize, matrix: &[f32]) -> bool {
         for inp in 0..in_ch {
             let value = matrix[out * in_ch + inp];
             let expected = match (out, inp) {
-                (0, 0) | (0, 1) | (1, 0) => 0.5,
+                (0 | 1, 0) | (0, 1) => 0.5,
                 (1, 1) => -0.5,
                 (o, i) if o >= 2 && i == o => 1.0,
                 _ => 0.0,
@@ -132,7 +134,7 @@ fn is_ms_decode_matrix(in_ch: usize, out_ch: usize, matrix: &[f32]) -> bool {
         for inp in 0..in_ch {
             let value = matrix[out * in_ch + inp];
             let expected = match (out, inp) {
-                (0, 0) | (0, 1) | (1, 0) => 1.0,
+                (0 | 1, 0) | (0, 1) => 1.0,
                 (1, 1) => -1.0,
                 (o, i) if o >= 2 && i == o => 1.0,
                 _ => 0.0,
@@ -241,6 +243,7 @@ pub fn resize_matrix(
 }
 
 /// Map a speaker configuration string to its output channel count.
+#[must_use]
 pub fn upmixer_output_channels(speaker_config: &str) -> usize {
     match speaker_config {
         "2.0" => 2,
@@ -307,9 +310,7 @@ mod tests {
             assert_eq!(
                 upmixer_output_channels(config),
                 expected,
-                "config {} should map to {} channels",
-                config,
-                expected
+                "config {config} should map to {expected} channels"
             );
         }
     }

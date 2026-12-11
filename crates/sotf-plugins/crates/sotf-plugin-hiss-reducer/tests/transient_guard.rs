@@ -408,7 +408,7 @@ fn stationary_program_never_fires_guard() {
     // block all reduction). Same operating point as the backend
     // quiet-tone proof; tone/hiss programs and bounds unchanged.
     for guard in [false, true] {
-        let mut plugin = profiled_spectral_plugin_with_threshold(1, 0.85, guard, 0xc0ffee, -20.0);
+        let mut plugin = profiled_spectral_plugin_with_threshold(1, 0.85, guard, 0x00c0_ffee, -20.0);
         let frames = RATE as usize * 2;
         let tone = sine_tone(frames, 0.06, TONE_HZ, RATE);
         let hiss = spectral_hiss_fixture(frames, 0x70e5);
@@ -447,8 +447,8 @@ fn stationary_program_never_fires_guard() {
     let tone = sine_tone(frames, 0.06, TONE_HZ, RATE);
     let hiss = spectral_hiss_fixture(frames, 0x70e5);
     let mixed: Vec<f32> = tone.iter().zip(hiss.iter()).map(|(t, h)| t + h).collect();
-    let mut off = profiled_spectral_plugin_with_threshold(1, 0.85, false, 0xc0ffee, -20.0);
-    let mut on = profiled_spectral_plugin_with_threshold(1, 0.85, true, 0xc0ffee, -20.0);
+    let mut off = profiled_spectral_plugin_with_threshold(1, 0.85, false, 0x00c0_ffee, -20.0);
+    let mut on = profiled_spectral_plugin_with_threshold(1, 0.85, true, 0x00c0_ffee, -20.0);
     let out_off = render(&mut off, RATE, &mixed, 1, &PARTITIONS);
     let out_on = render(&mut on, RATE, &mixed, 1, &PARTITIONS);
     assert_eq!(
@@ -480,8 +480,8 @@ fn guard_preserves_settled_impulses_without_losing_suppression() {
         bases.len()
     );
 
-    let mut off = profiled_spectral_plugin(1, 0.85, false, 0x9a5515);
-    let mut on = profiled_spectral_plugin(1, 0.85, true, 0x9a5515);
+    let mut off = profiled_spectral_plugin(1, 0.85, false, 0x009a_5515);
+    let mut on = profiled_spectral_plugin(1, 0.85, true, 0x009a_5515);
     let out_off = render(&mut off, RATE, &signal, 1, &PARTITIONS);
     let out_on = render(&mut on, RATE, &signal, 1, &PARTITIONS);
     assert!(out_off.iter().all(|s| s.is_finite()));
@@ -539,7 +539,7 @@ fn guard_preserves_settled_impulses_without_losing_suppression() {
     // Hiss-only twins: suppression stays engaged in both guard states,
     // so the guard buys transients without selling suppression.
     for guard in [false, true] {
-        let mut plugin = profiled_spectral_plugin(1, 0.85, guard, 0x9a5515);
+        let mut plugin = profiled_spectral_plugin(1, 0.85, guard, 0x009a_5515);
         let hiss_only = spectral_hiss_fixture(frames, 0x51ab_0001);
         let hiss_out = render(&mut plugin, RATE, &hiss_only, 1, &PARTITIONS);
         let start = RATE as usize + LATENCY;
@@ -602,7 +602,7 @@ fn guard_toggle_is_bounded_and_partition_independent() {
     let frames = 12_288;
     let boundary = 8192;
     let tone = sine_tone(frames, 0.12, 750.0, RATE);
-    let hiss = spectral_hiss_fixture(frames, 0x70661e);
+    let hiss = spectral_hiss_fixture(frames, 0x0070_661e);
     let mut signal: Vec<f32> = tone.iter().zip(hiss.iter()).map(|(t, h)| t + h).collect();
     for base in (9000..frames).step_by(1200) {
         signal[base] += 1.0;
@@ -930,7 +930,7 @@ fn guard_rejection_retains_config_and_history() {
     // the accepted flag, and leaves subsequent drain output bit-identical
     // to a twin that never attempted the change.
     let setup = || {
-        let mut plugin = profiled_spectral_plugin(1, 0.85, true, 0x9e7ec7);
+        let mut plugin = profiled_spectral_plugin(1, 0.85, true, 0x009e_7ec7);
         let input = spectral_hiss_fixture(4096, 0x9e7e);
         render(&mut plugin, RATE, &input, 1, &[511]);
         plugin
@@ -1016,8 +1016,8 @@ fn guard_preserves_settled_impulses_across_hop_phases() {
         bases.len()
     );
 
-    let mut off = profiled_spectral_plugin(1, 0.85, false, 0x9a5516);
-    let mut on = profiled_spectral_plugin(1, 0.85, true, 0x9a5516);
+    let mut off = profiled_spectral_plugin(1, 0.85, false, 0x009a_5516);
+    let mut on = profiled_spectral_plugin(1, 0.85, true, 0x009a_5516);
     let out_off = render(&mut off, RATE, &signal, 1, &PARTITIONS);
     let out_on = render(&mut on, RATE, &signal, 1, &PARTITIONS);
     assert!(out_off.iter().all(|s| s.is_finite()));

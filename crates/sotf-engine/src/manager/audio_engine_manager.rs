@@ -19,22 +19,22 @@ mod misc;
 
 use misc::MAX_STREAMING_EVENTS_PER_DRAIN;
 
-/// High-level audio streaming manager using native AudioEngine
+/// High-level audio streaming manager using native `AudioEngine`
 pub struct AudioEngineManager {
-    /// Native audio engine (wrapped in ArcSwap for lock-free status/analyzer access)
+    /// Native audio engine (wrapped in `ArcSwap` for lock-free status/analyzer access)
     pub(super) engine: Arc<arc_swap::ArcSwapOption<AudioEngine>>,
-    /// Mutex for serializing engine control commands (play, stop, update_plugins)
+    /// Mutex for serializing engine control commands (play, stop, `update_plugins`)
     /// This prevents multiple threads from fighting for the single response channel.
     pub(super) cmd_mutex: Mutex<()>,
     /// Current audio file information
     pub(super) current_audio_info: Arc<Mutex<Option<AudioFileInfo>>>,
-    /// Current streaming state (StreamingState as u8)
+    /// Current streaming state (`StreamingState` as u8)
     pub(super) state: AtomicU8,
     /// Enable signal watching (Ctrl-C, SIGTERM)
     pub(super) watch_signals: bool,
-    /// Index of loudness analyzer plugin (ATOMIC_NONE = None)
+    /// Index of loudness analyzer plugin (`ATOMIC_NONE` = None)
     pub(super) loudness_plugin_index: AtomicU64,
-    /// Index of spectrum analyzer plugin (ATOMIC_NONE = None)
+    /// Index of spectrum analyzer plugin (`ATOMIC_NONE` = None)
     pub(super) spectrum_plugin_index: AtomicU64,
     /// Current volume level (preserved across song changes), stored as f32 bits
     pub(super) current_volume: AtomicU32,
@@ -61,6 +61,7 @@ impl AudioEngineManager {
     }
 
     /// Create a new streaming manager
+    #[must_use]
     pub fn new() -> Self {
         Self::with_signal_watching(false)
     }
@@ -71,6 +72,7 @@ impl AudioEngineManager {
     /// to cleanly shut down. This is useful for CLI applications but should be disabled
     /// for GUI/Tauri applications that manage their own lifecycle.
     #[allow(clippy::arc_with_non_send_sync)] // ArcSwapOption requires Arc; single-thread access is enforced by cmd_mutex
+    #[must_use]
     pub fn with_signal_watching(watch_signals: bool) -> Self {
         Self {
             engine: Arc::new(arc_swap::ArcSwapOption::new(None)),
@@ -92,7 +94,7 @@ impl AudioEngineManager {
         }
     }
 
-    /// Allow output to virtual/loopback devices (e.g. BlackHole).
+    /// Allow output to virtual/loopback devices (e.g. `BlackHole`).
     /// Required for recording tests where the signal must go through the loopback.
     pub fn set_allow_virtual_output(&mut self, allow: bool) {
         self.allow_virtual_output = allow;
@@ -137,7 +139,7 @@ impl AudioEngineManager {
         }
         self.set_state(StreamingState::Loading);
 
-        log::debug!("[AudioEngineManager] Loading file: {:?}", path);
+        log::debug!("[AudioEngineManager] Loading file: {path:?}");
 
         // Probe the file to get format and spec information
         let (format, spec) = match probe_file(&path) {
@@ -190,7 +192,7 @@ impl AudioEngineManager {
                 }
                 self.set_state(StreamingState::Loading);
 
-                log::debug!("[AudioEngineManager] Loading URL: {}", url);
+                log::debug!("[AudioEngineManager] Loading URL: {url}");
 
                 // Create decoder from source to probe spec
                 let decoder = match crate::decoder::create_decoder_from_source(&source) {
@@ -232,9 +234,7 @@ impl AudioEngineManager {
                 self.set_state(StreamingState::Loading);
 
                 log::debug!(
-                    "[AudioEngineManager] Loading service stream: {}:{}",
-                    service,
-                    track_id
+                    "[AudioEngineManager] Loading service stream: {service}:{track_id}"
                 );
 
                 // For service streams, we provide minimal info.
@@ -251,7 +251,7 @@ impl AudioEngineManager {
                 };
 
                 let audio_info = AudioFileInfo {
-                    path: PathBuf::from(format!("{}:{}", service, track_id)),
+                    path: PathBuf::from(format!("{service}:{track_id}")),
                     source: source.clone(),
                     format: AudioFormat::Mp3, // placeholder
                     spec,
@@ -399,7 +399,7 @@ impl AudioEngineManager {
 
         // Create and start engine
         let engine = AudioEngine::new(config).map_err(|e| {
-            AudioDecoderError::ConfigError(format!("Failed to create engine: {}", e))
+            AudioDecoderError::ConfigError(format!("Failed to create engine: {e}"))
         })?;
 
         if let Some(graph) = graph {
@@ -479,7 +479,7 @@ impl AudioEngineManager {
             },
             AudioSource::ServiceStream { service, track_id } => AudioFileInfo {
                 source: source.clone(),
-                path: PathBuf::from(format!("{}:{}", service, track_id)),
+                path: PathBuf::from(format!("{service}:{track_id}")),
                 format: AudioFormat::Mp3,
                 spec: AudioSpec {
                     sample_rate: 44100,
@@ -528,7 +528,7 @@ impl AudioEngineManager {
 
     /// Start driver playback without a file source
     ///
-    /// In driver mode, audio comes from a platform driver (macOS HAL, PipeWire, APO)
+    /// In driver mode, audio comes from a platform driver (macOS HAL, `PipeWire`, APO)
     /// instead of a file decoder. The decoder thread reads silence while the driver
     /// provides audio to the processing chain.
     pub fn start_driver_playback(
@@ -664,10 +664,7 @@ impl AudioEngineManager {
         }
 
         log::debug!(
-            "[AudioEngineManager] Starting driver playback at {}Hz, {} frames, {} input channels",
-            sample_rate,
-            frame_size,
-            input_channels
+            "[AudioEngineManager] Starting driver playback at {sample_rate}Hz, {frame_size} frames, {input_channels} input channels"
         );
 
         // Create engine config for driver mode (no file source) with preserved volume
@@ -704,7 +701,7 @@ impl AudioEngineManager {
 
         // Create engine
         let engine = AudioEngine::new(config).map_err(|e| {
-            AudioDecoderError::ConfigError(format!("Failed to create driver engine: {}", e))
+            AudioDecoderError::ConfigError(format!("Failed to create driver engine: {e}"))
         })?;
 
         engine
@@ -837,7 +834,7 @@ impl AudioEngineManager {
     /// Seek to position in seconds
     pub fn seek(&self, seconds: f64) -> AudioDecoderResult<()> {
         let _guard = lock_recover(&self.cmd_mutex, "cmd_mutex");
-        log::debug!("[AudioEngineManager] Seeking to {:.2}s", seconds);
+        log::debug!("[AudioEngineManager] Seeking to {seconds:.2}s");
 
         let previous_state = self.get_state();
         self.set_state(StreamingState::Seeking);
@@ -1053,10 +1050,7 @@ impl AudioEngineManager {
     ) -> Result<(), String> {
         let _guard = lock_recover(&self.cmd_mutex, "cmd_mutex");
         log::debug!(
-            "[AudioEngineManager] Setting plugin {} parameter {} = {}",
-            plugin_index,
-            param_id,
-            value
+            "[AudioEngineManager] Setting plugin {plugin_index} parameter {param_id} = {value}"
         );
 
         if let Some(engine) = &*self.engine.load() {
@@ -1068,7 +1062,7 @@ impl AudioEngineManager {
         }
     }
 
-    /// Get plugin data via synchronous command round-trip (serialized via cmd_mutex)
+    /// Get plugin data via synchronous command round-trip (serialized via `cmd_mutex`)
     pub fn get_plugin_data(
         &self,
         index: usize,
@@ -1114,8 +1108,7 @@ impl AudioEngineManager {
         self.loudness_plugin_index
             .store(index as u64, Ordering::Relaxed);
         log::debug!(
-            "[AudioEngineManager] Loudness plugin index set to {}",
-            index
+            "[AudioEngineManager] Loudness plugin index set to {index}"
         );
     }
 
@@ -1223,14 +1216,13 @@ impl AudioEngineManager {
         // exited, but shutdown still needs to join the remaining threads.
         if let Err(e) = engine_arc.stop() {
             log::warn!(
-                "[AudioEngineManager] stop() failed (proceeding to shutdown): {}",
-                e
+                "[AudioEngineManager] stop() failed (proceeding to shutdown): {e}"
             );
         }
         engine_arc.shutdown().map_err(AudioDecoderError::IoError)
     }
 
-    /// Get current engine state (snapshot from ArcSwap, lock-free)
+    /// Get current engine state (snapshot from `ArcSwap`, lock-free)
     pub fn get_engine_state(&self) -> AudioEngineState {
         if let Some(engine) = &*self.engine.load() {
             engine.get_state()

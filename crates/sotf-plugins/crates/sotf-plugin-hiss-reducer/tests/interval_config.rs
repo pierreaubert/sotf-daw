@@ -89,7 +89,7 @@ fn structural_identity_validation_is_transactional() {
         assert!(p.persisted_params().interval_review.is_none());
     }
     let mut invalid = config();
-    invalid.maximum_endpoint_age_frames = 480001;
+    invalid.maximum_endpoint_age_frames = 480_001;
     assert!(
         p.configure_interval_review_from_config(Some(invalid))
             .is_err()

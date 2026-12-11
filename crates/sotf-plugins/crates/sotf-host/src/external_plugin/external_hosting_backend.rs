@@ -19,6 +19,7 @@ use super::plugin_format::PluginFormat;
 use super::types::ExternalHostingBackend;
 use super::types::ExternalPluginHostingPlan;
 
+#[must_use]
 pub fn plan_external_plugin_hosting(descriptor: &PluginDescriptor) -> ExternalPluginHostingPlan {
     let backend = select_hosting_backend(descriptor.format);
     let feature = format_feature(descriptor.format).to_string();

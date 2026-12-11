@@ -73,9 +73,7 @@ fn render_case(name: &str) -> (String, Vec<f32>, Vec<f32>) {
 }
 
 fn baseline_directory() -> PathBuf {
-    std::env::var_os("SOTF_AUDIT_BASELINE_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/aud141"))
+    std::env::var_os("SOTF_AUDIT_BASELINE_DIR").map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/aud141"), PathBuf::from)
 }
 
 fn capture_directory() -> PathBuf {

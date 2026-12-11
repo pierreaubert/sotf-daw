@@ -229,7 +229,7 @@ fn selected_brown_duda_model_matches_independent_complex_oracle() {
                     for bin in [8, 40, 80, 180, 340] {
                         let frequency = rate as f32 * bin as f32 / 2048.0;
                         let ranges = [dl, dr];
-                        let reference = (dl + dr) * 0.5;
+                        let reference = f64::midpoint(dl, dr);
                         let mut plant = [[Complex::new(0.0, 0.0); 2]; 2];
                         for (speaker, sx) in [lx, rx].into_iter().enumerate() {
                             let projection = ((sx * yaw.cos() - forward * yaw.sin())

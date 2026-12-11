@@ -186,7 +186,7 @@ impl PlaybackThread {
                 match &result {
                     Ok(Ok(())) => {}
                     Ok(Err(e)) => {
-                        log::error!("[Playback Thread] Error: {}", e);
+                        log::error!("[Playback Thread] Error: {e}");
                         send_playback_event(
                             &error_tx,
                             ThreadEvent::ProcessingError(format!("Playback thread error: {e}")),
@@ -204,7 +204,7 @@ impl PlaybackThread {
                 }
                 record_worker_exit(&worker_exit_status, &result);
             })
-            .map_err(|e| format!("Failed to spawn playback thread: {}", e))?;
+            .map_err(|e| format!("Failed to spawn playback thread: {e}"))?;
 
         match startup_rx.recv_timeout(std::time::Duration::from_secs(10)) {
             Ok(Ok(())) => Ok(Self {
@@ -368,7 +368,7 @@ impl PlaybackThread {
     /// Shutdown the playback thread
     pub fn shutdown(&mut self) {
         if let Err(e) = self.send_command(PlaybackCommand::Shutdown) {
-            log::trace!("[Playback Thread] Shutdown command receiver dropped: {}", e);
+            log::trace!("[Playback Thread] Shutdown command receiver dropped: {e}");
         }
         if let Some(handle) = self.thread_handle.take()
             && super::join_timeout(handle, std::time::Duration::from_secs(5)).is_err()

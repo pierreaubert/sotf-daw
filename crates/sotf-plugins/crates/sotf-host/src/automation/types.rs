@@ -98,6 +98,7 @@ pub mod automation_utils {
     /// * `num_frames` - Number of frames in the current block
     ///
     /// Returns the value at the given position.
+    #[must_use]
     pub fn eval_curve(curve: &AutomationCurve, sample: usize, num_frames: usize) -> f32 {
         match curve {
             AutomationCurve::Step {
@@ -204,6 +205,7 @@ pub mod automation_utils {
     }
 
     /// Create a linear automation curve from start to end value
+    #[must_use]
     pub fn linear_ramp(start_value: f32, end_value: f32, num_steps: usize) -> AutomationCurve {
         if num_steps == 0 {
             return AutomationCurve::Linear { values: Vec::new() };
@@ -220,6 +222,7 @@ pub mod automation_utils {
     }
 
     /// Create a step automation curve
+    #[must_use]
     pub fn step_curve(values: Vec<f32>, samples_per_step: usize) -> AutomationCurve {
         AutomationCurve::Step {
             values,

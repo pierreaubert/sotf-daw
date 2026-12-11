@@ -39,7 +39,7 @@ fn test_create_plugin_all_types() {
         }
 
         let settings = PluginSettings::default_for(&plugin_type).unwrap();
-        let config = settings.to_plugin_config(sample_rate as f64);
+        let config = settings.to_plugin_config(f64::from(sample_rate));
         let channels = input_channels_for(&plugin_type);
 
         let plugin = match create_plugin(
@@ -74,7 +74,7 @@ fn test_build_plugin_host_all_types() {
         }
 
         let settings = PluginSettings::default_for(&plugin_type).unwrap();
-        let config = settings.to_plugin_config(sample_rate as f64);
+        let config = settings.to_plugin_config(f64::from(sample_rate));
         let channels = input_channels_for(&plugin_type);
 
         match build_plugin_host(std::slice::from_ref(&config), sample_rate, channels) {
@@ -121,7 +121,7 @@ fn test_process_audio_all_types() {
         }
 
         let settings = PluginSettings::default_for(&plugin_type).unwrap();
-        let config = settings.to_plugin_config(sample_rate as f64);
+        let config = settings.to_plugin_config(f64::from(sample_rate));
         let in_channels = input_channels_for(&plugin_type);
 
         let (mut host, _warnings) =
@@ -191,7 +191,7 @@ fn test_parameter_sync_get_matches_parameters_list() {
         }
 
         let settings = PluginSettings::default_for(&plugin_type).unwrap();
-        let config = settings.to_plugin_config(sample_rate as f64);
+        let config = settings.to_plugin_config(f64::from(sample_rate));
         let channels = input_channels_for(&plugin_type);
 
         let plugin = match create_plugin(
@@ -234,7 +234,7 @@ fn test_parameter_set_then_get_roundtrip() {
         }
 
         let settings = PluginSettings::default_for(&plugin_type).unwrap();
-        let config = settings.to_plugin_config(sample_rate as f64);
+        let config = settings.to_plugin_config(f64::from(sample_rate));
         let channels = input_channels_for(&plugin_type);
 
         let mut plugin = match create_plugin(
@@ -301,7 +301,7 @@ fn test_nan_parameter_values_rejected_or_safe() {
         }
 
         let settings = PluginSettings::default_for(&plugin_type).unwrap();
-        let config = settings.to_plugin_config(sample_rate as f64);
+        let config = settings.to_plugin_config(f64::from(sample_rate));
         let channels = input_channels_for(&plugin_type);
 
         let type_name = config.plugin_type.clone();
@@ -366,7 +366,7 @@ fn test_process_zero_frames_does_not_panic() {
         }
 
         let settings = PluginSettings::default_for(&plugin_type).unwrap();
-        let config = settings.to_plugin_config(sample_rate as f64);
+        let config = settings.to_plugin_config(f64::from(sample_rate));
         let channels = input_channels_for(&plugin_type);
 
         let mut plugin = match create_plugin(
@@ -481,7 +481,7 @@ fn capture_eq_placement_vectors_through_engine_factory_and_daw_host() {
             auto_gain_enabled: false,
             oversampling: 1.0,
         };
-        let config = settings.to_plugin_config(sample_rate as f64);
+        let config = settings.to_plugin_config(f64::from(sample_rate));
         let (mut host, warnings) = build_plugin_host(&[config], sample_rate, channels)
             .unwrap_or_else(|error| panic!("EQ host build failed: {error}"));
         assert!(
@@ -536,7 +536,7 @@ fn compiled_legacy_eq_host_requires_rebuild_for_placement_event() {
         auto_gain_enabled: false,
         oversampling: 1.0,
     };
-    let config = settings.to_plugin_config(sample_rate as f64);
+    let config = settings.to_plugin_config(f64::from(sample_rate));
     let (mut host, warnings) = build_plugin_host(&[config], sample_rate, channels).unwrap();
     assert!(warnings.is_empty());
     assert!(
@@ -579,7 +579,7 @@ fn compiled_legacy_eq_host_requires_rebuild_for_placement_event() {
         unreachable!();
     };
     filters[0].placement = Some(EqBandPlacement::Mid);
-    let config = settings.to_plugin_config(sample_rate as f64);
+    let config = settings.to_plugin_config(f64::from(sample_rate));
     let (mut host, warnings) = build_plugin_host(&[config], sample_rate, channels).unwrap();
     assert!(warnings.is_empty());
     let input = read_f32le_samples(&root.join("44100-2ch-input.f32le"), 4096 * channels);
@@ -633,7 +633,7 @@ fn rejected_all_muted_per_channel_placement_keeps_live_eq_host_unchanged() {
         auto_gain_enabled: false,
         oversampling: 1.0,
     }
-    .to_plugin_config(sample_rate as f64);
+    .to_plugin_config(f64::from(sample_rate));
 
     let (mut live_host, live_warnings) =
         build_plugin_host(std::slice::from_ref(&legacy_config), sample_rate, channels).unwrap();
@@ -674,7 +674,7 @@ fn rejected_all_muted_per_channel_placement_keeps_live_eq_host_unchanged() {
         auto_gain_enabled: false,
         oversampling: 1.0,
     }
-    .to_plugin_config(sample_rate as f64);
+    .to_plugin_config(f64::from(sample_rate));
 
     let rejection = create_plugin(
         &invalid_candidate.plugin_type,

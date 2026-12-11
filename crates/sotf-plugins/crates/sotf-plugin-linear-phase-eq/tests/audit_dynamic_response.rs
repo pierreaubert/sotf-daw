@@ -447,7 +447,7 @@ fn budgeted_priming_catches_up_without_changing_live_audio_until_acceptance() {
                     support + 73
                 };
                 let input: Vec<f32> = (0..(prefix + support + 2048) * 2)
-                    .map(|i| ((i * 7919 % 104729) as f32 / 104729.0 - 0.5) * 0.7)
+                    .map(|i| ((i * 7919 % 104_729) as f32 / 104_729.0 - 0.5) * 0.7)
                     .collect();
                 let expected_old = offline(&old, &input, phase);
                 let expected_target = offline(&target, &input, phase);
@@ -632,7 +632,7 @@ fn budgeted_priming_handles_empty_history_and_synchronous_finish() {
     let mut reference =
         LinearPhaseEqPlugin::from_params(2, 48_000, params(3, 0, true, 9.0)).unwrap();
     let input: Vec<f32> = (0..40_000)
-        .map(|i| ((i * 7919 % 104729) as f32 / 104729.0 - 0.5) * 0.7)
+        .map(|i| ((i * 7919 % 104_729) as f32 / 104_729.0 - 0.5) * 0.7)
         .collect();
     render(&mut plugin, &input, 48_000, &[257]);
     render(&mut reference, &input, 48_000, &[257]);

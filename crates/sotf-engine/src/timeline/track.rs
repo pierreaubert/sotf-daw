@@ -31,7 +31,7 @@ fn decoder_packet_frame_bound(format: crate::decoder::formats::AudioFormat) -> u
 /// An audio track on the timeline.
 ///
 /// Each track contains a list of regions (clips placed at positions), a per-track
-/// plugin chain (DawHost), and volume/pan/mute/solo controls.
+/// plugin chain (`DawHost`), and volume/pan/mute/solo controls.
 pub struct Track {
     /// Track name (for display)
     pub name: String,
@@ -941,9 +941,9 @@ mod tests {
 
         for position in (64..960).step_by(2) {
             let low_sample =
-                bandlimited_varispeed_sample(&low, FRAMES, 1, 0, position as f64, cutoff);
+                bandlimited_varispeed_sample(&low, FRAMES, 1, 0, f64::from(position), cutoff);
             let high_sample =
-                bandlimited_varispeed_sample(&high, FRAMES, 1, 0, position as f64, cutoff);
+                bandlimited_varispeed_sample(&high, FRAMES, 1, 0, f64::from(position), cutoff);
             low_energy += f64::from(low_sample).powi(2);
             high_energy += f64::from(high_sample).powi(2);
             count += 1;

@@ -180,67 +180,67 @@ impl PluginViewTheme {
     #[must_use]
     pub fn default_dark() -> Self {
         Self {
-            background: gpui::rgb(0x121218),
-            background_secondary: gpui::rgb(0x1a1a24),
-            surface: gpui::rgb(0x22222e),
-            surface_hover: gpui::rgb(0x2a2a38),
-            text_primary: gpui::rgb(0xf0f0f4),
-            text_secondary: gpui::rgb(0xa0a0b0),
-            text_muted: gpui::rgb(0x606070),
-            text_on_accent: gpui::rgb(0xffffff),
-            accent: gpui::rgb(0x3b82f6),
-            accent_muted: gpui::rgba(0x3b82f640),
-            border: gpui::rgb(0x333340),
-            success: gpui::rgb(0x22c55e),
-            warning: gpui::rgb(0xeab308),
-            error: gpui::rgb(0xef4444),
-            info: gpui::rgb(0x06b6d4),
-            meter_normal: gpui::rgb(0x22c55e),
-            meter_warning: gpui::rgb(0xeab308),
-            meter_clip: gpui::rgb(0xef4444),
+            background: gpui::rgb(0x0012_1218),
+            background_secondary: gpui::rgb(0x001a_1a24),
+            surface: gpui::rgb(0x0022_222e),
+            surface_hover: gpui::rgb(0x002a_2a38),
+            text_primary: gpui::rgb(0x00f0_f0f4),
+            text_secondary: gpui::rgb(0x00a0_a0b0),
+            text_muted: gpui::rgb(0x0060_6070),
+            text_on_accent: gpui::rgb(0x00ff_ffff),
+            accent: gpui::rgb(0x003b_82f6),
+            accent_muted: gpui::rgba(0x3b82_f640),
+            border: gpui::rgb(0x0033_3340),
+            success: gpui::rgb(0x0022_c55e),
+            warning: gpui::rgb(0x00ea_b308),
+            error: gpui::rgb(0x00ef_4444),
+            info: gpui::rgb(0x0006_b6d4),
+            meter_normal: gpui::rgb(0x0022_c55e),
+            meter_warning: gpui::rgb(0x00ea_b308),
+            meter_clip: gpui::rgb(0x00ef_4444),
             eq_curve_colors: EqCurveColors {
-                background: gpui::rgb(0x0f0f18),
-                grid: gpui::rgb(0x2a2a3a),
-                curve_boost: gpui::rgb(0x3b82f6),
-                curve_cut: gpui::rgb(0xef4444),
-                fill_boost: gpui::rgba(0x3b82f620),
-                fill_cut: gpui::rgba(0xef444420),
-                zero_line: gpui::rgb(0x404050),
+                background: gpui::rgb(0x000f_0f18),
+                grid: gpui::rgb(0x002a_2a3a),
+                curve_boost: gpui::rgb(0x003b_82f6),
+                curve_cut: gpui::rgb(0x00ef_4444),
+                fill_boost: gpui::rgba(0x3b82_f620),
+                fill_cut: gpui::rgba(0xef44_4420),
+                zero_line: gpui::rgb(0x0040_4050),
             },
             spectrum_colors: SpectrumColors {
-                background: gpui::rgb(0x0f0f18),
-                bass: gpui::rgb(0xef4444),
-                mids: gpui::rgb(0x22c55e),
-                treble: gpui::rgb(0x3b82f6),
+                background: gpui::rgb(0x000f_0f18),
+                bass: gpui::rgb(0x00ef_4444),
+                mids: gpui::rgb(0x0022_c55e),
+                treble: gpui::rgb(0x003b_82f6),
             },
             meter_colors: MeterColors {
-                background: gpui::rgb(0x1a1a24),
-                normal: gpui::rgb(0x22c55e),
-                warning: gpui::rgb(0xeab308),
-                clip: gpui::rgb(0xef4444),
-                peak: gpui::rgb(0xffffff),
-                text: gpui::rgb(0xa0a0b0),
+                background: gpui::rgb(0x001a_1a24),
+                normal: gpui::rgb(0x0022_c55e),
+                warning: gpui::rgb(0x00ea_b308),
+                clip: gpui::rgb(0x00ef_4444),
+                peak: gpui::rgb(0x00ff_ffff),
+                text: gpui::rgb(0x00a0_a0b0),
             },
             graph_colors: GraphColors {
-                grid: gpui::rgb(0x333340),
-                input: gpui::rgb(0x3b82f6),
-                target: gpui::rgb(0x22c55e),
-                filter_response: gpui::rgb(0xeab308),
+                grid: gpui::rgb(0x0033_3340),
+                input: gpui::rgb(0x003b_82f6),
+                target: gpui::rgb(0x0022_c55e),
+                filter_response: gpui::rgb(0x00ea_b308),
             },
             band_colors: [
-                gpui::rgb(0xef4444), // Red
-                gpui::rgb(0xf97316), // Orange
-                gpui::rgb(0xeab308), // Yellow
-                gpui::rgb(0x22c55e), // Green
-                gpui::rgb(0x14b8a6), // Teal
-                gpui::rgb(0x3b82f6), // Blue
-                gpui::rgb(0x8b5cf6), // Violet
-                gpui::rgb(0xec4899), // Pink
-                gpui::rgb(0x6366f1), // Indigo
-                gpui::rgb(0x06b6d4), // Cyan
+                gpui::rgb(0x00ef_4444), // Red
+                gpui::rgb(0x00f9_7316), // Orange
+                gpui::rgb(0x00ea_b308), // Yellow
+                gpui::rgb(0x0022_c55e), // Green
+                gpui::rgb(0x0014_b8a6), // Teal
+                gpui::rgb(0x003b_82f6), // Blue
+                gpui::rgb(0x008b_5cf6), // Violet
+                gpui::rgb(0x00ec_4899), // Pink
+                gpui::rgb(0x0063_66f1), // Indigo
+                gpui::rgb(0x0006_b6d4), // Cyan
             ],
-            knob_color: gpui::rgb(0x3b82f6),
-            peak_indicator: gpui::rgb(0xef4444),
+            knob_color: gpui::rgb(0x003b_82f6),
+            peak_indicator: gpui::rgb(0x00ef_4444),
             design_tokens: AudioDesignTokens::default(),
         }
     }

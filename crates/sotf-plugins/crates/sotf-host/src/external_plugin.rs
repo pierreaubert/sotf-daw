@@ -288,16 +288,19 @@ impl ExternalPlugin {
     }
 
     /// Get the plugin descriptor.
+    #[must_use]
     pub fn descriptor(&self) -> &PluginDescriptor {
         &self.descriptor
     }
 
     /// Returns scanner metadata without this instance's selected channel widths.
+    #[must_use]
     pub fn discovery_descriptor(&self) -> &PluginDescriptor {
         &self.discovery_descriptor
     }
 
     /// Returns the persisted per-instance setup, if one was explicitly selected.
+    #[must_use]
     pub fn audio_setup(&self) -> Option<&NativePluginAudioSetup> {
         self.audio_setup.as_ref()
     }
@@ -797,19 +800,23 @@ impl ExternalPlugin {
         Ok(setup)
     }
 
+    #[must_use]
     pub fn hosting_backend(&self) -> ExternalHostingBackend {
         self.hosting_backend
     }
 
+    #[must_use]
     pub fn hosting_plan(&self) -> ExternalPluginHostingPlan {
         plan_external_plugin_hosting(&self.descriptor)
     }
 
+    #[must_use]
     pub fn restore_error(&self) -> Option<&str> {
         self.restore_error.as_deref()
     }
 
     /// Serialize descriptor and placeholder state for project/preset storage.
+    #[must_use]
     pub fn placeholder_state(&self) -> ExternalPluginState {
         let mut state = ExternalPluginState::new(
             self.discovery_descriptor.clone(),

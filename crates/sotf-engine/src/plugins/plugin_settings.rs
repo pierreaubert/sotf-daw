@@ -471,9 +471,9 @@ pub enum PluginSettings {
     EQ {
         #[serde(default = "default_channels")]
         channels: usize,
-        /// Global filters applied to all channels (used when per_channel_mode is false)
+        /// Global filters applied to all channels (used when `per_channel_mode` is false)
         filters: Vec<EQFilter>,
-        /// Per-channel filters (used when per_channel_mode is true)
+        /// Per-channel filters (used when `per_channel_mode` is true)
         /// Index corresponds to channel index
         #[serde(default, skip_serializing_if = "Option::is_none")]
         channel_filters: Option<Vec<Vec<EQFilter>>>,
@@ -902,7 +902,7 @@ pub enum PluginSettings {
         /// Auto-gain smoothing time in ms
         #[serde(default = "default_fm_auto_gain_smoothing_ms")]
         auto_gain_smoothing_ms: f64,
-        /// Auto-gain loudness type (0 = Momentary, 1 = ShortTerm)
+        /// Auto-gain loudness type (0 = Momentary, 1 = `ShortTerm`)
         #[serde(default)]
         auto_gain_loudness_type: i32,
         /// Use ISO 226:2003 equal-loudness contours
@@ -1175,7 +1175,7 @@ pub enum PluginSettings {
         captured_profile: Option<NoiseProfileData>,
     },
     SpeechDenoiser {
-        /// Optional framed DeepFilterNet2 backend; omission retains RNNoise.
+        /// Optional framed `DeepFilterNet2` backend; omission retains `RNNoise`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         deep_filter: Option<sotf_plugins::plugin_speech_denoiser::DeepFilterConfig>,
         #[serde(default = "default_speech_denoiser_enabled")]
@@ -1706,7 +1706,7 @@ pub enum PluginSettings {
 }
 
 impl PluginSettings {
-    /// Mutable access to the global EQ band list shared by EQ and LinearPhaseEq.
+    /// Mutable access to the global EQ band list shared by EQ and `LinearPhaseEq`.
     /// Returns `None` for any other plugin variant.
     pub fn eq_global_filters_mut(&mut self) -> Option<&mut Vec<EQFilter>> {
         match self {
@@ -1717,6 +1717,7 @@ impl PluginSettings {
     }
 
     /// Read-only counterpart of [`eq_global_filters_mut`].
+    #[must_use]
     pub fn eq_global_filters(&self) -> Option<&Vec<EQFilter>> {
         match self {
             Self::EQ { filters, .. } => Some(filters),
@@ -1725,6 +1726,7 @@ impl PluginSettings {
         }
     }
 
+    #[must_use]
     pub fn plugin_type(&self) -> PluginType {
         match self {
             Self::EQ { .. } => PluginType::EQ,
@@ -1778,6 +1780,7 @@ impl PluginSettings {
     }
 
     /// Returns the fixed input channel count this plugin requires, or None if it adapts to any.
+    #[must_use]
     pub fn required_input_channels(&self) -> Option<usize> {
         match self {
             Self::Upmixer { multichannel, .. } => Some(
@@ -1810,6 +1813,7 @@ impl PluginSettings {
         }
     }
 
+    #[must_use]
     pub fn to_plugin_config(&self, sample_rate: f64) -> PluginConfig {
         let wire_type = self.plugin_type().wire_name();
         if let Some(config) = super::plugin_config_converter::PluginConfigConverterRegistry::global(

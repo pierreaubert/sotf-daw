@@ -368,60 +368,60 @@ impl ExplicitLoudnessMeters {
 // https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.1770-5-202311-I!!PDF-E.pdf
 const TRUE_PEAK_PHASES: [[f64; TRUE_PEAK_TAPS]; 4] = [
     [
-        -0.0083007812500,
-        0.0148925781250,
-        -0.0266113281250,
-        0.0476074218750,
-        -0.1022949218750,
-        0.9721679687500,
-        0.1373291015625,
-        -0.0594482421875,
-        0.0332031250000,
-        -0.0196533203125,
-        0.0109863281250,
-        0.0017089843750,
+        -0.008_300_781_250_0,
+        0.014_892_578_125_0,
+        -0.026_611_328_125_0,
+        0.047_607_421_875_0,
+        -0.102_294_921_875_0,
+        0.972_167_968_750_0,
+        0.137_329_101_562_5,
+        -0.059_448_242_187_5,
+        0.033_203_125_000_0,
+        -0.019_653_320_312_5,
+        0.010_986_328_125_0,
+        0.001_708_984_375_0,
     ],
     [
-        -0.0189208984375,
-        0.0330810546875,
-        -0.0582275390625,
-        0.1015625000000,
-        -0.2003173828125,
-        0.7797851562500,
-        0.4650878906250,
-        -0.1665039062500,
-        0.0891113281250,
-        -0.0517578125000,
-        0.0292968750000,
-        -0.0291748046875,
+        -0.018_920_898_437_5,
+        0.033_081_054_687_5,
+        -0.058_227_539_062_5,
+        0.101_562_500_000_0,
+        -0.200_317_382_812_5,
+        0.779_785_156_250_0,
+        0.465_087_890_625_0,
+        -0.166_503_906_250_0,
+        0.089_111_328_125_0,
+        -0.051_757_812_500_0,
+        0.029_296_875_000_0,
+        -0.029_174_804_687_5,
     ],
     [
-        -0.0291748046875,
-        0.0292968750000,
-        -0.0517578125000,
-        0.0891113281250,
-        -0.1665039062500,
-        0.4650878906250,
-        0.7797851562500,
-        -0.2003173828125,
-        0.1015625000000,
-        -0.0582275390625,
-        0.0330810546875,
-        -0.0189208984375,
+        -0.029_174_804_687_5,
+        0.029_296_875_000_0,
+        -0.051_757_812_500_0,
+        0.089_111_328_125_0,
+        -0.166_503_906_250_0,
+        0.465_087_890_625_0,
+        0.779_785_156_250_0,
+        -0.200_317_382_812_5,
+        0.101_562_500_000_0,
+        -0.058_227_539_062_5,
+        0.033_081_054_687_5,
+        -0.018_920_898_437_5,
     ],
     [
-        0.0017089843750,
-        0.0109863281250,
-        -0.0196533203125,
-        0.0332031250000,
-        -0.0594482421875,
-        0.1373291015625,
-        0.9721679687500,
-        -0.1022949218750,
-        0.0476074218750,
-        -0.0266113281250,
-        0.0148925781250,
-        -0.0083007812500,
+        0.001_708_984_375_0,
+        0.010_986_328_125_0,
+        -0.019_653_320_312_5,
+        0.033_203_125_000_0,
+        -0.059_448_242_187_5,
+        0.137_329_101_562_5,
+        0.972_167_968_750_0,
+        -0.102_294_921_875_0,
+        0.047_607_421_875_0,
+        -0.026_611_328_125_0,
+        0.014_892_578_125_0,
+        -0.008_300_781_250_0,
     ],
 ];
 
@@ -699,9 +699,9 @@ pub struct LoudnessMonitor {
     weighted_scratch: Vec<f32>,
     /// When true, also maintain a full inter-channel Pearson r matrix and
     /// write it into `LoudnessData.correlation_matrix` on each update.
-    /// Off by default — only the output-side LoudnessMonitor that feeds the
+    /// Off by default — only the output-side `LoudnessMonitor` that feeds the
     /// spatial-spider widget needs to opt in. CLI tools, JSON dumps, and
-    /// per-meter LoudnessMonitors keep the field empty for zero cost.
+    /// per-meter `LoudnessMonitors` keep the field empty for zero cost.
     spatial_enabled: bool,
     /// Full inter-channel correlation matrix accumulator. Lazily exercised:
     /// when `spatial_enabled == false`, `add_frames` skips it entirely and
@@ -807,7 +807,7 @@ impl LoudnessMonitor {
             Mode::M | Mode::S | Mode::SAMPLE_PEAK
         };
         let ebur = EbuR128::new(loudness_channels as u32, sr, live_loudness_mode)
-            .map_err(|e| format!("{:?}", e))?;
+            .map_err(|e| format!("{e:?}"))?;
         // Programme retention is owned by the prepared host histories below.
         // Backend I mode retains the whole programme and can grow in callbacks.
         let integrated_ebur128 = (!explicit_layout)
@@ -833,7 +833,7 @@ impl LoudnessMonitor {
             .map_err(|e| format!("{e:?}"))?;
         let loudness_gains = channel_layout
             .as_ref()
-            .map(|layout| {
+            .map_or_default(|layout| {
                 (0..channels as usize)
                     .map(|index| {
                         layout
@@ -843,15 +843,13 @@ impl LoudnessMonitor {
                             .sqrt()
                     })
                     .collect()
-            })
-            .unwrap_or_default();
+            });
         let loudness_channel_indices = if explicit_layout {
             Vec::new()
         } else {
             channel_layout
                 .as_ref()
-                .map(|_| (0..channels as usize).collect())
-                .unwrap_or_default()
+                .map_or_default(|_| (0..channels as usize).collect())
         };
         Ok(Self {
             ebur128: ebur,
@@ -894,11 +892,13 @@ impl LoudnessMonitor {
         })
     }
 
+    #[must_use]
     pub fn integrated_mode(&self) -> IntegratedLoudnessMode {
         self.integrated_mode
     }
 
     /// Whether Integrated Loudness and Loudness Range currently accept audio.
+    #[must_use]
     pub fn integrated_measurement_running(&self) -> bool {
         self.integrated_measurement_running
     }
@@ -977,6 +977,7 @@ impl LoudnessMonitor {
             >= (self.sample_rate * LRA_STABILITY_SECONDS as f64).ceil() as u64
     }
 
+    #[must_use]
     pub fn channel_layout(&self) -> Option<&ChannelLayout> {
         self.channel_layout.as_ref()
     }
@@ -996,12 +997,14 @@ impl LoudnessMonitor {
     }
 
     /// Builder-style helper for `set_spatial_enabled(true)`.
+    #[must_use]
     pub fn with_spatial(mut self) -> Self {
         self.set_spatial_enabled(true);
         self
     }
 
     /// True when the spatial correlation matrix is being maintained.
+    #[must_use]
     pub fn spatial_enabled(&self) -> bool {
         self.spatial_enabled
     }
@@ -1211,7 +1214,7 @@ impl LoudnessMonitor {
         )
     }
 
-    /// Update LoudnessData in-place to avoid allocations
+    /// Update `LoudnessData` in-place to avoid allocations
     pub fn update_loudness_data(&mut self, d: &mut LoudnessData) {
         let is_stable = self.loudness_range_is_stable();
         d.loudness_range = self.loudness_range.as_mut().map(|history| {
@@ -1320,7 +1323,7 @@ impl LoudnessMonitor {
             self.correlation_matrix
                 .update_correlation_data(&mut self.matrix_scratch);
             d.correlation_lr = (self.matrix_scratch.samples_seen >= 2)
-                .then(|| self.matrix_scratch.matrix[1] as f64);
+                .then(|| f64::from(self.matrix_scratch.matrix[1]));
         } else {
             d.correlation_lr = None;
         }
@@ -1343,6 +1346,7 @@ impl LoudnessMonitor {
     }
 
     /// Allocation-free query for the current short-term (3 s) loudness in LUFS.
+    #[must_use]
     pub fn shortterm_lufs(&self) -> f64 {
         self.query_shortterm().unwrap_or(f64::NEG_INFINITY)
     }
@@ -1492,6 +1496,7 @@ impl LoudnessMonitorPlugin {
         Ok(p)
     }
 
+    #[must_use]
     pub fn channel_layout(&self) -> Option<&ChannelLayout> {
         self.channel_layout.as_ref()
     }
@@ -1523,17 +1528,20 @@ impl LoudnessMonitorPlugin {
     }
 
     /// Return the live control-thread Integrated/LRA state.
+    #[must_use]
     pub fn integrated_measurement_running(&self) -> bool {
         self.monitor.integrated_measurement_running()
     }
 
     /// Runtime identity used to target transient lifecycle commands safely.
+    #[must_use]
     pub fn integrated_control_instance_id(&self) -> u64 {
         self.integrated_control_instance_id
     }
 
     /// Latest command accepted by this runtime instance, independent of whether
     /// a retained snapshot currently permits its receipt to be published.
+    #[must_use]
     pub fn integrated_control_request_id(&self) -> u64 {
         self.last_integrated_control_request_id
     }
@@ -1661,7 +1669,7 @@ impl LoudnessMonitorPlugin {
                         integrated_control_instance_id,
                         integrated_control_request_id,
                     },
-                )
+                );
             },
         ) {
             self.clear_publication_pending = false;
@@ -1733,8 +1741,8 @@ impl LoudnessMonitorPlugin {
     /// Toggle the inter-channel correlation matrix on the embedded monitor.
     ///
     /// Off by default. The audio engine flips this on for the output-side
-    /// LoudnessMonitor so the spatial-spider widget has data to display; all
-    /// other LoudnessMonitor instances (input-side, per-meter, CLI, ad-hoc)
+    /// `LoudnessMonitor` so the spatial-spider widget has data to display; all
+    /// other `LoudnessMonitor` instances (input-side, per-meter, CLI, ad-hoc)
     /// stay off and pay zero overhead.
     /// This prepares snapshot storage and must run on the control thread.
     pub fn set_spatial_enabled(&mut self, enabled: bool) {
@@ -1760,6 +1768,7 @@ impl LoudnessMonitorPlugin {
     }
 
     /// Prepare spatial snapshots on the control thread, including after initialization.
+    #[must_use]
     pub fn with_spatial(mut self) -> Self {
         self.set_spatial_enabled(true);
         self
@@ -1801,6 +1810,7 @@ impl LoudnessMonitorPlugin {
     }
 
     /// Return the prepared loudness-range policy, or `None` when disabled.
+    #[must_use]
     pub fn loudness_range_config(&self) -> Option<LoudnessRangeConfig> {
         self.monitor.loudness_range_config()
     }
@@ -2528,7 +2538,7 @@ mod true_peak_tests {
 
     fn fixture() -> Vec<f32> {
         let mut signal: Vec<f32> = (0..513)
-            .map(|index| (std::f64::consts::TAU * 0.459 * index as f64).sin() as f32 * 0.91)
+            .map(|index| (std::f64::consts::TAU * 0.459 * f64::from(index)).sin() as f32 * 0.91)
             .collect();
         // An impulse immediately on a likely callback boundary exercises FIR
         // history continuity rather than merely steady-state tone behavior.
@@ -2623,7 +2633,7 @@ mod true_peak_tests {
 
             let dense: Vec<f32> = (0..257)
                 .map(|index| {
-                    let time = index as f64;
+                    let time = f64::from(index);
                     (0.31 * (std::f64::consts::TAU * 0.173 * time).sin()
                         + 0.27 * (std::f64::consts::TAU * 0.311 * time + 0.2).cos()
                         - 0.19 * (std::f64::consts::TAU * 0.427 * time + 0.7).sin())
@@ -2947,7 +2957,7 @@ mod integrated_history_audit_tests {
                 let level = if n % 71 < 40 {
                     f64::NEG_INFINITY
                 } else {
-                    -80.0 + ((n * 197) % 131) as f64 * 0.5
+                    -80.0 + f64::from((n * 197) % 131) * 0.5
                 };
                 levels.push(level);
                 history.push(if level == f64::NEG_INFINITY {

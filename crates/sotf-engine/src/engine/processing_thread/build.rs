@@ -138,7 +138,7 @@ fn complete_channel_route_label(plugin_type: &str) -> &'static str {
 /// Build a plugin host from configs.
 ///
 /// Plugins that fail to create or have channel mismatches are skipped rather
-/// than aborting the entire chain, except BandSplit, Crossover, Upmixer, and Downmix: skipping a
+/// than aborting the entire chain, except `BandSplit`, Crossover, Upmixer, and Downmix: skipping a
 /// requested channel-routing plugin would silently commit a different route
 /// and output layout. The second element of the returned tuple contains
 /// warnings about other skipped plugins.
@@ -254,7 +254,7 @@ fn build_plugin_host_with_policy_and_mode(
                         &config.plugin_type,
                         msg.clone(),
                     );
-                    log::warn!("[Processing Thread] {}", msg);
+                    log::warn!("[Processing Thread] {msg}");
                     if requires_complete_channel_route_candidate(&config.plugin_type) {
                         return Err(diagnostic);
                     }
@@ -317,7 +317,7 @@ fn build_plugin_host_with_policy_and_mode(
                 } else {
                     format!("Plugin '{}' skipped: {}", config.plugin_type, e)
                 };
-                log::warn!("[Processing Thread] {}", msg);
+                log::warn!("[Processing Thread] {msg}");
                 let diagnostic = PluginBuildDiagnostic::chain_plugin(
                     i,
                     plugin_instance_id(&config.parameters),

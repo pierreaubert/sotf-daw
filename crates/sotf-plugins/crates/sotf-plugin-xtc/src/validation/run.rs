@@ -73,7 +73,7 @@ pub fn run_validation(params: &XtcPluginParams, sample_rate: u32) -> ValidationR
         .norm();
         let measured_ild = -20.0 * (shadow / near).max(1e-6).log10();
         results.push(ValidationResult::check(
-            &format!("ILD @ {}Hz (dB)", freq),
+            &format!("ILD @ {freq}Hz (dB)"),
             expected_ild,
             measured_ild,
             20.0,
@@ -88,11 +88,10 @@ pub fn run_validation(params: &XtcPluginParams, sample_rate: u32) -> ValidationR
                 "Cancellation @ {}Hz (bin {}Hz, dB)",
                 freq, prediction.frequency_hz
             ),
-            None => format!("Cancellation @ {}Hz (unsupported bin, dB)", freq),
+            None => format!("Cancellation @ {freq}Hz (unsupported bin, dB)"),
         };
         let measured = prediction
-            .map(|p| scalar_depth(p.metrics))
-            .unwrap_or(f32::NAN);
+            .map_or(f32::NAN, |p| scalar_depth(p.metrics));
         results.push(ValidationResult::check_min(&name, min_depth, measured));
     }
 
@@ -156,6 +155,7 @@ pub fn run_validation(params: &XtcPluginParams, sample_rate: u32) -> ValidationR
 /// Run validation with detailed output.
 ///
 /// Prints a formatted report to stdout.
+#[must_use]
 pub fn run_validation_verbose(params: &XtcPluginParams, sample_rate: u32) -> ValidationReport {
     println!("\n=== XTC Validation Report ===");
     println!(
@@ -169,7 +169,7 @@ pub fn run_validation_verbose(params: &XtcPluginParams, sample_rate: u32) -> Val
     let report = run_validation(params, sample_rate);
 
     for result in &report.results {
-        println!("{}", result);
+        println!("{result}");
     }
 
     println!();

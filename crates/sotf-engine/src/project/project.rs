@@ -202,7 +202,7 @@ pub struct MidiRegionConfig {
     pub position_samples: u64,
     /// Duration in samples
     pub duration_samples: u64,
-    /// MIDI events as JSON (serialized MidiClip)
+    /// MIDI events as JSON (serialized `MidiClip`)
     pub events_json: String,
 }
 

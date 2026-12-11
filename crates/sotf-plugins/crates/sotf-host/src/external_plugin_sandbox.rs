@@ -2,7 +2,7 @@
 //!
 //! The public policy is intentionally portable, but enforcement is platform
 //! specific. Linux applies a Landlock filesystem/network sandbox plus a
-//! seccomp-bpf filter denying child-process creation (x86_64/aarch64).
+//! seccomp-bpf filter denying child-process creation (`x86_64/aarch64`).
 //! macOS and Windows expose explicit process-isolation-only backends when native
 //! sandbox enforcement is unavailable in this build.
 

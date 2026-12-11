@@ -325,7 +325,7 @@ fn reconstruction_oracle_self_checks() {
     );
     // Ceiling oracle sanity: 0 dB is exactly 1, -6 dB matches the known value.
     assert_eq!(ceiling_f64(0.0), 1.0);
-    assert!((ceiling_f64(-6.0) - 0.5011872336272722).abs() < 1e-12);
+    assert!((ceiling_f64(-6.0) - 0.501_187_233_627_272_2).abs() < 1e-12);
 }
 
 #[test]

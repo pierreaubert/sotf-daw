@@ -132,7 +132,7 @@ fn test_special_float_values() {
         -1.0,
         f32::MIN_POSITIVE,
         f32::EPSILON,
-        0.999999,
+        0.999_999,
     ];
 
     let ciphertext = cipher.encrypt(&samples, 1);

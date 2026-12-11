@@ -8,11 +8,11 @@ use std::f32::consts::PI;
 pub(crate) struct ReflectionPath {
     /// Propagation delay from image source to ear (seconds)
     pub delay_s: f32,
-    /// Reflection amplitude: sqrt(1-absorption) * (direct_dist / image_dist).
+    /// Reflection amplitude: sqrt(1-absorption) * (`direct_dist` / `image_dist`).
     /// Uses the pressure reflection coefficient sqrt(1-α) rather than the Sabine
     /// energy coefficient (1-α).
     pub amplitude: f32,
-    /// Angle at head center for head_shadowing_woodworth()
+    /// Angle at head center for `head_shadowing_woodworth()`
     pub shadow_angle: f32,
 }
 
@@ -60,7 +60,7 @@ pub(super) fn sum_reflection_paths(
     sum
 }
 
-/// Test support: expose RoomGeometry construction for unit tests
+/// Test support: expose `RoomGeometry` construction for unit tests
 #[cfg(test)]
 pub(crate) mod tests_support {
 

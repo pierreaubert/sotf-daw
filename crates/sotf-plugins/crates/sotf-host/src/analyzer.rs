@@ -101,7 +101,7 @@ pub struct LoudnessRangeData {
     pub retained_windows: usize,
     pub observed_windows: u64,
     pub capacity_windows: usize,
-    /// False when the inherited floor(sample_rate / 10) clock is approximate.
+    /// False when the inherited `floor(sample_rate` / 10) clock is approximate.
     pub timebase_is_exact: bool,
 }
 
@@ -156,7 +156,7 @@ impl<T> SharedCache<T> {
 impl<T: Clone + Default + Send + Sync> RealTimeCache<T> {
     /// Create a new cache with initial data.
     ///
-    /// Uses two separate Arcs so the spare starts with strong_count == 1,
+    /// Uses two separate Arcs so the spare starts with `strong_count` == 1,
     /// guaranteeing the first update succeeds without allocation.
     pub fn new(initial: T) -> Self {
         Self::new_pair(initial.clone(), initial)
@@ -303,17 +303,19 @@ impl<T: Clone + Default + Send + Sync> RealTimeCache<T> {
     /// Get a control/UI reader handle with `load()` and `load_full()` methods.
     ///
     /// The handle uses `SharedCache<T>` rather than `ArcSwap<T>` so publishing
-    /// never initializes ArcSwap's allocating thread-local reader bookkeeping.
+    /// never initializes `ArcSwap`'s allocating thread-local reader bookkeeping.
+    #[must_use]
     pub fn shared(&self) -> Arc<SharedCache<T>> {
         self.shared.clone()
     }
 
     /// Load the current data without locking or allocating on the producer thread.
+    #[must_use]
     pub fn load(&self) -> Arc<T> {
         self.current.clone()
     }
 
-    /// RT diagnostics: returns (contention_count, update_count) and resets counters
+    /// RT diagnostics: returns (`contention_count`, `update_count`) and resets counters
     pub fn take_contention_stats(&mut self) -> (u64, u64) {
         let stats = (self.contention_count, self.update_count);
         self.contention_count = 0;
@@ -324,10 +326,10 @@ impl<T: Clone + Default + Send + Sync> RealTimeCache<T> {
 
 /// Trait for analyzer plugins that compute metrics without audio output
 ///
-/// Unlike regular Plugin, AnalyzerPlugin:
+/// Unlike regular Plugin, `AnalyzerPlugin`:
 /// - Takes N input channels
 /// - Produces 0 output channels (no audio)
-/// - Exposes computed data via get_data()
+/// - Exposes computed data via `get_data()`
 pub trait AnalyzerPlugin: Send {
     /// Get plugin information
     fn info(&self) -> PluginInfo;
@@ -351,7 +353,7 @@ pub trait AnalyzerPlugin: Send {
     /// Get current analyzer data as a trait object
     ///
     /// The returned data can be downcast to the specific data type
-    /// (e.g., LoudnessInfo, SpectrumInfo)
+    /// (e.g., `LoudnessInfo`, `SpectrumInfo`)
     fn get_data(&self) -> Box<dyn Any + Send>;
 
     /// Get latency in samples (usually 0 for analyzers)
@@ -359,8 +361,8 @@ pub trait AnalyzerPlugin: Send {
         0
     }
 
-    /// RT diagnostics: returns (contention_count, update_count) from the internal
-    /// RealTimeCache, then resets counters. Default returns (0, 0).
+    /// RT diagnostics: returns (`contention_count`, `update_count`) from the internal
+    /// `RealTimeCache`, then resets counters. Default returns (0, 0).
     fn take_cache_contention_stats(&mut self) -> (u64, u64) {
         (0, 0)
     }
@@ -395,6 +397,7 @@ pub struct CorrelationData {
 }
 
 impl CorrelationData {
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         let mut matrix = vec![0.0_f32; channels * channels];
         // Identity on construction so a freshly-instantiated cache reads
@@ -550,6 +553,7 @@ pub struct LoudnessData {
 }
 
 impl LoudnessData {
+    #[must_use]
     pub fn new(channels: usize) -> Self {
         Self {
             measurement_valid: false,
@@ -588,8 +592,8 @@ impl LoudnessData {
         }
     }
 
-    /// Update all fields in-place from another LoudnessData (zero allocation
-    /// if Arc::get_mut succeeds on internal arrays).
+    /// Update all fields in-place from another `LoudnessData` (zero allocation
+    /// if `Arc::get_mut` succeeds on internal arrays).
     pub fn update_from(&mut self, other: &LoudnessData) {
         self.momentary_lufs = other.momentary_lufs;
         self.measurement_valid = other.measurement_valid;
@@ -719,8 +723,8 @@ pub struct SpectrumData {
 }
 
 impl SpectrumData {
-    /// Update all fields in-place from another SpectrumData (zero allocation
-    /// if Arc::get_mut succeeds on internal arrays).
+    /// Update all fields in-place from another `SpectrumData` (zero allocation
+    /// if `Arc::get_mut` succeeds on internal arrays).
     pub fn update_from(&mut self, other: &SpectrumData) {
         self.update_frequencies(&other.frequencies);
         self.update_magnitudes(&other.magnitudes);
@@ -802,7 +806,7 @@ mod tests {
         assert_eq!(*weak.upgrade().unwrap(), 1);
     }
 
-    /// Create a RealTimeCache, update it, load it -- verify the loaded value
+    /// Create a `RealTimeCache`, update it, load it -- verify the loaded value
     /// matches what was written. Drops intermediate Arcs to avoid contention,
     /// matching real-time usage where the UI reads briefly, not across frames.
     #[test]
@@ -841,7 +845,7 @@ mod tests {
         assert_eq!(*held, 10);
     }
 
-    /// Verify RealTimeCache works with a struct (not just primitives).
+    /// Verify `RealTimeCache` works with a struct (not just primitives).
     #[test]
     fn test_realtime_cache_with_struct() {
         #[derive(Clone, Default)]

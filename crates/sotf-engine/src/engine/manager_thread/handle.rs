@@ -384,7 +384,7 @@ pub(super) fn handle_config_event(
 
             // If we have a config path, reload from file
             if let Some(config_path) = config.config_path.as_ref() {
-                log::debug!("[Manager Thread] Reloading config from: {:?}", config_path);
+                log::debug!("[Manager Thread] Reloading config from: {config_path:?}");
 
                 // Load and parse config file
                 // Editors commonly truncate then rewrite a watched file. The
@@ -415,13 +415,13 @@ pub(super) fn handle_config_event(
                                 config_queue.enqueue(new_config.plugins, priority);
                             }
                             Err(e) => {
-                                log::warn!("[Manager Thread] Config validation failed: {}", e);
+                                log::warn!("[Manager Thread] Config validation failed: {e}");
                                 config_queue.metrics.record_rejection();
                             }
                         }
                     }
                     Err(e) => {
-                        log::warn!("[Manager Thread] Config parse failed: {}", e);
+                        log::warn!("[Manager Thread] Config parse failed: {e}");
                     }
                 }
             } else {

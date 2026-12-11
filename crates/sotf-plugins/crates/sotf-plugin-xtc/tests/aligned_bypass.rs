@@ -163,7 +163,7 @@ fn actual_parallel_host_compensation_aligns_enabled_and_disabled_routes() {
 #[test]
 fn dense_neutral_toggles_cover_all_fft_sizes_rates_wraps_and_reset() {
     for n in [128, 256, 512, 1024, 2048, 4096, 8192, 16384] {
-        for rate in [44100, 48000, 96000, 192000] {
+        for rate in [44100, 48000, 96000, 192_000] {
             let ramp = (rate as usize + 50) / 100;
             let lengths = [n + 17, ramp / 3, ramp / 7, 5 * n + ramp, ramp + 1, n + 31];
             let frames: usize = lengths.iter().sum();

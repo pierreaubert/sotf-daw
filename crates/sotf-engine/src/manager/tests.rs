@@ -68,7 +68,7 @@ fn driver_capture_runs_through_dsp_and_device_free_output() {
             None,
             vec![crate::PluginConfig::new(
                 "gain",
-                serde_json::json!({"gain_db": -6.020599913279624}),
+                serde_json::json!({"gain_db": -6.020_599_913_279_624}),
             )],
             2,
             48_000,
@@ -479,7 +479,7 @@ fn verified_rate_cache_stores_multiple_device_channel_entries() {
 
 /// R13 regression: same device and channels, but 44100 and 48000 requests
 /// must not poison each other. The scripted verifier echoes the requested
-/// rate (as the PipeWire path does), so any cross-rate cache hit returns
+/// rate (as the `PipeWire` path does), so any cross-rate cache hit returns
 /// the wrong rate and fails loudly.
 #[test]
 fn mixed_requested_rates_do_not_poison_each_other() {

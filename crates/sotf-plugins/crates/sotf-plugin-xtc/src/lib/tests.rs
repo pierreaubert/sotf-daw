@@ -432,15 +432,12 @@ fn test_energy_preservation() {
     let energy_ratio = output_energy / input_energy;
     assert!(
         energy_ratio > 0.3 && energy_ratio < 3.0,
-        "Energy ratio {} is outside acceptable range [0.3, 3.0]. Input energy: {}, Output energy: {}",
-        energy_ratio,
-        input_energy,
-        output_energy
+        "Energy ratio {energy_ratio} is outside acceptable range [0.3, 3.0]. Input energy: {input_energy}, Output energy: {output_energy}"
     );
 }
 
 /// Test that mono signal (L=R) passes through with expected attenuation.
-/// For mono content, XTC naturally attenuates by factor of ~1/(1+H_contra),
+/// For mono content, XTC naturally attenuates by factor of ~`1/(1+H_contra)`,
 /// which is approximately 0.4-0.6 depending on frequency.
 /// This is expected behavior - there's no stereo difference to preserve.
 #[test]
@@ -475,8 +472,7 @@ fn test_mono_signal_behavior() {
     // With max_gain_db (6.0), attenuation may vary with filter headroom.
     assert!(
         energy_ratio > 0.2 && energy_ratio < 1.0,
-        "Mono energy ratio {} outside expected XTC range [0.2, 1.0]",
-        energy_ratio
+        "Mono energy ratio {energy_ratio} outside expected XTC range [0.2, 1.0]"
     );
 
     // L and R output should be approximately equal for mono input
@@ -489,8 +485,7 @@ fn test_mono_signal_behavior() {
     let lr_ratio = l_energy / r_energy;
     assert!(
         lr_ratio > 0.9 && lr_ratio < 1.1,
-        "L/R energy ratio {} is not balanced for mono",
-        lr_ratio
+        "L/R energy ratio {lr_ratio} is not balanced for mono"
     );
 }
 
@@ -524,9 +519,7 @@ fn test_continuous_processing() {
             let output_energy: f32 = output.iter().map(|x| x * x).sum();
             assert!(
                 output_energy > 0.01,
-                "Block {} has near-zero output energy: {}",
-                block,
-                output_energy
+                "Block {block} has near-zero output energy: {output_energy}"
             );
         }
     }
@@ -551,16 +544,14 @@ fn test_filter_magnitudes() {
     let mag_ll = filters.filter_ll[bin_1khz].norm();
     assert!(
         mag_ll > 0.1 && mag_ll < max_gain_linear,
-        "filter_ll magnitude {} at 1kHz outside range",
-        mag_ll
+        "filter_ll magnitude {mag_ll} at 1kHz outside range"
     );
 
     // Cross-filters should be non-zero (cancellation signal)
     let mag_lr = filters.filter_lr[bin_1khz].norm();
     assert!(
         mag_lr > 0.001 && mag_lr < max_gain_linear,
-        "filter_lr magnitude {} at 1kHz outside range",
-        mag_lr
+        "filter_lr magnitude {mag_lr} at 1kHz outside range"
     );
 }
 
@@ -588,7 +579,7 @@ fn test_xtc_denormal_flushing() {
     // Count IEEE-754 subnormal samples. Small normal f32 values such as 1e-35
     // are valid audio samples and must not be mistaken for denormals.
     let mut denormal_count = 0;
-    for sample in output.iter() {
+    for sample in &output {
         let abs_val = sample.abs();
         if abs_val > 0.0 && abs_val < f32::MIN_POSITIVE {
             denormal_count += 1;
@@ -598,8 +589,7 @@ fn test_xtc_denormal_flushing() {
     // With proper denormal flushing, there should be NO denormal samples
     assert_eq!(
         denormal_count, 0,
-        "Found {} denormal samples. Denormal flushing is not working correctly.",
-        denormal_count
+        "Found {denormal_count} denormal samples. Denormal flushing is not working correctly."
     );
 }
 
@@ -642,8 +632,7 @@ fn test_yaw_angle_asymmetry() {
     let diff_cross = (filters.filter_lr[bin_1khz] - filter_rl[bin_1khz]).norm();
     assert!(
         diff_cross > 0.01,
-        "Cross filters should be asymmetric with yaw, diff = {}",
-        diff_cross
+        "Cross filters should be asymmetric with yaw, diff = {diff_cross}"
     );
 
     // filter_ll and filter_rr may be very similar even with yaw since both
@@ -654,9 +643,7 @@ fn test_yaw_angle_asymmetry() {
     let mag_rr = filter_rr[bin_1khz].norm();
     assert!(
         mag_ll > 0.01 && mag_rr > 0.01,
-        "Diagonal filters should be non-zero: LL={}, RR={}",
-        mag_ll,
-        mag_rr
+        "Diagonal filters should be non-zero: LL={mag_ll}, RR={mag_rr}"
     );
 }
 
@@ -689,16 +676,14 @@ fn test_woodworth_head_shadowing() {
     let g_low = head_shadowing_woodworth(100.0, 0.5, head_radius);
     assert!(
         g_low > 0.95,
-        "Low frequency shadowing should be minimal, got {}",
-        g_low
+        "Low frequency shadowing should be minimal, got {g_low}"
     );
 
     // At high frequencies, shadowing should be significant
     let g_high = head_shadowing_woodworth(8000.0, 0.5, head_radius);
     assert!(
         g_high < 0.9,
-        "High frequency shadowing should be significant, got {}",
-        g_high
+        "High frequency shadowing should be significant, got {g_high}"
     );
 
     // At 0 angle, shadowing should be minimal even at high frequencies
@@ -732,8 +717,8 @@ fn test_brown_duda_plant_owns_itd_in_geometric_path_only() {
     assert!(shadow.im.abs() < 1e-7);
 }
 
-/// Test that Brown-Duda alpha_min matches the published rigid-sphere approximation.
-/// At theta = PI the magnitude equals alpha_min, isolating the frequency-dependent term.
+/// Test that Brown-Duda `alpha_min` matches the published rigid-sphere approximation.
+/// At theta = PI the magnitude equals `alpha_min`, isolating the frequency-dependent term.
 #[test]
 fn test_brown_duda_alpha_min_matches_paper_formula() {
     let head_radius = 0.0875;
@@ -752,9 +737,7 @@ fn test_brown_duda_alpha_min_matches_paper_formula() {
 
     assert!(
         (magnitude - expected_alpha_min).abs() < 0.01,
-        "Brown-Duda alpha_min should match paper formula 1/sqrt(1+(mu/2)^2). Expected {}, got {}",
-        expected_alpha_min,
-        magnitude
+        "Brown-Duda alpha_min should match paper formula 1/sqrt(1+(mu/2)^2). Expected {expected_alpha_min}, got {magnitude}"
     );
 }
 
@@ -779,8 +762,7 @@ fn test_woodworth_itd_zero_angle() {
     let delay = woodworth_diffraction_path(0.0, head_radius) / 343.0;
     assert!(
         delay.abs() < 1e-8,
-        "Zero angle should give zero delay, got {}",
-        delay
+        "Zero angle should give zero delay, got {delay}"
     );
 }
 
@@ -822,7 +804,7 @@ fn test_reflection_zero_amplitude_full_absorption() {
     }
 }
 
-/// Test STFT passthrough: with bypass_xtc_filters=true, the STFT round-trip
+/// Test STFT passthrough: with `bypass_xtc_filters=true`, the STFT round-trip
 /// (window → FFT → IFFT → OLA) should preserve signal amplitude within 0.5 dB.
 #[test]
 fn test_stft_passthrough_unity() {
@@ -856,9 +838,7 @@ fn test_stft_passthrough_unity() {
     // Should be within ±1.0 dB of unity (small loss from finite-length edge effects is expected)
     assert!(
         energy_ratio_db.abs() < 1.0,
-        "STFT passthrough energy ratio is {:.2} dB (ratio={:.4}), expected within ±1.0 dB of unity",
-        energy_ratio_db,
-        energy_ratio,
+        "STFT passthrough energy ratio is {energy_ratio_db:.2} dB (ratio={energy_ratio:.4}), expected within ±1.0 dB of unity",
     );
 }
 
@@ -900,12 +880,11 @@ fn test_auto_gain_prevents_clipping() {
 
     assert!(
         peak_output < 1.0,
-        "Auto-gain should prevent clipping. Peak output: {:.4}",
-        peak_output
+        "Auto-gain should prevent clipping. Peak output: {peak_output:.4}"
     );
 }
 
-/// Test that sanitize_filter replaces NaN and Inf with zero
+/// Test that `sanitize_filter` replaces NaN and Inf with zero
 #[test]
 fn test_sanitize_filter() {
     let mut filter = vec![
@@ -925,7 +904,7 @@ fn test_sanitize_filter() {
     assert_eq!(filter[4], Complex::new(3.0, -1.0));
 }
 
-/// Test that soft_limit_complex_magnitude is monotonic: larger input magnitude
+/// Test that `soft_limit_complex_magnitude` is monotonic: larger input magnitude
 /// always produces larger (or equal) output magnitude, and never exceeds max.
 #[test]
 fn test_soft_limit_monotonicity() {
@@ -941,26 +920,20 @@ fn test_soft_limit_monotonicity() {
         // Monotonicity: output magnitude never decreases as input increases
         assert!(
             out_mag >= prev_out_mag - 1e-6,
-            "Soft limit not monotonic at input mag {}: out {} < prev {}",
-            mag,
-            out_mag,
-            prev_out_mag,
+            "Soft limit not monotonic at input mag {mag}: out {out_mag} < prev {prev_out_mag}",
         );
 
         // Never exceeds max
         assert!(
             out_mag <= max_mag + 1e-6,
-            "Soft limit exceeded max at input mag {}: out {} > max {}",
-            mag,
-            out_mag,
-            max_mag,
+            "Soft limit exceeded max at input mag {mag}: out {out_mag} > max {max_mag}",
         );
 
         prev_out_mag = out_mag;
     }
 }
 
-/// Test that soft_limit_complex_magnitude preserves phase
+/// Test that `soft_limit_complex_magnitude` preserves phase
 #[test]
 fn test_soft_limit_preserves_phase() {
     let max_mag = 2.0_f32;
@@ -978,10 +951,7 @@ fn test_soft_limit_preserves_phase() {
 
         assert!(
             phase_diff < 1e-5 || (phase_diff - 2.0 * std::f32::consts::PI).abs() < 1e-5,
-            "Phase not preserved: input {}, output {}, diff {}",
-            input_phase,
-            output_phase,
-            phase_diff,
+            "Phase not preserved: input {input_phase}, output {output_phase}, diff {phase_diff}",
         );
     }
 }
@@ -1035,12 +1005,11 @@ fn test_limiter_smooth_attack() {
     // produce much larger jumps (>1.0). The smooth attack keeps deltas moderate.
     assert!(
         max_delta < 0.8,
-        "Limiter attack is too aggressive: max sample delta = {:.4}",
-        max_delta,
+        "Limiter attack is too aggressive: max sample delta = {max_delta:.4}",
     );
 }
 
-/// Test bypass_neumann_refinement produces different filters than default
+/// Test `bypass_neumann_refinement` produces different filters than default
 #[test]
 fn test_bypass_neumann_refinement() {
     let fft_size = 1024;
@@ -1060,13 +1029,12 @@ fn test_bypass_neumann_refinement() {
     let diff = (filters_normal.filter_ll[bin_1khz] - filters_bypass.filter_ll[bin_1khz]).norm();
     assert!(
         diff > 1e-6,
-        "Bypassing Neumann refinement should produce different filters, diff = {}",
-        diff
+        "Bypassing Neumann refinement should produce different filters, diff = {diff}"
     );
 }
 
 /// Test that asymmetric spectral normalization actually improves the ear response
-/// toward unity. At yaw≠0, the w_lr/w_rl coefficients differ, so the spectral
+/// toward unity. At yaw≠0, the `w_lr/w_rl` coefficients differ, so the spectral
 /// normalization must use the correct cross-filter for each ear's response.
 #[test]
 fn test_asymmetric_spectral_norm_improves_ear_response() {
@@ -1105,8 +1073,8 @@ fn test_asymmetric_spectral_norm_improves_ear_response() {
         let ear_on = filters_on.filter_ll[bin] * h_ipsi
             + filters_on.filter_rl.as_ref().unwrap()[bin] * h_contra;
 
-        dev_off += (ear_off.norm() as f64 - 1.0).powi(2);
-        dev_on += (ear_on.norm() as f64 - 1.0).powi(2);
+        dev_off += (f64::from(ear_off.norm()) - 1.0).powi(2);
+        dev_on += (f64::from(ear_on.norm()) - 1.0).powi(2);
     }
 
     assert!(
@@ -1115,11 +1083,11 @@ fn test_asymmetric_spectral_norm_improves_ear_response() {
     );
 }
 
-/// Bug 3: Spectral normalization can push per-bin gain past max_gain_linear.
-/// After `compute_2x2_inverse` soft-limits to max_gain_linear, spectral
+/// Bug 3: Spectral normalization can push per-bin gain past `max_gain_linear`.
+/// After `compute_2x2_inverse` soft-limits to `max_gain_linear`, spectral
 /// normalization multiplies by up to ~3.7x. Every bin must stay within budget.
 /// Use low beta to create ill-conditioned bins where the soft limiter saturates
-/// near max_gain_linear, then spectral normalization pushes past it.
+/// near `max_gain_linear`, then spectral normalization pushes past it.
 #[test]
 fn test_spectral_norm_does_not_exceed_gain_budget() {
     let mut params = XtcPluginParams::default();
@@ -1135,18 +1103,12 @@ fn test_spectral_norm_does_not_exceed_gain_budget() {
         let mag_ll = filters.filter_ll[bin].norm();
         assert!(
             mag_ll <= max_gain_linear + 1e-3,
-            "filter_ll[{}] magnitude {} exceeds max_gain_linear {}",
-            bin,
-            mag_ll,
-            max_gain_linear,
+            "filter_ll[{bin}] magnitude {mag_ll} exceeds max_gain_linear {max_gain_linear}",
         );
         let mag_lr = filters.filter_lr[bin].norm();
         assert!(
             mag_lr <= max_gain_linear + 1e-3,
-            "filter_lr[{}] magnitude {} exceeds max_gain_linear {}",
-            bin,
-            mag_lr,
-            max_gain_linear,
+            "filter_lr[{bin}] magnitude {mag_lr} exceeds max_gain_linear {max_gain_linear}",
         );
     }
 }
@@ -1193,12 +1155,8 @@ fn test_neumann_refinement_never_increases_error() {
 
         assert!(
             err2_sq <= err1_sq + 1e-6,
-            "Neumann refinement increased error at bin {} (freq {:.0} Hz): \
-             err1_sq={:.6}, err2_sq={:.6}",
-            bin,
-            freq,
-            err1_sq,
-            err2_sq,
+            "Neumann refinement increased error at bin {bin} (freq {freq:.0} Hz): \
+             err1_sq={err1_sq:.6}, err2_sq={err2_sq:.6}",
         );
     }
 }
@@ -1207,7 +1165,7 @@ fn test_neumann_refinement_never_increases_error() {
 /// transfer functions with small but non-singular magnitude.
 ///
 /// With an absolute determinant threshold of 1e-10, transfer functions with
-/// |H_ipsi| ≈ 1e-3 produce det ≈ |H|^4 ≈ 1e-12 < 1e-10, triggering the fallback
+/// |`H_ipsi`| ≈ 1e-3 produce det ≈ |H|^4 ≈ 1e-12 < 1e-10, triggering the fallback
 /// even though the matrix is perfectly invertible.  The relative threshold
 /// 1e-10 * |diag| prevents this false-positive.
 #[test]
@@ -1291,9 +1249,8 @@ fn test_pinna_model_does_not_saturate() {
 
     assert!(
         peak_output <= 1.0,
-        "Pinna model caused saturation: peak = {:.4}. \
-         Pinna resonances inflate transfer function, auto-gain over-compensates.",
-        peak_output
+        "Pinna model caused saturation: peak = {peak_output:.4}. \
+         Pinna resonances inflate transfer function, auto-gain over-compensates."
     );
 }
 
@@ -1408,18 +1365,15 @@ fn test_itd_explicit_delay_differs_from_phase_only_at_lf() {
     // Explicit delay must change LF filters relative to phase-only
     assert!(
         lf_mean > 1e-5,
-        "explicit_delay should produce different LF filters than phase_only; mean LF diff = {}",
-        lf_mean
+        "explicit_delay should produce different LF filters than phase_only; mean LF diff = {lf_mean}"
     );
 
     // At high frequencies both modes converge (sigmoid blend → 0 at HF)
     // The HF mean difference should be significantly smaller than the LF difference.
     assert!(
         hf_mean < lf_mean,
-        "HF filter difference ({}) should be smaller than LF difference ({}) \
-         because the sigmoid crossover fades out explicit_delay above 300 Hz",
-        hf_mean,
-        lf_mean
+        "HF filter difference ({hf_mean}) should be smaller than LF difference ({lf_mean}) \
+         because the sigmoid crossover fades out explicit_delay above 300 Hz"
     );
 }
 
@@ -1448,20 +1402,16 @@ fn test_itd_explicit_delay_stable_output() {
     for (i, &s) in output.iter().enumerate() {
         assert!(
             s.is_finite(),
-            "output[{}] is not finite ({}) with explicit_delay mode",
-            i,
-            s
+            "output[{i}] is not finite ({s}) with explicit_delay mode"
         );
         assert!(
             s.abs() <= 1.001,
-            "output[{}] = {} exceeds ±1.0 with explicit_delay mode",
-            i,
-            s
+            "output[{i}] = {s} exceeds ±1.0 with explicit_delay mode"
         );
     }
 }
 
-/// Test that `itd_modeling` is included in the cached_parameters list.
+/// Test that `itd_modeling` is included in the `cached_parameters` list.
 #[test]
 fn test_itd_modeling_in_parameters_list() {
     let params = XtcPluginParams::default();
@@ -1563,12 +1513,12 @@ fn test_latency_is_full_fft_frame() {
 }
 
 /// Bug 1: Asymmetric spectral normalization scales wrong columns (rows instead of columns).
-/// Left-ear normalization should scale column 0 (w_ll, w_rl) — the code scales row 0
-/// (w_ll, w_lr). This means w_ll and w_rl should receive the SAME scale factor.
-/// In the buggy code, w_ll and w_lr receive the same factor instead.
+/// Left-ear normalization should scale column 0 (`w_ll`, `w_rl`) — the code scales row 0
+/// (`w_ll`, `w_lr`). This means `w_ll` and `w_rl` should receive the SAME scale factor.
+/// In the buggy code, `w_ll` and `w_lr` receive the same factor instead.
 ///
 /// Test: verify that spectral normalization applies the same factor to both elements
-/// of each column (left column: w_ll, w_rl; right column: w_lr, w_rr).
+/// of each column (left column: `w_ll`, `w_rl`; right column: `w_lr`, `w_rr`).
 #[test]
 fn test_asymmetric_spectral_norm_scales_columns_not_rows() {
     let num_bins = 513;
@@ -1620,15 +1570,15 @@ fn test_asymmetric_spectral_norm_scales_columns_not_rows() {
 
         // In correct code: left column has same ratio → |ratio_ll - ratio_rl| ≈ 0
         //                   right column has same ratio → |ratio_lr - ratio_rr| ≈ 0
-        col_err += ((ratio_ll - ratio_rl) as f64).powi(2) + ((ratio_lr - ratio_rr) as f64).powi(2);
+        col_err += f64::from(ratio_ll - ratio_rl).powi(2) + f64::from(ratio_lr - ratio_rr).powi(2);
 
         // In buggy code (row scaling): |ratio_ll - ratio_lr| ≈ 0 and |ratio_rl - ratio_rr| ≈ 0
-        row_err += ((ratio_ll - ratio_lr) as f64).powi(2) + ((ratio_rl - ratio_rr) as f64).powi(2);
+        row_err += f64::from(ratio_ll - ratio_lr).powi(2) + f64::from(ratio_rl - ratio_rr).powi(2);
 
         count += 1;
     }
 
-    assert!(count > 10, "Not enough valid bins: {}", count);
+    assert!(count > 10, "Not enough valid bins: {count}");
 
     // Column error should be smaller than row error (correct = column scaling)
     assert!(
@@ -2526,9 +2476,7 @@ fn test_reflections_change_filters() {
 
     assert!(
         diff_ll > 1e-4 || diff_lr > 1e-4,
-        "Enabling reflections should change filters. diff_ll={}, diff_lr={}",
-        diff_ll,
-        diff_lr
+        "Enabling reflections should change filters. diff_ll={diff_ll}, diff_lr={diff_lr}"
     );
 }
 
@@ -2562,8 +2510,7 @@ fn test_energy_preservation_with_reflections() {
     let energy_ratio = output_energy / input_energy;
     assert!(
         energy_ratio > 0.1 && energy_ratio < 5.0,
-        "Energy ratio {} with reflections is outside acceptable range [0.1, 5.0]",
-        energy_ratio
+        "Energy ratio {energy_ratio} with reflections is outside acceptable range [0.1, 5.0]"
     );
 }
 
@@ -2577,8 +2524,7 @@ fn test_air_absorption() {
     let atten_1k_2m = air_absorption(1000.0, 2.0);
     assert!(
         atten_1k_2m > 0.99,
-        "1kHz at 2m should have negligible absorption, got {}",
-        atten_1k_2m
+        "1kHz at 2m should have negligible absorption, got {atten_1k_2m}"
     );
 
     // Absorption increases with frequency
@@ -2586,9 +2532,7 @@ fn test_air_absorption() {
     let atten_1k_5m = air_absorption(1000.0, 5.0);
     assert!(
         atten_10k_5m < atten_1k_5m,
-        "10kHz should have more absorption than 1kHz: {} vs {}",
-        atten_10k_5m,
-        atten_1k_5m
+        "10kHz should have more absorption than 1kHz: {atten_10k_5m} vs {atten_1k_5m}"
     );
 
     // Absorption increases with distance
@@ -2596,17 +2540,14 @@ fn test_air_absorption() {
     let atten_5k_10m = air_absorption(5000.0, 10.0);
     assert!(
         atten_5k_10m < atten_5k_2m,
-        "10m should have more absorption than 2m: {} vs {}",
-        atten_5k_10m,
-        atten_5k_2m
+        "10m should have more absorption than 2m: {atten_5k_10m} vs {atten_5k_2m}"
     );
 
     // At 10kHz and 10m, absorption should be noticeable but not extreme
     let atten_10k_10m = air_absorption(10000.0, 10.0);
     assert!(
         atten_10k_10m > 0.5 && atten_10k_10m < 1.0,
-        "10kHz at 10m absorption {} should be moderate",
-        atten_10k_10m
+        "10kHz at 10m absorption {atten_10k_10m} should be moderate"
     );
 }
 

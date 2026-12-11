@@ -391,7 +391,7 @@ fn harmonic_percussive_warm_reset_and_reinitialize_match_fresh_output() {
         for channels in [1, 2, 6] {
             let warm = harmonic_history(channels);
             let input: Vec<_> = (0..32768 * channels)
-                .map(|i| (((i * 65537 + 17) % 131071) as f32 / 131071. - 0.5) * 0.1)
+                .map(|i| (((i * 65537 + 17) % 131_071) as f32 / 131_071. - 0.5) * 0.1)
                 .collect();
             for reinitialize in [false, true] {
                 let mut p = harmonic_plugin(channels, low);

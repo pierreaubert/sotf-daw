@@ -12,6 +12,7 @@ use crate::devices::verify_working_sample_rate;
 ///
 /// Results are cached per device, channel count, and requested rate
 /// to avoid repeated expensive probes.
+#[must_use]
 pub fn select_output_sample_rate(file_sample_rate: u32, output_device: Option<&str>) -> u32 {
     select_output_sample_rate_for_channels(file_sample_rate, output_device, 2)
 }
@@ -46,14 +47,11 @@ pub(super) fn select_output_sample_rate_with_verifier(
     if let Some(cached_rate) = get_cached_verified_rate(&cache_key) {
         if cached_rate == file_sample_rate {
             log::debug!(
-                "[AudioEngineManager] Using cached device rate: {}Hz (matches file, no resampling)",
-                cached_rate
+                "[AudioEngineManager] Using cached device rate: {cached_rate}Hz (matches file, no resampling)"
             );
         } else {
             log::debug!(
-                "[AudioEngineManager] Using cached device rate: {}Hz, file is {}Hz (will resample)",
-                cached_rate,
-                file_sample_rate
+                "[AudioEngineManager] Using cached device rate: {cached_rate}Hz, file is {file_sample_rate}Hz (will resample)"
             );
         }
         return cached_rate;
@@ -70,14 +68,11 @@ pub(super) fn select_output_sample_rate_with_verifier(
     if let Some(verified_rate) = verify(output_device, candidate_rate, output_channels) {
         if verified_rate == file_sample_rate {
             log::info!(
-                "[AudioEngineManager] Verified device rate matches file: {}Hz (no resampling)",
-                verified_rate
+                "[AudioEngineManager] Verified device rate matches file: {verified_rate}Hz (no resampling)"
             );
         } else {
             log::info!(
-                "[AudioEngineManager] Verified device rate: {}Hz, file is {}Hz (will resample)",
-                verified_rate,
-                file_sample_rate
+                "[AudioEngineManager] Verified device rate: {verified_rate}Hz, file is {file_sample_rate}Hz (will resample)"
             );
         }
 
@@ -88,8 +83,7 @@ pub(super) fn select_output_sample_rate_with_verifier(
 
     // Verification failed for all rates — fall back to device reported rate or file rate
     log::warn!(
-        "[AudioEngineManager] Could not verify any working sample rate, using candidate: {}Hz",
-        candidate_rate
+        "[AudioEngineManager] Could not verify any working sample rate, using candidate: {candidate_rate}Hz"
     );
     candidate_rate
 }

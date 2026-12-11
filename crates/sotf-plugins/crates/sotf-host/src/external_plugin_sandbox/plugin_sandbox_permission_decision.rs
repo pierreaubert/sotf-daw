@@ -15,6 +15,7 @@ impl PluginSandboxPermissionDecision {
         store.apply_decision(self)
     }
 
+    #[must_use]
     pub fn granted_permission(&self) -> Option<&PluginSandboxPermission> {
         match &self.outcome {
             PluginSandboxPermissionOutcome::Denied => None,

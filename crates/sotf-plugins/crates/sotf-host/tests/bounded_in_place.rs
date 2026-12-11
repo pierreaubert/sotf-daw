@@ -435,7 +435,7 @@ impl DirectProbe {
         assert_eq!(context.transport.sample_position, 1234);
         assert_eq!(context.midi_events.len(), 1);
         assert_eq!(context.midi_events[0].sample_offset, context.num_frames - 1);
-        context.num_frames as f64 * 0.000001
+        context.num_frames as f64 * 0.000_001
     }
 }
 
@@ -574,7 +574,7 @@ fn direct_routes_keep_one_whole_callback_context_and_readonly_input_without_heap
                 plugin.get_parameter(&ParameterId::from("calls")),
                 Some(ParameterValue::Int(1))
             );
-            let gain32 = (frames as f64 * 0.000001) as f32;
+            let gain32 = (frames as f64 * 0.000_001) as f32;
             for (source, output) in input32
                 .as_chunks::<4>()
                 .0
@@ -596,7 +596,7 @@ fn direct_routes_keep_one_whole_callback_context_and_readonly_input_without_heap
                 plugin.get_parameter(&ParameterId::from("calls")),
                 Some(ParameterValue::Int(1))
             );
-            let gain64 = frames as f64 * 0.000001;
+            let gain64 = frames as f64 * 0.000_001;
             for (source, output) in input64
                 .as_chunks::<4>()
                 .0

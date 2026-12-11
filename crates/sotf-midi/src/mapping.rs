@@ -279,7 +279,7 @@ mod tests {
             let param = midi_to_param(midi, min, max, ValueScaling::Logarithmic);
             let back = param_to_midi(param, min, max, ValueScaling::Logarithmic);
             assert!(
-                (back as i16 - midi as i16).abs() <= 1,
+                (i16::from(back) - i16::from(midi)).abs() <= 1,
                 "log roundtrip failed for midi={midi}: got {back}"
             );
         }

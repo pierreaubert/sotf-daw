@@ -23,7 +23,7 @@ fn test_stream_config_default() {
 fn test_stream_position() {
     let pos = StreamPosition {
         frame: 44100,
-        total_frames: Some(441000),
+        total_frames: Some(441_000),
         time: Duration::from_secs(1),
         total_duration: Some(Duration::from_secs(10)),
     };
@@ -32,8 +32,8 @@ fn test_stream_position() {
     assert!(!pos.is_complete());
 
     let complete_pos = StreamPosition {
-        frame: 441000,
-        total_frames: Some(441000),
+        frame: 441_000,
+        total_frames: Some(441_000),
         time: Duration::from_secs(10),
         total_duration: Some(Duration::from_secs(10)),
     };

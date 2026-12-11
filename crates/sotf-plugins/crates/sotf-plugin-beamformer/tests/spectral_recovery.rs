@@ -45,7 +45,7 @@ fn mvdr_recovers_interference_rejection_after_finite_overload_without_reset() {
     let mut seed = 0x1234_5678_u32;
     let burst: Vec<_> = (0..8192)
         .flat_map(|_| {
-            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             let value = (f64::from(seed >> 8) / f64::from(1_u32 << 24) * 2.0 - 1.0) as f32 * 1e20;
             [value, -value]
         })

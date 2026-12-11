@@ -49,8 +49,8 @@ impl Lcg {
     fn next(&mut self) -> f32 {
         self.0 = self
             .0
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         ((self.0 >> 33) as f32 / 2_147_483_648.0) * 2.0 - 1.0
     }
 }
@@ -208,7 +208,7 @@ fn stationary_noise_snr_improves_with_tone_preserved() {
     // Scale white noise to 0 dB broadband input SNR against the clean mix.
     let signal_power: f64 =
         clean.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>() / frames as f64;
-    let mut rng = Lcg(0x90A115);
+    let mut rng = Lcg(0x0090_A115);
     let noise_gain = (3.0 * signal_power).sqrt() as f32;
     let noise: Vec<f32> = (0..frames).map(|_| rng.next() * noise_gain).collect();
     let input: Vec<f32> = clean
@@ -297,7 +297,7 @@ fn transient_peaks_preserved_with_fast_attack() {
     }
     // Quiet bed (unit impulses sit ~+16 dB per bin above it, so the
     // Wiener path preserves them instead of treating them as noise).
-    let mut rng = Lcg(0x7A551E);
+    let mut rng = Lcg(0x007A_551E);
     let input: Vec<f32> = clean.iter().map(|&c| c + rng.next() * 0.005).collect();
     // Both HPSS arms are measured before asserting so the log reports both;
     // assertion set and order are unchanged from the frozen r1 gate.
@@ -351,7 +351,7 @@ fn diagnostic_burst_wanted_signal_reference() {
     let clean = burst_programme(frames);
     let signal_power: f64 =
         clean.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>() / frames as f64;
-    let mut rng = Lcg(0x90A115);
+    let mut rng = Lcg(0x0090_A115);
     let noise_gain = (3.0 * signal_power).sqrt() as f32;
     let noise: Vec<f32> = (0..frames).map(|_| rng.next() * noise_gain).collect();
     let input: Vec<f32> = clean
@@ -409,7 +409,7 @@ fn diagnostic_transient_ml_snr_reference() {
         impulses.push(at);
         at += RATE as usize / 4;
     }
-    let mut rng = Lcg(0x7A551E);
+    let mut rng = Lcg(0x007A_551E);
     let input: Vec<f32> = clean.iter().map(|&c| c + rng.next() * 0.005).collect();
     // Both arms are measured before asserting (same eight peak bounds) so
     // a failure in the first arm cannot hide the second arm's evidence.
@@ -458,7 +458,7 @@ fn stationary_tone_with_captured_noise_profile() {
     let clean = clean_programme(frames);
     let signal_power: f64 =
         clean.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>() / frames as f64;
-    let mut rng = Lcg(0x90A115);
+    let mut rng = Lcg(0x0090_A115);
     let noise_gain = (3.0 * signal_power).sqrt() as f32;
     let noise: Vec<f32> = (0..frames).map(|_| rng.next() * noise_gain).collect();
     // Phase 1: noise-only profile capture (first 2 s of the same noise).

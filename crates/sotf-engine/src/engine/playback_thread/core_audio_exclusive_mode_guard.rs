@@ -58,7 +58,7 @@ impl CoreAudioExclusiveModeGuard {
                     return self.unavailable_for_mode(
                         device_name,
                         mode,
-                        format!("CoreAudio hog-mode owner query failed: {}", e),
+                        format!("CoreAudio hog-mode owner query failed: {e}"),
                     );
                 }
             }
@@ -72,7 +72,7 @@ impl CoreAudioExclusiveModeGuard {
                 return self.unavailable_for_mode(
                     device_name,
                     mode,
-                    format!("CoreAudio hog-mode owner query failed: {}", e),
+                    format!("CoreAudio hog-mode owner query failed: {e}"),
                 );
             }
         };
@@ -88,7 +88,7 @@ impl CoreAudioExclusiveModeGuard {
             return self.unavailable_for_mode(
                 device_name,
                 mode,
-                format!("device is already hogged by pid {}", owner),
+                format!("device is already hogged by pid {owner}"),
             );
         }
 
@@ -98,7 +98,7 @@ impl CoreAudioExclusiveModeGuard {
                 return self.unavailable_for_mode(
                     device_name,
                     mode,
-                    format!("CoreAudio hog-mode acquisition failed: {}", e),
+                    format!("CoreAudio hog-mode acquisition failed: {e}"),
                 );
             }
         };
@@ -112,7 +112,7 @@ impl CoreAudioExclusiveModeGuard {
             self.unavailable_for_mode(
                 device_name,
                 mode,
-                format!("CoreAudio returned hog owner pid {}", new_owner),
+                format!("CoreAudio returned hog owner pid {new_owner}"),
             )
         }
     }
@@ -126,14 +126,11 @@ impl CoreAudioExclusiveModeGuard {
         self.release();
         if mode.requires_exclusive() {
             Err(format!(
-                "Exclusive output is required, but CoreAudio exclusive mode could not be acquired for '{}': {}",
-                device_name, reason
+                "Exclusive output is required, but CoreAudio exclusive mode could not be acquired for '{device_name}': {reason}"
             ))
         } else {
             log::warn!(
-                "[Playback Thread] CoreAudio exclusive output unavailable for '{}': {}; falling back to shared output",
-                device_name,
-                reason
+                "[Playback Thread] CoreAudio exclusive output unavailable for '{device_name}': {reason}; falling back to shared output"
             );
             Ok(OutputAccessStatus::FallbackShared)
         }

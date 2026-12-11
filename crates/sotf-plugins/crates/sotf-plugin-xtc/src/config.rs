@@ -152,7 +152,7 @@ pub struct XtcPluginParams {
     #[serde(default)]
     pub hrtf_file: Option<String>,
 
-    /// Filter source mode: "synthetic", "hrtf_file", or "roomeq_recommended".
+    /// Filter source mode: "synthetic", "`hrtf_file`", or "`roomeq_recommended`".
     /// The default preserves legacy behavior: synthetic geometry unless
     /// `hrtf_file` is set.
     #[serde(default = "default_source_mode")]

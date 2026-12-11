@@ -282,7 +282,7 @@ fn numeric_speaker_config_keeps_the_upstream_layout_for_role_checks() {
 fn test_downmix_adapts_to_current_chain_channel_count() {
     let sample_rate = 48000;
     let settings = PluginSettings::default_for(&PluginType::Downmix).unwrap();
-    let config = settings.to_plugin_config(sample_rate as f64);
+    let config = settings.to_plugin_config(f64::from(sample_rate));
 
     assert!(create_plugin(&config.plugin_type, &config.parameters, 10, sample_rate).is_err());
     assert!(build_plugin_host(std::slice::from_ref(&config), sample_rate, 10).is_err());
@@ -365,7 +365,7 @@ fn downmix_uses_upstream_roles_and_rejects_conflicts_in_chains_and_graphs() {
         assert!(build_plugin_graph_host(&graph, 48_000, 5).is_err());
     }
     let unknown = PluginConfig::new("downmix", serde_json::json!({}));
-    assert!(build_plugin_host(&[unknown.clone()], 48_000, 8).is_err());
+    assert!(build_plugin_host(std::slice::from_ref(&unknown), 48_000, 8).is_err());
     let graph = PluginGraphConfig::try_new(
         vec![PluginGraphNodeConfig::try_new(1, "downmix", unknown.parameters, 8).unwrap()],
         vec![],
@@ -489,7 +489,7 @@ fn graph_build_rejects_failed_node_instead_of_returning_partial_dag() {
 /// Test that a non-square matrix (1 input → N outputs) is NOT auto-resized.
 /// This is the exact routing used by recording: mono sweep → specific output channel.
 /// Regression test for the bug where the matrix was incorrectly resized to 1×1,
-/// causing all sweeps to play on channel 0 regardless of output_channel.
+/// causing all sweeps to play on channel 0 regardless of `output_channel`.
 #[test]
 fn test_matrix_mono_to_multichannel_not_resized() {
     let sample_rate = 48000;
@@ -512,8 +512,7 @@ fn test_matrix_mono_to_multichannel_not_resized() {
         let (host, _warnings) = build_plugin_host(std::slice::from_ref(&config), sample_rate, 1)
             .unwrap_or_else(|e| {
                 panic!(
-                    "build_plugin_host failed for 1→{} matrix targeting ch{}: {}",
-                    hw_channels, target_ch, e
+                    "build_plugin_host failed for 1→{hw_channels} matrix targeting ch{target_ch}: {e}"
                 )
             });
 
@@ -597,13 +596,11 @@ fn test_matrix_mono_routing_signal_integrity() {
 
     assert!(
         left_max < 1e-6,
-        "Left channel should be silent but has max={}",
-        left_max
+        "Left channel should be silent but has max={left_max}"
     );
     assert!(
         right_max > 0.1,
-        "Right channel should have signal but max={}",
-        right_max
+        "Right channel should have signal but max={right_max}"
     );
 }
 

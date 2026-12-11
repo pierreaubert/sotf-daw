@@ -68,7 +68,7 @@ pub enum NativePluginAudioSetup {
         /// Validated custom speaker geometry for the decoder output.
         custom: NativeAmbisonicsCustomGeometry,
     },
-    /// Selects an indexed multi-band output route for the SOTF BandSplit plugin.
+    /// Selects an indexed multi-band output route for the SOTF `BandSplit` plugin.
     BandSplit {
         /// Number of stereo bands produced by the processor, from two through four.
         num_bands: u8,
@@ -101,7 +101,7 @@ pub enum NativePluginAudioSetup {
     },
 }
 
-/// Native output-bus representation for the recognized BandSplit plugin.
+/// Native output-bus representation for the recognized `BandSplit` plugin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NativeBandSplitOutputLayout {
@@ -546,6 +546,7 @@ impl NativeAmbisonicsCustomGeometry {
     }
 
     /// Counts output channels (one per speaker entry).
+    #[must_use]
     pub fn total_channels(&self) -> usize {
         self.speakers.len()
     }
@@ -939,6 +940,7 @@ impl ExternalPluginState {
         setup.channel_counts()
     }
 
+    #[must_use]
     pub fn new(
         descriptor: PluginDescriptor,
         sandbox_mode: ExternalPluginSandboxMode,

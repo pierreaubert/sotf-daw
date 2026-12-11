@@ -126,7 +126,7 @@ impl Plugin for StrictRateFixture {
             let held = self
                 .carried_frames()
                 .max(self.carry_f64.len() / self.channels);
-            (held + input_frames) / 2
+            usize::midpoint(held, input_frames)
         } else {
             input_frames * 2
         }
@@ -184,7 +184,7 @@ impl Plugin for StrictRateFixture {
             let mut in_frame = 0;
             if !self.carry.is_empty() {
                 for ch in 0..self.channels {
-                    output[ch] = (self.carry[ch] + input[ch]) * 0.5;
+                    output[ch] = f32::midpoint(self.carry[ch], input[ch]);
                 }
                 self.carry.clear();
                 out_frame = 1;
@@ -194,7 +194,7 @@ impl Plugin for StrictRateFixture {
                 for ch in 0..self.channels {
                     let a = input[in_frame * self.channels + ch];
                     let b = input[(in_frame + 1) * self.channels + ch];
-                    output[out_frame * self.channels + ch] = (a + b) * 0.5;
+                    output[out_frame * self.channels + ch] = f32::midpoint(a, b);
                 }
                 out_frame += 1;
                 in_frame += 2;
@@ -242,7 +242,7 @@ impl Plugin for StrictRateFixture {
             ));
         }
         let produced = if self.down {
-            (self.carry_f64.len() / self.channels + ctx.num_frames) / 2
+            usize::midpoint(self.carry_f64.len() / self.channels, ctx.num_frames)
         } else {
             ctx.num_frames * 2
         };
@@ -260,7 +260,7 @@ impl Plugin for StrictRateFixture {
             let mut in_frame = 0;
             if !self.carry_f64.is_empty() {
                 for ch in 0..self.channels {
-                    output[ch] = (self.carry_f64[ch] + input[ch]) * 0.5;
+                    output[ch] = f64::midpoint(self.carry_f64[ch], input[ch]);
                 }
                 self.carry_f64.clear();
                 out_frame = 1;
@@ -270,7 +270,7 @@ impl Plugin for StrictRateFixture {
                 for ch in 0..self.channels {
                     let a = input[in_frame * self.channels + ch];
                     let b = input[(in_frame + 1) * self.channels + ch];
-                    output[out_frame * self.channels + ch] = (a + b) * 0.5;
+                    output[out_frame * self.channels + ch] = f64::midpoint(a, b);
                 }
                 out_frame += 1;
                 in_frame += 2;
@@ -713,7 +713,7 @@ fn decimate_oracle(input: &[f32], channels: usize) -> Vec<f32> {
         for ch in 0..channels {
             let a = input[frame * channels + ch];
             let b = input[(frame + 1) * channels + ch];
-            out.push((a + b) * 0.5);
+            out.push(f32::midpoint(a, b));
         }
         frame += 2;
     }

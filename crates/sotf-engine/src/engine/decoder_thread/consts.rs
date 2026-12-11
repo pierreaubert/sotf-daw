@@ -9,7 +9,7 @@ pub(super) const SEND_OR_INTERRUPT_MAX_RETRIES: usize = 200;
 #[cfg(all(target_os = "macos", feature = "hal"))]
 pub(super) const HAL_RECONNECT_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Float PCM in CoreAudio can exceed 1.0 briefly, but values this large are
+/// Float PCM in `CoreAudio` can exceed 1.0 briefly, but values this large are
 /// unsafe and indicate a feedback loop, stale/corrupt shared memory, or a
 /// format/key mismatch. Drop the whole block instead of feeding a runaway path.
 #[cfg_attr(not(all(target_os = "macos", feature = "hal")), allow(dead_code))]

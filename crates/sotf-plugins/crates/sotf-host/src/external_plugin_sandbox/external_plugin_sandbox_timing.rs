@@ -8,6 +8,7 @@ pub enum ExternalPluginSandboxTiming {
 }
 
 impl ExternalPluginSandboxTiming {
+    #[must_use]
     pub fn as_arg(self) -> &'static str {
         match self {
             Self::Disabled => "disabled",

@@ -4,6 +4,7 @@
 ///
 /// The filter's causal group delay is 32 samples plus `fraction`. Prepare the
 /// coefficients off the audio thread and reuse them for every sample.
+#[must_use]
 pub fn fractional_delay_coefficients(fraction: f64) -> [f32; 65] {
     let mut coefficients = [0.0_f64; 65];
     let mut sum = 0.0;

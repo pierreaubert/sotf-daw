@@ -84,14 +84,12 @@ fn set_qos_priority_macos(level: RtPriority) -> Result<bool, String> {
     let ret = unsafe { pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) };
     if ret == 0 {
         log::info!(
-            "[RT Priority] macOS: set QoS class to USER_INTERACTIVE for {:?}",
-            level
+            "[RT Priority] macOS: set QoS class to USER_INTERACTIVE for {level:?}"
         );
         Ok(true)
     } else {
         log::warn!(
-            "[RT Priority] macOS: failed to set QoS class (errno={}), continuing at default priority",
-            ret
+            "[RT Priority] macOS: failed to set QoS class (errno={ret}), continuing at default priority"
         );
         Ok(false)
     }
@@ -193,7 +191,7 @@ fn audio_period_nanos(sample_rate: u32, frame_size: usize) -> Option<u64> {
     }
     let nanos = (frame_size as u128)
         .saturating_mul(1_000_000_000)
-        .div_ceil(sample_rate as u128);
+        .div_ceil(u128::from(sample_rate));
     u64::try_from(nanos).ok()
 }
 
@@ -203,19 +201,19 @@ fn nanos_to_mach_absolute_time(nanos: u64, numer: u32, denom: u32) -> Result<u32
         return Err("invalid mach timebase ratio".to_string());
     }
 
-    let absolute = (nanos as u128)
-        .saturating_mul(denom as u128)
-        .checked_div(numer as u128)
+    let absolute = u128::from(nanos)
+        .saturating_mul(u128::from(denom))
+        .checked_div(u128::from(numer))
         .ok_or_else(|| "invalid mach timebase ratio".to_string())?;
 
     u32::try_from(absolute).map_err(|_| format!("mach absolute time out of range: {absolute}"))
 }
 
-/// CoreAudio device name of the SotF HAL virtual device. Used to join the
+/// `CoreAudio` device name of the `SotF` HAL virtual device. Used to join the
 /// workgroup of the coreaudiod IO thread that drives systemwide capture.
 pub const HAL_VIRTUAL_DEVICE_NAME: &str = "SotF Virtual Audio";
 
-/// RAII membership in a CoreAudio IO-thread workgroup (macOS).
+/// RAII membership in a `CoreAudio` IO-thread workgroup (macOS).
 ///
 /// Joining the device workgroup lets the kernel schedule this thread
 /// cooperatively with the device IO thread in coreaudiod: deadline-aware,
@@ -255,8 +253,9 @@ impl Drop for WorkgroupMembership {
 /// device (`input` selects capture devices), or of the system default
 /// output/input device when `device_name` is None. Returns None when
 /// disabled (`SOTF_AUDIO_WORKGROUP=0`), unsupported, or unavailable; the
-/// caller simply keeps its QoS elevation in that case.
+/// caller simply keeps its `QoS` elevation in that case.
 #[cfg(target_os = "macos")]
+#[must_use]
 pub fn join_device_workgroup(
     device_name: Option<&str>,
     input: bool,
@@ -445,7 +444,7 @@ mod workgroup_tests {
         );
     }
 
-    /// Manual hardware probe for systemwide installs: the SotF HAL
+    /// Manual hardware probe for systemwide installs: the `SotF` HAL
     /// virtual device must expose a joinable IO-thread workgroup. Run it
     /// from a normal (unsandboxed) terminal: sandboxed processes do not
     /// enumerate HAL plug-in devices at all.

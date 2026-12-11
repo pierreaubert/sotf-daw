@@ -3,7 +3,7 @@ use cpal::traits::DeviceTrait;
 use cpal::{Device, SampleFormat, StreamConfig};
 
 /// Choose the best output sample format and channel count supported by the device.
-/// Returns (format, hw_channels) where hw_channels may differ from config.channels
+/// Returns (format, `hw_channels`) where `hw_channels` may differ from config.channels
 /// if the device doesn't support the requested channel count.
 /// Prefers F32 > I32 > I16 (highest fidelity first).
 pub(super) fn choose_output_format(device: &Device, config: &StreamConfig) -> (SampleFormat, u16) {
@@ -78,7 +78,7 @@ pub(super) fn choose_output_format(device: &Device, config: &StreamConfig) -> (S
         })
         .map(|c| c.channels())
         .collect();
-    available_channels.sort();
+    available_channels.sort_unstable();
     available_channels.dedup();
 
     if available_channels.iter().any(|&ch| ch >= config.channels) {

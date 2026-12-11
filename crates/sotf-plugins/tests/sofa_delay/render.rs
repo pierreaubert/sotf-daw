@@ -25,7 +25,7 @@ pub(super) fn render_current_pattern(
     let frames = 73;
     let mut source = vec![0.0; frames * channels];
     source[selected] = 0.03125;
-    source[(frames - 1) * channels + selected] = -0.015625;
+    source[(frames - 1) * channels + selected] = -0.015_625;
     let mut output = Vec::new();
     let mut cursor = 0;
     for &size in partitions.iter().cycle() {

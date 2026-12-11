@@ -28,8 +28,7 @@ pub fn join_timeout(handle: JoinHandle<()>, timeout: Duration) -> Result<(), ()>
         }
         Err(_) => {
             log::warn!(
-                "Thread join timed out after {:?}; leaving thread detached",
-                timeout
+                "Thread join timed out after {timeout:?}; leaving thread detached"
             );
             Err(())
         }

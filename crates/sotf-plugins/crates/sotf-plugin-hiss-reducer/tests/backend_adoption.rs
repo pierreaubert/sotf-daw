@@ -973,7 +973,7 @@ fn new_controls_automation_is_click_free_and_partition_independent() {
         let boundary = 8192;
         let tone = sine_tone(signal_frames, 0.12, 750.0, RATE);
         let mut seed_l = 0x1eafu32;
-        let mut seed_r = 0x9e3779b9u32;
+        let mut seed_r = 0x9e37_79b9_u32;
         let hiss_l: Vec<f32> = (0..signal_frames)
             .map(|_| 0.02 * lcg(&mut seed_l))
             .collect();
@@ -1334,7 +1334,7 @@ fn supported_rates_render_new_controls() {
             // Stereo capture at the live rate, then full engagement.
             let frames = rate as usize;
             let mut seed_l = 0x1eafu32.wrapping_add(rate);
-            let mut seed_r = 0x9e3779b9u32.wrapping_add(rate);
+            let mut seed_r = 0x9e37_79b9_u32.wrapping_add(rate);
             let cap_l: Vec<f32> = (0..frames).map(|_| 0.05 * lcg(&mut seed_l)).collect();
             let cap_r: Vec<f32> = (0..frames).map(|_| 0.05 * lcg(&mut seed_r)).collect();
             capture_profile(&mut plugin, rate, &interleave(&cap_l, &cap_r), 2);

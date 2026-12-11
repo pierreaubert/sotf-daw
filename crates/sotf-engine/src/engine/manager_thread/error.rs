@@ -24,22 +24,22 @@ impl std::fmt::Display for ConfigError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
             Self::ParseError { path, reason } => {
-                write!(f, "Failed to parse config {:?}: {}", path, reason)
+                write!(f, "Failed to parse config {path:?}: {reason}")
             }
             Self::ValidationError {
                 plugin_index,
                 reason,
             } => {
-                write!(f, "Plugin {} validation failed: {}", plugin_index, reason)
+                write!(f, "Plugin {plugin_index} validation failed: {reason}")
             }
             Self::TimeoutError { waited_ms } => {
-                write!(f, "Plugin update timed out after {}ms", waited_ms)
+                write!(f, "Plugin update timed out after {waited_ms}ms")
             }
             Self::ProcessingError { reason } => {
-                write!(f, "Plugin processing error: {}", reason)
+                write!(f, "Plugin processing error: {reason}")
             }
             Self::PluginBuild { diagnostic } => {
-                write!(f, "Plugin build error: {}", diagnostic)
+                write!(f, "Plugin build error: {diagnostic}")
             }
             Self::ChannelDisconnected => {
                 write!(f, "Communication channel disconnected")

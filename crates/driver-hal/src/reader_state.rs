@@ -108,7 +108,7 @@ mod tests {
     #[test]
     fn exact_resume_preserves_bits_and_destination_tail() {
         let identity = stereo();
-        let samples = [0.0, -0.0, f32::from_bits(0x7fc00123), 3.0, 4.0, 5.0];
+        let samples = [0.0, -0.0, f32::from_bits(0x7fc0_0123), 3.0, 4.0, 5.0];
         let mut staged = StagedPlaintext::new(6);
         assert!(staged.stage(identity, &samples));
         let mut head = [99.0; 3];

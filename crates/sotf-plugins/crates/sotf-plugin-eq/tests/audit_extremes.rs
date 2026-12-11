@@ -1214,7 +1214,7 @@ fn warped_optimized_extremes_match_independent_physical_references() {
     input[0] = 1.0;
     let mut maximum = 0.0_f64;
     let mut cases = 0;
-    for rate in [44100, 48000, 96000, 192000] {
+    for rate in [44100, 48000, 96000, 192_000] {
         for kind in ["peak_matched", "lowshelf_orf", "highshelf_orf"] {
             for freq in [20.0, 1000.0, 20000.0] {
                 for q in [0.1, 20.0] {

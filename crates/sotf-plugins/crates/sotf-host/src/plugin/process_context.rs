@@ -35,6 +35,7 @@ impl<'a> ProcessContext<'a> {
     }
 
     /// Return a copy with absolute sample position populated.
+    #[must_use]
     pub fn with_sample_position(mut self, sample_position: u64) -> Self {
         let prev = self.transport;
         self.transport = TransportInfo::at_sample(sample_position, self.sample_rate)
@@ -50,12 +51,14 @@ impl<'a> ProcessContext<'a> {
     }
 
     /// Return a copy with transport metadata.
+    #[must_use]
     pub const fn with_transport(mut self, transport: TransportInfo) -> Self {
         self.transport = transport;
         self
     }
 
     /// Return a copy with borrowed MIDI events.
+    #[must_use]
     pub const fn with_midi_events<'b>(self, midi_events: &'b [MidiEvent]) -> ProcessContext<'b> {
         ProcessContext {
             sample_rate: self.sample_rate,
@@ -68,6 +71,7 @@ impl<'a> ProcessContext<'a> {
     }
 
     /// Return a copy with borrowed MIDI and per-note expression events.
+    #[must_use]
     pub const fn with_events<'b>(
         self,
         midi_events: &'b [MidiEvent],
@@ -84,6 +88,7 @@ impl<'a> ProcessContext<'a> {
     }
 
     /// Return a copy with sample-accurate parameter events.
+    #[must_use]
     pub const fn with_parameter_events<'b>(
         self,
         parameter_events: &'b [ParameterEvent],
@@ -98,6 +103,7 @@ impl<'a> ProcessContext<'a> {
         }
     }
 
+    #[must_use]
     pub const fn with_all_events<'b>(
         self,
         midi_events: &'b [MidiEvent],

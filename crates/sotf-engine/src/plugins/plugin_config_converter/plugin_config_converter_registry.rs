@@ -30,6 +30,7 @@ impl PluginConfigConverterRegistry {
     }
 
     /// Convert a [`PluginSettings`] value if a converter is registered for its wire type.
+    #[must_use]
     pub fn convert(
         &self,
         plugin_type: &str,

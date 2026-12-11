@@ -78,7 +78,7 @@ fn build_plugin_update_host_on_worker(
         .map_err(|error| {
             PluginBuildDiagnostic::host(match error {
                 std::sync::mpsc::RecvTimeoutError::Timeout => {
-                    format!("plugin host build timed out after {:?}", HOST_BUILD_TIMEOUT)
+                    format!("plugin host build timed out after {HOST_BUILD_TIMEOUT:?}")
                 }
                 std::sync::mpsc::RecvTimeoutError::Disconnected => {
                     "plugin host builder panicked".to_string()
@@ -116,8 +116,7 @@ fn build_plugin_graph_host_on_worker(
         .map_err(|error| {
             PluginBuildDiagnostic::host(match error {
                 std::sync::mpsc::RecvTimeoutError::Timeout => format!(
-                    "plugin graph build timed out after {:?}",
-                    HOST_BUILD_TIMEOUT
+                    "plugin graph build timed out after {HOST_BUILD_TIMEOUT:?}"
                 ),
                 std::sync::mpsc::RecvTimeoutError::Disconnected => {
                     "plugin graph builder panicked".to_string()
@@ -180,14 +179,14 @@ fn apply_plugin_update_once(
     ) {
         Ok(result) => result,
         Err(diagnostic) => {
-            log::error!("[Manager Thread] Worker build failed: {}", diagnostic);
+            log::error!("[Manager Thread] Worker build failed: {diagnostic}");
             store_plugin_build_diagnostics(state, vec![diagnostic.clone()]);
             return Err(ConfigError::PluginBuild { diagnostic });
         }
     };
 
     for diagnostic in &build_diagnostics {
-        log::warn!("[Manager Thread] {}", diagnostic);
+        log::warn!("[Manager Thread] {diagnostic}");
     }
     let failed_required_candidate = build_diagnostics
         .iter()
@@ -235,7 +234,7 @@ fn apply_plugin_update_once(
 
     let timeout = estimate_update_timeout(&plugins);
 
-    log::debug!("[Manager Thread] Using adaptive timeout: {:?}", timeout);
+    log::debug!("[Manager Thread] Using adaptive timeout: {timeout:?}");
 
     let start = std::time::Instant::now();
     let (output_channels, output_sample_rate, latency_samples) =
@@ -340,7 +339,7 @@ pub(in crate::engine::manager_thread) fn apply_plugin_update(
     unreachable!("stale host update retry loop must return from the match");
 }
 
-/// Build a DawHost from a graph config and convert to a linear `Vec<PluginConfig>` isn't
+/// Build a `DawHost` from a graph config and convert to a linear `Vec<PluginConfig>` isn't
 /// possible for graph topologies. Instead, build the host directly and send it to the
 /// processing thread. This reuses the same host-swap mechanism as `apply_plugin_update`.
 #[allow(
@@ -374,14 +373,14 @@ pub(in crate::engine::manager_thread) fn apply_plugin_graph_update(
     ) {
         Ok(result) => result,
         Err(diagnostic) => {
-            log::error!("[Manager Thread] Graph build failed: {}", diagnostic);
+            log::error!("[Manager Thread] Graph build failed: {diagnostic}");
             store_plugin_build_diagnostics(state, vec![diagnostic.clone()]);
             return Err(ConfigError::PluginBuild { diagnostic });
         }
     };
 
     for diagnostic in &build_diagnostics {
-        log::warn!("[Manager Thread] {}", diagnostic);
+        log::warn!("[Manager Thread] {diagnostic}");
     }
     let failed_candidate = build_diagnostics
         .iter()
@@ -728,7 +727,7 @@ mod tests {
             auto_gain_enabled: false,
             oversampling: 1.0,
         }
-        .to_plugin_config(NATIVE_ROUTE_SAMPLE_RATE as f64)
+        .to_plugin_config(f64::from(NATIVE_ROUTE_SAMPLE_RATE))
     }
 
     fn eq_route_probe_block(start_frame: usize, frames: usize) -> Vec<f32> {
@@ -1649,7 +1648,7 @@ mod tests {
             auto_gain_enabled: false,
             oversampling: 1.0,
         }
-        .to_plugin_config(NATIVE_ROUTE_SAMPLE_RATE as f64);
+        .to_plugin_config(f64::from(NATIVE_ROUTE_SAMPLE_RATE));
         let before_rejection = {
             let state = live.state.load();
             (
@@ -1979,7 +1978,7 @@ mod tests {
                 hold_ms: 0.0,
                 sidechain_hpf_enabled: false,
             }
-            .to_plugin_config(NATIVE_ROUTE_SAMPLE_RATE as f64)
+            .to_plugin_config(f64::from(NATIVE_ROUTE_SAMPLE_RATE))
         }
 
         fn probe_block(start_frame: usize) -> Vec<f32> {

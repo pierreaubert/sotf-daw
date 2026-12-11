@@ -146,7 +146,7 @@ impl ManagerThread {
                     let _ = tx.send(Ok(()));
                 }
             })
-            .map_err(|e| format!("Failed to spawn manager thread: {}", e))?;
+            .map_err(|e| format!("Failed to spawn manager thread: {e}"))?;
 
         match startup_rx.recv() {
             Ok(Ok(())) => {}

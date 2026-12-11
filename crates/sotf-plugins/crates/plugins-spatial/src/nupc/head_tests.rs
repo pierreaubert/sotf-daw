@@ -79,7 +79,7 @@ fn direct_head_paired_callback_cost_abba() {
     const FRAMES: usize = 128;
     const CALLS: usize = 32;
     let input: Vec<f32> = (0..FRAMES * CHANNELS)
-        .map(|i| ((i * 7919 % 104729) as f32 / 104729.0 - 0.5) * 0.1)
+        .map(|i| ((i * 7919 % 104_729) as f32 / 104_729.0 - 0.5) * 0.1)
         .collect();
     for length in [32, 257, 512] {
         let taps: Arc<[f32]> = (0..length)

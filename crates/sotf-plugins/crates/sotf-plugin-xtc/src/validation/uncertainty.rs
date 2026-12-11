@@ -37,7 +37,7 @@ pub struct CancellationEnvelope {
 /// or arithmetic overflow. Zero residual can produce infinite separation; zero
 /// desired and undesired amplitudes produce `NaN`, preserving muted-cue ambiguity.
 /// The reported intervals bound the stated linear matrices, not STFT transients,
-/// clipping, AutoGain, nonlinear processing or physical device behavior.
+/// clipping, `AutoGain`, nonlinear processing or physical device behavior.
 ///
 /// # Examples
 /// ```
@@ -47,6 +47,7 @@ pub struct CancellationEnvelope {
 /// assert_eq!(bounds.desired_amplitude[0], [0.9, 1.1]);
 /// assert!(bounds.separation_db[0][0] > 19.0);
 /// ```
+#[must_use]
 pub fn bound_cancellation(
     plant: ComplexTransferMatrix,
     filter: ComplexTransferMatrix,

@@ -87,7 +87,7 @@ fn test_handle_processing_command_polls_isolated_external_plugin_statuses_withou
 
     let statuses = match event_rx.recv_timeout(Duration::from_secs(1)).unwrap() {
         ThreadEvent::IsolatedExternalPluginWorkerStatuses(statuses) => statuses,
-        event => panic!("expected status event, got {:?}", event),
+        event => panic!("expected status event, got {event:?}"),
     };
     assert_eq!(statuses.len(), 1);
     assert_eq!(statuses[0].plugin_index, 0);

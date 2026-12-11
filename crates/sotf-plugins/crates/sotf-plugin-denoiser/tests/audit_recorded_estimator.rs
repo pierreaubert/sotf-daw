@@ -71,7 +71,7 @@ fn mix(clean: &[f32], condition: &str) -> Vec<f32> {
     if condition == "clean" {
         return clean.to_vec();
     }
-    let mut state = 0x9a7f2513_u32;
+    let mut state = 0x9a7f_2513_u32;
     let mut low = 0.0_f32;
     let mut noise: Vec<f32> = (0..clean.len())
         .map(|i| {

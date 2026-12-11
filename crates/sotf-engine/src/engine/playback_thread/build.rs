@@ -184,7 +184,7 @@ pub(super) fn build_output_stream(
         SampleFormat::U16 => {
             build_output_stream_int::<u16>(device, config, state, event_tx, consumer)
         }
-        _ => Err(format!("Unsupported sample format: {:?}", sample_format)),
+        _ => Err(format!("Unsupported sample format: {sample_format:?}")),
     }
 }
 
@@ -222,7 +222,7 @@ pub(super) fn build_output_stream_f32(
             },
             None,
         )
-        .map_err(|e| format!("Failed to build output stream: {}", e))?;
+        .map_err(|e| format!("Failed to build output stream: {e}"))?;
 
     Ok(stream)
 }
@@ -293,7 +293,7 @@ where
             },
             None,
         )
-        .map_err(|e| format!("Failed to build output stream: {}", e))?;
+        .map_err(|e| format!("Failed to build output stream: {e}"))?;
 
     Ok(stream)
 }

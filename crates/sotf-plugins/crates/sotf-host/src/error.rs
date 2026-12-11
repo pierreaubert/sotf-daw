@@ -92,7 +92,7 @@ pub enum PluginError {
     Unknown(String),
 }
 
-/// Result type for plugin operations using PluginError.
+/// Result type for plugin operations using `PluginError`.
 pub type PluginResult<T> = Result<T, PluginError>;
 
 impl From<String> for PluginError {

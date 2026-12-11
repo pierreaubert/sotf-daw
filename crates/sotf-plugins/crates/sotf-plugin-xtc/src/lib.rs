@@ -19,8 +19,8 @@
 //! - a: Head radius (m, typically 0.0875m)
 //!
 //! Physical Model:
-//! - l_ipsi: Same-side path length
-//! - l_contra: Opposite-side path length
+//! - `l_ipsi`: Same-side path length
+//! - `l_contra`: Opposite-side path length
 //! - Δt: Time difference between paths
 //! - g(f): Head shadowing filter (low-pass)
 

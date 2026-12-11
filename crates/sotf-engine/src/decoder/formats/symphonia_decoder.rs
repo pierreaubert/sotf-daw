@@ -183,7 +183,7 @@ impl SymphoniaDecoder {
         })
     }
 
-    /// Infer AudioFormat from a Symphonia codec type.
+    /// Infer `AudioFormat` from a Symphonia codec type.
     pub(super) fn format_from_codec(codec: AudioCodecId) -> AudioFormat {
         match codec {
             well_known::CODEC_ID_FLAC => AudioFormat::Flac,
@@ -249,7 +249,7 @@ impl SymphoniaDecoder {
 
                     return Ok((channels, pending));
                 }
-                Err(SymphoniaError::DecodeError(_)) | Err(SymphoniaError::ResetRequired) => {
+                Err(SymphoniaError::DecodeError(_) | SymphoniaError::ResetRequired) => {
                     decode_errors += 1;
                     if decode_errors > 32 {
                         return Err(AudioDecoderError::InvalidFile(
@@ -454,7 +454,7 @@ impl SymphoniaDecoder {
                 let left = buf.plane(0).expect("decoded channel");
                 let right = buf.plane(1).expect("decoded channel");
                 for (dst, (&l, &r)) in output
-                    .chunks_exact_mut(2)
+                    .as_chunks_mut::<2>().0.iter_mut()
                     .zip(left[..duration].iter().zip(&right[..duration]))
                 {
                     dst[0] = convert(l);
@@ -473,42 +473,42 @@ impl SymphoniaDecoder {
         match audio_buf {
             GenericAudioBufferRef::U8(buf) => {
                 interleave_planes(buf, output, duration, channels_count, |s| {
-                    s as f32 * (1.0 / 128.0) - 1.0
+                    f32::from(s) * (1.0 / 128.0) - 1.0
                 });
             }
             GenericAudioBufferRef::U16(buf) => {
                 interleave_planes(buf, output, duration, channels_count, |s| {
-                    s as f32 * (1.0 / 32768.0) - 1.0
+                    f32::from(s) * (1.0 / 32768.0) - 1.0
                 });
             }
             GenericAudioBufferRef::U24(buf) => {
                 interleave_planes(buf, output, duration, channels_count, |s| {
-                    (s.inner() as f32) * (1.0 / 8388608.0) - 1.0
+                    (s.inner() as f32) * (1.0 / 8_388_608.0) - 1.0
                 });
             }
             GenericAudioBufferRef::U32(buf) => {
                 interleave_planes(buf, output, duration, channels_count, |s| {
-                    s as f32 * (1.0 / 2147483648.0) - 1.0
+                    s as f32 * (1.0 / 2_147_483_648.0) - 1.0
                 });
             }
             GenericAudioBufferRef::S8(buf) => {
                 interleave_planes(buf, output, duration, channels_count, |s| {
-                    s as f32 * (1.0 / 128.0)
+                    f32::from(s) * (1.0 / 128.0)
                 });
             }
             GenericAudioBufferRef::S16(buf) => {
                 interleave_planes(buf, output, duration, channels_count, |s| {
-                    s as f32 * (1.0 / 32768.0)
+                    f32::from(s) * (1.0 / 32768.0)
                 });
             }
             GenericAudioBufferRef::S24(buf) => {
                 interleave_planes(buf, output, duration, channels_count, |s| {
-                    (s.inner() as f32) * (1.0 / 8388608.0)
+                    (s.inner() as f32) * (1.0 / 8_388_608.0)
                 });
             }
             GenericAudioBufferRef::S32(buf) => {
                 interleave_planes(buf, output, duration, channels_count, |s| {
-                    s as f32 * (1.0 / 2147483648.0)
+                    s as f32 * (1.0 / 2_147_483_648.0)
                 });
             }
             GenericAudioBufferRef::F32(buf) => {

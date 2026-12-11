@@ -191,7 +191,7 @@ mod tests {
             (44100.0_f32, 257),
             (88200.0, 1025),
             (96000.0, 1025),
-            (192000.0, 1025),
+            (192_000.0, 1025),
         ] {
             let bark: Vec<f32> = (0..n)
                 .map(|k| {
@@ -211,7 +211,7 @@ mod tests {
             for pattern in 0..10 {
                 let power: Vec<_> = (0..n)
                     .map(|k| {
-                        rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1);
+                        rng = rng.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
                         let unit = (rng >> 40) as f32 / (1_u32 << 24) as f32;
                         match pattern {
                             0 => -60.0,

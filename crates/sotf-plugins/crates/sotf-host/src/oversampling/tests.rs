@@ -26,9 +26,7 @@ fn test_oversampler_2x_passthrough() {
     for (i, &s) in buffer.iter().enumerate() {
         assert!(
             s.abs() < 1e-6,
-            "2x passthrough sample {} not silent: {}",
-            i,
-            s
+            "2x passthrough sample {i} not silent: {s}"
         );
     }
 }
@@ -51,9 +49,7 @@ fn test_oversampler_4x_passthrough() {
     for (i, &s) in buffer.iter().enumerate() {
         assert!(
             s.abs() < 1e-6,
-            "4x passthrough sample {} not silent: {}",
-            i,
-            s
+            "4x passthrough sample {i} not silent: {s}"
         );
     }
 }
@@ -203,13 +199,12 @@ fn test_oversampler_preserves_signal() {
     let peak = output.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
     assert!(
         peak > 0.3,
-        "Output peak {} is too low, signal was not preserved",
-        peak
+        "Output peak {peak} is too low, signal was not preserved"
     );
 
     // All samples should be finite
     for (i, &s) in output.iter().enumerate() {
-        assert!(s.is_finite(), "sample {} not finite: {}", i, s);
+        assert!(s.is_finite(), "sample {i} not finite: {s}");
     }
 }
 
@@ -334,7 +329,7 @@ fn test_oversampled_plugin_processes_audio() {
             buffer: &mut [f32],
             context: &ProcessContext,
         ) -> crate::plugin::PluginResult<usize> {
-            for s in buffer[..context.num_frames].iter_mut() {
+            for s in &mut buffer[..context.num_frames] {
                 *s *= 2.0;
             }
             Ok(context.num_frames)
@@ -347,7 +342,7 @@ fn test_oversampled_plugin_processes_audio() {
     // Pass the declared delay and one chunk of FIR settling before measuring gain.
     let ctx = ProcessContext::new(48000, 256);
     let mut buf = vec![0.5f32; 256];
-    for _ in 0..os.latency_samples().div_ceil(256) + 1 {
+    for _ in 0..=os.latency_samples().div_ceil(256) {
         buf.fill(0.5);
         os.process_in_place(&mut buf, &ctx).unwrap();
     }
@@ -492,7 +487,7 @@ fn native_f64_inner_with_oversampling_uses_preallocated_host_conversion() {
             let mut host = make_host();
             let mut reference_host = make_host();
             let input: Vec<f64> = (0..8192 * channels)
-                .map(|sample| ((sample as f64 * 0.013).sin() * 0.3) as f32 as f64)
+                .map(|sample| f64::from(((sample as f64 * 0.013).sin() * 0.3) as f32))
                 .collect();
             let reference_input: Vec<f32> = input.iter().map(|sample| *sample as f32).collect();
             let mut output = vec![0.0; input.len()];

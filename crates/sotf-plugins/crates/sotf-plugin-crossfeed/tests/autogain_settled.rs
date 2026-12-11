@@ -77,11 +77,11 @@ impl KWeighting {
     fn new(sample_rate: u32) -> Self {
         let fs = f64::from(sample_rate);
         // Stage 1: pre-filter high shelf, fc = 1681.974450955533 Hz.
-        let shelf_gain = 10.0_f64.powf(3.999843853973347 / 20.0);
-        let shelf_mid = shelf_gain.powf(0.4996667741545416);
-        let warped = (PI * 1_681.974450955533 / fs).tan();
+        let shelf_gain = 10.0_f64.powf(3.999_843_853_973_347 / 20.0);
+        let shelf_mid = shelf_gain.powf(0.499_666_774_154_541_6);
+        let warped = (PI * 1_681.974_450_955_533 / fs).tan();
         let warped_sq = warped * warped;
-        let shelf_q = 0.7071752369554196;
+        let shelf_q = 0.707_175_236_955_419_6;
         let shelf_norm = 1.0 + warped / shelf_q + warped_sq;
         let pre = Section {
             b0: (shelf_gain + shelf_mid * warped / shelf_q + warped_sq) / shelf_norm,
@@ -95,8 +95,8 @@ impl KWeighting {
             y2: 0.0,
         };
         // Stage 2: RLB high-pass, fc = 38.13547087602444 Hz.
-        let rlb_q = 0.5003270373238773;
-        let rlb_warped = (PI * 38.13547087602444 / fs).tan();
+        let rlb_q = 0.500_327_037_323_877_3;
+        let rlb_warped = (PI * 38.135_470_876_024_44 / fs).tan();
         let rlb_sq = rlb_warped * rlb_warped;
         let rlb_norm = 1.0 + rlb_warped / rlb_q + rlb_sq;
         let rlb = Section {

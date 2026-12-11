@@ -60,7 +60,7 @@ pub fn analyze_waveform<P: AsRef<Path>>(path: P) -> AudioDecoderResult<Vec<u8>> 
             let mono_sample = mono_sum / channels as f32;
 
             // Accumulate for current chunk
-            current_chunk_sum_squares += (mono_sample as f64) * (mono_sample as f64);
+            current_chunk_sum_squares += f64::from(mono_sample) * f64::from(mono_sample);
             current_chunk_count += 1;
             total_frames_processed += 1;
 
@@ -101,7 +101,7 @@ pub fn analyze_waveform<P: AsRef<Path>>(path: P) -> AudioDecoderResult<Vec<u8>> 
     // Normalize to 0-255
     let max_rms = rms_values
         .iter()
-        .cloned()
+        .copied()
         .fold(0.0f32, |a, b| a.max(b))
         .max(0.001);
 
@@ -115,9 +115,7 @@ pub fn analyze_waveform<P: AsRef<Path>>(path: P) -> AudioDecoderResult<Vec<u8>> 
         .collect();
 
     log::debug!(
-        "[Waveform] Computed streaming waveform: {} frames, max_rms={:.4}",
-        total_frames_processed,
-        max_rms
+        "[Waveform] Computed streaming waveform: {total_frames_processed} frames, max_rms={max_rms:.4}"
     );
 
     Ok(waveform)
@@ -155,7 +153,7 @@ fn analyze_waveform_legacy<P: AsRef<Path>>(path: P) -> AudioDecoderResult<Vec<u8
                 }
             }
             let mono = sum / channels as f32;
-            sum_squares += (mono as f64) * (mono as f64);
+            sum_squares += f64::from(mono) * f64::from(mono);
             count += 1;
 
             if count >= LEGACY_RMS_WINDOW_FRAMES {

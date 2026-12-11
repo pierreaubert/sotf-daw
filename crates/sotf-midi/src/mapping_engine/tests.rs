@@ -69,7 +69,7 @@ fn test_handle_midi_sets_param() {
             // 64/127 of -60..0 range ≈ -29.76
             assert!(value > -35.0 && value < -25.0);
         }
-        other => panic!("Expected SetParam, got {:?}", other),
+        other => panic!("Expected SetParam, got {other:?}"),
     }
 }
 
@@ -101,7 +101,7 @@ fn test_midi_learn() {
             assert_eq!(control_id, "pot_1");
             assert_eq!(param_index, 5);
         }
-        other => panic!("Expected LearnComplete, got {:?}", other),
+        other => panic!("Expected LearnComplete, got {other:?}"),
     }
 
     assert!(!engine.is_learning());

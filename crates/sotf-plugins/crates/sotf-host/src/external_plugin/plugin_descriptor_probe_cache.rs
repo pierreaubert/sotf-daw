@@ -99,7 +99,7 @@ fn descriptor_fingerprint(descriptor: &PluginDescriptor) -> Result<String, Strin
     }
     members.sort_by(|left, right| left.0.cmp(&right.0));
 
-    let mut hash = 0xcbf29ce484222325_u64;
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
     hash_bytes(&mut hash, descriptor.format.extension().as_bytes());
     hash_bytes(&mut hash, root.as_os_str().as_encoded_bytes());
     for (path, len, modified) in members {
@@ -121,7 +121,7 @@ fn modified_nanos(metadata: &fs::Metadata) -> u128 {
 fn hash_bytes(hash: &mut u64, bytes: &[u8]) {
     for byte in bytes {
         *hash ^= u64::from(*byte);
-        *hash = hash.wrapping_mul(0x100000001b3);
+        *hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
 }
 

@@ -3,7 +3,7 @@
 //! Platform-agnostic layout descriptors for plugin UIs. Each plugin defines a
 //! `PluginLayout` that describes what controls go where (columns, tabs, visualizations).
 //! The layout solver (`layout_solver.rs`) decides which columns are visible vs.
-//! collapsed to tabs based on available space. Platform renderers (GPUI, SwiftUI)
+//! collapsed to tabs based on available space. Platform renderers (GPUI, `SwiftUI`)
 //! read the solved layout and emit native UI.
 //!
 //! This module contains only data types — no rendering code, no framework deps.
@@ -43,6 +43,7 @@ pub struct ColumnConstraint {
 }
 
 impl ColumnConstraint {
+    #[must_use]
     pub const fn config(min_width: f32, priority: f32) -> Self {
         Self {
             role: ColumnRole::Config,
@@ -54,6 +55,7 @@ impl ColumnConstraint {
         }
     }
 
+    #[must_use]
     pub const fn main(min_width: f32) -> Self {
         Self {
             role: ColumnRole::Main,
@@ -65,6 +67,7 @@ impl ColumnConstraint {
         }
     }
 
+    #[must_use]
     pub const fn output(min_width: f32, priority: f32) -> Self {
         Self {
             role: ColumnRole::Output,
@@ -76,6 +79,7 @@ impl ColumnConstraint {
         }
     }
 
+    #[must_use]
     pub const fn diagnostic(min_width: f32, priority: f32) -> Self {
         Self {
             role: ColumnRole::Diagnostic,
@@ -118,7 +122,7 @@ pub enum ControlType {
 /// A value-based UI condition evaluated against the plugin's parameter values.
 ///
 /// Conditions are deliberately limited to boolean and choice membership so the
-/// layout remains deterministic and portable across GPUI, SwiftUI, and other
+/// layout remains deterministic and portable across GPUI, `SwiftUI`, and other
 /// hosts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParamCondition {
@@ -138,6 +142,7 @@ pub enum ParamCondition {
 }
 
 impl ParamCondition {
+    #[must_use]
     pub const fn bool(param_index: usize, expected: bool) -> Self {
         Self::Bool {
             param_index,
@@ -145,6 +150,7 @@ impl ParamCondition {
         }
     }
 
+    #[must_use]
     pub const fn choice(param_index: usize, expected_index: usize) -> Self {
         Self::Choice {
             param_index,
@@ -153,6 +159,7 @@ impl ParamCondition {
     }
 
     /// Match any of the supplied choice indices.
+    #[must_use]
     pub const fn choice_in(param_index: usize, expected_indices: &'static [usize]) -> Self {
         Self::ChoiceIn {
             param_index,
@@ -160,6 +167,7 @@ impl ParamCondition {
         }
     }
 
+    #[must_use]
     pub const fn param_index(self) -> usize {
         match self {
             Self::Bool { param_index, .. }
@@ -168,6 +176,7 @@ impl ParamCondition {
         }
     }
 
+    #[must_use]
     pub fn matches(self, values: &[f64]) -> bool {
         let Some(value) = values.get(self.param_index()) else {
             return false;
@@ -202,6 +211,7 @@ pub struct ControlSpec {
 }
 
 impl ControlSpec {
+    #[must_use]
     pub const fn knob(param_index: usize) -> Self {
         Self {
             param_index,
@@ -212,6 +222,7 @@ impl ControlSpec {
         }
     }
 
+    #[must_use]
     pub const fn knob_large(param_index: usize) -> Self {
         Self {
             param_index,
@@ -222,6 +233,7 @@ impl ControlSpec {
         }
     }
 
+    #[must_use]
     pub const fn slider(param_index: usize) -> Self {
         Self {
             param_index,
@@ -232,6 +244,7 @@ impl ControlSpec {
         }
     }
 
+    #[must_use]
     pub const fn toggle(param_index: usize) -> Self {
         Self {
             param_index,
@@ -242,6 +255,7 @@ impl ControlSpec {
         }
     }
 
+    #[must_use]
     pub const fn selector(param_index: usize) -> Self {
         Self {
             param_index,
@@ -252,6 +266,7 @@ impl ControlSpec {
         }
     }
 
+    #[must_use]
     pub const fn choice(param_index: usize) -> Self {
         Self {
             param_index,
@@ -262,6 +277,7 @@ impl ControlSpec {
         }
     }
 
+    #[must_use]
     pub const fn meter(min_db: f64, max_db: f64) -> Self {
         Self {
             // param_index is unused for meters — they read from viz_data
@@ -273,6 +289,7 @@ impl ControlSpec {
         }
     }
 
+    #[must_use]
     pub const fn label(param_index: usize) -> Self {
         Self {
             param_index,
@@ -283,6 +300,7 @@ impl ControlSpec {
         }
     }
 
+    #[must_use]
     pub const fn file_picker(param_index: usize) -> Self {
         Self {
             param_index,
@@ -293,6 +311,7 @@ impl ControlSpec {
         }
     }
 
+    #[must_use]
     pub const fn button_set(param_index: usize, labels: &'static [&'static str]) -> Self {
         Self {
             param_index,
@@ -307,17 +326,20 @@ impl ControlSpec {
     /// referenced, but the renderer skips it. Use when the parameter is
     /// surfaced by a chrome-level control (e.g. the rack-level Output
     /// dropdown for the upmixer's `speaker_config`).
+    #[must_use]
     pub const fn hide(mut self) -> Self {
         self.hidden = true;
         self
     }
 
     /// Disable this control unless the referenced parameter condition matches.
+    #[must_use]
     pub const fn enabled_when(mut self, condition: ParamCondition) -> Self {
         self.enabled_when = Some(condition);
         self
     }
 
+    #[must_use]
     pub fn is_enabled(&self, values: &[f64]) -> bool {
         !self.read_only
             && self
@@ -370,6 +392,7 @@ pub struct GroupLayoutHints {
 
 impl GroupLayoutHints {
     /// Inferred sizing, declaration-order collapse, and automatic overflow.
+    #[must_use]
     pub const fn inferred() -> Self {
         Self {
             min_width: None,
@@ -380,6 +403,7 @@ impl GroupLayoutHints {
     }
 
     /// Override inferred minimum and preferred widths.
+    #[must_use]
     pub const fn widths(mut self, min_width: f32, preferred_width: f32) -> Self {
         self.min_width = Some(min_width);
         self.preferred_width = Some(preferred_width);
@@ -387,12 +411,14 @@ impl GroupLayoutHints {
     }
 
     /// Override collapse priority.
+    #[must_use]
     pub const fn priority(mut self, priority: f32) -> Self {
         self.collapse_priority = priority;
         self
     }
 
     /// Keep the group on the primary surface at every width.
+    #[must_use]
     pub const fn keep_visible(mut self) -> Self {
         self.overflow = GroupOverflow::KeepVisible;
         self
@@ -407,6 +433,7 @@ impl Default for GroupLayoutHints {
 
 impl ControlGroup {
     /// Define a group with inferred responsive sizing.
+    #[must_use]
     pub const fn new(
         id: &'static str,
         title: &'static str,
@@ -422,17 +449,20 @@ impl ControlGroup {
     }
 
     /// Override inferred responsive layout behavior.
+    #[must_use]
     pub const fn with_layout(mut self, layout: GroupLayoutHints) -> Self {
         self.layout = layout;
         self
     }
 
     /// Render this group only when the referenced parameter condition matches.
+    #[must_use]
     pub const fn visible_when(mut self, condition: ParamCondition) -> Self {
         self.visible_when = Some(condition);
         self
     }
 
+    #[must_use]
     pub fn is_visible(&self, values: &[f64]) -> bool {
         self.visible_when
             .is_none_or(|condition| condition.matches(values))
@@ -505,7 +535,7 @@ pub struct DynamicSection {
 ///
 /// Each plugin defines a `static LAYOUT: PluginLayout` alongside its `PARAMS` array.
 /// The layout is pure data — no rendering code, no framework dependencies.
-/// Platform renderers (GPUI, SwiftUI) read this + the solver output to build UI.
+/// Platform renderers (GPUI, `SwiftUI`) read this + the solver output to build UI.
 #[derive(Debug)]
 pub struct PluginLayout {
     /// Left column controls (Config/Setup). Empty slice = no config column.
@@ -527,31 +557,36 @@ pub struct PluginLayout {
 
 impl PluginLayout {
     /// Returns true if this layout has a config (left) column.
+    #[must_use]
     pub fn has_config(&self) -> bool {
         !self.config.is_empty()
     }
 
     /// Returns true if this layout has an output (right) column.
+    #[must_use]
     pub fn has_output(&self) -> bool {
         !self.output.is_empty()
     }
 
     /// Returns true if this layout has any tabs.
+    #[must_use]
     pub fn has_tabs(&self) -> bool {
         !self.tabs.is_empty()
     }
 
     /// Returns true if this layout has any visualizations.
+    #[must_use]
     pub fn has_visualizations(&self) -> bool {
         !self.visualizations.is_empty()
     }
 
-    /// Validate that all param_index values in this layout are within bounds
+    /// Validate that all `param_index` values in this layout are within bounds
     /// of the given PARAMS array. Returns a list of errors (empty = valid).
     ///
     /// This catches the class of bug where a layout built for one PARAMS array
-    /// (e.g., multiband GLOBAL_PARAMS) is accidentally used with a different
+    /// (e.g., multiband `GLOBAL_PARAMS`) is accidentally used with a different
     /// one (e.g., single-band PARAMS) that has different index assignments.
+    #[must_use]
     pub fn validate(&self, params_len: usize, plugin_name: &str) -> Vec<String> {
         let mut errors = Vec::new();
         let check = |idx: usize, section: &str, errors: &mut Vec<String>| {
@@ -606,7 +641,8 @@ impl PluginLayout {
     }
 
     /// Collect all param indices referenced by this layout (config, main, output,
-    /// tabs, dynamic_sections). Returns a sorted, deduplicated Vec.
+    /// tabs, `dynamic_sections`). Returns a sorted, deduplicated Vec.
+    #[must_use]
     pub fn referenced_indices(&self) -> Vec<usize> {
         let mut indices = Vec::new();
         let collect = |controls: &[ControlSpec], out: &mut Vec<usize>| {
@@ -638,6 +674,7 @@ impl PluginLayout {
 
     /// Validate that every PARAMS index appears in the layout. Returns errors
     /// listing any param indices that are in PARAMS but missing from the layout.
+    #[must_use]
     pub fn validate_coverage(
         &self,
         params: &[crate::param_specs::ParamSpec],

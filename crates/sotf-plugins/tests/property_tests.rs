@@ -227,7 +227,7 @@ fn test_gain_at_boundary_values() {
 
 #[test]
 fn test_processing_at_different_sample_rates() {
-    let sample_rates = [8000, 44100, 48000, 96000, 192000];
+    let sample_rates = [8000, 44100, 48000, 96000, 192_000];
 
     for sample_rate in sample_rates {
         let mut gain = GainPlugin::new(2, 0.0);

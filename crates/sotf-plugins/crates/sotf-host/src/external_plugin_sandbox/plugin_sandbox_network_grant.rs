@@ -7,10 +7,12 @@ pub enum PluginSandboxNetworkGrant {
 }
 
 impl PluginSandboxNetworkGrant {
+    #[must_use]
     pub fn allows_any_outbound(&self) -> bool {
         matches!(self, Self::AnyOutbound)
     }
 
+    #[must_use]
     pub fn satisfies(&self, requested: &Self) -> bool {
         match (self, requested) {
             (Self::AnyOutbound, Self::Deny | Self::LoopbackOnly | Self::RemoteTcp { .. }) => true,

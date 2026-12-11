@@ -1,4 +1,4 @@
-//! Portable tests of the actual RemoteIO feeder and callback, without hardware calls.
+//! Portable tests of the actual `RemoteIO` feeder and callback, without hardware calls.
 
 // Rust guideline compliant 2026-02-21
 use super::super::misc::core_audio_ffi as ca;

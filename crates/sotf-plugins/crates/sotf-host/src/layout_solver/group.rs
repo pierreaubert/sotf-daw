@@ -49,10 +49,12 @@ pub struct SolvedControlGroup<'a> {
 }
 
 impl<'a> SolvedControlGroup<'a> {
+    #[must_use]
     pub const fn id(self) -> &'a str {
         self.id
     }
 
+    #[must_use]
     pub const fn visible(self) -> bool {
         self.visible
     }
@@ -65,6 +67,7 @@ pub struct SolvedControlGroups<'a> {
 }
 
 impl<'a> SolvedControlGroups<'a> {
+    #[must_use]
     pub fn find(&self, id: &str) -> Option<SolvedControlGroup<'a>> {
         self.groups.iter().copied().find(|group| group.id == id)
     }
@@ -120,6 +123,7 @@ pub fn validate_control_groups(groups: &[&ControlGroup]) -> Result<(), GroupLayo
 }
 
 /// Infer a group's minimum and preferred widths from its visible control types.
+#[must_use]
 pub fn inferred_group_widths(group: &ControlGroup) -> (f32, f32) {
     let visible_count = group
         .controls

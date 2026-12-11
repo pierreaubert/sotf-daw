@@ -10,6 +10,7 @@ pub struct PerformanceProfiler {
 }
 
 impl PerformanceProfiler {
+    #[must_use]
     pub fn new(label: &str, sample_rate: f64, channels: usize, block_size: usize) -> Self {
         Self {
             label: label.to_string(),
@@ -57,12 +58,12 @@ pub fn benchmark_plugin_full(
 
     // 1. Detect Latency
     let latency = detect_latency(plugin.as_mut(), sample_rate);
-    println!("  [{}] Detected Latency: {} samples", name, latency);
+    println!("  [{name}] Detected Latency: {latency} samples");
 
     // 2. High-level Profiling (CPU usage %)
     let profiler = PerformanceProfiler::new(name, sample_rate, plugin.input_channels(), 512);
     let cpu = profiler.profile(plugin.as_mut(), 1.0);
-    println!("  [{}] Estimated CPU Usage: {:.4}%", name, cpu);
+    println!("  [{name}] Estimated CPU Usage: {cpu:.4}%");
 
     // 3. Micro-benchmarking (Criterion)
     let buffer_size = 512;
@@ -79,7 +80,7 @@ pub fn benchmark_plugin_full(
                     std::hint::black_box(&ctx),
                 )
                 .unwrap();
-        })
+        });
     });
 
     group.finish();

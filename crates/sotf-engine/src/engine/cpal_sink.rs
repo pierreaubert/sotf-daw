@@ -53,6 +53,7 @@ impl Default for CpalSink {
 }
 
 impl CpalSink {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             device: None,
@@ -150,9 +151,7 @@ impl CpalSink {
         let find_fallback = |host: &cpal::Host| -> Result<Device, String> {
             let devices = host.output_devices().map_err(|e| e.to_string())?;
             let get_name = |d: &Device| -> String {
-                d.description()
-                    .map(|desc| desc.name().to_string())
-                    .unwrap_or_else(|_| "Unknown".to_string())
+                d.description().map_or_else(|_| "Unknown".to_string(), |desc| desc.name().to_string())
             };
             let physical = devices
                 .into_iter()
@@ -166,8 +165,7 @@ impl CpalSink {
         let device = if let Some(device_id) = device_name_stripped {
             if is_virtual_output_device_name(&device_id) && !allow_virtual {
                 log::info!(
-                    "[CpalSink] Explicit virtual output device '{}' requested; honoring selection",
-                    device_id
+                    "[CpalSink] Explicit virtual output device '{device_id}' requested; honoring selection"
                 );
             }
 
@@ -175,9 +173,7 @@ impl CpalSink {
                 Ok(dev) => dev,
                 Err(e) => {
                     log::info!(
-                        "[CpalSink] Device '{}' not found ({}), using fallback",
-                        device_id,
-                        e
+                        "[CpalSink] Device '{device_id}' not found ({e}), using fallback"
                     );
                     find_fallback(&host)?
                 }
@@ -187,22 +183,17 @@ impl CpalSink {
                 .default_output_device()
                 .ok_or("No output device available")?;
             let name = default_dev
-                .description()
-                .map(|d| d.name().to_string())
-                .unwrap_or_else(|_| "Unknown".to_string());
+                .description().map_or_else(|_| "Unknown".to_string(), |d| d.name().to_string());
 
             if should_fallback_from_virtual_default(None, &name, allow_virtual) {
                 log::warn!(
-                    "[CpalSink] Default device '{}' is virtual - finding fallback",
-                    name
+                    "[CpalSink] Default device '{name}' is virtual - finding fallback"
                 );
                 let devices = host
                     .output_devices()
-                    .map_err(|e| format!("Failed to list devices: {}", e))?;
+                    .map_err(|e| format!("Failed to list devices: {e}"))?;
                 let get_name = |d: &Device| -> String {
-                    d.description()
-                        .map(|desc| desc.name().to_string())
-                        .unwrap_or_else(|_| "Unknown".to_string())
+                    d.description().map_or_else(|_| "Unknown".to_string(), |desc| desc.name().to_string())
                 };
                 devices
                     .into_iter()
@@ -214,9 +205,7 @@ impl CpalSink {
         };
 
         let name = device
-            .description()
-            .map(|d| d.name().to_string())
-            .unwrap_or_else(|_| "Unknown".to_string());
+            .description().map_or_else(|_| "Unknown".to_string(), |d| d.name().to_string());
 
         Ok((device, name))
     }
@@ -255,7 +244,7 @@ impl CpalSink {
 
         stream
             .play()
-            .map_err(|e| format!("Failed to start stream: {}", e))?;
+            .map_err(|e| format!("Failed to start stream: {e}"))?;
 
         Ok((producer, state, stream))
     }
@@ -324,11 +313,7 @@ impl AudioSink for CpalSink {
                 let mut retry_config = stream_config;
                 retry_config.channels = retry_channels;
                 log::warn!(
-                    "[CpalSink] {}ch stream failed ({}); retrying at {} hardware channels while keeping {} logical channels",
-                    logical_channels,
-                    first_err,
-                    retry_channels,
-                    logical_channels
+                    "[CpalSink] {logical_channels}ch stream failed ({first_err}); retrying at {retry_channels} hardware channels while keeping {logical_channels} logical channels"
                 );
 
                 let (producer, state, stream) = Self::build_stream(
@@ -465,20 +450,19 @@ impl AudioSink for CpalSink {
         let (preserved_volume, preserved_muted) = self
             .state
             .as_ref()
-            .map(|state| {
+            .map_or((1.0, false), |state| {
                 (
                     f32::from_bits(state.volume.load(Ordering::Relaxed)),
                     state.muted.load(Ordering::Relaxed),
                 )
-            })
-            .unwrap_or((1.0, false));
+            });
 
         // Pause old stream
         let mut old_stream_paused = false;
         if let Some(ref stream) = self.stream
             && let Err(e) = stream.pause()
         {
-            log::warn!("[CpalSink] Failed to pause old stream: {}", e);
+            log::warn!("[CpalSink] Failed to pause old stream: {e}");
         } else if self.stream.is_some() {
             old_stream_paused = true;
         }
@@ -532,8 +516,7 @@ impl AudioSink for CpalSink {
                         && let Err(resume_err) = stream.play()
                     {
                         log::warn!(
-                            "[CpalSink] Failed to resume old stream after reconfigure failure: {}",
-                            resume_err
+                            "[CpalSink] Failed to resume old stream after reconfigure failure: {resume_err}"
                         );
                     }
                     return Err(first_err);
@@ -542,11 +525,7 @@ impl AudioSink for CpalSink {
                 let mut retry_config = stream_config;
                 retry_config.channels = retry_channels;
                 log::warn!(
-                    "[CpalSink] {}ch rebuild failed ({}); retrying at {} hardware channels while keeping {} logical channels",
-                    logical_channels,
-                    first_err,
-                    retry_channels,
-                    logical_channels
+                    "[CpalSink] {logical_channels}ch rebuild failed ({first_err}); retrying at {retry_channels} hardware channels while keeping {logical_channels} logical channels"
                 );
 
                 match Self::build_stream(
@@ -568,8 +547,7 @@ impl AudioSink for CpalSink {
                             && let Err(resume_err) = stream.play()
                         {
                             log::warn!(
-                                "[CpalSink] Failed to resume old stream after reconfigure failure: {}",
-                                resume_err
+                                "[CpalSink] Failed to resume old stream after reconfigure failure: {resume_err}"
                             );
                         }
                         return Err(err);

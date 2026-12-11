@@ -16,11 +16,12 @@ pub struct Transport {
     pub tempo_bpm: f64,
     /// Whether playback is active
     pub playing: bool,
-    /// Loop region (start_samples, end_samples). None = no looping.
+    /// Loop region (`start_samples`, `end_samples`). None = no looping.
     pub loop_range: Option<(u64, u64)>,
 }
 
 impl Transport {
+    #[must_use]
     pub fn new(sample_rate: u32) -> Self {
         Self {
             position_samples: 0,
@@ -32,8 +33,9 @@ impl Transport {
     }
 
     /// Current position in seconds.
+    #[must_use]
     pub fn position_seconds(&self) -> f64 {
-        self.position_samples as f64 / self.sample_rate as f64
+        self.position_samples as f64 / f64::from(self.sample_rate)
     }
 
     /// Advance the transport by `num_frames` samples.
@@ -66,7 +68,7 @@ impl Transport {
             return;
         }
 
-        let samples = seconds * self.sample_rate as f64;
+        let samples = seconds * f64::from(self.sample_rate);
         self.position_samples = if samples >= u64::MAX as f64 {
             u64::MAX
         } else {
@@ -93,14 +95,16 @@ impl Transport {
     }
 
     /// Convert a beat position to samples at the current tempo.
+    #[must_use]
     pub fn beats_to_samples(&self, beats: f64) -> u64 {
         let seconds_per_beat = 60.0 / self.tempo_bpm;
-        (beats * seconds_per_beat * self.sample_rate as f64) as u64
+        (beats * seconds_per_beat * f64::from(self.sample_rate)) as u64
     }
 
     /// Convert samples to beat position at the current tempo.
+    #[must_use]
     pub fn samples_to_beats(&self, samples: u64) -> f64 {
-        let seconds = samples as f64 / self.sample_rate as f64;
+        let seconds = samples as f64 / f64::from(self.sample_rate);
         seconds * self.tempo_bpm / 60.0
     }
 }

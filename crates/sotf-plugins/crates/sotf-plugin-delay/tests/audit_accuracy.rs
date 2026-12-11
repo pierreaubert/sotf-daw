@@ -119,8 +119,8 @@ fn pseudo_random(len: usize, seed: u64, scale: f32) -> Vec<f32> {
     (0..len)
         .map(|_| {
             state = state
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             let unit = (state >> 32) as u32 as f32 / u32::MAX as f32;
             (unit - 0.5) * 2.0 * scale
         })
@@ -807,8 +807,8 @@ fn randomized_block_partitioning_matches_continuous_processing() {
     let mut remaining = TOTAL;
     while remaining > 0 {
         state = state
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         let size = ((state >> 32) as usize % 2048 + 1).min(remaining);
         blocks.push(size);
         remaining -= size;

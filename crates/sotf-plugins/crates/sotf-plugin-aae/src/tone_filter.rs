@@ -478,7 +478,7 @@ mod radial_tests {
                                 maximum_circle_ratio = maximum_circle_ratio.max(maximum / target);
                                 original_circle_ratio =
                                     original_circle_ratio.max(old_maximum / target);
-                                assert!(maximum / target < 1.0000000002);
+                                assert!(maximum / target < 1.000_000_000_2);
                                 cases += 1;
                             }
                         }
@@ -602,8 +602,8 @@ mod silence_state_tests {
         for input in [
             f32::from_bits(1),
             -f32::from_bits(1),
-            f32::from_bits(0x7fffff),
-            -f32::from_bits(0x7fffff),
+            f32::from_bits(0x007f_ffff),
+            -f32::from_bits(0x007f_ffff),
         ] {
             assert_eq!(unity.process(input).to_bits(), input.to_bits());
         }

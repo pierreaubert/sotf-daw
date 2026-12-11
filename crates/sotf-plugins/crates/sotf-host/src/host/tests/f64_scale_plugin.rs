@@ -30,7 +30,7 @@ impl Plugin for F64ScalePlugin {
         if id.as_str() == "factor"
             && let crate::parameters::ParameterValue::Float(value) = value
         {
-            self.factor = value as f64;
+            self.factor = f64::from(value);
             return Ok(());
         }
         Err(format!("unknown parameter: {}", id.0))

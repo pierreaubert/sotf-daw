@@ -26,8 +26,8 @@ impl Lcg {
     fn next(&mut self) -> f32 {
         self.0 = self
             .0
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         ((self.0 >> 33) as f32 / 2_147_483_648.0) * 2.0 - 1.0
     }
 }
@@ -152,7 +152,7 @@ fn curve_unit_contract_anchors_interpolation_and_canonicalize() {
 
 #[test]
 fn flat_curve_matches_default_bit_exact() {
-    let input = white_noise(8193, 2, 0xC0FFEE, 0.1);
+    let input = white_noise(8193, 2, 0x00C0_FFEE, 0.1);
     for low_latency in [false, true] {
         for multi in [false, true] {
             for pnd in [false, true] {
@@ -265,7 +265,7 @@ fn unity_gain_ignores_shaped_curve() {
 
 fn steady_output(curve: (f32, f32, f32), rate: u32, low_latency: bool) -> Vec<f32> {
     let frames = 3 * rate as usize;
-    let input = white_noise(frames, 1, 0x5EED1234, 0.1);
+    let input = white_noise(frames, 1, 0x5EED_1234, 0.1);
     let mut plugin = DenoiserPlugin::from_params(
         1,
         DenoiserPluginParams {

@@ -62,6 +62,7 @@ impl TransportInfo {
     }
 
     /// Return a copy with updated time signature.
+    #[must_use]
     pub const fn with_time_signature(mut self, numerator: u8, denominator: u8) -> Self {
         self.time_signature = TimeSignature {
             numerator,
@@ -71,6 +72,7 @@ impl TransportInfo {
     }
 
     /// Return a copy with updated loop state.
+    #[must_use]
     pub const fn with_loop_range(mut self, loop_range: Option<LoopRange>) -> Self {
         self.looping = loop_range.is_some();
         self.loop_range = loop_range;

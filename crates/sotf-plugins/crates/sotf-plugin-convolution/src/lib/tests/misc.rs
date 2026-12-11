@@ -33,7 +33,7 @@ fn write_test_wav(path: &Path, samples: &[i16], sample_rate: u32) {
     fs::write(path, bytes).unwrap();
 }
 
-/// Helper: create a ConvolutionPlugin and load a synthetic IR directly.
+/// Helper: create a `ConvolutionPlugin` and load a synthetic IR directly.
 fn make_plugin_with_ir(channels: usize, sample_rate: u32, ir: Vec<Vec<f32>>) -> ConvolutionPlugin {
     let mut plugin = ConvolutionPlugin::new(channels, sample_rate);
     plugin.max_ir_frames = ir.iter().map(Vec::len).max().unwrap_or(0);
@@ -223,7 +223,7 @@ fn test_mix_zero_is_dry_passthrough() {
     }
 }
 
-/// With gain_db=6.0, the wet signal should be louder than with gain_db=0.0.
+/// With `gain_db=6.0`, the wet signal should be louder than with `gain_db=0.0`.
 #[test]
 fn test_gain_db_increases_output() {
     let channels = 1;
@@ -281,9 +281,7 @@ fn test_gain_db_increases_output() {
 
     assert!(
         energy_6db > energy_0db * 1.5,
-        "gain_db=6 should produce notably more energy than gain_db=0: {} vs {}",
-        energy_6db,
-        energy_0db
+        "gain_db=6 should produce notably more energy than gain_db=0: {energy_6db} vs {energy_0db}"
     );
 }
 
@@ -519,8 +517,8 @@ fn test_process_rejects_short_buffer() {
 }
 
 /// Partial-block passthrough: process with nf=64 (much smaller than
-/// PARTITION_SIZE=1024).  A Dirac IR with mix=0 must produce exactly the
-/// dry input in output[PARTITION_SIZE..] after flushing.
+/// `PARTITION_SIZE=1024`).  A Dirac IR with mix=0 must produce exactly the
+/// dry input in output[`PARTITION_SIZE`..] after flushing.
 ///
 /// This is the regression test for the UPC output-dropping bug (review
 /// issue #1): the old code only wrote back the last `to_copy` samples of
@@ -692,7 +690,7 @@ fn test_tiny_but_normal_output_is_not_threshold_flushed() {
     );
 }
 
-/// reset() clears all state: after reset, processing should be identical
+/// `reset()` clears all state: after reset, processing should be identical
 /// to a fresh plugin run.
 #[test]
 fn test_reset_clears_all_state() {

@@ -14,14 +14,17 @@ pub struct PluginSandboxLaunchPlan {
 }
 
 impl PluginSandboxLaunchPlan {
+    #[must_use]
     pub fn backend_id(&self) -> &'static str {
         self.backend.backend_id()
     }
 
+    #[must_use]
     pub fn is_store_compatible(&self) -> bool {
         self.capabilities.store_compatible
     }
 
+    #[must_use]
     pub fn is_fully_supported(&self) -> bool {
         self.support_issues.is_empty() && self.adapter_issues.is_empty()
     }

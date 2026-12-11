@@ -434,116 +434,116 @@ mod tests {
         fn assert_census(command: &ManagerCommand) {
             match command {
                 ManagerCommand::Play(_) => {
-                    assert!(poison_refuses_command(true, command), "Play must refuse")
+                    assert!(poison_refuses_command(true, command), "Play must refuse");
                 }
                 ManagerCommand::PlayAt(..) => {
-                    assert!(poison_refuses_command(true, command), "PlayAt must refuse")
+                    assert!(poison_refuses_command(true, command), "PlayAt must refuse");
                 }
                 ManagerCommand::Pause => {
-                    assert!(!poison_refuses_command(true, command), "Pause must pass")
+                    assert!(!poison_refuses_command(true, command), "Pause must pass");
                 }
                 ManagerCommand::Resume => {
-                    assert!(poison_refuses_command(true, command), "Resume must refuse")
+                    assert!(poison_refuses_command(true, command), "Resume must refuse");
                 }
                 ManagerCommand::Stop => {
-                    assert!(!poison_refuses_command(true, command), "Stop must pass")
+                    assert!(!poison_refuses_command(true, command), "Stop must pass");
                 }
                 ManagerCommand::Seek(_) => {
-                    assert!(poison_refuses_command(true, command), "Seek must refuse")
+                    assert!(poison_refuses_command(true, command), "Seek must refuse");
                 }
                 ManagerCommand::QueueNext(_) => {
                     assert!(
                         poison_refuses_command(true, command),
                         "QueueNext must refuse"
-                    )
+                    );
                 }
                 ManagerCommand::CancelNext => {
                     assert!(
                         !poison_refuses_command(true, command),
                         "CancelNext must pass"
-                    )
+                    );
                 }
                 ManagerCommand::SetVolume(_) => {
                     assert!(
                         !poison_refuses_command(true, command),
                         "SetVolume must pass"
-                    )
+                    );
                 }
                 ManagerCommand::Mute(_) => {
-                    assert!(!poison_refuses_command(true, command), "Mute must pass")
+                    assert!(!poison_refuses_command(true, command), "Mute must pass");
                 }
                 ManagerCommand::UpdatePluginChain(_) => {
                     assert!(
                         poison_refuses_command(true, command),
                         "UpdatePluginChain must refuse"
-                    )
+                    );
                 }
                 ManagerCommand::UpdatePluginGraph(_) => {
                     assert!(
                         poison_refuses_command(true, command),
                         "UpdatePluginGraph must refuse"
-                    )
+                    );
                 }
                 ManagerCommand::SetPluginParameter { .. } => {
                     assert!(
                         poison_refuses_command(true, command),
                         "SetPluginParameter must refuse"
-                    )
+                    );
                 }
                 ManagerCommand::BypassProcessing(_) => {
                     assert!(
                         !poison_refuses_command(true, command),
                         "BypassProcessing must pass"
-                    )
+                    );
                 }
                 ManagerCommand::LinearPhaseEqRequest { .. } => {
                     assert!(
                         poison_refuses_command(true, command),
                         "LinearPhaseEqRequest must refuse"
-                    )
+                    );
                 }
                 ManagerCommand::LinearPhaseEqCancel { .. } => {
                     assert!(
                         !poison_refuses_command(true, command),
                         "LinearPhaseEqCancel must pass"
-                    )
+                    );
                 }
                 ManagerCommand::LinearPhaseEqStatus { .. } => {
                     assert!(
                         !poison_refuses_command(true, command),
                         "LinearPhaseEqStatus must pass"
-                    )
+                    );
                 }
                 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
                 ManagerCommand::MaintainIsolatedExternalPluginWorkers => {
                     assert!(
                         !poison_refuses_command(true, command),
                         "MaintainIsolatedExternalPluginWorkers must pass"
-                    )
+                    );
                 }
                 ManagerCommand::GetState => {
-                    assert!(!poison_refuses_command(true, command), "GetState must pass")
+                    assert!(!poison_refuses_command(true, command), "GetState must pass");
                 }
                 ManagerCommand::GetPosition => {
                     assert!(
                         !poison_refuses_command(true, command),
                         "GetPosition must pass"
-                    )
+                    );
                 }
                 ManagerCommand::GetPluginData(_) => {
                     assert!(
                         !poison_refuses_command(true, command),
                         "GetPluginData must pass"
-                    )
+                    );
                 }
                 ManagerCommand::ReloadConfig => {
                     assert!(
                         poison_refuses_command(true, command),
                         "ReloadConfig must refuse"
-                    )
+                    );
                 }
                 ManagerCommand::Shutdown => {
-                    assert!(!poison_refuses_command(true, command), "Shutdown must pass")
+                    assert!(!poison_refuses_command(true, command), "Shutdown must pass");
                 }
             }
         }

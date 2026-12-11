@@ -23,15 +23,15 @@ fn test_reference_itd_values() {
     // Verify known values - using Woodworth formula
     let itd_30 = reference_itd_ms(30.0, 0.0875);
     // Expected: (0.0875/343) * (π/6 + sin(π/6)) * 1000 ≈ 0.261ms
-    assert!((itd_30 - 0.261).abs() < 0.01, "ITD at 30°: {}", itd_30);
+    assert!((itd_30 - 0.261).abs() < 0.01, "ITD at 30°: {itd_30}");
 
     let itd_45 = reference_itd_ms(45.0, 0.0875);
     // Expected: (0.0875/343) * (π/4 + sin(π/4)) * 1000 ≈ 0.38ms
-    assert!((itd_45 - 0.38).abs() < 0.02, "ITD at 45°: {}", itd_45);
+    assert!((itd_45 - 0.38).abs() < 0.02, "ITD at 45°: {itd_45}");
 
     let itd_60 = reference_itd_ms(60.0, 0.0875);
     // Expected: (0.0875/343) * (π/3 + sin(π/3)) * 1000 ≈ 0.49ms
-    assert!((itd_60 - 0.49).abs() < 0.02, "ITD at 60°: {}", itd_60);
+    assert!((itd_60 - 0.49).abs() < 0.02, "ITD at 60°: {itd_60}");
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn test_measure_itd_from_filters_returns_zero() {
     let params = XtcPluginParams::default();
     let filters = compute_xtc_filters_full(&params, 48000, 1025);
     let itd = measure_itd_from_filters(&filters, 48000);
-    assert!((itd - 0.0).abs() < 1e-6, "ITD should be 0: {}", itd);
+    assert!((itd - 0.0).abs() < 1e-6, "ITD should be 0: {itd}");
 }
 
 #[test]
@@ -70,15 +70,13 @@ fn test_reference_itd_matches_geometry() {
     // Should be positive
     assert!(
         expected_itd > 0.0,
-        "Expected ITD should be positive: {}",
-        expected_itd
+        "Expected ITD should be positive: {expected_itd}"
     );
 
     // Should match known formula
     assert!(
         (expected_itd - 0.261).abs() < 0.01,
-        "Expected ITD: {}",
-        expected_itd
+        "Expected ITD: {expected_itd}"
     );
 }
 
@@ -88,11 +86,10 @@ fn test_cancellation_depth_reasonable() {
 
     // Mid-frequencies should have measurable cancellation
     let depth_1khz = measure_cancellation_depth_db(&params, 48000, 1000.0);
-    assert!(depth_1khz > 0.0, "Cancellation at 1kHz: {}dB", depth_1khz);
+    assert!(depth_1khz > 0.0, "Cancellation at 1kHz: {depth_1khz}dB");
     assert!(
         depth_1khz.is_finite(),
-        "Analytical prediction at 1kHz should be finite: {}dB",
-        depth_1khz
+        "Analytical prediction at 1kHz should be finite: {depth_1khz}dB"
     );
 }
 

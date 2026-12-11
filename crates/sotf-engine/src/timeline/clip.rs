@@ -19,6 +19,7 @@ pub enum FadeCurve {
 impl FadeCurve {
     /// Evaluate the fade gain at position `t` (0.0 = start, 1.0 = end).
     /// For fade-in: t goes 0→1 (silence to full). For fade-out: use 1-t.
+    #[must_use]
     pub fn eval(&self, t: f32) -> f32 {
         let t = t.clamp(0.0, 1.0);
         match self {
@@ -37,7 +38,7 @@ impl FadeCurve {
 
 /// A non-destructive reference to an audio source with editing parameters.
 ///
-/// The Clip does not own the audio data — it references an AudioSource and
+/// The Clip does not own the audio data — it references an `AudioSource` and
 /// specifies which portion to play, with gain and fade adjustments.
 #[derive(Debug, Clone)]
 pub struct Clip {
@@ -65,6 +66,7 @@ pub struct Clip {
 
 impl Clip {
     /// Create a new clip referencing an audio source.
+    #[must_use]
     pub fn new(source: AudioSource, duration_samples: u64) -> Self {
         Self {
             source,

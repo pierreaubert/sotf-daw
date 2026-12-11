@@ -264,7 +264,7 @@ proptest! {
 // ============================================================================
 
 fn valid_audio_frame_strategy() -> impl Strategy<Value = AudioFrame> {
-    (1usize..32, 1usize..8, 8000u32..192000u32, -1.0f32..1.0f32).prop_map(
+    (1usize..32, 1usize..8, 8000u32..192_000_u32, -1.0f32..1.0f32).prop_map(
         |(num_frames, num_channels, sample_rate, fill_value)| {
             let data = vec![fill_value; num_frames * num_channels];
             AudioFrame::new(data, num_frames, num_channels, sample_rate)
@@ -278,7 +278,7 @@ proptest! {
     fn audio_frame_try_new_succeeds_when_dimensions_match(
         num_frames in 0usize..32,
         num_channels in 1usize..8,
-        sample_rate in 8000u32..192000u32,
+        sample_rate in 8000u32..192_000_u32,
     ) {
         let data = vec![0.0f32; num_frames * num_channels];
         let result = AudioFrame::try_new(data, num_frames, num_channels, sample_rate);
@@ -294,7 +294,7 @@ proptest! {
     fn audio_frame_try_new_fails_on_length_mismatch(
         num_frames in 0usize..16,
         num_channels in 1usize..8,
-        sample_rate in 8000u32..192000u32,
+        sample_rate in 8000u32..192_000_u32,
         extra in 1usize..8,
     ) {
         let expected = num_frames * num_channels;
@@ -309,7 +309,7 @@ proptest! {
     fn audio_frame_silent_creates_zeros(
         num_frames in 0usize..32,
         num_channels in 1usize..8,
-        sample_rate in 8000u32..192000u32,
+        sample_rate in 8000u32..192_000_u32,
     ) {
         let frame = AudioFrame::silent(num_frames, num_channels, sample_rate);
         prop_assert_eq!(frame.num_frames, num_frames);
@@ -360,7 +360,7 @@ fn valid_engine_config_strategy() -> impl Strategy<Value = EngineConfig> {
     (
         1usize..4096,
         1u32..2000u32,
-        8000u32..192000u32,
+        8000u32..192_000_u32,
         1usize..16,
         1usize..16,
         0.0f32..1.0f32,
@@ -516,7 +516,7 @@ proptest! {
     #[test]
     fn engine_config_buffer_frames_monotonic(
         frame_size in 1usize..4096,
-        sample_rate in 8000u32..192000u32,
+        sample_rate in 8000u32..192_000_u32,
         ms_a in 1u32..1000u32,
         ms_b in 1u32..1000u32,
     ) {

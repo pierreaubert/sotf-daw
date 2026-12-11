@@ -146,8 +146,7 @@ fn validate_graph_topology(
                     }
                 } else {
                     return Err(Cow::Owned(format!(
-                        "internal error: incoming count missing for node {}",
-                        target
+                        "internal error: incoming count missing for node {target}"
                     )));
                 }
             }
@@ -234,6 +233,7 @@ pub enum PluginGraphEdgeKind {
 
 impl PluginGraphEdgeKind {
     /// Whether this kind keeps the legacy audio-only serialized form.
+    #[must_use]
     pub fn is_audio(&self) -> bool {
         matches!(self, PluginGraphEdgeKind::Audio)
     }
@@ -254,6 +254,7 @@ pub struct PluginGraphEdgeConfig {
 impl PluginGraphEdgeConfig {
     /// Create an audio plugin graph edge. Endpoint existence is validated
     /// by `PluginGraphConfig`.
+    #[must_use]
     pub fn new(from_node: usize, to_node: usize) -> Self {
         Self {
             from_node,
@@ -265,6 +266,7 @@ impl PluginGraphEdgeConfig {
     /// Create a sidechain plugin graph edge feeding the target's key bus.
     /// Endpoint existence is validated by `PluginGraphConfig`; key-bus
     /// geometry is validated when the graph host is built.
+    #[must_use]
     pub fn sidechain(from_node: usize, to_node: usize) -> Self {
         Self {
             from_node,

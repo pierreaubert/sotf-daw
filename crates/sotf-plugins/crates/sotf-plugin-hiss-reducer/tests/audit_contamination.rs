@@ -13,7 +13,7 @@ const RATE: usize = 48_000;
 fn noise(frames: usize, mut seed: u32) -> Vec<f32> {
     (0..frames)
         .map(|_| {
-            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             (0.003 * (f64::from(seed) / f64::from(u32::MAX) * 2.0 - 1.0)) as f32
         })
         .collect()

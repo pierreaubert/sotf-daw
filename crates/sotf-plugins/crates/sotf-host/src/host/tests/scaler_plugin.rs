@@ -802,8 +802,7 @@ fn test_diamond_topology_processes_correctly() {
     for &s in &output {
         assert!(
             (s - 16.0).abs() < 1e-4,
-            "Diamond should produce 16.0, got {}",
-            s
+            "Diamond should produce 16.0, got {s}"
         );
     }
 }

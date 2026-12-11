@@ -10,7 +10,7 @@ use sotf_host::{ParametricInPlacePlugin, ProcessContext};
 use sotf_plugin_dither::{DitherPlugin, DitherPluginParams};
 
 const RATES: [u32; 12] = [
-    8000, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 176400, 192000, 384000, 768000,
+    8000, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 176_400, 192_000, 384_000, 768_000,
 ];
 
 fn render(input: &[f32], rate: u32, depth: usize, shaping: bool, dither_type: usize) -> Vec<f32> {
@@ -68,8 +68,8 @@ fn final_pcm_noise_psd_matches_the_rate_scaled_transfer_polynomial() {
     let input: Vec<f32> = (0..frames)
         .map(|_| {
             state = state
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             (((state >> 32) as f64 / f64::from(u32::MAX) - 0.5) * 0.007) as f32
         })
         .collect();

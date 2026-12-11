@@ -25,8 +25,7 @@ pub(super) fn parse_dsf(bytes: &[u8]) -> AudioDecoderResult<ParsedDsf> {
     let root_size = read_u64_le(bytes, 4)?;
     if root_size != DSF_ROOT_CHUNK_SIZE as u64 {
         return Err(AudioDecoderError::InvalidFile(format!(
-            "Unexpected DSF root chunk size {}",
-            root_size
+            "Unexpected DSF root chunk size {root_size}"
         )));
     }
 
@@ -63,23 +62,20 @@ pub(super) fn parse_dsf(bytes: &[u8]) -> AudioDecoderResult<ParsedDsf> {
             b"fmt " => {
                 if chunk_size < DSF_FMT_CHUNK_SIZE {
                     return Err(AudioDecoderError::InvalidFile(format!(
-                        "DSF fmt chunk too small: {}",
-                        chunk_size
+                        "DSF fmt chunk too small: {chunk_size}"
                     )));
                 }
                 let format_id = read_u32_le(bytes, payload_start + 4)?;
                 if format_id != 0 {
                     return Err(AudioDecoderError::UnsupportedFormat(format!(
-                        "Unsupported DSF format id {}",
-                        format_id
+                        "Unsupported DSF format id {format_id}"
                     )));
                 }
                 let channel_count = read_u32_le(bytes, payload_start + 12)?;
                 let bits_per_sample = read_u32_le(bytes, payload_start + 20)?;
                 if !matches!(bits_per_sample, 1 | 8) {
                     return Err(AudioDecoderError::UnsupportedFormat(format!(
-                        "Unsupported DSF bits-per-sample {}",
-                        bits_per_sample
+                        "Unsupported DSF bits-per-sample {bits_per_sample}"
                     )));
                 }
                 lsb_first = Some(bits_per_sample == 1);
@@ -87,8 +83,7 @@ pub(super) fn parse_dsf(bytes: &[u8]) -> AudioDecoderResult<ParsedDsf> {
                 sample_rate = Some(read_u32_le(bytes, payload_start + 16)?);
                 channels = Some(u16::try_from(channel_count).map_err(|_| {
                     AudioDecoderError::UnsupportedFormat(format!(
-                        "Unsupported DSF channel count {}",
-                        channel_count
+                        "Unsupported DSF channel count {channel_count}"
                     ))
                 })?);
                 sample_count = Some(read_u64_le(bytes, payload_start + 24)?);
@@ -129,15 +124,13 @@ pub(super) fn parse_dsf(bytes: &[u8]) -> AudioDecoderResult<ParsedDsf> {
     }
     if channels > MAX_DSD_CHANNELS {
         return Err(AudioDecoderError::UnsupportedFormat(format!(
-            "Unsupported DSF channel count {} (maximum {})",
-            channels, MAX_DSD_CHANNELS
+            "Unsupported DSF channel count {channels} (maximum {MAX_DSD_CHANNELS})"
         )));
     }
     if sample_rate < DSD_TO_PCM_DECIMATION as u32 || sample_rate % DSD_TO_PCM_DECIMATION as u32 != 0
     {
         return Err(AudioDecoderError::UnsupportedFormat(format!(
-            "Unsupported DSF sample rate {}",
-            sample_rate
+            "Unsupported DSF sample rate {sample_rate}"
         )));
     }
     if block_size_per_channel == 0 {
@@ -157,8 +150,7 @@ pub(super) fn parse_dsf(bytes: &[u8]) -> AudioDecoderResult<ParsedDsf> {
         .map_err(|_| AudioDecoderError::InvalidFile("DSF data chunk is too large".to_string()))?;
     if actual_data_len < required_data_len {
         return Err(AudioDecoderError::InvalidFile(format!(
-            "DSF data chunk is truncated: expected at least {} bytes, found {}",
-            required_data_len, actual_data_len
+            "DSF data chunk is truncated: expected at least {required_data_len} bytes, found {actual_data_len}"
         )));
     }
 
@@ -242,19 +234,17 @@ pub(super) fn parse_dff(bytes: &[u8]) -> AudioDecoderResult<ParsedDff> {
     }
     if channels > MAX_DSD_CHANNELS {
         return Err(AudioDecoderError::UnsupportedFormat(format!(
-            "Unsupported DFF channel count {} (maximum {})",
-            channels, MAX_DSD_CHANNELS
+            "Unsupported DFF channel count {channels} (maximum {MAX_DSD_CHANNELS})"
         )));
     }
     if sample_rate < DSD_TO_PCM_DECIMATION as u32 || sample_rate % DSD_TO_PCM_DECIMATION as u32 != 0
     {
         return Err(AudioDecoderError::UnsupportedFormat(format!(
-            "Unsupported DFF sample rate {}",
-            sample_rate
+            "Unsupported DFF sample rate {sample_rate}"
         )));
     }
 
-    let sample_count = (data.len() as u64 * 8) / channels as u64;
+    let sample_count = (data.len() as u64 * 8) / u64::from(channels);
     Ok(ParsedDff {
         sample_rate,
         channels,

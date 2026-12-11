@@ -46,7 +46,7 @@ fn params_for(bands: Vec<BandConfig>, mix: f32) -> LinearPhaseEqPluginParams {
 
 fn pattern(frames: usize) -> Vec<f32> {
     (0..frames * CHANNELS)
-        .map(|i| ((i * 7919 % 104729) as f32 / 104729.0 - 0.5) * 0.9)
+        .map(|i| ((i * 7919 % 104_729) as f32 / 104_729.0 - 0.5) * 0.9)
         .collect()
 }
 

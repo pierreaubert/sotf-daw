@@ -311,7 +311,7 @@ fn rendered_filters_obey_continuous_controlled_field_error_envelopes() {
                 for row in filter {
                     let power: f64 = row.into_iter().map(|[re, im]| re * re + im * im).sum();
                     assert!(
-                        power <= 10.0_f64.powf(f64::from(params.max_gain_db) / 10.0) * 1.000002
+                        power <= 10.0_f64.powf(f64::from(params.max_gain_db) / 10.0) * 1.000_002
                     );
                 }
                 let echoes: &[f64] = if echo_limit == 0.0 {

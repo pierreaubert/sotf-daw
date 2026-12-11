@@ -243,8 +243,7 @@ fn assert_missing_device_or_skip_backend(result: crate::error::Result<()>, devic
             );
         }
         other => panic!(
-            "expected ConnectionError for missing {device_kind} device, got {:?}",
-            other
+            "expected ConnectionError for missing {device_kind} device, got {other:?}"
         ),
     }
 }

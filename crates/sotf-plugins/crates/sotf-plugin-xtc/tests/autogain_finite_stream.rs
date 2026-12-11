@@ -30,7 +30,7 @@ fn program(rate: u32) -> Vec<f32> {
             } else {
                 1.25
             };
-            random = random.wrapping_mul(1664525).wrapping_add(1013904223);
+            random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             let dense = f64::from(random >> 8) / f64::from(1_u32 << 24) * 2.0 - 1.0;
             [
                 (amplitude

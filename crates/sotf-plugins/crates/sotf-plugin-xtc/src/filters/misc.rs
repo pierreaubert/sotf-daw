@@ -20,8 +20,8 @@ pub(crate) fn sanitize_filter(filter: &mut [Complex<f32>]) {
 
 /// Soft-limit a complex number's magnitude using tanh saturation.
 ///
-/// Below 50% of max_mag: passthrough (no change).
-/// Above 50%: smooth tanh curve approaching max_mag asymptotically.
+/// Below 50% of `max_mag`: passthrough (no change).
+/// Above 50%: smooth tanh curve approaching `max_mag` asymptotically.
 /// Phase is always preserved — only magnitude is affected.
 #[cfg(test)]
 #[inline]
@@ -75,8 +75,8 @@ pub(super) fn soft_limit_filter_column(
 /// The sound reaching the far ear must diffract around the spherical head.
 /// The extra path length depends on the angle of incidence (azimuth from median plane).
 ///
-/// For angle <= PI/2: extra_path = a * (angle + sin(angle))
-/// For angle > PI/2:  extra_path = a * (PI - angle + sin(angle))
+/// For angle <= PI/2: `extra_path` = a * (angle + sin(angle))
+/// For angle > PI/2:  `extra_path` = a * (PI - angle + sin(angle))
 #[cfg(test)]
 #[inline]
 pub(crate) fn woodworth_diffraction_path(angle_rad: f32, head_radius: f32) -> f32 {
@@ -94,7 +94,7 @@ pub(crate) fn woodworth_diffraction_path(angle_rad: f32, head_radius: f32) -> f3
 /// For a source at azimuth `speaker_angle` from the median plane, the ipsilateral ear
 /// (same side) is at 90° from center, and the contralateral ear (opposite side) is at
 /// -90°. The angular separation from source to contralateral ear, measured around the
-/// head surface, is approximately PI/2 + speaker_angle.
+/// head surface, is approximately PI/2 + `speaker_angle`.
 #[cfg(test)]
 #[inline]
 pub(crate) fn contralateral_shadow_angle(speaker_angle_rad: f32) -> f32 {
@@ -103,7 +103,7 @@ pub(crate) fn contralateral_shadow_angle(speaker_angle_rad: f32) -> f32 {
 
 /// Compute condition number of the 2x2 plant matrix C at a frequency bin.
 ///
-/// For a 2x2 matrix, the condition number is σ_max / σ_min where σ are the
+/// For a 2x2 matrix, the condition number is `σ_max` / `σ_min` where σ are the
 /// singular values. For [[a, b], [c, d]], the singular values can be computed
 /// cheaply from the Frobenius norm and determinant.
 #[inline]
@@ -124,7 +124,7 @@ pub(super) fn condition_number_2x2(
         return 1e6;
     }
     let discriminant = (frobenius * frobenius - 4.0 * determinant * determinant).max(0.0);
-    let largest_squared = (frobenius + discriminant.sqrt()) * 0.5;
+    let largest_squared = f64::midpoint(frobenius, discriminant.sqrt());
     // sigma_min = |det(C)| / sigma_max avoids cancellation in the small root.
     (largest_squared / determinant) as f32
 }
@@ -180,7 +180,7 @@ mod condition_number_tests {
 
     #[test]
     fn small_singular_value_and_scale_do_not_change_condition_number() {
-        for epsilon in [0.01_f32, 0.0001, 0.000001] {
+        for epsilon in [0.01_f32, 0.0001, 0.000_001] {
             let cross = 1.0 - epsilon;
             let expected = (1.0 + f64::from(cross)) / (1.0 - f64::from(cross));
             for exponent in [-40, 0, 40] {
@@ -231,7 +231,7 @@ mod coordinated_limit_tests {
                     let error = (result[0] - legacy).norm();
                     maximum_curve_error = maximum_curve_error.max(error);
                     assert!(error <= ceiling * 5e-7);
-                    assert!(result.iter().all(|c| c.norm() <= ceiling * 1.000001));
+                    assert!(result.iter().all(|c| c.norm() <= ceiling * 1.000_001));
                     cases += 1;
                 }
             }
@@ -247,7 +247,7 @@ mod coordinated_limit_tests {
             assert!(
                 result.iter().all(|c| c.re.is_finite()
                     && c.im.is_finite()
-                    && c.norm() <= ceiling * 1.000001)
+                    && c.norm() <= ceiling * 1.000_001)
             );
         }
         println!("column_limit_curve cases={cases} maximum_curve_error={maximum_curve_error}");

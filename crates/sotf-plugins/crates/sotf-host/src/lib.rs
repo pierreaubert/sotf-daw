@@ -75,7 +75,7 @@ pub use math_audio_dsp::adaa::{
 };
 
 /// Function signature for plugin factories.
-/// Takes (plugin_type, parameters, channels, sample_rate) and returns a boxed Plugin.
+/// Takes (`plugin_type`, parameters, channels, `sample_rate`) and returns a boxed Plugin.
 pub type PluginFactoryFn = fn(
     plugin_type: &str,
     parameters: &serde_json::Value,
@@ -186,12 +186,14 @@ pub type PluginHost = DawHost;
 
 /// Convert dB to linear gain.
 #[inline]
+#[must_use]
 pub fn db_to_linear(db: f32) -> f32 {
     10.0_f32.powf(db / 20.0)
 }
 
 /// Convert linear gain to dB. Returns `NEG_INFINITY` for zero or negative input.
 #[inline]
+#[must_use]
 pub fn linear_to_db(linear: f32) -> f32 {
     if linear <= 0.0 {
         f32::NEG_INFINITY

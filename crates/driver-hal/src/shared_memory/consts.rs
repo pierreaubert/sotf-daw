@@ -2,7 +2,7 @@ use super::SharedAudioHeader;
 use super::types::EncryptedRecordHeader;
 
 /// Magic number for shared memory header validation: 'SOTF'
-pub(super) const SHARED_MEMORY_MAGIC: u32 = 0x534F5446;
+pub(super) const SHARED_MEMORY_MAGIC: u32 = 0x534F_5446;
 
 /// Current protocol version
 /// Version 2: Added encryption fields (encrypted, `key_fingerprint`, `frame_counter`)

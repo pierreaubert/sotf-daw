@@ -13,8 +13,7 @@ use sotf_plugins::plugin_crossover::CrossoverTopology;
 
 fn band_split_routed_band_count(num_bands: usize, frequencies: Option<&[f64]>) -> usize {
     frequencies
-        .map(|cutoffs| cutoffs.len().saturating_add(1))
-        .unwrap_or(num_bands)
+        .map_or(num_bands, |cutoffs| cutoffs.len().saturating_add(1))
         .clamp(2, 4)
 }
 
@@ -57,6 +56,7 @@ fn crossover_output_channels(
 /// Resolve one plugin's output width from the same settings used by the engine
 /// chain. The editor graph uses this to keep downstream routing in sync before
 /// a structural update is submitted.
+#[must_use]
 pub fn plugin_output_channels(settings: &PluginSettings, input_channels: usize) -> usize {
     match settings {
         PluginSettings::Upmixer {
@@ -96,8 +96,7 @@ pub fn plugin_output_channels(settings: &PluginSettings, input_channels: usize) 
         } => *output_channels,
         PluginSettings::External { state } => state
             .effective_audio_channel_counts()
-            .map(|(_, output_channels)| output_channels)
-            .unwrap_or(0),
+            .map_or(0, |(_, output_channels)| output_channels),
         PluginSettings::BandSplit {
             num_bands,
             frequencies,
@@ -148,6 +147,7 @@ impl Default for PluginChain {
 }
 
 impl PluginChain {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -182,7 +182,8 @@ impl PluginChain {
         Ok(id)
     }
 
-    /// Create a default rack with permanent Input Monitor, ReplayGain, Matrix, and Output Monitor
+    /// Create a default rack with permanent Input Monitor, `ReplayGain`, Matrix, and Output Monitor
+    #[must_use]
     pub fn with_default_rack() -> Self {
         let mut chain = Self::new();
         // Input monitor (permanent) - monitors input signal
@@ -274,6 +275,7 @@ impl PluginChain {
 
     /// Find the index where user plugins should be inserted (before Matrix)
     /// Returns the index of the Matrix plugin, or the first permanent plugin after user plugins
+    #[must_use]
     pub fn user_plugin_insert_index(&self) -> usize {
         // Find the Matrix plugin - user plugins go before it
         for (idx, plugin) in self.plugins.iter().enumerate() {
@@ -321,6 +323,7 @@ impl PluginChain {
 
     /// Read the current replay gain value from the permanent Gain plugin.
     /// Returns `None` if the plugin is disabled or not found.
+    #[must_use]
     pub fn replay_gain_db(&self) -> Option<f64> {
         self.plugins
             .iter()
@@ -350,6 +353,7 @@ impl PluginChain {
     }
 
     /// Check if a plugin at the given index can be removed
+    #[must_use]
     pub fn can_remove_plugin(&self, index: usize) -> bool {
         if let Some(plugin) = self.plugins.get(index) {
             !plugin.is_permanent()
@@ -358,6 +362,7 @@ impl PluginChain {
         }
     }
 
+    #[must_use]
     pub fn get_plugin(&self, index: usize) -> Option<&Plugin> {
         self.plugins.get(index)
     }
@@ -366,6 +371,7 @@ impl PluginChain {
         self.plugins.get_mut(index)
     }
 
+    #[must_use]
     pub fn plugins(&self) -> &[Plugin] {
         &self.plugins
     }
@@ -374,6 +380,7 @@ impl PluginChain {
         &mut self.plugins
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.plugins.len()
     }
@@ -383,6 +390,7 @@ impl PluginChain {
         self.input_channels = input_channels.max(1);
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.plugins.is_empty()
     }
@@ -406,6 +414,7 @@ impl PluginChain {
     }
 
     /// Check if a plugin at the given index can be moved in the given direction
+    #[must_use]
     pub fn can_move_plugin_up(&self, index: usize) -> bool {
         index > 0
             && index < self.plugins.len()
@@ -414,6 +423,7 @@ impl PluginChain {
     }
 
     /// Check if a plugin at the given index can be moved down
+    #[must_use]
     pub fn can_move_plugin_down(&self, index: usize) -> bool {
         index < self.plugins.len().saturating_sub(1)
             && !self.plugins[index].is_permanent()
@@ -435,6 +445,7 @@ impl PluginChain {
     }
 
     /// Find the index of the first plugin of a given type
+    #[must_use]
     pub fn find_plugin_index(&self, plugin_type: &PluginType) -> Option<usize> {
         self.plugins
             .iter()
@@ -442,7 +453,8 @@ impl PluginChain {
     }
 
     /// Returns true if the plugin at `index` is the input monitor
-    /// (first permanent LoudnessMonitor in the chain)
+    /// (first permanent `LoudnessMonitor` in the chain)
+    #[must_use]
     pub fn is_input_monitor(&self, index: usize) -> bool {
         let first_permanent_lm = self
             .plugins
@@ -452,7 +464,8 @@ impl PluginChain {
     }
 
     /// Returns true if the plugin at `index` is the output monitor
-    /// (last permanent LoudnessMonitor in the chain, distinct from the input monitor)
+    /// (last permanent `LoudnessMonitor` in the chain, distinct from the input monitor)
+    #[must_use]
     pub fn is_output_monitor(&self, index: usize) -> bool {
         let last_permanent_lm = self
             .plugins
@@ -470,6 +483,7 @@ impl PluginChain {
     }
 
     /// Check if the chain has an enabled spectrum analyzer plugin
+    #[must_use]
     pub fn has_enabled_spectrum_analyzer(&self) -> bool {
         self.plugins
             .iter()
@@ -477,6 +491,7 @@ impl PluginChain {
     }
 
     /// Find the insertion index for a new processing plugin (before monitoring plugins)
+    #[must_use]
     pub fn find_processing_insert_index(&self) -> usize {
         // Find the first monitoring plugin
         for (idx, plugin) in self.plugins.iter().enumerate() {
@@ -492,9 +507,10 @@ impl PluginChain {
     /// Returns None if the plugin is disabled (not in engine).
     ///
     /// The engine order is:
-    /// 1. First LoudnessMonitor (input monitor) - index 0
+    /// 1. First `LoudnessMonitor` (input monitor) - index 0
     /// 2. Processing plugins - indices 1..N
-    /// 3. Other monitoring plugins (subsequent LoudnessMonitors, Spectrum, etc.) - at the end
+    /// 3. Other monitoring plugins (subsequent `LoudnessMonitors`, Spectrum, etc.) - at the end
+    #[must_use]
     pub fn get_engine_index(&self, ui_index: usize) -> Option<usize> {
         let target_plugin = self.plugins.get(ui_index)?;
         if !target_plugin.enabled || target_plugin.suspended {
@@ -520,9 +536,8 @@ impl PluginChain {
         // An input monitor exists in the engine if the first permanent one is enabled.
         let has_input_monitor = first_permanent_loudness_idx
             .and_then(|idx| self.plugins.get(idx))
-            .map(|p| p.enabled && !p.suspended)
-            .unwrap_or(false);
-        let input_monitor_offset = if has_input_monitor { 1 } else { 0 };
+            .is_some_and(|p| p.enabled && !p.suspended);
+        let input_monitor_offset = usize::from(has_input_monitor);
 
         if !target_is_monitor {
             // Target is a processing plugin.
@@ -565,7 +580,8 @@ impl PluginChain {
         None
     }
 
-    /// Get the engine index of the input loudness monitor (first permanent LoudnessMonitor).
+    /// Get the engine index of the input loudness monitor (first permanent `LoudnessMonitor`).
+    #[must_use]
     pub fn input_monitor_engine_index(&self) -> Option<usize> {
         let ui_idx = self
             .plugins
@@ -575,7 +591,8 @@ impl PluginChain {
     }
 
     /// Get the engine index of the output loudness monitor
-    /// (last permanent LoudnessMonitor, if distinct from input).
+    /// (last permanent `LoudnessMonitor`, if distinct from input).
+    #[must_use]
     pub fn output_monitor_engine_index(&self) -> Option<usize> {
         let ui_idx = self
             .plugins
@@ -596,6 +613,7 @@ impl PluginChain {
     }
 
     /// Get the engine index of the permanent Matrix plugin.
+    #[must_use]
     pub fn matrix_engine_index(&self) -> Option<usize> {
         let ui_idx = self
             .plugins
@@ -605,6 +623,7 @@ impl PluginChain {
     }
 
     /// Get the engine index of the first enabled spectrum analyzer.
+    #[must_use]
     pub fn spectrum_engine_index(&self) -> Option<usize> {
         let ui_idx = self
             .plugins
@@ -614,6 +633,7 @@ impl PluginChain {
     }
 
     /// Get the engine index of the first enabled compressor.
+    #[must_use]
     pub fn compressor_engine_index(&self) -> Option<usize> {
         let ui_idx = self
             .plugins
@@ -622,6 +642,7 @@ impl PluginChain {
         self.get_engine_index(ui_idx)
     }
 
+    #[must_use]
     pub fn to_plugin_configs(&self, sample_rate: f64) -> Vec<PluginConfig> {
         // Separate plugins into three categories:
         // 1. Input monitor (the first permanent LoudnessMonitor)
@@ -733,6 +754,7 @@ impl PluginChain {
 
     /// Get the speaker configuration ID from the last enabled upmixer/binaural decoder
     /// Returns None if no channel-changing plugin is active
+    #[must_use]
     pub fn output_speaker_config(&self) -> Option<&str> {
         for plugin in self.plugins.iter().rev() {
             if !plugin.enabled {
@@ -763,6 +785,7 @@ impl PluginChain {
 
     /// Get the speaker configuration string active at a given plugin index
     /// Walks forward through the chain, tracking config changes from upmixer/binaural/downmix/mono-to-stereo
+    #[must_use]
     pub fn speaker_config_at_index(&self, target_index: usize) -> Option<String> {
         let mut config: Option<String> = None;
         for (i, plugin) in self.plugins.iter().enumerate() {
@@ -804,12 +827,14 @@ impl PluginChain {
         config
     }
 
+    #[must_use]
     pub fn output_channels(&self) -> usize {
         self.output_channels_for_input(2)
     }
 
     /// Returns the output channel count of the plugin chain given the input channel count.
     /// If no channel-changing plugin is found, the input channel count passes through unchanged.
+    #[must_use]
     pub fn output_channels_for_input(&self, input_channels: usize) -> usize {
         let mut current_channels = input_channels;
         for plugin in &self.plugins {
@@ -893,12 +918,7 @@ impl PluginChain {
             {
                 if *input_channels != running_channels {
                     log::info!(
-                        "[PluginChain] Adapting matrix from {}x{} to {}x{} (file={}, after chain)",
-                        input_channels,
-                        output_channels,
-                        running_channels,
-                        running_channels,
-                        file_channels
+                        "[PluginChain] Adapting matrix from {input_channels}x{output_channels} to {running_channels}x{running_channels} (file={file_channels}, after chain)"
                     );
                     resize_matrix(
                         matrix,
@@ -918,6 +938,7 @@ impl PluginChain {
 
     /// Find all enabled (non-suspended) plugins incompatible with the given input channel count.
     /// Walks the chain tracking running channel count through channel-changing plugins.
+    #[must_use]
     pub fn find_channel_conflicts(&self, input_channels: usize) -> Vec<ChannelConflict> {
         let mut conflicts = Vec::new();
         let mut running_channels = input_channels;
@@ -962,6 +983,7 @@ impl PluginChain {
     }
 
     /// Returns true if any plugin is currently suspended.
+    #[must_use]
     pub fn has_suspensions(&self) -> bool {
         self.plugins.iter().any(|p| p.suspended)
     }
@@ -989,15 +1011,14 @@ impl PluginChain {
             && ext != "json"
         {
             return Err(format!(
-                "Only .json files are supported. Please use .json extension instead of .{}",
-                ext
+                "Only .json files are supported. Please use .json extension instead of .{ext}"
             )
             .into());
         }
 
         // Auto-append .json if no extension provided
         let filename = if extension.is_none() {
-            format!("{}.json", filename)
+            format!("{filename}.json")
         } else {
             filename.to_string()
         };
@@ -1012,7 +1033,7 @@ impl PluginChain {
 
         // Save to file
         let json = serde_json::to_string_pretty(&preset).map_err(|e| {
-            log::error!("Failed to serialize plugin chain preset: {}", e);
+            log::error!("Failed to serialize plugin chain preset: {e}");
             e
         })?;
         std::fs::write(&full_path, json).map_err(|e| {
@@ -1057,13 +1078,11 @@ impl PluginChain {
         let final_filename = if path.extension().and_then(|e| e.to_str()) == Some("json") {
             filename.to_string()
         } else {
-            format!("{}.json", filename)
+            format!("{filename}.json")
         };
 
         log::debug!(
-            "Loading plugin chain from filename: {} (original: {})",
-            final_filename,
-            filename
+            "Loading plugin chain from filename: {final_filename} (original: {filename})"
         );
 
         let full_path = presets_dir.join(&final_filename);
@@ -1111,14 +1130,14 @@ impl PluginChain {
                     Ok(()) => loaded_plugins.push(plugin),
                     Err(e) => {
                         let ptype = plugin_type_from_raw(raw);
-                        let msg = format!("Plugin {} ('{}') skipped: {}", i, ptype, e);
+                        let msg = format!("Plugin {i} ('{ptype}') skipped: {e}");
                         crate::rate_limited_log!(warn, 5, "{}", msg);
                         warnings.push(msg);
                     }
                 },
                 Err(e) => {
                     let ptype = plugin_type_from_raw(raw);
-                    let msg = format!("Plugin {} ('{}') skipped: {}", i, ptype, e);
+                    let msg = format!("Plugin {i} ('{ptype}') skipped: {e}");
                     crate::rate_limited_log!(warn, 5, "{}", msg);
                     warnings.push(msg);
                 }
@@ -1137,9 +1156,7 @@ impl PluginChain {
 
         if preset.version < LATEST_VERSION {
             log::info!(
-                "Migrating plugin preset from version {} to {}",
-                original_version,
-                LATEST_VERSION
+                "Migrating plugin preset from version {original_version} to {LATEST_VERSION}"
             );
 
             // Apply migrations
@@ -1150,9 +1167,7 @@ impl PluginChain {
             self.save_to_file(presets_dir, &final_filename)?;
 
             log::info!(
-                "Successfully migrated plugin preset from version {} to {}",
-                original_version,
-                LATEST_VERSION
+                "Successfully migrated plugin preset from version {original_version} to {LATEST_VERSION}"
             );
         }
 
@@ -1224,7 +1239,7 @@ impl PluginChain {
                 }
 
                 v => {
-                    return Err(format!("Unknown plugin preset version: {}", v).into());
+                    return Err(format!("Unknown plugin preset version: {v}").into());
                 }
             }
         }
@@ -1232,7 +1247,7 @@ impl PluginChain {
         Ok(preset)
     }
 
-    /// Update input channels for plugins that depend on the output of previous plugins (BinauralDecoder, Matrix)
+    /// Update input channels for plugins that depend on the output of previous plugins (`BinauralDecoder`, Matrix)
     /// This should be called after any plugin chain modification (add, remove, move, toggle)
     pub fn update_channel_dependent_plugins(&mut self) {
         self.update_channel_dependent_plugins_for_input(self.input_channels);
@@ -1893,7 +1908,7 @@ mod tests {
             let mut matrix = vec![0.0f32; 4];
             apply_matrix_preset(2, 2, &mut matrix, preset);
             let detected = detect_matrix_preset(2, 2, &matrix);
-            assert_eq!(detected, *preset, "2x2 roundtrip failed for {}", preset);
+            assert_eq!(detected, *preset, "2x2 roundtrip failed for {preset}");
         }
         // Test non-square: 5x2, 2x5
         for (in_ch, out_ch) in [(5, 2), (2, 5), (1, 1), (8, 8)] {
@@ -1902,8 +1917,7 @@ mod tests {
             let detected = detect_matrix_preset(in_ch, out_ch, &matrix);
             assert_eq!(
                 detected, "Identity",
-                "{}x{} identity roundtrip failed",
-                in_ch, out_ch
+                "{in_ch}x{out_ch} identity roundtrip failed"
             );
         }
     }
@@ -1930,20 +1944,13 @@ mod tests {
             for preset in &presets {
                 assert!(
                     seen.contains(&preset.to_string()),
-                    "{} not reachable for {}x{}, cycle: {:?}",
-                    preset,
-                    in_ch,
-                    out_ch,
-                    seen
+                    "{preset} not reachable for {in_ch}x{out_ch}, cycle: {seen:?}"
                 );
             }
             // No "Custom" should appear (all valid presets should round-trip)
             assert!(
                 !seen.contains(&"Custom".to_string()),
-                "Custom appeared in cycle for {}x{}: {:?}",
-                in_ch,
-                out_ch,
-                seen
+                "Custom appeared in cycle for {in_ch}x{out_ch}: {seen:?}"
             );
         }
     }
@@ -1952,7 +1959,7 @@ mod tests {
     // Channel flow tests: output_channels_for_input & adapt_matrix_to_input
     // ========================================================================
 
-    /// Helper: build a chain and set the upmixer's speaker_config.
+    /// Helper: build a chain and set the upmixer's `speaker_config`.
     fn chain_with_upmixer(speaker_config: &str) -> PluginChain {
         let mut chain = PluginChain::new();
         chain.add_plugin(&PluginType::Upmixer).unwrap();
@@ -2005,9 +2012,7 @@ mod tests {
             assert_eq!(
                 chain.output_channels_for_input(2),
                 expected,
-                "upmixer {} should output {} channels",
-                config,
-                expected
+                "upmixer {config} should output {expected} channels"
             );
         }
     }
@@ -2148,10 +2153,7 @@ mod tests {
             assert_eq!(
                 get_matrix_dims(&chain),
                 Some((expected, expected)),
-                "upmixer {} → matrix should be {}x{}",
-                config,
-                expected,
-                expected
+                "upmixer {config} → matrix should be {expected}x{expected}"
             );
         }
     }

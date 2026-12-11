@@ -75,7 +75,7 @@ fn render(
 
 #[test]
 fn autogain_preserves_neutral_delayed_program_through_level_steps() {
-    for rate in [44100, 48000, 96000, 192000] {
+    for rate in [44100, 48000, 96000, 192_000] {
         let source = stepped_program(rate);
         for n in [128, 2048, 16384] {
             for auto_gain in [false, true] {
@@ -94,7 +94,7 @@ fn autogain_preserves_neutral_delayed_program_through_level_steps() {
 
 #[test]
 fn autogain_waveform_and_measurements_ignore_callback_partition() {
-    for rate in [44100, 48000, 96000, 192000] {
+    for rate in [44100, 48000, 96000, 192_000] {
         let source = stepped_program(rate);
         for n in [128, 2048, 16384] {
             for auto_gain in [false, true] {

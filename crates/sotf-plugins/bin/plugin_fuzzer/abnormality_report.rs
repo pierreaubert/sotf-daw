@@ -123,7 +123,7 @@ pub(super) fn detect_abnormalities(
 
     // Denormal threshold: smallest normalized f32 is ~1.175494e-38
     // We consider anything smaller than this (but non-zero) as denormal
-    const DENORMAL_THRESHOLD: f32 = 1.175494e-38;
+    const DENORMAL_THRESHOLD: f32 = 1.175_494e-38;
 
     for &sample in output {
         if sample.is_nan() {
@@ -266,7 +266,7 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
     }
 
     // Prepare resampled versions for different sample rates
-    const TARGET_RATES: [u32; 5] = [44100, 48000, 88200, 96000, 192000];
+    const TARGET_RATES: [u32; 5] = [44100, 48000, 88200, 96000, 192_000];
     println!("Preparing audio at multiple sample rates...");
 
     let mut audio_versions = Vec::new();

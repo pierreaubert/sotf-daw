@@ -1527,7 +1527,7 @@ fn key_surplus_content_never_extends_program() {
     let program = host
         .add_node("program delay".to_string(), Box::new(program_tail))
         .unwrap();
-    let kernel = vec![1.0, 0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625];
+    let kernel = vec![1.0, 0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015_625];
     let key_fir = FirTail::new(kernel.clone(), 1, 2);
     let key_calls = Arc::clone(&key_fir.calls);
     let key = host

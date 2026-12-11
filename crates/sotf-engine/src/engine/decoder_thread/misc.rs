@@ -1,7 +1,7 @@
 use super::consts::MAX_ENGINE_SAMPLE_CAPACITY;
 use std::sync::mpsc::Receiver;
 
-/// Take frame_send_buffer for sending, then restore it from a recycled Vec or
+/// Take `frame_send_buffer` for sending, then restore it from a recycled Vec or
 /// the local spare pool so the steady-state handoff does not allocate.
 pub(super) fn take_frame_buffer(
     frame_send_buffer: &mut Vec<f32>,

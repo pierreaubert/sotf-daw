@@ -27,6 +27,7 @@ pub struct ExternalPluginSandboxPolicy {
 }
 
 impl ExternalPluginSandboxPolicy {
+    #[must_use]
     pub fn disabled() -> Self {
         Self {
             timing: ExternalPluginSandboxTiming::Disabled,
@@ -38,6 +39,7 @@ impl ExternalPluginSandboxPolicy {
         }
     }
 
+    #[must_use]
     pub fn for_trust(trust: ExternalPluginTrust) -> Self {
         match trust {
             ExternalPluginTrust::Signed => Self {
@@ -59,6 +61,7 @@ impl ExternalPluginSandboxPolicy {
         }
     }
 
+    #[must_use]
     pub fn command_args(&self) -> Vec<String> {
         let mut args = vec![
             "--sandbox-timing".to_string(),

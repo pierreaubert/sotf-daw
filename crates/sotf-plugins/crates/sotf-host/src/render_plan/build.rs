@@ -16,11 +16,13 @@ use crate::plugin_layout::PluginLayout;
 use crate::plugin_params::PluginParamDef;
 
 /// Build a render plan for a plugin at a given width, using the neutral design system.
+#[must_use]
 pub fn build_render_plan<P: PluginParamDef>(available_width: f32) -> PluginRenderPlan {
     build_render_plan_with_ds::<P>(available_width, &DesignSystem::neutral())
 }
 
 /// Build a render plan for a plugin at a given width and design system.
+#[must_use]
 pub fn build_render_plan_with_ds<P: PluginParamDef>(
     available_width: f32,
     ds: &DesignSystem,
@@ -35,7 +37,7 @@ pub fn build_render_plan_with_ds<P: PluginParamDef>(
     build_render_plan_from_layout(P::PLUGIN_TYPE_KEY, params, layout, available_width, ds)
 }
 
-/// Build a render plan from raw layout + params (for plugins not using PluginParamDef).
+/// Build a render plan from raw layout + params (for plugins not using `PluginParamDef`).
 pub fn build_render_plan_from_layout(
     plugin_type: &str,
     params: &[ParamSpec],
@@ -477,12 +479,12 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("visible_when") && error.contains("6"))
+                .any(|error| error.contains("visible_when") && error.contains('6'))
         );
         assert!(
             errors
                 .iter()
-                .any(|error| error.contains("enabled_when") && error.contains("5"))
+                .any(|error| error.contains("enabled_when") && error.contains('5'))
         );
     }
 }

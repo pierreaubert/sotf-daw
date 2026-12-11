@@ -14,11 +14,8 @@ pub(super) fn ensure_output_channel_capacity(
         // is still the original 2ch, but plugins now include the upmixer).
         let device_str = output_device.unwrap_or("default");
         log::warn!(
-            "[Manager Thread] Plugin chain requires {} output channels, but device '{}' is configured for {}. \
-             Playback thread will downmix automatically.",
-            required_output_channels,
-            device_str,
-            configured_output_channels
+            "[Manager Thread] Plugin chain requires {required_output_channels} output channels, but device '{device_str}' is configured for {configured_output_channels}. \
+             Playback thread will downmix automatically."
         );
     }
 
@@ -29,13 +26,13 @@ pub(super) fn ensure_output_channel_capacity(
 pub(super) fn load_config_file(path: &std::path::Path) -> Result<EngineConfig, ConfigError> {
     let contents = std::fs::read_to_string(path).map_err(|e| ConfigError::ParseError {
         path: path.to_path_buf(),
-        reason: format!("Failed to read file: {}", e),
+        reason: format!("Failed to read file: {e}"),
     })?;
 
     let config: EngineConfig =
         serde_yaml::from_str(&contents).map_err(|e| ConfigError::ParseError {
             path: path.to_path_buf(),
-            reason: format!("YAML parse error: {}", e),
+            reason: format!("YAML parse error: {e}"),
         })?;
 
     Ok(config)

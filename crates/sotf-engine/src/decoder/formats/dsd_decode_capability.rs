@@ -12,6 +12,7 @@ pub enum DsdDecodeCapability {
 }
 
 impl DsdDecodeCapability {
+    #[must_use]
     pub fn description(self) -> &'static str {
         match self {
             DsdDecodeCapability::NotDsd => "not a DSD/SACD container",

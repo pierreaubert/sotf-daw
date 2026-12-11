@@ -36,6 +36,7 @@ impl ChannelRole {
     /// (Wide L/R at ±60° and Side L/R at ±90°–±110°) use the +1.5 dB surround
     /// coefficient (1.41). Front L/R/C, Back L/R (|azimuth| > 120°), and height
     /// channels (elevation >= 30°) use unity (1.0).
+    #[must_use]
     pub fn bs1770_weight(self) -> f32 {
         match self {
             Self::Lfe => 0.0,
@@ -172,6 +173,7 @@ impl ChannelLayout {
         Ok(())
     }
 
+    #[must_use]
     pub fn role_at(&self, index: usize) -> Option<ChannelRole> {
         self.channels
             .iter()
@@ -218,7 +220,8 @@ pub struct MeterGroupSpec {
 }
 
 /// Generate a fallback meter channel spec for a given channel index
-/// Returns a heap-allocated MeterChannelSpec for runtime use
+/// Returns a heap-allocated `MeterChannelSpec` for runtime use
+#[must_use]
 pub fn make_fallback_channel(index: usize) -> MeterChannelSpec {
     // Use a static string for the label since we can't allocate at compile time
     // The caller should handle display names separately for fallback channels

@@ -33,8 +33,7 @@ impl ManagerCommandHandler for StopCommand {
         };
         if let Some(ref e) = decoder_err {
             log::warn!(
-                "[Manager Thread] Decoder Stop failed ({}); still quiescing playback",
-                e
+                "[Manager Thread] Decoder Stop failed ({e}); still quiescing playback"
             );
         }
 
@@ -46,8 +45,7 @@ impl ManagerCommandHandler for StopCommand {
         // through the visitor.
         if let Err(e) = ctx.playback.send_command(PlaybackCommand::Stop(request)) {
             log::debug!(
-                "[Manager Thread] Stop send to playback failed (already exited): {}",
-                e
+                "[Manager Thread] Stop send to playback failed (already exited): {e}"
             );
             let mut new_state = (**ctx.state.load()).clone();
             new_state.playback_state = PlaybackState::Stopped;

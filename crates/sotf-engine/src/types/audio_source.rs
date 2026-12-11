@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 /// Identifies a streaming service that provides raw PCM audio directly
 /// (bypassing Symphonia decoding).
-/// PartialEq is derived to support direct comparison (e.g., gapless transition detection).
+/// `PartialEq` is derived to support direct comparison (e.g., gapless transition detection).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ServiceId {
     Spotify,
@@ -58,21 +58,21 @@ impl AudioSource {
     ///
     /// Returns a `Cow<str>` so callers that only need to display the name (e.g.
     /// in `format!` or logging) avoid a heap allocation for the common cases.
+    #[must_use]
     pub fn display_name(&self) -> Cow<'_, str> {
         match self {
             AudioSource::File(path) => path
-                .file_name()
-                .map(|n| n.to_string_lossy())
-                .unwrap_or_else(|| path.to_string_lossy()),
+                .file_name().map_or_else(|| path.to_string_lossy(), |n| n.to_string_lossy()),
             AudioSource::Url { url, .. } => Cow::Borrowed(url.as_str()),
             AudioSource::ServiceStream { service, track_id } => {
-                Cow::Owned(format!("{}:{}", service, track_id))
+                Cow::Owned(format!("{service}:{track_id}"))
             }
             AudioSource::Driver => Cow::Borrowed("driver"),
         }
     }
 
     /// Returns the local file path if this is a `File` source.
+    #[must_use]
     pub fn as_path(&self) -> Option<&Path> {
         match self {
             AudioSource::File(path) => Some(path),
@@ -81,6 +81,7 @@ impl AudioSource {
     }
 
     /// Returns `true` if seeking is supported for this source.
+    #[must_use]
     pub fn is_seekable(&self) -> bool {
         match self {
             AudioSource::File(_) => true,
@@ -113,9 +114,9 @@ impl fmt::Display for AudioSource {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             AudioSource::File(path) => write!(f, "{}", path.display()),
-            AudioSource::Url { url, .. } => write!(f, "{}", url),
+            AudioSource::Url { url, .. } => write!(f, "{url}"),
             AudioSource::ServiceStream { service, track_id } => {
-                write!(f, "{}:{}", service, track_id)
+                write!(f, "{service}:{track_id}")
             }
             AudioSource::Driver => write!(f, "driver"),
         }

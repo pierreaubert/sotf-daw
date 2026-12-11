@@ -4,8 +4,8 @@ use sotf_host::simd::{complex_mul_add_simd, complex_mul_simd};
 
 /// Apply a linearly-blended XTC filter for left channel in the frequency domain.
 ///
-/// Computes: ifft_input[b] = ((1-α)·prev.filter_ll[b] + α·curr.filter_ll[b])·fft_l[b]
-///                          + ((1-α)·prev.filter_lr[b] + α·curr.filter_lr[b])·fft_r[b]
+/// Computes: `ifft_input`[b] = ((1-α)·prev.filter_ll[b] + `α·curr.filter_ll`[b])·`fft_l`[b]
+///                          + ((1-α)·prev.filter_lr[b] + `α·curr.filter_lr`[b])·`fft_r`[b]
 ///
 /// This is equivalent to `(1-α)·IFFT(prev) + α·IFFT(curr)` by IFFT linearity,
 /// but requires only one IFFT per channel instead of two.
@@ -32,7 +32,7 @@ pub(super) fn apply_filter_left_blended(
 /// Apply a linearly-blended XTC filter for right channel in the frequency domain.
 ///
 /// Mirrors `apply_filter_left_blended` for the right channel, handling the symmetric
-/// case (filter_rl = filter_lr, filter_rr = filter_ll) when both filters agree.
+/// case (`filter_rl` = `filter_lr`, `filter_rr` = `filter_ll`) when both filters agree.
 #[inline(always)]
 pub(super) fn apply_filter_right_blended(
     ifft_input: &mut [Complex<f32>],
@@ -98,7 +98,7 @@ pub(super) fn apply_filter_pair_blended(
     ifft_input[n - 1].im = 0.0;
 }
 
-/// Apply XTC filter for left channel: ifft_input = filter_ll * fft_l + filter_lr * fft_r
+/// Apply XTC filter for left channel: `ifft_input` = `filter_ll` * `fft_l` + `filter_lr` * `fft_r`
 #[inline(always)]
 pub(super) fn apply_filter_left(
     ifft_input: &mut [Complex<f32>],
@@ -113,8 +113,8 @@ pub(super) fn apply_filter_left(
     ifft_input[n - 1].im = 0.0;
 }
 
-/// Apply XTC filter for right channel: ifft_input = filter_rl * fft_l + filter_rr * fft_r
-/// Uses symmetric shortcuts when is_symmetric is true.
+/// Apply XTC filter for right channel: `ifft_input` = `filter_rl` * `fft_l` + `filter_rr` * `fft_r`
+/// Uses symmetric shortcuts when `is_symmetric` is true.
 #[inline(always)]
 pub(super) fn apply_filter_right(
     ifft_input: &mut [Complex<f32>],

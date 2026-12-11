@@ -10,6 +10,7 @@ pub struct GraphNode {
 }
 
 impl GraphNode {
+    #[must_use]
     pub fn new(id: NodeId, name: String, input_channels: usize, output_channels: usize) -> Self {
         Self {
             id,
@@ -19,9 +20,11 @@ impl GraphNode {
             bypassed: false,
         }
     }
+    #[must_use]
     pub fn input_channels(&self) -> usize {
         self.input_channels
     }
+    #[must_use]
     pub fn output_channels(&self) -> usize {
         self.output_channels
     }

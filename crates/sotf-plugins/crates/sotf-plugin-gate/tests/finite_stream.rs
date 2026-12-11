@@ -139,7 +139,7 @@ fn physical_delay(rate: u32, ms: f32) -> usize {
 
 #[test]
 fn every_mode_and_key_layout_retains_exact_delayed_first_and_last_samples() {
-    for rate in [44100, 48000, 96000, 192000] {
+    for rate in [44100, 48000, 96000, 192_000] {
         for channels in [1, 2, 6] {
             for mode in [GateMode::Downward, GateMode::Upward, GateMode::Duck] {
                 for external in [false, true] {
@@ -169,7 +169,7 @@ fn every_mode_and_key_layout_retains_exact_delayed_first_and_last_samples() {
 
 #[test]
 fn frozen_controls_continue_detectors_and_envelopes_exactly_like_zero_input() {
-    for rate in [44100, 48000, 96000, 192000] {
+    for rate in [44100, 48000, 96000, 192_000] {
         for channels in [1, 2, 6] {
             for mode in [GateMode::Downward, GateMode::Upward, GateMode::Duck] {
                 for external in [false, true] {
@@ -515,7 +515,7 @@ fn drain_call_bound_tracks_full_capacity_partial_empty_and_reset() {
     let uninitialized =
         GatePlugin::try_from_params(2, settings(5., GateMode::Downward, false, 1.)).unwrap();
     assert!(sotf_host::ParametricInPlacePlugin::drain_call_bound(&uninitialized).is_none());
-    for rate in [44100, 192000] {
+    for rate in [44100, 192_000] {
         for external in [false, true] {
             for lookahead in [0., 0.001, 5., 20.] {
                 for partial in [0, 1, 255] {

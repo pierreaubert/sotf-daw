@@ -138,7 +138,7 @@ fn limiter_oversampling_persists_through_engine_accessors_and_real_dry_audio() {
                     Some(ParameterValue::Int(choice))
                 );
                 assert!(plugin.preferred_oversampling().is_none());
-                let delay = (f64::from(rate) * 0.000125).floor() as usize
+                let delay = (f64::from(rate) * 0.000_125).floor() as usize
                     + if choice == 0 { 0 } else { 512 };
                 assert_eq!(plugin.latency_samples(), delay);
                 let source: Vec<f32> = (0..1031 * channels)

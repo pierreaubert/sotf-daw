@@ -8,7 +8,7 @@ pub struct BypassProcessingCommand(pub bool);
 impl ManagerCommandHandler for BypassProcessingCommand {
     fn execute(&self, ctx: &mut ManagerContext) -> ManagerResponse {
         let bypass = self.0;
-        log::debug!("[Manager Thread] Bypass processing: {}", bypass);
+        log::debug!("[Manager Thread] Bypass processing: {bypass}");
 
         let request_id = match ctx
             .processing
@@ -37,8 +37,7 @@ impl ManagerCommandHandler for BypassProcessingCommand {
                     bypass,
                 ) {
                     log::warn!(
-                        "[Manager Thread] Playback reconfigure after bypass toggle failed: {}",
-                        e
+                        "[Manager Thread] Playback reconfigure after bypass toggle failed: {e}"
                     );
                 }
                 ctx.state.store(Arc::new(new_state));

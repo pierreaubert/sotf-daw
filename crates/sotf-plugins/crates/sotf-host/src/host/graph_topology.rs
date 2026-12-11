@@ -20,6 +20,7 @@ pub struct GraphTopology {
 }
 
 impl GraphTopology {
+    #[must_use]
     pub fn empty() -> Self {
         Self {
             nodes: HashMap::new(),

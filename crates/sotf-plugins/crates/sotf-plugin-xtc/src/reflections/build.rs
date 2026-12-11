@@ -136,10 +136,10 @@ pub(crate) fn build_reflection_data_ir(
     use symphonia::core::io::MediaSourceStream;
 
     // Load WAV file
-    let file = std::fs::File::open(ir_path).map_err(|e| format!("IO: {}", e))?;
+    let file = std::fs::File::open(ir_path).map_err(|e| format!("IO: {e}"))?;
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
     let mut reader = symphonia_format_riff::WavReader::try_new(mss, FormatOptions::default())
-        .map_err(|e| format!("WAV probe: {}", e))?;
+        .map_err(|e| format!("WAV probe: {e}"))?;
 
     let track = reader
         .default_track(TrackType::Audio)
@@ -153,16 +153,14 @@ pub(crate) fn build_reflection_data_ir(
     let ir_sample_rate = codec_params.sample_rate.unwrap_or(0);
     if f64::from(ir_sample_rate) != sample_rate {
         return Err(format!(
-            "IR sample rate {} does not match engine sample rate {}. Resampling not supported.",
-            ir_sample_rate, sample_rate
+            "IR sample rate {ir_sample_rate} does not match engine sample rate {sample_rate}. Resampling not supported."
         ));
     }
 
     let num_channels = codec_params
         .channels
         .as_ref()
-        .map(|c| c.count())
-        .unwrap_or(1);
+        .map_or(1, |c| c.count());
     if !(1..=2).contains(&num_channels) {
         return Err(format!(
             "Room IR must be mono or stereo, got {num_channels} channels"
@@ -171,18 +169,18 @@ pub(crate) fn build_reflection_data_ir(
 
     let mut decoder =
         symphonia_codec_pcm::PcmDecoder::try_new(&codec_params, &AudioDecoderOptions::default())
-            .map_err(|e| format!("Decoder: {}", e))?;
+            .map_err(|e| format!("Decoder: {e}"))?;
 
     let mut channels: Vec<Vec<f32>> = vec![Vec::new(); num_channels];
     loop {
         let packet = match reader.next_packet() {
             Ok(Some(packet)) => packet,
             Ok(None) => break,
-            Err(e) => return Err(format!("WAV read: {}", e)),
+            Err(e) => return Err(format!("WAV read: {e}")),
         };
         let decoded = decoder
             .decode(&packet)
-            .map_err(|e| format!("Decode: {}", e))?;
+            .map_err(|e| format!("Decode: {e}"))?;
         let mut decoded_channels = vec![Vec::<f32>::new(); num_channels];
         decoded.copy_to_vecs_planar(&mut decoded_channels);
         for (channel, decoded_channel) in channels.iter_mut().zip(decoded_channels) {
@@ -225,7 +223,7 @@ pub(crate) fn build_reflection_data_ir(
             let fade_start = len - fade_len;
             for i in 0..fade_len {
                 let t = i as f32 / fade_len as f32;
-                let window = 0.5 * (1.0 + (PI * t).cos()); // half-Hann: 1→0
+                let window = f32::midpoint(1.0, (PI * t).cos()); // half-Hann: 1→0
                 padded[fade_start + i] *= window;
             }
         }

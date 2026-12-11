@@ -9,7 +9,7 @@ use crate::plugin::bounded_in_place::{self, BoundedInPlace};
 use std::any::Any;
 use std::sync::Arc;
 
-/// Adapter to convert InPlacePlugin to Plugin
+/// Adapter to convert `InPlacePlugin` to Plugin
 pub struct InPlacePluginAdapter<T: InPlacePlugin> {
     pub(super) plugin: T,
     bounded: BoundedInPlace,
@@ -66,7 +66,7 @@ impl<T: InPlacePlugin> Plugin for InPlacePluginAdapter<T> {
     }
 
     fn reset(&mut self) {
-        self.plugin.reset()
+        self.plugin.reset();
     }
 
     fn process(
@@ -196,7 +196,7 @@ impl<T: InPlacePlugin> Plugin for InPlacePluginAdapter<T> {
     }
 
     fn refresh_control_thread_metadata(&mut self) {
-        self.plugin.refresh_control_thread_metadata()
+        self.plugin.refresh_control_thread_metadata();
     }
 
     fn begin_drain(&mut self, context: &ProcessContext) -> PluginResult<()> {

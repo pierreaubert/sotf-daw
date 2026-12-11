@@ -15,6 +15,7 @@ impl PluginSettings {
     /// presets remain readable; their first edit stores the current variant.
     /// Obsolete four-band shape/slope fields have no equivalent in the current
     /// processor and are not carried into the edited variant.
+    #[must_use]
     pub fn legacy_fletcher_munson_settings(&self) -> Option<Self> {
         let Self::FletcherMunson {
             playback_volume_db,

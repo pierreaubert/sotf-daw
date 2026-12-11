@@ -3,6 +3,7 @@ use std::cell::Cell;
 use std::time::Instant;
 
 /// Generate a DC buffer at a specific dB level.
+#[must_use]
 pub fn generate_dc(db: f32, num_samples: usize) -> Vec<f32> {
     let amp = 10.0f32.powf(db / 20.0);
     vec![amp; num_samples]
@@ -23,8 +24,7 @@ pub fn assert_no_allocs<F: FnOnce()>(label: &str, f: F) {
     let count = ALLOC_COUNT.with(|c| c.get());
     if count > 0 {
         panic!(
-            "{} failed: {} allocations detected in hot path",
-            label, count
+            "{label} failed: {count} allocations detected in hot path"
         );
     }
 }
@@ -64,7 +64,7 @@ pub fn run_standard_tests(plugin: &mut dyn Plugin, label: &str) {
     // Test 2: Latency Reporting
     println!("\n[Test 2] Latency Reporting");
     let reported = plugin.latency_samples();
-    println!("  Reported Latency: {} samples", reported);
+    println!("  Reported Latency: {reported} samples");
     println!("  Latency: PASS");
 
     // Test 3: Real-time Safety (Zero Allocations)
@@ -79,7 +79,7 @@ pub fn run_standard_tests(plugin: &mut dyn Plugin, label: &str) {
         plugin.process(&rt_input, &mut rt_output, &rt_ctx).unwrap();
     }
 
-    assert_no_allocs(&format!("{}::process + get_data", label), || {
+    assert_no_allocs(&format!("{label}::process + get_data"), || {
         plugin.process(&rt_input, &mut rt_output, &rt_ctx).unwrap();
         let _data = plugin.get_data();
     });
@@ -114,7 +114,7 @@ pub fn run_standard_tests(plugin: &mut dyn Plugin, label: &str) {
         audio_duration_sec,
         duration.as_secs_f64() * 1000.0
     );
-    println!("  Estimated CPU Usage: {:.2}%", cpu_usage);
+    println!("  Estimated CPU Usage: {cpu_usage:.2}%");
 
     // Default threshold for most plugins is quite low.
     // XTC is heavy, but simple ones like Gain should be < 0.1%.
@@ -129,9 +129,7 @@ pub fn run_standard_tests(plugin: &mut dyn Plugin, label: &str) {
     };
     assert!(
         cpu_usage < threshold,
-        "Performance regression: {} is too slow ({:.2}%)",
-        label,
-        cpu_usage
+        "Performance regression: {label} is too slow ({cpu_usage:.2}%)"
     );
     println!("  Performance: PASS");
 }

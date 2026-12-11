@@ -1,7 +1,7 @@
 use crate::plugin::Plugin;
 use std::sync::Arc;
 
-/// Mock plugin that records the ProcessContext.num_frames it receives.
+/// Mock plugin that records the `ProcessContext.num_frames` it receives.
 pub(super) struct FrameRecorderPlugin {
     pub(super) channels: usize,
     pub(super) last_num_frames: std::cell::Cell<usize>,

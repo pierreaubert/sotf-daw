@@ -141,7 +141,7 @@ fn preparation_stage_replay_matches_production_and_retains_metrics() {
                             if stage == "effort_limited" {
                                 assert!(
                                     powers.iter().all(
-                                        |power| *power <= f64::from(ceiling).powi(2) * 1.000002
+                                        |power| *power <= f64::from(ceiling).powi(2) * 1.000_002
                                     )
                                 );
                             }

@@ -56,7 +56,7 @@ pub trait Host {
     /// Largest worst-case plugin work quantum, expressed at the host input rate.
     fn realtime_quantum_frames(&self) -> usize;
     /// RT diagnostics: collect cache contention stats from all analyzer plugins.
-    /// Returns Vec of (plugin_index, contention_count, update_count).
+    /// Returns Vec of (`plugin_index`, `contention_count`, `update_count`).
     fn take_analyzer_contention_stats(&mut self) -> Vec<(usize, u64, u64)> {
         Vec::new()
     }

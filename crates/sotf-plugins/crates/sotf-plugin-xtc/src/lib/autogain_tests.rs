@@ -1,4 +1,4 @@
-//! Sample-clock AutoGain accuracy, lifecycle and callback ownership.
+//! Sample-clock `AutoGain` accuracy, lifecycle and callback ownership.
 // Rust guideline compliant 2026-02-21
 use crate::initialize_tests::MatrixFile;
 use crate::realtime_tests::callback_counts;
@@ -198,7 +198,7 @@ fn parameter_snapshots_fresh_meter_and_reset_keep_explicit_sample_phase() {
 
 #[test]
 fn first_refresh_active_gain_partial_eof_and_reset_neither_allocate_nor_free() {
-    for rate in [44100, 48000, 192000] {
+    for rate in [44100, 48000, 192_000] {
         for n in [128, 2048, 16384] {
             for enabled in [false, true] {
                 let mut plugin = make(rate, n);

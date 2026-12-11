@@ -192,7 +192,7 @@ pub trait ParametricPlugin: Send {
         }
         let frames = self.process(&input_f32, &mut output_f32, context)?;
         for (dst, &src) in output.iter_mut().zip(output_f32.iter()) {
-            *dst = src as f64;
+            *dst = f64::from(src);
         }
         Ok(frames)
     }
@@ -257,9 +257,9 @@ pub trait ParametricPlugin: Send {
         value: &ParameterValue,
     ) -> PluginResult<()> {
         if let Some(param) = self.parameter_schema().iter().find(|p| &p.id == id) {
-            param.validate(value).map_err(|e| format!("{}: {}", id, e))
+            param.validate(value).map_err(|e| format!("{id}: {e}"))
         } else {
-            Err(format!("Unknown parameter: {}", id))
+            Err(format!("Unknown parameter: {id}"))
         }
     }
 
@@ -382,7 +382,7 @@ impl<T: ParametricPlugin> Plugin for ParametricPluginAdapter<T> {
     }
 
     fn reset(&mut self) {
-        self.plugin.plugin_reset()
+        self.plugin.plugin_reset();
     }
 
     fn process(
@@ -407,7 +407,7 @@ impl<T: ParametricPlugin> Plugin for ParametricPluginAdapter<T> {
     }
 
     fn refresh_control_thread_metadata(&mut self) {
-        self.plugin.refresh_control_thread_metadata()
+        self.plugin.refresh_control_thread_metadata();
     }
 
     fn begin_drain(&mut self, context: &ProcessContext) -> PluginResult<()> {
@@ -458,7 +458,7 @@ impl<T: ParametricPlugin> Plugin for ParametricPluginAdapter<T> {
         }
         let frames = self.plugin.process(input_f32, output_f32, context)?;
         for (dst, &src) in output.iter_mut().zip(output_f32.iter()) {
-            *dst = src as f64;
+            *dst = f64::from(src);
         }
         Ok(frames)
     }

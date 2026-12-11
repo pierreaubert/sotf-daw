@@ -5149,7 +5149,7 @@ mod tests {
         };
 
         assert_no_heap_activity("HAL Output reset with pending samples", || {
-            Plugin::reset(&mut plugin)
+            Plugin::reset(&mut plugin);
         });
 
         let after = plugin.telemetry();

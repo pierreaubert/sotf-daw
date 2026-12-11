@@ -1,7 +1,7 @@
 use crate::PlaybackIncidentKind;
 
 pub(super) fn playback_buffer_capacity(sample_rate: u32, channels: usize, buffer_ms: u32) -> usize {
-    let samples = sample_rate as u128 * buffer_ms as u128 * channels as u128;
+    let samples = u128::from(sample_rate) * u128::from(buffer_ms) * channels as u128;
     samples.div_ceil(1000).min(usize::MAX as u128) as usize
 }
 
@@ -30,8 +30,7 @@ pub(super) fn playback_recovery_reason(
         Some((
             PlaybackIncidentKind::StreamError,
             format!(
-                "stream error reported by CoreAudio ({} total)",
-                current_stream_errors
+                "stream error reported by CoreAudio ({current_stream_errors} total)"
             ),
         ))
     } else if current_callbacks != *last_callback_count {
@@ -43,7 +42,7 @@ pub(super) fn playback_recovery_reason(
     } else if last_callback_check.elapsed() > callback_stall_timeout {
         Some((
             PlaybackIncidentKind::CallbacksStalled,
-            format!("callbacks stalled after {} frames played", frames_written),
+            format!("callbacks stalled after {frames_written} frames played"),
         ))
     } else {
         None

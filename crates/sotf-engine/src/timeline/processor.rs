@@ -11,7 +11,7 @@
 use super::timeline::Timeline;
 use crate::engine::AudioFrame;
 
-/// Wraps a Timeline and generates AudioFrames for consumption by the engine.
+/// Wraps a Timeline and generates `AudioFrames` for consumption by the engine.
 ///
 /// The processor manages the Timeline's transport and produces frames
 /// on demand, suitable for both real-time and offline processing.
@@ -31,7 +31,7 @@ impl TimelineProcessor {
         }
     }
 
-    /// Process one block and return it as an AudioFrame.
+    /// Process one block and return it as an `AudioFrame`.
     ///
     /// Returns None if the transport is not playing or has reached the end.
     pub fn next_frame(&mut self) -> Result<Option<AudioFrame>, String> {

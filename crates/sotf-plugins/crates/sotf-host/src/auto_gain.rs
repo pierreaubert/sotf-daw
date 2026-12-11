@@ -64,7 +64,7 @@ pub struct AutoGain {
     loudness_type: AutoGainLoudnessType,
     max_gain_db: f32,
     smoothing_ms: f32,
-    /// Optional absolute loudness target. When unset, AutoGain matches the
+    /// Optional absolute loudness target. When unset, `AutoGain` matches the
     /// measured output to the measured input as before.
     target_lufs: Option<f32>,
     /// Fast attack coefficient (~20ms) for gain decreases (output too loud)
@@ -167,6 +167,7 @@ impl AutoGain {
             self.set_gain_target(0.0);
         }
     }
+    #[must_use]
     pub fn is_enabled(&self) -> bool {
         self.enabled
     }
@@ -190,23 +191,28 @@ impl AutoGain {
         self.target_lufs = target;
         Ok(())
     }
+    #[must_use]
     pub fn target_lufs(&self) -> Option<f32> {
         self.target_lufs
     }
     pub fn set_loudness_type(&mut self, t: AutoGainLoudnessType) {
         self.loudness_type = t;
     }
+    #[must_use]
     pub fn loudness_type(&self) -> AutoGainLoudnessType {
         self.loudness_type
     }
+    #[must_use]
     pub fn max_gain_db(&self) -> f32 {
         self.max_gain_db
     }
+    #[must_use]
     pub fn smoothing_ms(&self) -> f32 {
         self.smoothing_ms
     }
 
     #[inline]
+    #[must_use]
     pub fn is_unity_gain_stable(&self) -> bool {
         !self.enabled
             || (self.current_gain_linear == 1.0
@@ -348,6 +354,7 @@ impl AutoGain {
     ///
     /// Disabled matching returns unity. This permits comparison renderers to
     /// freeze an excerpt's gain without a lossy dB conversion or an extra step.
+    #[must_use]
     pub fn current_gain_linear(&self) -> f32 {
         if self.enabled {
             self.current_gain_linear as f32
@@ -356,6 +363,7 @@ impl AutoGain {
         }
     }
 
+    #[must_use]
     pub fn current_gain_db(&self) -> f32 {
         if !self.enabled {
             0.0
@@ -365,15 +373,19 @@ impl AutoGain {
             -200.0
         }
     }
+    #[must_use]
     pub fn last_input_lufs(&self) -> f64 {
         self.last_input_lufs
     }
+    #[must_use]
     pub fn last_output_lufs(&self) -> f64 {
         self.last_output_lufs
     }
+    #[must_use]
     pub fn last_input_peak(&self) -> f64 {
         self.last_input_peak
     }
+    #[must_use]
     pub fn last_output_peak(&self) -> f64 {
         self.last_output_peak
     }
@@ -410,6 +422,7 @@ impl AutoGain {
         }
     }
 
+    #[must_use]
     pub fn get_data(&self) -> AutoGainData {
         let current_db = if self.enabled && self.current_gain_linear > 1e-10 {
             20.0 * self.current_gain_linear.log10()
@@ -506,8 +519,7 @@ mod tests {
                 // Should be close to +6.0 dB
                 assert!(
                     (gain_db - 6.0).abs() < 0.5,
-                    "AutoGain did not converge to +6dB, got {}dB",
-                    gain_db
+                    "AutoGain did not converge to +6dB, got {gain_db}dB"
                 );
             }
         }

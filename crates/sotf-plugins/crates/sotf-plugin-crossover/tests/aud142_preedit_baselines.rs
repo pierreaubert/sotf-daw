@@ -212,9 +212,7 @@ fn capture_directory() -> PathBuf {
 }
 
 fn baseline_directory() -> PathBuf {
-    std::env::var_os("SOTF_AUD142_BASELINE_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/aud142"))
+    std::env::var_os("SOTF_AUD142_BASELINE_DIR").map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/aud142"), PathBuf::from)
 }
 
 fn write_f32_le(path: &Path, samples: &[f32]) {

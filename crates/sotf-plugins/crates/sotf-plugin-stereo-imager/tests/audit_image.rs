@@ -320,7 +320,7 @@ fn automation_reaches_exact_dry_and_unity() {
             process(&mut plugin, rate, &mut tail, &[257]);
             // Include tiny normal values to ensure exact route preservation is
             // independent of the normal arithmetic path's rounding.
-            let input = [0.0_f32, -0.0, 1e-30, -3e-30, 0.1234567, -0.7654321];
+            let input = [0.0_f32, -0.0, 1e-30, -3e-30, 0.123_456_7, -0.765_432_1];
             let mut output = input;
             plugin
                 .process_in_place(&mut [], &ProcessContext::new(rate, 0))

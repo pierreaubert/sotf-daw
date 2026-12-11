@@ -765,7 +765,7 @@ fn test_daemon_runtime_reset_preserves_hal_readiness_and_clears_stale_ring() {
 fn test_invalid_magic_number() {
     let mut file = NamedTempFile::new().expect("Failed to create temp file");
     let mut buffer = vec![0u8; 4096];
-    buffer[0..4].copy_from_slice(&0x12345678u32.to_ne_bytes());
+    buffer[0..4].copy_from_slice(&0x1234_5678_u32.to_ne_bytes());
     buffer[4..8].copy_from_slice(&SHARED_MEMORY_VERSION.to_ne_bytes());
     file.write_all(&buffer).expect("Failed to write");
     file.flush().expect("Failed to flush");

@@ -33,6 +33,7 @@ impl PcmDecoder {
     /// - `bits_per_sample`: for metadata only (always reads f32)
     /// - `total_frames`: None for live/infinite streams
     /// - `reader`: produces interleaved f32 little-endian bytes
+    #[must_use]
     pub fn new(
         sample_rate: u32,
         channels: u16,

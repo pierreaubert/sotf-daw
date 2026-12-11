@@ -40,7 +40,7 @@
 //! refresh at entry or mid-drain, whole cold drain allocation-free, and
 //! content bitwise against the same oracle.
 //!
-//! R12 additions. Build-time MAX_BLOCK preparation closes the cold
+//! R12 additions. Build-time `MAX_BLOCK` preparation closes the cold
 //! first-touch gap the fifth leg used to exempt: the strengthened
 //! process leg now starts its allocation counter before the very first
 //! process call (cold), walks every residual phase over eight 7813-frame
@@ -336,7 +336,7 @@ impl Plugin for ChunkedRateFixture {
             // binds. Dyadic-exact here; asserted lossless.
             for &sample in &self.residual_f64 {
                 debug_assert!(
-                    (sample as f32) as f64 == sample,
+                    f64::from(sample as f32) == sample,
                     "f64 carry must cross into f32 processing losslessly"
                 );
             }
@@ -361,7 +361,7 @@ impl Plugin for ChunkedRateFixture {
                         .zip(dst.chunks_exact_mut(self.channels))
                     {
                         for ch in 0..self.channels {
-                            slot[ch] = (pair[ch] + pair[self.channels + ch]) * 0.5;
+                            slot[ch] = f32::midpoint(pair[ch], pair[self.channels + ch]);
                         }
                     }
                 } else {
@@ -454,7 +454,7 @@ impl Plugin for ChunkedRateFixture {
                         .zip(dst.chunks_exact_mut(self.channels))
                     {
                         for ch in 0..self.channels {
-                            slot[ch] = (pair[ch] + pair[self.channels + ch]) * 0.5;
+                            slot[ch] = f64::midpoint(pair[ch], pair[self.channels + ch]);
                         }
                     }
                 } else {
@@ -545,9 +545,9 @@ impl Plugin for ChunkedRateFixture {
             );
             self.residual.clear();
         } else {
-            for &sample in self.residual_f64.iter() {
+            for &sample in &self.residual_f64 {
                 debug_assert!(
-                    (sample as f32) as f64 == sample,
+                    f64::from(sample as f32) == sample,
                     "f64 tail must cross the drain bridge losslessly"
                 );
             }
@@ -592,7 +592,7 @@ fn emit_down_or_up_tail<T: Copy + Into<f64>>(
             for ch in 0..channels {
                 let a: f64 = residual[(2 * pair) * channels + ch].into();
                 let b: f64 = residual[(2 * pair + 1) * channels + ch].into();
-                output[pair * channels + ch] = ((a + b) * 0.5) as f32;
+                output[pair * channels + ch] = f64::midpoint(a, b) as f32;
             }
         }
         if residual_frames % 2 == 1 {
@@ -1037,7 +1037,7 @@ impl TwinDiamondOracle {
         for sample in self.queue_a64.drain(..) {
             let cast = sample as f32;
             assert!(
-                (cast as f64) == sample,
+                f64::from(cast) == sample,
                 "f64 branch-A retention must cross the drain bridge losslessly"
             );
             self.queue_a.push_back(cast);
@@ -1045,7 +1045,7 @@ impl TwinDiamondOracle {
         for sample in self.queue_b64.drain(..) {
             let cast = sample as f32;
             assert!(
-                (cast as f64) == sample,
+                f64::from(cast) == sample,
                 "f64 branch-B retention must cross the drain bridge losslessly"
             );
             self.queue_b.push_back(cast);

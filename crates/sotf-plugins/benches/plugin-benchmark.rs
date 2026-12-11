@@ -41,7 +41,7 @@ fn benchmark_gain_plugin(c: &mut Criterion) {
     }
 
     // Different sample rates
-    for &sample_rate in &[44100, 48000, 96000, 192000] {
+    for &sample_rate in &[44100, 48000, 96000, 192_000] {
         let mut plugin = ParametricPluginAdapter::new(GainPlugin::new(2, 0.0));
         plugin.initialize(f64::from(sample_rate)).unwrap();
 

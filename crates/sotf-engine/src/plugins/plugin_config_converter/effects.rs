@@ -427,7 +427,7 @@ pub fn convert_matrix(settings: &PluginSettings, _sample_rate: f64) -> Option<Pl
             .map(|(idx, v)| {
                 let row = idx / input_channels;
                 let col = idx % input_channels;
-                format!("in{}→out{}={:.3}", col, row, v)
+                format!("in{col}→out{row}={v:.3}")
             })
             .collect();
         log::debug!(
@@ -790,7 +790,7 @@ mod tests {
         );
         assert!(
             serde_json::from_value::<PluginSettings>(json!({"Dither": {
-                "bit_depth": 0, "noise_shaping": true, "dither_type": 0, "seed": 2147483648_u64
+                "bit_depth": 0, "noise_shaping": true, "dither_type": 0, "seed": 2_147_483_648_u64
             }}))
             .is_err()
         );

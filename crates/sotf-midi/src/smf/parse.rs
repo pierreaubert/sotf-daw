@@ -675,8 +675,7 @@ mod tests {
         let result = parse_smf(&data, 48000);
         assert!(
             result.is_err(),
-            "expected error: meta event must invalidate running status, got {:?}",
-            result
+            "expected error: meta event must invalidate running status, got {result:?}"
         );
     }
 
@@ -819,7 +818,7 @@ mod tests {
         let mut pos = 0;
         assert_eq!(
             read_vlq(&[0xFF, 0xFF, 0xFF, 0x7F], &mut pos).unwrap(),
-            0x0FFFFFFF
+            0x0FFF_FFFF
         );
     }
 
@@ -1018,7 +1017,7 @@ mod tests {
         let mut pos = 0;
         let data = &[0x01, 0x02, 0x03, 0x04, 0x05, 0x06];
         assert_eq!(read_u16_be(data, &mut pos), 0x0102);
-        assert_eq!(read_u32_be(data, &mut pos), 0x03040506);
+        assert_eq!(read_u32_be(data, &mut pos), 0x0304_0506);
         assert_eq!(pos, 6);
     }
 

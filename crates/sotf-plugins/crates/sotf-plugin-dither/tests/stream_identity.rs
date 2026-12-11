@@ -74,7 +74,7 @@ fn fresh_instances_choose_streams_and_export_their_resolved_seed() {
 #[test]
 fn independent_seed_and_channel_streams_have_correct_histograms_and_low_correlation() {
     for rate in [
-        8000, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 176400, 192000, 384000, 768000,
+        8000, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 176_400, 192_000, 384_000, 768_000,
     ] {
         let a = stream(137, rate);
         let b = stream(926_387, rate);
@@ -137,12 +137,12 @@ fn a_live_seed_change_is_rejected_and_an_exact_noop_does_not_restart_rng() {
         plugin.reset();
     });
     assert!(
-        serde_json::from_value::<DitherPluginParams>(serde_json::json!({"seed":2147483648_u64}))
+        serde_json::from_value::<DitherPluginParams>(serde_json::json!({"seed":2_147_483_648_u64}))
             .is_err()
     );
     assert!(
         serde_json::from_value::<sotf_plugin_dither::params::Params>(
-            serde_json::json!({"seed":2147483648_u64})
+            serde_json::json!({"seed":2_147_483_648_u64})
         )
         .is_err()
     );

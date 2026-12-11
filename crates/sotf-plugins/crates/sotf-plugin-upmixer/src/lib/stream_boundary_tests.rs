@@ -1102,10 +1102,10 @@ fn small_fft_fixed_latency_hr_contribution_is_partition_invariant() {
 }
 
 fn sample_digest(samples: &[f32]) -> u64 {
-    let mut digest = 0xcbf29ce484222325_u64;
+    let mut digest = 0xcbf2_9ce4_8422_2325_u64;
     for sample in samples {
         for byte in sample.to_bits().to_le_bytes() {
-            digest = (digest ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+            digest = (digest ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
         }
     }
     digest

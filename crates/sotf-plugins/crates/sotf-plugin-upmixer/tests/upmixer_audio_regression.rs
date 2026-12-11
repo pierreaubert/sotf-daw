@@ -200,20 +200,20 @@ fn generate_test_signal(name: &str) -> Vec<f32> {
 
             let mut seed = 12345u32;
             let mut rand_f32 = || {
-                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                 (seed as f32 / u32::MAX as f32) * 2.0 - 1.0
             };
 
             for i in 0..num_frames {
                 let white = rand_f32();
-                b0 = 0.99886 * b0 + white * 0.0555179;
-                b1 = 0.99332 * b1 + white * 0.0750759;
+                b0 = 0.99886 * b0 + white * 0.055_517_9;
+                b1 = 0.99332 * b1 + white * 0.075_075_9;
                 b2 = 0.96900 * b2 + white * 0.153_852;
-                b3 = 0.86650 * b3 + white * 0.3104856;
-                b4 = 0.55000 * b4 + white * 0.5329522;
-                b5 = -0.7616 * b5 - white * 0.0168980;
+                b3 = 0.86650 * b3 + white * 0.310_485_6;
+                b4 = 0.55000 * b4 + white * 0.532_952_2;
+                b5 = -0.7616 * b5 - white * 0.016_898_0;
                 let pink = b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362;
-                b6 = white * 0.115926;
+                b6 = white * 0.115_926;
 
                 let sample = pink * 0.11;
                 data[i * 2] = sample;

@@ -19,8 +19,7 @@ impl ManagerCommandHandler for UpdatePluginChainCommand {
         // Validate config before processing
         if let Err(e) = super::super::validate::validate_plugin_configs(plugins) {
             log::warn!(
-                "[Manager Thread] Plugin configuration validation failed: {}",
-                e
+                "[Manager Thread] Plugin configuration validation failed: {e}"
             );
             ctx.config_queue.metrics.record_rejection();
             return ManagerResponse::Error(e.to_string());
@@ -49,7 +48,7 @@ impl ManagerCommandHandler for UpdatePluginChainCommand {
             }
             Err(e) => {
                 let message = e.to_string();
-                log::trace!("[Manager Thread] UpdatePluginChain: Update failed: {}", e);
+                log::trace!("[Manager Thread] UpdatePluginChain: Update failed: {e}");
                 ManagerResponse::Error(message)
             }
         }

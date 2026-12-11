@@ -33,6 +33,7 @@ impl NetworkEndpointPlan {
     }
 }
 
+#[must_use]
 pub fn plan_network_endpoint(config: &NetworkEndpointConfig) -> NetworkEndpointPlan {
     match config.mode {
         NetworkEndpointMode::Disabled => NetworkEndpointPlan::new(

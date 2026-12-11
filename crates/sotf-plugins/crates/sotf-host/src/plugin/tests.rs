@@ -243,7 +243,7 @@ fn validate_parameter_rejects_nan() {
             &ParameterValue::Float(f32::NAN),
         )
         .unwrap_err();
-    assert!(err.contains("NaN"), "expected NaN error, got: {}", err);
+    assert!(err.contains("NaN"), "expected NaN error, got: {err}");
 }
 
 #[test]
@@ -257,8 +257,7 @@ fn validate_parameter_rejects_infinite() {
         .unwrap_err();
     assert!(
         err.contains("infinite"),
-        "expected infinite error, got: {}",
-        err
+        "expected infinite error, got: {err}"
     );
 }
 
@@ -271,7 +270,7 @@ fn validate_parameter_rejects_float_below_minimum() {
             &ParameterValue::Float(-100.0),
         )
         .unwrap_err();
-    assert!(err.contains("below minimum"), "got: {}", err);
+    assert!(err.contains("below minimum"), "got: {err}");
 }
 
 #[test]
@@ -280,7 +279,7 @@ fn validate_parameter_rejects_float_above_maximum() {
     let err = plugin
         .validate_parameter(&ParameterId::from("gain_db"), &ParameterValue::Float(100.0))
         .unwrap_err();
-    assert!(err.contains("above maximum"), "got: {}", err);
+    assert!(err.contains("above maximum"), "got: {err}");
 }
 
 #[test]
@@ -304,7 +303,7 @@ fn validate_parameter_rejects_int_below_minimum() {
     let err = plugin
         .validate_parameter(&ParameterId::from("num_bands"), &ParameterValue::Int(0))
         .unwrap_err();
-    assert!(err.contains("below minimum"), "got: {}", err);
+    assert!(err.contains("below minimum"), "got: {err}");
 }
 
 #[test]
@@ -313,7 +312,7 @@ fn validate_parameter_rejects_int_above_maximum() {
     let err = plugin
         .validate_parameter(&ParameterId::from("num_bands"), &ParameterValue::Int(100))
         .unwrap_err();
-    assert!(err.contains("above maximum"), "got: {}", err);
+    assert!(err.contains("above maximum"), "got: {err}");
 }
 
 #[test]
@@ -353,7 +352,7 @@ fn validate_parameter_rejects_unknown_id() {
             &ParameterValue::Float(0.0),
         )
         .unwrap_err();
-    assert!(err.contains("Unknown parameter"), "got: {}", err);
+    assert!(err.contains("Unknown parameter"), "got: {err}");
 }
 
 #[test]
@@ -364,8 +363,7 @@ fn validate_parameter_rejects_type_mismatch() {
         .unwrap_err();
     assert!(
         err.contains("type mismatch"),
-        "expected type mismatch error, got: {}",
-        err
+        "expected type mismatch error, got: {err}"
     );
 }
 
@@ -373,7 +371,7 @@ fn validate_parameter_rejects_type_mismatch() {
 fn parameter_id_from_str_and_display() {
     let id = ParameterId::from("gain_db");
     assert_eq!(id.as_str(), "gain_db");
-    assert_eq!(format!("{}", id), "gain_db");
+    assert_eq!(format!("{id}"), "gain_db");
 }
 
 #[test]
@@ -397,8 +395,7 @@ fn validate_parameter_error_includes_parameter_id() {
         .unwrap_err();
     assert!(
         err.contains("gain_db"),
-        "error should name parameter: {}",
-        err
+        "error should name parameter: {err}"
     );
 }
 
@@ -437,7 +434,7 @@ impl InPlacePlugin for Scale2Plugin {
 fn in_place_adapter_f64_reuses_scratch_and_produces_correct_output() {
     let mut adapted = InPlacePluginAdapter::new(Scale2Plugin);
     let context = ProcessContext::new(48_000, 128);
-    let input: Vec<f64> = (0..256).map(|i| i as f64 * 0.01).collect();
+    let input: Vec<f64> = (0..256).map(|i| f64::from(i) * 0.01).collect();
     let mut output = vec![0.0f64; 256];
 
     // Warm up to allocate scratch buffers.
@@ -450,10 +447,7 @@ fn in_place_adapter_f64_reuses_scratch_and_produces_correct_output() {
         let expected = (i as f64 * 0.01) * 2.0;
         assert!(
             (s - expected).abs() < 1e-6,
-            "sample {}: got {}, expected {}",
-            i,
-            s,
-            expected
+            "sample {i}: got {s}, expected {expected}"
         );
     }
 }

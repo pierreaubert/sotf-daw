@@ -1563,7 +1563,7 @@ mod tests {
             match entry.metadata.latency_model {
                 PluginLatencyModel::PluginReported(description)
                 | PluginLatencyModel::FrameBased(description) => {
-                    assert!(!description.trim().is_empty())
+                    assert!(!description.trim().is_empty());
                 }
                 PluginLatencyModel::Zero
                 | PluginLatencyModel::HostedPluginReported

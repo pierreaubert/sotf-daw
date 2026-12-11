@@ -10,6 +10,7 @@ pub struct SourcePosition {
 }
 
 impl SourcePosition {
+    #[must_use]
     pub fn new(azimuth_deg: f32, elevation_deg: f32) -> Self {
         Self {
             azimuth_deg,
@@ -31,6 +32,7 @@ impl SourcePosition {
 /// Rows are NOT energy-normalized — call `normalize_gains_l2` per row if you
 /// want energy preservation. Some callers need to override specific channels
 /// (e.g. center/LFE) before normalizing.
+#[must_use]
 pub fn compute_vbap_matrix(
     speaker_config: &SpeakerConfig,
     sources: &[SourcePosition],

@@ -5,7 +5,7 @@ use sotf_host::{ParameterId, ParameterValue, Plugin, ProcessContext};
 
 #[test]
 fn constructor_adaptive_timing_matches_independent_seconds_and_block_arithmetic() {
-    for rate in [44100, 48000, 96000, 192000] {
+    for rate in [44100, 48000, 96000, 192_000] {
         let plugin = AecPlugin::new(rate);
         let expected_alpha = (-256.0 / f64::from(rate) / 0.100).exp();
         assert!(
@@ -47,7 +47,7 @@ fn render(plugin: &mut AecPlugin, rate: u32, source: &[f32], pattern: &[usize]) 
 
 fn echo_source(rate: u32) -> Vec<f32> {
     let frames = rate as usize * 2;
-    let mut state = 0x12345678_u32;
+    let mut state = 0x1234_5678_u32;
     let reference: Vec<f32> = (0..frames)
         .map(|_| {
             state ^= state << 13;

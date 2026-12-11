@@ -28,6 +28,7 @@ pub enum ParamType {
 /// structs that store the canonical label but must also accept the integer
 /// index the toolbar sends for `ParamSpec::choice` controls. Unknown indices
 /// are `None` (callers turn this into a hard error, never a silent default).
+#[must_use]
 pub fn choice_label_from_index<'a>(labels: &[&'a str], index: u64) -> Option<&'a str> {
     labels.get(index as usize).copied()
 }
@@ -265,6 +266,7 @@ macro_rules! define_choice_index_deserializer {
 /// Resolve a choice label to its index. Exact match wins; a case-insensitive
 /// fallback covers benign case drift between UI labels and canonical names
 /// (e.g. `"HRTF"` vs `"Hrtf"`). Returns `None` for unknown labels.
+#[must_use]
 pub fn choice_index_from_label(labels: &[&str], label: &str) -> Option<usize> {
     labels
         .iter()
@@ -294,7 +296,7 @@ pub enum ParamCategory {
     Primary,
     /// Center-bottom with tabs: advanced/fine-tuning params. Tab name groups them.
     Secondary(&'static str),
-    /// Right column: meter, AutoGain, Mix, Makeup.
+    /// Right column: meter, `AutoGain`, Mix, Makeup.
     Output,
     /// Center-bottom tab: bypass toggles, debug params.
     Diagnostic,

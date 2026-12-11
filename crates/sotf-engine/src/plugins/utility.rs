@@ -4,6 +4,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 /// Get channel label by index and total channel count
+#[must_use]
 pub fn get_channel_label(index: usize, total: usize) -> String {
     if let Some(groups) = sotf_plugins::get_meter_groups_by_channels(total) {
         for group in groups {
@@ -14,7 +15,7 @@ pub fn get_channel_label(index: usize, total: usize) -> String {
             }
         }
     }
-    format!("Ch{}", index)
+    format!("Ch{index}")
 }
 
 /// Get channel label using a speaker config ID for disambiguation.
@@ -38,6 +39,7 @@ pub fn get_channel_label_from_config(
 
 /// Convert linear gain to dB string for display
 /// Returns "-∞" for gains below threshold (effectively silent)
+#[must_use]
 pub fn linear_to_db_string(linear: f32) -> String {
     const SILENCE_THRESHOLD: f32 = 0.001; // -60 dB
 
@@ -50,12 +52,14 @@ pub fn linear_to_db_string(linear: f32) -> String {
 
 /// Convert dB value to linear gain
 #[inline]
+#[must_use]
 pub fn db_to_linear(db: f32) -> f32 {
     sotf_plugins::db_to_linear(db)
 }
 
-/// Convert plugin entries from a preset file into a PathConfig JSON string
-/// suitable for the AB Compare plugin's path_a_config / path_b_config fields.
+/// Convert plugin entries from a preset file into a `PathConfig` JSON string
+/// suitable for the AB Compare plugin's `path_a_config` / `path_b_config` fields.
+#[must_use]
 pub fn plugins_to_path_config_json(plugins: &[super::Plugin], sample_rate: f64) -> String {
     let configs: Vec<serde_json::Value> = plugins
         .iter()
@@ -79,7 +83,7 @@ pub fn plugins_to_path_config_json(plugins: &[super::Plugin], sample_rate: f64) 
     serde_json::to_string(&path_config).unwrap()
 }
 
-/// Parse a preset JSON file into a PathConfig JSON string for use in AB Compare.
+/// Parse a preset JSON file into a `PathConfig` JSON string for use in AB Compare.
 /// The file is expected to be a `PluginPreset` (with version + plugins array).
 pub fn preset_file_to_path_config_json(
     json_content: &str,
@@ -94,6 +98,6 @@ pub fn preset_file_to_path_config_json(
     }
 
     let preset: PluginPreset =
-        serde_json::from_str(json_content).map_err(|e| format!("Invalid preset file: {}", e))?;
+        serde_json::from_str(json_content).map_err(|e| format!("Invalid preset file: {e}"))?;
     Ok(plugins_to_path_config_json(&preset.plugins, sample_rate))
 }

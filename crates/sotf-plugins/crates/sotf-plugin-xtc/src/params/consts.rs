@@ -271,15 +271,15 @@ pub const PARAMS: &[ParamSpec] = &[
 
 pub const HEAD_MODELS: &[&str] = &["Woodworth", "Brown-Duda"];
 
-/// XTC: idx 0=distance, 1=speaker_angle, 2=head_radius,
-/// 3=head_offset_x, 4=head_offset_z, 5=head_yaw, 6=head_tracking_smooth,
-/// 7=beta_base, 8=beta_low_boost, 9=beta_high_boost,
-/// 10=shadow_cutoff, 11=shadow_slope, 12=max_gain,
-/// 13=spectral_norm, 14=pinna_model,
-/// 15=room_reflections, 16=room_ir_file, 17=room_width, 18=room_depth,
-/// 19=wall_absorption, 20=reflection_beta,
-/// 21=bypass_xtc, 22=bypass_spectral_norm, 23=bypass_neumann,
-/// 24=auto_gain, 25=ag_max, 26=ag_smoothing, 27=head_model
+/// XTC: idx 0=distance, `1=speaker_angle`, `2=head_radius`,
+/// `3=head_offset_x`, `4=head_offset_z`, `5=head_yaw`, `6=head_tracking_smooth`,
+/// `7=beta_base`, `8=beta_low_boost`, `9=beta_high_boost`,
+/// `10=shadow_cutoff`, `11=shadow_slope`, `12=max_gain`,
+/// `13=spectral_norm`, `14=pinna_model`,
+/// `15=room_reflections`, `16=room_ir_file`, `17=room_width`, `18=room_depth`,
+/// `19=wall_absorption`, `20=reflection_beta`,
+/// `21=bypass_xtc`, `22=bypass_spectral_norm`, `23=bypass_neumann`,
+/// `24=auto_gain`, `25=ag_max`, `26=ag_smoothing`, `27=head_model`
 pub const LAYOUT: PluginLayout = PluginLayout {
     config: &[],
     main: &[

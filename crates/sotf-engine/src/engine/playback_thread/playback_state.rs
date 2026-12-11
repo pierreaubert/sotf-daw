@@ -135,9 +135,7 @@ pub(super) fn rebuild_playback_stream(
 ) -> Result<RebuiltPlaybackStream, String> {
     let device = select_playback_device(host, params.output_device, params.allow_virtual_output)?;
     let device_name = device
-        .description()
-        .map(|d| d.name().to_string())
-        .unwrap_or_else(|_| "Unknown".to_string());
+        .description().map_or_else(|_| "Unknown".to_string(), |d| d.name().to_string());
 
     let mut config = StreamConfig {
         channels: params.requested_channels as u16,
@@ -177,7 +175,7 @@ pub(super) fn rebuild_playback_stream(
     )?;
     stream
         .play()
-        .map_err(|e| format!("Failed to start recovered stream: {}", e))?;
+        .map_err(|e| format!("Failed to start recovered stream: {e}"))?;
 
     Ok(RebuiltPlaybackStream {
         device,

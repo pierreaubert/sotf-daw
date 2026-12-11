@@ -382,7 +382,7 @@ proptest! {
     /// INVARIANT: A VLQ value can be encoded and decoded by the SMF parser,
     /// producing a valid clip with exactly one Note On event.
     #[test]
-    fn smf_vlq_round_trip(delta_ticks in 0u32..0x0FFFFFFFu32) {
+    fn smf_vlq_round_trip(delta_ticks in 0u32..0x0FFF_FFFF_u32) {
         let data = build_smf_with_delta(delta_ticks);
         let clips = parse_smf(&data, 48000);
         prop_assert!(
@@ -418,7 +418,7 @@ proptest! {
 
     /// INVARIANT: Decoding the bytes produced by write_vlq yields the original value.
     #[test]
-    fn vlq_encode_decode_identity(value in 0u32..0x0FFFFFFFu32) {
+    fn vlq_encode_decode_identity(value in 0u32..0x0FFF_FFFF_u32) {
         let bytes = write_vlq(value);
         let mut pos = 0usize;
         let decoded = decode_vlq_for_test(&bytes, &mut pos).unwrap();

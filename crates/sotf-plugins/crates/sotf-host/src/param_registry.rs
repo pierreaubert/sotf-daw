@@ -30,6 +30,7 @@ pub struct CommonParams;
 
 impl CommonParams {
     /// Gain parameter (-60 to +60 dB)
+    #[must_use]
     pub fn gain() -> Parameter {
         Parameter::new_float("gain", "Gain", 0.0, -60.0, 60.0)
             .with_unit("dB")
@@ -40,6 +41,7 @@ impl CommonParams {
     }
 
     /// Input gain parameter (-60 to +60 dB)
+    #[must_use]
     pub fn input_gain() -> Parameter {
         Parameter::new_float("input_gain", "Input Gain", 0.0, -60.0, 60.0)
             .with_unit("dB")
@@ -50,6 +52,7 @@ impl CommonParams {
     }
 
     /// Output gain parameter (-60 to +60 dB)
+    #[must_use]
     pub fn output_gain() -> Parameter {
         Parameter::new_float("output_gain", "Output Gain", 0.0, -60.0, 60.0)
             .with_unit("dB")
@@ -60,6 +63,7 @@ impl CommonParams {
     }
 
     /// Makeup gain parameter (0 to +24 dB)
+    #[must_use]
     pub fn makeup_gain() -> Parameter {
         Parameter::new_float("makeup_gain", "Makeup Gain", 0.0, 0.0, 24.0)
             .with_unit("dB")
@@ -70,6 +74,7 @@ impl CommonParams {
     }
 
     /// Threshold parameter (-60 to 0 dB)
+    #[must_use]
     pub fn threshold() -> Parameter {
         Parameter::new_float("threshold", "Threshold", -20.0, -60.0, 0.0)
             .with_unit("dB")
@@ -80,6 +85,7 @@ impl CommonParams {
     }
 
     /// Ratio parameter (1:1 to 20:1)
+    #[must_use]
     pub fn ratio() -> Parameter {
         Parameter::new_float("ratio", "Ratio", 4.0, 1.0, 20.0)
             .with_unit(":1")
@@ -90,6 +96,7 @@ impl CommonParams {
     }
 
     /// Attack time parameter (0.01 to 100 ms)
+    #[must_use]
     pub fn attack() -> Parameter {
         Parameter::new_float("attack", "Attack", 10.0, 0.01, 100.0)
             .with_unit("ms")
@@ -101,6 +108,7 @@ impl CommonParams {
     }
 
     /// Release time parameter (10 to 1000 ms)
+    #[must_use]
     pub fn release() -> Parameter {
         Parameter::new_float("release", "Release", 100.0, 10.0, 1000.0)
             .with_unit("ms")
@@ -112,6 +120,7 @@ impl CommonParams {
     }
 
     /// Knee parameter (0 to 24 dB)
+    #[must_use]
     pub fn knee() -> Parameter {
         Parameter::new_float("knee", "Knee", 6.0, 0.0, 24.0)
             .with_unit("dB")
@@ -122,6 +131,7 @@ impl CommonParams {
     }
 
     /// Bypass parameter
+    #[must_use]
     pub fn bypass() -> Parameter {
         Parameter::new_bool("bypass", "Bypass", false)
             .with_group("General")
@@ -131,6 +141,7 @@ impl CommonParams {
     }
 
     /// Mix/Dry-Wet parameter (0% to 100%)
+    #[must_use]
     pub fn mix() -> Parameter {
         Parameter::new_float("mix", "Mix", 100.0, 0.0, 100.0)
             .with_unit("%")
@@ -141,6 +152,7 @@ impl CommonParams {
     }
 
     /// Dry/Wet parameter (0.0 to 1.0)
+    #[must_use]
     pub fn dry_wet() -> Parameter {
         Parameter::new_float("dry_wet", "Dry/Wet", 1.0, 0.0, 1.0)
             .with_unit("")
@@ -151,6 +163,7 @@ impl CommonParams {
     }
 
     /// Frequency parameter (20 Hz to 20 kHz)
+    #[must_use]
     pub fn frequency() -> Parameter {
         Parameter::new_float("frequency", "Frequency", 1000.0, 20.0, 20000.0)
             .with_unit("Hz")
@@ -162,6 +175,7 @@ impl CommonParams {
     }
 
     /// Q factor parameter (0.1 to 20)
+    #[must_use]
     pub fn q() -> Parameter {
         Parameter::new_float("q", "Q", 1.0, 0.1, 20.0)
             .with_unit("")
@@ -173,6 +187,7 @@ impl CommonParams {
     }
 
     /// Gain in dB for EQ filters (-24 to +24 dB)
+    #[must_use]
     pub fn gain_db() -> Parameter {
         Parameter::new_float("gain_db", "Gain", 0.0, -24.0, 24.0)
             .with_unit("dB")
@@ -183,6 +198,7 @@ impl CommonParams {
     }
 
     /// Bandwidth in octaves (0.1 to 4.0)
+    #[must_use]
     pub fn bandwidth() -> Parameter {
         Parameter::new_float("bandwidth", "Bandwidth", 1.0, 0.1, 4.0)
             .with_unit("oct")
@@ -193,6 +209,7 @@ impl CommonParams {
     }
 
     /// Master gain for multi-band crossovers
+    #[must_use]
     pub fn master_gain() -> Parameter {
         Parameter::new_float("master_gain", "Master", 0.0, -24.0, 24.0)
             .with_unit("dB")
@@ -203,6 +220,7 @@ impl CommonParams {
     }
 
     /// Solo parameter for channels
+    #[must_use]
     pub fn solo() -> Parameter {
         Parameter::new_bool("solo", "Solo", false)
             .with_group("Channel")
@@ -212,6 +230,7 @@ impl CommonParams {
     }
 
     /// Mute parameter for channels
+    #[must_use]
     pub fn mute() -> Parameter {
         Parameter::new_bool("mute", "Mute", false)
             .with_group("Channel")
@@ -221,6 +240,7 @@ impl CommonParams {
     }
 
     /// Pan parameter (-1.0 to 1.0)
+    #[must_use]
     pub fn pan() -> Parameter {
         Parameter::new_float("pan", "Pan", 0.0, -1.0, 1.0)
             .with_unit("")
@@ -231,6 +251,7 @@ impl CommonParams {
     }
 
     /// Width parameter (0.0 to 1.0)
+    #[must_use]
     pub fn width() -> Parameter {
         Parameter::new_float("width", "Width", 1.0, 0.0, 1.0)
             .with_unit("")
@@ -241,6 +262,7 @@ impl CommonParams {
     }
 
     /// Center parameter (0.0 to 1.0)
+    #[must_use]
     pub fn center() -> Parameter {
         Parameter::new_float("center", "Center", 0.5, 0.0, 1.0)
             .with_unit("")
@@ -251,6 +273,7 @@ impl CommonParams {
     }
 
     /// LFE gain parameter (0.0 to 2.0)
+    #[must_use]
     pub fn lfe_gain() -> Parameter {
         Parameter::new_float("lfe_gain", "LFE Gain", 1.0, 0.0, 2.0)
             .with_unit("")
@@ -261,6 +284,7 @@ impl CommonParams {
     }
 
     /// LFE crossover frequency (20 to 120 Hz)
+    #[must_use]
     pub fn lfe_crossover() -> Parameter {
         Parameter::new_float("lfe_crossover", "LFE Crossover", 80.0, 20.0, 120.0)
             .with_unit("Hz")
@@ -271,6 +295,7 @@ impl CommonParams {
     }
 
     /// High-pass frequency (20 to 500 Hz)
+    #[must_use]
     pub fn highpass() -> Parameter {
         Parameter::new_float("highpass", "High-Pass", 20.0, 20.0, 500.0)
             .with_unit("Hz")
@@ -282,6 +307,7 @@ impl CommonParams {
     }
 
     /// Low-pass frequency (1 kHz to 20 kHz)
+    #[must_use]
     pub fn lowpass() -> Parameter {
         Parameter::new_float("lowpass", "Low-Pass", 20000.0, 1000.0, 20000.0)
             .with_unit("Hz")
@@ -298,6 +324,7 @@ pub struct EqParams;
 
 impl EqParams {
     /// Low shelf frequency (20 to 500 Hz)
+    #[must_use]
     pub fn low_shelf_freq() -> Parameter {
         Parameter::new_float("low_shelf_freq", "Low Freq", 100.0, 20.0, 500.0)
             .with_unit("Hz")
@@ -309,6 +336,7 @@ impl EqParams {
     }
 
     /// Low shelf gain (-24 to +24 dB)
+    #[must_use]
     pub fn low_shelf_gain() -> Parameter {
         Parameter::new_float("low_shelf_gain", "Low Gain", 0.0, -24.0, 24.0)
             .with_unit("dB")
@@ -319,6 +347,7 @@ impl EqParams {
     }
 
     /// High shelf frequency (2 kHz to 20 kHz)
+    #[must_use]
     pub fn high_shelf_freq() -> Parameter {
         Parameter::new_float("high_shelf_freq", "High Freq", 8000.0, 2000.0, 20000.0)
             .with_unit("Hz")
@@ -330,6 +359,7 @@ impl EqParams {
     }
 
     /// High shelf gain (-24 to +24 dB)
+    #[must_use]
     pub fn high_shelf_gain() -> Parameter {
         Parameter::new_float("high_shelf_gain", "High Gain", 0.0, -24.0, 24.0)
             .with_unit("dB")
@@ -340,6 +370,7 @@ impl EqParams {
     }
 
     /// Peaking filter frequency (20 Hz to 20 kHz)
+    #[must_use]
     pub fn peak_freq() -> Parameter {
         Parameter::new_float("peak_freq", "Freq", 1000.0, 20.0, 20000.0)
             .with_unit("Hz")
@@ -351,6 +382,7 @@ impl EqParams {
     }
 
     /// Peaking filter Q (0.1 to 20)
+    #[must_use]
     pub fn peak_q() -> Parameter {
         Parameter::new_float("peak_q", "Q", 1.0, 0.1, 20.0)
             .with_unit("")
@@ -362,6 +394,7 @@ impl EqParams {
     }
 
     /// Peaking filter gain (-24 to +24 dB)
+    #[must_use]
     pub fn peak_gain() -> Parameter {
         Parameter::new_float("peak_gain", "Gain", 0.0, -24.0, 24.0)
             .with_unit("dB")
@@ -377,6 +410,7 @@ pub struct DynamicsParams;
 
 impl DynamicsParams {
     /// Range parameter (0 to 60 dB)
+    #[must_use]
     pub fn range() -> Parameter {
         Parameter::new_float("range", "Range", 60.0, 0.0, 60.0)
             .with_unit("dB")
@@ -387,6 +421,7 @@ impl DynamicsParams {
     }
 
     /// Hysteresis parameter (0 to 6 dB)
+    #[must_use]
     pub fn hysteresis() -> Parameter {
         Parameter::new_float("hysteresis", "Hysteresis", 2.0, 0.0, 6.0)
             .with_unit("dB")
@@ -397,6 +432,7 @@ impl DynamicsParams {
     }
 
     /// Hold time parameter (0 to 500 ms)
+    #[must_use]
     pub fn hold() -> Parameter {
         Parameter::new_float("hold", "Hold", 50.0, 0.0, 500.0)
             .with_unit("ms")
@@ -407,6 +443,7 @@ impl DynamicsParams {
     }
 
     /// Lookahead parameter (0 to 20 ms)
+    #[must_use]
     pub fn lookahead() -> Parameter {
         Parameter::new_float("lookahead", "Lookahead", 0.0, 0.0, 20.0)
             .with_unit("ms")
@@ -417,6 +454,7 @@ impl DynamicsParams {
     }
 
     /// Auto make-up gain
+    #[must_use]
     pub fn auto_gain() -> Parameter {
         Parameter::new_bool("auto_gain", "Auto Gain", false)
             .with_group("Gain")
@@ -426,6 +464,7 @@ impl DynamicsParams {
     }
 
     /// Detector source (input/output/sidechain)
+    #[must_use]
     pub fn detector_source() -> Parameter {
         Parameter::new_int("detector_source", "Detector", 0, 0, 2)
             .with_unit("")

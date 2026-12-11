@@ -20,17 +20,16 @@ impl fmt::Display for PreflightError {
             PreflightError::MissingAudioGroup { user, group } => {
                 write!(
                     f,
-                    "User '{}' is not in the '{}' group.\n\
-                     Audio playback requires membership in the '{}' group.\n\
+                    "User '{user}' is not in the '{group}' group.\n\
+                     Audio playback requires membership in the '{group}' group.\n\
                      \n\
                      To fix this, run:\n\
                      \n\
-                     sudo usermod -a -G {} {}\n\
+                     sudo usermod -a -G {group} {user}\n\
                      \n\
                      Then log out and log back in for the changes to take effect.\n\
                      \n\
-                     You can verify the fix with: groups {}",
-                    user, group, group, group, user, user
+                     You can verify the fix with: groups {user}"
                 )
             }
             PreflightError::NoAudioCards => {
@@ -60,7 +59,7 @@ impl fmt::Display for PreflightError {
                      - Connect a USB audio device or headphones"
                 )
             }
-            PreflightError::ConfigError(msg) => write!(f, "{}", msg),
+            PreflightError::ConfigError(msg) => write!(f, "{msg}"),
         }
     }
 }
@@ -207,7 +206,7 @@ mod tests {
         // On CI or systems without audio group, this might fail
         match run_preflight_checks() {
             Ok(_) => println!("Pre-flight checks passed"),
-            Err(e) => println!("Pre-flight checks failed (expected on some systems): {}", e),
+            Err(e) => println!("Pre-flight checks failed (expected on some systems): {e}"),
         }
     }
 

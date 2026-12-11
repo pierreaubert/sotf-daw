@@ -5,7 +5,7 @@ pub use math_audio_dsp::replaygain::{
 use crate::decoder::{AudioDecoderError, AudioDecoderResult, create_decoder};
 use std::path::Path;
 
-/// Analyze an audio file and compute ReplayGain values.
+/// Analyze an audio file and compute `ReplayGain` values.
 ///
 /// Decodes the file and feeds frames to [`ReplayGainAnalyzer`].
 pub fn analyze_file<P: AsRef<Path>>(path: P) -> AudioDecoderResult<ReplayGainInfo> {
@@ -26,7 +26,7 @@ pub fn analyze_file_limited<P: AsRef<Path>>(
     let mut decoder = create_decoder(path.as_ref())?;
     let spec = decoder.spec();
 
-    let mut analyzer = ReplayGainAnalyzer::new(spec.channels as u32, spec.sample_rate)
+    let mut analyzer = ReplayGainAnalyzer::new(u32::from(spec.channels), spec.sample_rate)
         .map_err(AudioDecoderError::ConfigError)?;
 
     let mut total_samples = 0usize;
@@ -50,13 +50,13 @@ pub fn analyze_file_limited<P: AsRef<Path>>(
         .map_err(AudioDecoderError::DecodingFailed)
 }
 
-/// Analyze an audio file and return extended ReplayGain data including
+/// Analyze an audio file and return extended `ReplayGain` data including
 /// gating block count and energy, needed for album-level gain computation.
 pub fn analyze_file_extended<P: AsRef<Path>>(path: P) -> AudioDecoderResult<ReplayGainTrackData> {
     let mut decoder = create_decoder(path.as_ref())?;
     let spec = decoder.spec();
 
-    let mut analyzer = ReplayGainAnalyzer::new(spec.channels as u32, spec.sample_rate)
+    let mut analyzer = ReplayGainAnalyzer::new(u32::from(spec.channels), spec.sample_rate)
         .map_err(AudioDecoderError::ConfigError)?;
 
     while let Some(decoded) = decoder.decode_next()? {

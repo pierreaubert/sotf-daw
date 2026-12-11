@@ -30,15 +30,15 @@ pub struct Oversampler {
     pub(super) resampler_up: Fft<f32>,
     /// Nx -> 1x resampler (downsample)
     pub(super) resampler_down: Fft<f32>,
-    /// Planar input buffer for up-resampler (one Vec per channel, length = OS_CHUNK_SIZE)
+    /// Planar input buffer for up-resampler (one Vec per channel, length = `OS_CHUNK_SIZE`)
     pub(super) up_in: Vec<Vec<f32>>,
-    /// Planar output buffer for up-resampler (one Vec per channel, length = OS_CHUNK_SIZE * factor)
+    /// Planar output buffer for up-resampler (one Vec per channel, length = `OS_CHUNK_SIZE` * factor)
     pub(super) up_out: Vec<Vec<f32>>,
-    /// Planar input buffer for down-resampler (one Vec per channel, length = OS_CHUNK_SIZE * factor)
+    /// Planar input buffer for down-resampler (one Vec per channel, length = `OS_CHUNK_SIZE` * factor)
     pub(super) down_in: Vec<Vec<f32>>,
-    /// Planar output buffer for down-resampler (one Vec per channel, length = OS_CHUNK_SIZE)
+    /// Planar output buffer for down-resampler (one Vec per channel, length = `OS_CHUNK_SIZE`)
     pub(super) down_out: Vec<Vec<f32>>,
-    /// Residual input frames (interleaved) waiting to fill a full OS_CHUNK_SIZE chunk
+    /// Residual input frames (interleaved) waiting to fill a full `OS_CHUNK_SIZE` chunk
     pub(super) residual_in: Vec<f32>,
     /// Read cursor into `residual_in`
     pub(super) residual_in_read: usize,
@@ -50,7 +50,7 @@ pub struct Oversampler {
     pub(super) residual_out_frames: usize,
     /// Read cursor into `residual_out`
     pub(super) residual_out_read: usize,
-    /// Reusable interleaved chunk buffer for full OS_CHUNK_SIZE input blocks.
+    /// Reusable interleaved chunk buffer for full `OS_CHUNK_SIZE` input blocks.
     pub(super) chunk_buffer: Vec<f32>,
     /// Oversampling factor (2 or 4)
     pub(super) factor: u32,
@@ -71,8 +71,7 @@ impl Oversampler {
     pub fn new(factor: u32, channels: usize) -> Result<Self, String> {
         if factor != 2 && factor != 4 {
             return Err(format!(
-                "Invalid oversampling factor {}: must be 2 or 4",
-                factor
+                "Invalid oversampling factor {factor}: must be 2 or 4"
             ));
         }
         if channels == 0 {
@@ -80,8 +79,7 @@ impl Oversampler {
         }
         if channels > MAX_OS_CHANNELS {
             return Err(format!(
-                "Oversampler supports at most {} channels, got {}",
-                MAX_OS_CHANNELS, channels
+                "Oversampler supports at most {MAX_OS_CHANNELS} channels, got {channels}"
             ));
         }
 
@@ -101,7 +99,7 @@ impl Oversampler {
             WindowFunction::BlackmanHarris2,
             FixedSync::Input,
         )
-        .map_err(|e| format!("Failed to create up-resampler: {:?}", e))?;
+        .map_err(|e| format!("Failed to create up-resampler: {e:?}"))?;
 
         // Down-resampler: input sample_rate factor, output sample_rate 1
         // chunk_size = OS_CHUNK_SIZE * factor (fixed input, produces OS_CHUNK_SIZE output)
@@ -114,7 +112,7 @@ impl Oversampler {
             WindowFunction::BlackmanHarris2,
             FixedSync::Input,
         )
-        .map_err(|e| format!("Failed to create down-resampler: {:?}", e))?;
+        .map_err(|e| format!("Failed to create down-resampler: {e:?}"))?;
 
         let up_out_frames = resampler_up.output_frames_max();
         let down_out_frames = resampler_down.output_frames_max();
@@ -225,6 +223,7 @@ impl Oversampler {
     }
 
     /// Total latency in samples (at the original sample rate).
+    #[must_use]
     pub fn latency_samples(&self) -> usize {
         self.latency
     }
@@ -233,16 +232,19 @@ impl Oversampler {
     ///
     /// Source-timed controls applied inside `process` must be delayed by this
     /// amount to follow their audio through the interpolation filter.
+    #[must_use]
     pub fn upsampling_delay_frames(&self) -> usize {
         self.resampler_up.output_delay()
     }
 
     /// Return the fixed number of source frames in one input chunk.
+    #[must_use]
     pub fn input_chunk_frames(&self) -> usize {
         OS_CHUNK_SIZE
     }
 
     /// Return source frames needed before the next internal processing callback.
+    #[must_use]
     pub fn input_frames_until_process(&self) -> usize {
         OS_CHUNK_SIZE - self.residual_frames
     }
@@ -253,6 +255,7 @@ impl Oversampler {
     /// startup queue, residual chunk phase, and both finite FFT overlaps. It
     /// applies only when the inner operation cannot retain or generate audio
     /// after its input becomes zero. It is conservative, not a minimal endpoint.
+    #[must_use]
     pub fn passthrough_tail_frames(&self) -> usize {
         4 * OS_CHUNK_SIZE
     }
@@ -280,6 +283,7 @@ impl Oversampler {
     }
 
     /// Oversampling factor (2 or 4).
+    #[must_use]
     pub fn factor(&self) -> u32 {
         self.factor
     }
@@ -698,7 +702,7 @@ impl Oversampler {
         self.residual_out_read = 0;
     }
 
-    /// Process one OS_CHUNK_SIZE chunk of interleaved input through
+    /// Process one `OS_CHUNK_SIZE` chunk of interleaved input through
     /// upsample -> callback -> downsample.
     pub(super) fn process_chunk<F>(&mut self, process_fn: &mut F) -> Result<(), String>
     where
@@ -721,18 +725,18 @@ impl Oversampler {
             let in_adapter =
                 SequentialSliceOfVecs::new(&self.up_in, nc, OS_CHUNK_SIZE).map_err(|e| {
                     crate::rate_limited_log!(error, 5, "oversampling up_in adapter: {e:?}");
-                    format!("up in adapter: {:?}", e)
+                    format!("up in adapter: {e:?}")
                 })?;
             let mut out_adapter = SequentialSliceOfVecs::new_mut(&mut self.up_out, nc, up_out_max)
                 .map_err(|e| {
                     crate::rate_limited_log!(error, 5, "oversampling up_out adapter: {e:?}");
-                    format!("up out adapter: {:?}", e)
+                    format!("up out adapter: {e:?}")
                 })?;
             self.resampler_up
                 .process_into_buffer(&in_adapter, &mut out_adapter, None)
                 .map_err(|e| {
                     crate::rate_limited_log!(error, 5, "oversampling upsample failed: {e:?}");
-                    format!("upsample: {:?}", e)
+                    format!("upsample: {e:?}")
                 })?;
         }
 
@@ -760,13 +764,13 @@ impl Oversampler {
             let in_adapter = SequentialSliceOfVecs::new(&self.down_in, nc, OS_CHUNK_SIZE * factor)
                 .map_err(|e| {
                     crate::rate_limited_log!(error, 5, "oversampling down_in adapter: {e:?}");
-                    format!("down in adapter: {:?}", e)
+                    format!("down in adapter: {e:?}")
                 })?;
             let mut out_adapter =
                 SequentialSliceOfVecs::new_mut(&mut self.down_out, nc, down_out_max).map_err(
                     |e| {
                         crate::rate_limited_log!(error, 5, "oversampling down_out adapter: {e:?}");
-                        format!("down out adapter: {:?}", e)
+                        format!("down out adapter: {e:?}")
                     },
                 )?;
             let (_, out_frames) = self
@@ -774,7 +778,7 @@ impl Oversampler {
                 .process_into_buffer(&in_adapter, &mut out_adapter, None)
                 .map_err(|e| {
                     crate::rate_limited_log!(error, 5, "oversampling downsample failed: {e:?}");
-                    format!("downsample: {:?}", e)
+                    format!("downsample: {e:?}")
                 })?;
             out_frames
         };

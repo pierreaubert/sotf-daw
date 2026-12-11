@@ -260,7 +260,7 @@ pub trait ParametricInPlacePlugin: Send {
         }
         let frames = self.process_in_place(&mut buffer_f32, context)?;
         for (dst, &src) in buffer.iter_mut().zip(buffer_f32.iter()) {
-            *dst = src as f64;
+            *dst = f64::from(src);
         }
         Ok(frames)
     }
@@ -335,9 +335,9 @@ pub trait ParametricInPlacePlugin: Send {
         value: &ParameterValue,
     ) -> PluginResult<()> {
         if let Some(param) = self.parameter_schema().iter().find(|p| &p.id == id) {
-            param.validate(value).map_err(|e| format!("{}: {}", id, e))
+            param.validate(value).map_err(|e| format!("{id}: {e}"))
         } else {
-            Err(format!("Unknown parameter: {}", id))
+            Err(format!("Unknown parameter: {id}"))
         }
     }
 
@@ -510,7 +510,7 @@ impl<T: ParametricInPlacePlugin> InPlacePlugin for ParametricInPlacePluginAdapte
     }
 
     fn reset(&mut self) {
-        self.plugin.reset()
+        self.plugin.reset();
     }
 
     fn process_in_place(
@@ -555,7 +555,7 @@ impl<T: ParametricInPlacePlugin> InPlacePlugin for ParametricInPlacePluginAdapte
         }
         let frames = self.plugin.process_in_place(scratch, context)?;
         for (dst, &src) in buffer.iter_mut().zip(scratch.iter()) {
-            *dst = src as f64;
+            *dst = f64::from(src);
         }
         Ok(frames)
     }
@@ -577,7 +577,7 @@ impl<T: ParametricInPlacePlugin> InPlacePlugin for ParametricInPlacePluginAdapte
     }
 
     fn refresh_control_thread_metadata(&mut self) {
-        self.plugin.refresh_control_thread_metadata()
+        self.plugin.refresh_control_thread_metadata();
     }
 
     fn begin_drain(&mut self, context: &ProcessContext) -> PluginResult<()> {
@@ -687,7 +687,7 @@ impl<T: ParametricInPlacePlugin> Plugin for ParametricInPlacePluginAdapter<T> {
     }
 
     fn reset(&mut self) {
-        self.plugin.reset()
+        self.plugin.reset();
     }
 
     fn process(
@@ -817,7 +817,7 @@ impl<T: ParametricInPlacePlugin> Plugin for ParametricInPlacePluginAdapter<T> {
     }
 
     fn refresh_control_thread_metadata(&mut self) {
-        self.plugin.refresh_control_thread_metadata()
+        self.plugin.refresh_control_thread_metadata();
     }
 
     fn begin_drain(&mut self, context: &ProcessContext) -> PluginResult<()> {

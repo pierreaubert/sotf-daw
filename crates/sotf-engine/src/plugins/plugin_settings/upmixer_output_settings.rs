@@ -27,6 +27,7 @@ pub struct UpmixerOutputSettings {
 
 impl UpmixerOutputSettings {
     /// Returns whether the stereo-only binaural preview is active for this input.
+    #[must_use]
     pub fn binaural_preview_active(
         &self,
         input: &sotf_plugins::plugin_upmixer::UpmixerMultichannelParams,

@@ -396,7 +396,7 @@ pub trait TerminalSink: Send {
 ///
 /// Plugins process audio samples in an interleaved format where samples are
 /// organized as [L0, R0, L1, R1, ...] for stereo, or more generally
-/// [C0_F0, C1_F0, C2_F0, ..., C0_F1, C1_F1, C2_F1, ...] for multi-channel.
+/// [`C0_F0`, `C1_F0`, `C2_F0`, ..., `C0_F1`, `C1_F1`, `C2_F1`, ...] for multi-channel.
 ///
 /// Each plugin can process N input channels and produce P output channels,
 /// allowing for flexible channel configuration (e.g., stereo to mono,
@@ -443,9 +443,9 @@ pub trait Plugin: Send {
     fn validate_parameter(&self, id: &ParameterId, value: &ParameterValue) -> PluginResult<()> {
         let params = self.parameters();
         if let Some(param) = params.iter().find(|p| p.id == *id) {
-            param.validate(value).map_err(|e| format!("{}: {}", id, e))
+            param.validate(value).map_err(|e| format!("{id}: {e}"))
         } else {
-            Err(format!("Unknown parameter: {}", id))
+            Err(format!("Unknown parameter: {id}"))
         }
     }
 
@@ -515,10 +515,10 @@ pub trait Plugin: Send {
     /// Process audio samples
     ///
     /// # Arguments
-    /// * `input` - Interleaved input samples [C0_F0, C1_F0, ..., C0_F1, C1_F1, ...]
-    ///   Length must be num_frames * input_channels()
+    /// * `input` - Interleaved input samples [`C0_F0`, `C1_F0`, ..., `C0_F1`, `C1_F1`, ...]
+    ///   Length must be `num_frames` * `input_channels()`
     /// * `output` - Interleaved output samples (will be filled by plugin)
-    ///   Length must be num_frames * output_channels()
+    ///   Length must be `num_frames` * `output_channels()`
     /// * `context` - Processing context (sample rate, frame count, etc.)
     ///
     /// Input samples must be finite. Implementations must reject malformed or
@@ -706,7 +706,7 @@ pub trait Plugin: Send {
         }
         let frames = self.process(&input_f32, &mut output_f32, context)?;
         for (dst, &src) in output.iter_mut().zip(output_f32.iter()) {
-            *dst = src as f64;
+            *dst = f64::from(src);
         }
         Ok(frames)
     }
@@ -811,8 +811,8 @@ pub trait Plugin: Send {
         None
     }
 
-    /// RT diagnostics: returns (contention_count, update_count) from internal
-    /// RealTimeCache, then resets counters. Default returns (0, 0).
+    /// RT diagnostics: returns (`contention_count`, `update_count`) from internal
+    /// `RealTimeCache`, then resets counters. Default returns (0, 0).
     fn take_cache_contention_stats(&mut self) -> (u64, u64) {
         (0, 0)
     }
@@ -894,7 +894,7 @@ pub trait Plugin: Send {
         input_rate
     }
 
-    /// Returns the actual number of output frames from the last process() call.
+    /// Returns the actual number of output frames from the last `process()` call.
     /// Default: returns None (unknown/not tracked).
     /// Plugins that produce variable output (like resamplers) should override this.
     fn last_output_frames(&self) -> Option<usize> {

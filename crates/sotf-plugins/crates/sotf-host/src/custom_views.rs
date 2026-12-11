@@ -2,7 +2,7 @@
 //!
 //! Platform-agnostic identifiers for custom plugin visualizations.
 //! Each plugin can declare `VizSlot::Custom { name }` in its layout;
-//! platform renderers (GPUI, SwiftUI) resolve the name to an actual
+//! platform renderers (GPUI, `SwiftUI`) resolve the name to an actual
 //! rendering implementation via a registry keyed by `CustomViewId`.
 //!
 //! This module contains only identifiers — no rendering code.
@@ -15,7 +15,7 @@
 pub struct CustomViewId {
     /// Plugin type key (e.g., "eq", "compressor").
     pub plugin_type: &'static str,
-    /// View name within that plugin (e.g., "frequency_response", "transfer_curve").
+    /// View name within that plugin (e.g., "`frequency_response`", "`transfer_curve`").
     pub view_name: &'static str,
 }
 

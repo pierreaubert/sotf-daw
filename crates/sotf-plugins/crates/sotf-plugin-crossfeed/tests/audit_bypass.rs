@@ -78,7 +78,7 @@ fn mix_endpoints_are_exact_after_smoothing() {
                 .unwrap();
             let mut settling = vec![0.1; rate as usize * 2];
             process(&mut ramped, rate, &mut settling, &[8192]);
-            let input = [-0.0_f32, 0.0, 0.1234567, -0.7654321];
+            let input = [-0.0_f32, 0.0, 0.123_456_7, -0.765_432_1];
             let mut actual = input;
             ramped
                 .process_in_place(&mut actual, &ProcessContext::new(rate, 2))
@@ -98,7 +98,7 @@ fn mix_endpoints_are_exact_after_smoothing() {
 fn dry_mix_preserves_input_bits_including_signed_zero() {
     for mode in MODES {
         let mut plugin = make(mode, 48_000, 0.0, false);
-        let input = [-0.0_f32, 0.0, 0.1234567, -0.7654321];
+        let input = [-0.0_f32, 0.0, 0.123_456_7, -0.765_432_1];
         let mut actual = input;
         plugin
             .process_in_place(&mut actual, &ProcessContext::new(48_000, 2))

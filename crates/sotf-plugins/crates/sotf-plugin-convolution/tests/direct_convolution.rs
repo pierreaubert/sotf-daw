@@ -404,7 +404,7 @@ fn every_backend_matches_direct_convolution_with_full_tail_and_partial_callbacks
                 for (index, &actual) in output.iter().enumerate() {
                     let expected = index.checked_sub(latency * 3).map_or(0.0, |i| {
                         let wet = reference.get(i).copied().unwrap_or(0.0);
-                        let dry = input.get(i).copied().map(f64::from).unwrap_or(0.0);
+                        let dry = input.get(i).copied().map_or(0.0, f64::from);
                         wet * gain * f64::from(mix) + dry * f64::from(1.0 - mix)
                     });
                     let error = f64::from(actual) - expected;
@@ -669,7 +669,7 @@ fn each_true_stereo_path_isolated_against_the_f64_oracle_through_eos() {
             matrix[path][1_024] = -1_024;
             matrix[path][IR_FRAMES - 1] = 512;
             let file = write_impulse(&matrix, RATE);
-            let source_channel = if path < 2 { 0 } else { 1 };
+            let source_channel = usize::from(path >= 2);
             let mut input = vec![0.0_f32; INPUT_FRAMES * 2];
             input[source_channel] = 0.5;
             input[14 * 2 + source_channel] = -0.25;

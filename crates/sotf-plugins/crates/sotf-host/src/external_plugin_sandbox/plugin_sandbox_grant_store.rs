@@ -35,6 +35,7 @@ impl PluginSandboxGrantStore {
         self.grants.len() != before
     }
 
+    #[must_use]
     pub fn grants_permission(
         &self,
         identity: &PluginSandboxIdentity,

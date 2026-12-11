@@ -13,7 +13,7 @@ fn canonical_runtime_defaults_match_every_schema_default() {
         let expected = match spec.param_type {
             ParamType::Float { default, .. } => default,
             ParamType::Int { default, .. } => default as f64,
-            ParamType::Bool { default, .. } => default as u8 as f64,
+            ParamType::Bool { default, .. } => f64::from(default as u8),
             ParamType::Choice { default_index, .. } => default_index as f64,
             ParamType::FilePath => unreachable!(),
         };
@@ -61,8 +61,8 @@ fn every_numeric_schema_entry_maps_both_directions() {
         }
         let before = params.param_value(index).unwrap();
         let value = match spec.param_type {
-            ParamType::Float { min, max, .. } => (min + max) * 0.5,
-            ParamType::Int { min, max, .. } => ((min + max) / 2) as f64,
+            ParamType::Float { min, max, .. } => f64::midpoint(min, max),
+            ParamType::Int { min, max, .. } => i64::midpoint(min, max) as f64,
             ParamType::Bool { .. } => 1.0 - before,
             ParamType::Choice { labels, .. } => (labels.len() - 1) as f64,
             ParamType::FilePath => unreachable!(),

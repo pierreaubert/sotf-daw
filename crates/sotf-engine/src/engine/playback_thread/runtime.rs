@@ -294,7 +294,7 @@ impl DrainState {
     /// any armed drain — like a processed Flush (`stream_flushed`), a
     /// boundary means whatever follows re-drives its own terminal, so a
     /// stale armed EOS must not fire with a balanced generation (D7).
-    /// Stop carve-out: a Stop boundary re-drives NOTHING — the StopAck
+    /// Stop carve-out: a Stop boundary re-drives NOTHING — the `StopAck`
     /// IS its terminal — and needs none; invalidation stays correct
     /// (the armed drain belongs to a stream whose terminal is the ack,
     /// not a drain). Drop-until-Flush semantics are kept: only the
@@ -750,9 +750,7 @@ impl PlaybackRuntime {
         let output_device = sanitize_output_device(output_device);
         let device = select_playback_device(&host, output_device.as_deref(), allow_virtual_output)?;
         let device_name = device
-            .description()
-            .map(|d| d.name().to_string())
-            .unwrap_or_else(|_| "Unknown".to_string());
+            .description().map_or_else(|_| "Unknown".to_string(), |d| d.name().to_string());
 
         #[cfg(target_os = "macos")]
         let mut coreaudio_exclusive_mode = CoreAudioExclusiveModeGuard::inactive();
@@ -774,9 +772,7 @@ impl PlaybackRuntime {
         let (output_format, hw_channels) = choose_output_format(&device, &config);
         if hw_channels != channels as u16 {
             log::info!(
-                "[Playback Thread] Adjusting output channels from {} to {} (device limitation)",
-                channels,
-                hw_channels
+                "[Playback Thread] Adjusting output channels from {channels} to {hw_channels} (device limitation)"
             );
             channels = hw_channels as usize;
             config.channels = hw_channels;
@@ -802,7 +798,7 @@ impl PlaybackRuntime {
         )?;
         stream
             .play()
-            .map_err(|e| format!("Failed to start stream: {}", e))?;
+            .map_err(|e| format!("Failed to start stream: {e}"))?;
 
         let pending_output_event = try_publish_output_event(
             &event_tx,
@@ -817,12 +813,7 @@ impl PlaybackRuntime {
         let coreaudio_device_id = coreaudio_output_device_id(&device_name);
 
         log::info!(
-            "[Playback Thread] Started - {}Hz, {} channels, format: {:?}, access: {:?}, device: '{}'",
-            sample_rate,
-            channels,
-            output_format,
-            output_access_status,
-            device_name
+            "[Playback Thread] Started - {sample_rate}Hz, {channels} channels, format: {output_format:?}, access: {output_access_status:?}, device: '{device_name}'"
         );
 
         if let Ok(actual_config) = device.default_output_config() {
@@ -838,8 +829,7 @@ impl PlaybackRuntime {
 
         if is_virtual_output_device_name(&device_name) && !allow_virtual_output {
             log::debug!(
-                "[Playback Thread] Output device '{}' appears to be virtual/loopback.",
-                device_name
+                "[Playback Thread] Output device '{device_name}' appears to be virtual/loopback."
             );
         }
 
@@ -1070,7 +1060,7 @@ impl PlaybackRuntime {
             return;
         };
         let frames = self.frame_size.max(1);
-        let period = Duration::from_secs_f64(frames as f64 / self.config.sample_rate as f64);
+        let period = Duration::from_secs_f64(frames as f64 / f64::from(self.config.sample_rate));
         let budget = (LAB_MAX_CATCHUP_FRAMES / frames).max(1);
         for _ in 0..budget {
             if now < lab.next_tick {
@@ -1522,8 +1512,7 @@ impl PlaybackRuntime {
         );
         if new_sample_rate == self.config.sample_rate {
             log::debug!(
-                "[Playback Thread] UpdateSampleRate({}) - no change needed",
-                new_sample_rate
+                "[Playback Thread] UpdateSampleRate({new_sample_rate}) - no change needed"
             );
             return RuntimeDecision::Proceed;
         }
@@ -1537,8 +1526,7 @@ impl PlaybackRuntime {
         let mut drained_count = self.drain_pending_messages();
         if drained_count > 0 {
             log::debug!(
-                "[Playback Thread] Drained {} stale frames during sample rate update",
-                drained_count
+                "[Playback Thread] Drained {drained_count} stale frames during sample rate update"
             );
         }
 
@@ -1551,7 +1539,7 @@ impl PlaybackRuntime {
         drained_count += self.drain_pending_messages();
 
         if let Err(e) = self.stream.as_ref().expect("CPAL stream").pause() {
-            log::warn!("[Playback Thread] Failed to pause old stream: {}", e);
+            log::warn!("[Playback Thread] Failed to pause old stream: {e}");
         }
         std::thread::sleep(Duration::from_millis(10));
         drained_count += self.drain_pending_messages();
@@ -1580,11 +1568,7 @@ impl PlaybackRuntime {
         copy_playback_controls(&self.state, &new_state);
 
         log::info!(
-            "[Playback Thread] Building new stream with sample rate: {}Hz, {}ch, format: {:?} (drained {} frames)",
-            new_sample_rate,
-            new_channels,
-            new_format,
-            drained_count
+            "[Playback Thread] Building new stream with sample rate: {new_sample_rate}Hz, {new_channels}ch, format: {new_format:?} (drained {drained_count} frames)"
         );
 
         match build_output_stream(
@@ -1597,11 +1581,10 @@ impl PlaybackRuntime {
         ) {
             Ok(new_stream) => {
                 if let Err(e) = new_stream.play() {
-                    log::error!("[Playback Thread] Failed to start new stream: {}", e);
+                    log::error!("[Playback Thread] Failed to start new stream: {e}");
                     return self.resume_previous_stream_after_start_failure(
                         format!(
-                            "Playback stream start failed for {} sample rate: {}",
-                            new_sample_rate, e
+                            "Playback stream start failed for {new_sample_rate} sample rate: {e}"
                         ),
                         "sample-rate stream start failure",
                         "sample-rate stream start fallback",
@@ -1627,21 +1610,17 @@ impl PlaybackRuntime {
             }
             Err(e) => {
                 log::error!(
-                    "[Playback Thread] Failed to build stream for sample rate {}: {}",
-                    new_sample_rate,
-                    e
+                    "[Playback Thread] Failed to build stream for sample rate {new_sample_rate}: {e}"
                 );
                 if let Err(resume_err) = self.stream.as_ref().expect("CPAL stream").play() {
                     log::error!(
-                        "[Playback Thread] Failed to resume old stream: {}",
-                        resume_err
+                        "[Playback Thread] Failed to resume old stream: {resume_err}"
                     );
                 }
                 send_playback_event(
                     &self.event_tx,
                     ThreadEvent::ProcessingError(format!(
-                        "Playback stream rebuild failed for sample rate {}: {}",
-                        new_sample_rate, e
+                        "Playback stream rebuild failed for sample rate {new_sample_rate}: {e}"
                     )),
                     "sample-rate rebuild failure",
                 );
@@ -1693,9 +1672,7 @@ impl PlaybackRuntime {
             choose_output_format(self.device.as_ref().expect("CPAL device"), &probe_config);
         if new_hw_ch as usize != new_channels {
             log::info!(
-                "[Playback Thread] Device adjusts requested {}ch to {}ch",
-                new_channels,
-                new_hw_ch
+                "[Playback Thread] Device adjusts requested {new_channels}ch to {new_hw_ch}ch"
             );
             new_channels = new_hw_ch as usize;
         }
@@ -1736,7 +1713,7 @@ impl PlaybackRuntime {
         drained_count += self.drain_pending_messages();
 
         if let Err(e) = self.stream.as_ref().expect("CPAL stream").pause() {
-            log::warn!("[Playback Thread] Failed to pause old stream: {}", e);
+            log::warn!("[Playback Thread] Failed to pause old stream: {e}");
         }
         std::thread::sleep(Duration::from_millis(10));
         drained_count += self.drain_pending_messages();
@@ -1760,11 +1737,10 @@ impl PlaybackRuntime {
             Ok(new_stream) => {
                 log::info!("[Playback Thread] Stream built, starting playback...");
                 if let Err(e) = new_stream.play() {
-                    log::error!("[Playback Thread] Failed to start new stream: {}", e);
+                    log::error!("[Playback Thread] Failed to start new stream: {e}");
                     self.resume_previous_stream_after_start_failure(
                         format!(
-                            "Playback stream start failed for {} channels: {}",
-                            new_channels, e
+                            "Playback stream start failed for {new_channels} channels: {e}"
                         ),
                         "channel stream start failure",
                         "channel stream start fallback",
@@ -1785,8 +1761,7 @@ impl PlaybackRuntime {
                     let final_drained = self.drain_pending_messages();
                     if final_drained > 0 {
                         log::debug!(
-                            "[Playback Thread] Drained {} additional frames after stream rebuild",
-                            final_drained
+                            "[Playback Thread] Drained {final_drained} additional frames after stream rebuild"
                         );
                     }
 
@@ -1799,23 +1774,19 @@ impl PlaybackRuntime {
             }
             Err(e) => {
                 log::error!(
-                    "[Playback Thread] Failed to build stream for {} channels: {}",
-                    new_channels,
-                    e
+                    "[Playback Thread] Failed to build stream for {new_channels} channels: {e}"
                 );
                 let resume_result = self.stream.as_ref().expect("CPAL stream").play();
                 if let Err(resume_err) = resume_result {
                     log::error!(
-                        "[Playback Thread] Failed to resume old stream after rebuild failure: {}. \
-                         Playback is dead, exiting playback loop.",
-                        resume_err
+                        "[Playback Thread] Failed to resume old stream after rebuild failure: {resume_err}. \
+                         Playback is dead, exiting playback loop."
                     );
                     send_playback_event(
                         &self.event_tx,
                         ThreadEvent::ProcessingError(format!(
-                            "Playback stream unrecoverable: rebuild failed ({}) \
-                             and old stream failed to resume ({})",
-                            e, resume_err
+                            "Playback stream unrecoverable: rebuild failed ({e}) \
+                             and old stream failed to resume ({resume_err})"
                         )),
                         "unrecoverable channel rebuild failure",
                     );
@@ -1827,8 +1798,7 @@ impl PlaybackRuntime {
                     self.channels
                 );
                 self.raise_output_incident(PlaybackIncidentKind::ConfigurationFallback, format!(
-                    "Playback stream rebuild failed for {} channels, falling back to previous configuration",
-                    new_channels
+                    "Playback stream rebuild failed for {new_channels} channels, falling back to previous configuration"
                 ));
                 RuntimeDecision::Proceed
             }
@@ -1920,16 +1890,13 @@ impl PlaybackRuntime {
             self.device_name, reason
         );
         log::warn!(
-            "[Playback Thread] {} (drained {} queued frames)",
-            warning,
-            drained_count
+            "[Playback Thread] {warning} (drained {drained_count} queued frames)"
         );
         self.raise_output_incident(kind, warning);
 
         if let Err(e) = self.stream.as_ref().expect("CPAL stream").pause() {
             log::warn!(
-                "[Playback Thread] Failed to pause stream before recovery: {}",
-                e
+                "[Playback Thread] Failed to pause stream before recovery: {e}"
             );
         }
 
@@ -1944,7 +1911,7 @@ impl PlaybackRuntime {
                     self.publish_output_configuration();
                 }
                 Err(e) => {
-                    log::error!("[Playback Thread] {}", e);
+                    log::error!("[Playback Thread] {e}");
                     send_playback_event(
                         &self.event_tx,
                         ThreadEvent::ProcessingError(e),
@@ -1977,12 +1944,11 @@ impl PlaybackRuntime {
                     "Playback stream recovery failed for '{}': {}",
                     self.device_name, e
                 );
-                log::error!("[Playback Thread] {}", msg);
+                log::error!("[Playback Thread] {msg}");
                 self.raise_output_incident(PlaybackIncidentKind::RebuildFailed, msg);
                 if let Err(resume_err) = self.stream.as_ref().expect("CPAL stream").play() {
                     log::warn!(
-                        "[Playback Thread] Failed to resume previous stream after recovery failure: {}",
-                        resume_err
+                        "[Playback Thread] Failed to resume previous stream after recovery failure: {resume_err}"
                     );
                 }
                 self.recovery.last_callback_check = Instant::now();
@@ -2086,8 +2052,7 @@ impl PlaybackRuntime {
         match self.stream.as_ref().expect("CPAL stream").play() {
             Ok(()) => {
                 log::warn!(
-                    "[Playback Thread] {}, resumed previous stream configuration",
-                    start_failure
+                    "[Playback Thread] {start_failure}, resumed previous stream configuration"
                 );
                 self.raise_output_incident(
                     PlaybackIncidentKind::ConfigurationFallback,
@@ -2099,8 +2064,7 @@ impl PlaybackRuntime {
             }
             Err(resume_err) => {
                 log::error!(
-                    "[Playback Thread] Failed to resume old stream after start failure: {}",
-                    resume_err
+                    "[Playback Thread] Failed to resume old stream after start failure: {resume_err}"
                 );
                 send_playback_event(
                     &self.event_tx,
@@ -2486,7 +2450,7 @@ impl PlaybackRuntime {
                 self.drain.drain_timeout.as_secs(),
                 self.device_name,
             );
-            log::error!("[Playback Thread] {}", msg);
+            log::error!("[Playback Thread] {msg}");
             send_playback_event(
                 &self.event_tx,
                 ThreadEvent::ProcessingError(msg),
@@ -2494,8 +2458,7 @@ impl PlaybackRuntime {
             );
         } else {
             log::warn!(
-                "[Playback Thread] Drain timeout, buffer mostly empty ({}% drained), signaling completion",
-                drain_percent
+                "[Playback Thread] Drain timeout, buffer mostly empty ({drain_percent}% drained), signaling completion"
             );
             send_playback_event(
                 &self.event_tx,
@@ -2519,7 +2482,7 @@ impl PlaybackRuntime {
                 100 - drain_percent,
                 self.device_name,
             );
-            log::error!("[Playback Thread] {}", msg);
+            log::error!("[Playback Thread] {msg}");
             send_playback_event(
                 &self.event_tx,
                 ThreadEvent::ProcessingError(msg),
@@ -2527,8 +2490,7 @@ impl PlaybackRuntime {
             );
         } else {
             log::warn!(
-                "[Playback Thread] Drain timeout after disconnect, buffer mostly empty ({}% drained)",
-                drain_percent
+                "[Playback Thread] Drain timeout after disconnect, buffer mostly empty ({drain_percent}% drained)"
             );
             send_playback_event(
                 &self.event_tx,
@@ -2588,7 +2550,7 @@ impl PlaybackRuntime {
         };
         let sample_rate = self.config.sample_rate;
         let audio_duration = if sample_rate > 0 {
-            total_frames as f64 / sample_rate as f64
+            total_frames as f64 / f64::from(sample_rate)
         } else {
             0.0
         };
@@ -2608,7 +2570,7 @@ impl PlaybackRuntime {
 
         let written_audio = if self.channels > 0 && sample_rate > 0 {
             self.accounting.total_samples_written as f64
-                / (self.channels as f64 * sample_rate as f64)
+                / (self.channels as f64 * f64::from(sample_rate))
         } else {
             0.0
         };
@@ -2637,10 +2599,10 @@ fn set_realtime_priority(sample_rate: u32, frame_size: usize) {
         ) {
             Ok(true) => log::info!("[Playback Thread] Audio-work priority set successfully"),
             Ok(false) => {
-                log::debug!("[Playback Thread] Audio-work priority unavailable on platform")
+                log::debug!("[Playback Thread] Audio-work priority unavailable on platform");
             }
             Err(error) => {
-                log::warn!("[Playback Thread] Failed to set audio-work priority: {error}")
+                log::warn!("[Playback Thread] Failed to set audio-work priority: {error}");
             }
         }
     }

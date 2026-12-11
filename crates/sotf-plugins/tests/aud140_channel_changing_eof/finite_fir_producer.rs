@@ -167,7 +167,7 @@ impl Plugin for FiniteFirProducer {
     }
 
     fn output_sample_rate(&self, input_rate: f64) -> f64 {
-        self.output_sample_rate.map(f64::from).unwrap_or(input_rate)
+        self.output_sample_rate.map_or(input_rate, f64::from)
     }
 
     fn drain_output_frames_max(&self) -> usize {

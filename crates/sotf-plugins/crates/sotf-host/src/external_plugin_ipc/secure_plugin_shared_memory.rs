@@ -295,14 +295,17 @@ impl SecurePluginSharedMemory {
         })
     }
 
+    #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
     }
 
+    #[must_use]
     pub fn layout(&self) -> PluginIpcLayout {
         self.layout
     }
 
+    #[must_use]
     pub fn host_sequence(&self) -> u64 {
         self.header().host_sequence.load(Ordering::Acquire)
     }
@@ -313,6 +316,7 @@ impl SecurePluginSharedMemory {
             .store(sequence, Ordering::Release);
     }
 
+    #[must_use]
     pub fn worker_sequence(&self) -> u64 {
         self.header().worker_sequence.load(Ordering::Acquire)
     }
@@ -327,18 +331,22 @@ impl SecurePluginSharedMemory {
             .store(sequence, Ordering::Release);
     }
 
+    #[must_use]
     pub fn host_state(&self) -> PluginIpcState {
         PluginIpcState::from_raw(self.header().host_state.load(Ordering::Acquire))
     }
 
+    #[must_use]
     pub fn worker_state(&self) -> PluginIpcState {
         PluginIpcState::from_raw(self.header().worker_state.load(Ordering::Acquire))
     }
 
+    #[must_use]
     pub fn block_frames(&self) -> usize {
         self.header().block_frames.load(Ordering::Acquire) as usize
     }
 
+    #[must_use]
     pub fn processed_frames(&self) -> usize {
         self.header().processed_frames.load(Ordering::Acquire) as usize
     }
@@ -806,6 +814,7 @@ impl SecurePluginSharedMemory {
         header.reserved[1].store(backend as u32, Ordering::Release);
     }
 
+    #[must_use]
     pub fn worker_sandbox_status(&self) -> PluginSandboxRuntimeStatus {
         let header = self.header();
         PluginSandboxRuntimeStatus {
@@ -823,6 +832,7 @@ impl SecurePluginSharedMemory {
     }
 
     /// Return the hosted plugin's reported latency once worker metadata is ready.
+    #[must_use]
     pub fn worker_latency_samples(&self) -> Option<usize> {
         let header = self.header();
         (header.reserved[3].load(Ordering::Acquire) != 0)
@@ -847,6 +857,7 @@ impl SecurePluginSharedMemory {
     /// Read the latest worker-published tail. The caller must also verify the
     /// worker has completed any in-flight audio/control request before relying
     /// on this value.
+    #[must_use]
     pub fn worker_tail_length(&self) -> PluginIpcTailLength {
         match self.header().reserved[4].load(Ordering::Acquire) {
             0 => PluginIpcTailLength::Unknown,

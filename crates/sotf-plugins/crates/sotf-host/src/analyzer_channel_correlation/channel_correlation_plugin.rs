@@ -14,7 +14,7 @@ use std::sync::Arc;
 /// **Status:** not currently registered with the engine's plugin factory.
 /// The spatial-spider visualiser today reads correlation data from the
 /// matrix embedded in `LoudnessData.correlation_matrix` (computed by the
-/// permanent output LoudnessMonitor). This standalone plugin is kept for
+/// permanent output `LoudnessMonitor`). This standalone plugin is kept for
 /// the case where a future caller wants per-node correlation analysis
 /// (e.g. inserted downstream of a specific plugin to capture *its* output
 /// rather than the chain output). When that lands, add a `"channel_correlation"`
@@ -66,6 +66,7 @@ impl ChannelCorrelationPlugin {
 
     /// Read-only handle to the cache, for hosts that want to wire the data
     /// into UI state outside of `Plugin::get_data`.
+    #[must_use]
     pub fn cache(&self) -> &RealTimeCache<CorrelationData> {
         &self.cache
     }

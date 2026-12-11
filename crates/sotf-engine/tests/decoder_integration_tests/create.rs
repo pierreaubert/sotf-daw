@@ -37,7 +37,7 @@ fn create_wav_file(
                     writer.write_sample(amplitude).unwrap();
                 }
                 24 => {
-                    let amplitude = (sample * 8388607.0 * 0.8) as i32;
+                    let amplitude = (sample * 8_388_607.0 * 0.8) as i32;
                     writer.write_sample(amplitude).unwrap();
                 }
                 32 => {

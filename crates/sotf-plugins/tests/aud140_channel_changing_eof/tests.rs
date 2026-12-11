@@ -119,7 +119,7 @@ fn caller_capacity_and_alignment_rejection_preserve_channel_changing_tail() {
 
     let mut actual_tail = Vec::new();
     let mut complete = false;
-    for _ in 0..FIR_TAIL_FRAMES + 1 {
+    for _ in 0..=FIR_TAIL_FRAMES {
         let mut chunk = vec![f32::NAN; ORDER7_OUTPUT_CHANNELS];
         let result = host.drain(&mut chunk).unwrap();
         actual_tail.extend_from_slice(&chunk[..result.frames * ORDER7_OUTPUT_CHANNELS]);
@@ -176,7 +176,7 @@ fn finite_producer_tail_crosses_order7_64_to_16_serial_route() {
     assert_eq!(capacity_frames, 1);
     let mut actual_tail = Vec::new();
     let mut complete = false;
-    for _ in 0..FIR_TAIL_FRAMES + 1 {
+    for _ in 0..=FIR_TAIL_FRAMES {
         let mut chunk = vec![f32::NAN; capacity_frames * ORDER7_OUTPUT_CHANNELS];
         let result = host
             .drain(&mut chunk)
@@ -241,7 +241,7 @@ fn finite_producer_tail_expands_intermediate_scratch_from_four_to_six_channels()
 
     let mut actual_tail = Vec::new();
     let mut complete = false;
-    for _ in 0..FIR_TAIL_FRAMES + 1 {
+    for _ in 0..=FIR_TAIL_FRAMES {
         let mut chunk = vec![f32::NAN; capacity_frames * output_channels];
         let result = host.drain(&mut chunk).unwrap();
         actual_tail.extend_from_slice(&chunk[..result.frames * output_channels]);
@@ -317,7 +317,7 @@ fn two_finite_producers_flush_causally_across_width_changing_stage() {
     }
 
     let mut complete = false;
-    for _ in 0..FIR_TAIL_FRAMES + 1 {
+    for _ in 0..=FIR_TAIL_FRAMES {
         let mut chunk = vec![f32::NAN; capacity_frames * ORDER7_OUTPUT_CHANNELS];
         let result = host.drain(&mut chunk).unwrap();
         actual_tail.extend_from_slice(&chunk[..result.frames * ORDER7_OUTPUT_CHANNELS]);
@@ -372,7 +372,7 @@ fn width_preserving_bypass_keeps_channel_changing_eof_route_and_audio() {
     assert_eq!(capacity_frames, 1);
     let mut actual_tail = Vec::new();
     let mut complete = false;
-    for _ in 0..FIR_TAIL_FRAMES + 1 {
+    for _ in 0..=FIR_TAIL_FRAMES {
         let mut chunk = vec![f32::NAN; capacity_frames * ORDER7_OUTPUT_CHANNELS];
         let result = host.drain(&mut chunk).unwrap();
         actual_tail.extend_from_slice(&chunk[..result.frames * ORDER7_OUTPUT_CHANNELS]);
@@ -560,7 +560,7 @@ fn capture_aud140_pre_edit_refusal_leaves_finite_producer_unadvanced() {
     assert_eq!(capacity_frames, 1);
     let mut recovered_tail = Vec::new();
     let mut complete = false;
-    for _ in 0..FIR_TAIL_FRAMES + 1 {
+    for _ in 0..=FIR_TAIL_FRAMES {
         let mut chunk = vec![f32::NAN; capacity_frames * ORDER7_INPUT_CHANNELS];
         let result = host.drain(&mut chunk).unwrap();
         assert!(result.frames <= capacity_frames);
@@ -616,7 +616,7 @@ fn width_changing_bypass_refusal_preserves_ordinary_audio_and_pending_tail() {
 
     let mut actual_tail = Vec::new();
     let mut complete = false;
-    for _ in 0..FIR_TAIL_FRAMES + 1 {
+    for _ in 0..=FIR_TAIL_FRAMES {
         let mut chunk = vec![f32::NAN; ORDER7_OUTPUT_CHANNELS];
         let result = host.drain(&mut chunk).unwrap();
         actual_tail.extend_from_slice(&chunk[..result.frames * ORDER7_OUTPUT_CHANNELS]);

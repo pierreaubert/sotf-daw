@@ -1310,8 +1310,8 @@ fn test_initialize_different_sample_rates() {
     assert_eq!(p.kernel.lookahead_len, 480);
 
     let mut p2 = LimiterPlugin::new(1, -6.0, 50.0, 5.0, false);
-    p2.initialize(192000.0).unwrap();
-    assert_eq!(p2.sample_rate, 192000.0);
+    p2.initialize(192_000.0).unwrap();
+    assert_eq!(p2.sample_rate, 192_000.0);
     assert_eq!(p2.kernel.lookahead_len, 960);
 }
 

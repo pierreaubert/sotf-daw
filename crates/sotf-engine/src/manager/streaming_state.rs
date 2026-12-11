@@ -22,7 +22,7 @@ impl StreamingState {
             5 => Self::Seeking,
             6 => Self::Error,
             other => {
-                log::warn!("invalid StreamingState discriminant: {}", other);
+                log::warn!("invalid StreamingState discriminant: {other}");
                 Self::Error
             }
         }

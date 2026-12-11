@@ -15,7 +15,7 @@ fn noise(frames: usize, channels: usize) -> Vec<f32> {
     let mut seed = 0x173a_58e9_u32;
     (0..frames * channels)
         .map(|_| {
-            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             0.03 * (f64::from(seed) / f64::from(u32::MAX) * 2.0 - 1.0) as f32
         })
         .collect()

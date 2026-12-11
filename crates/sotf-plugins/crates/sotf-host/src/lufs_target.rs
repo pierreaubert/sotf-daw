@@ -47,7 +47,7 @@ impl LufsTarget {
             channels,
             frames_processed: 0,
             // ~400ms warmup at 48kHz for integrated loudness to stabilize
-            warmup_frames: (sample_rate as u64) / 3,
+            warmup_frames: u64::from(sample_rate) / 3,
         })
     }
 
@@ -115,11 +115,13 @@ impl LufsTarget {
     }
 
     /// Get the current correction gain in dB.
+    #[must_use]
     pub fn current_gain_db(&self) -> f32 {
         self.current_gain_db
     }
 
     /// Get the target LUFS value.
+    #[must_use]
     pub fn target_lufs(&self) -> f32 {
         self.target_lufs
     }

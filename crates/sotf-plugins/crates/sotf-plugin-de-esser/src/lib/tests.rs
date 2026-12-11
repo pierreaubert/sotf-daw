@@ -3054,8 +3054,8 @@ fn noise_and_dc_offset_render_finite_through_new_modes() {
     let mut state = 0x1234_5678_9abc_def1u64;
     let mut next_noise = move || {
         state = state
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         ((state >> 33) as f32 / u32::MAX as f32) * 2.0 - 1.0
     };
     // (a) Stereo FIR + lookahead + M/S + link, noise plus 0.25 DC.

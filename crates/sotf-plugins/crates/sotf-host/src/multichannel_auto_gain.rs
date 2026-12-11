@@ -111,6 +111,7 @@ impl MultichannelAutoGain {
     pub fn set_enabled(&mut self, enabled: bool) {
         self.inner.set_enabled(enabled);
     }
+    #[must_use]
     pub fn is_enabled(&self) -> bool {
         self.inner.is_enabled()
     }
@@ -327,7 +328,8 @@ impl MultichannelAutoGain {
         }
     }
 
-    /// Snapshot of the current AutoGain state (for `get_data()` UI exposure).
+    /// Snapshot of the current `AutoGain` state (for `get_data()` UI exposure).
+    #[must_use]
     pub fn data(&self) -> AutoGainData {
         self.inner.get_data()
     }
@@ -594,8 +596,7 @@ mod tests {
         let res = mag.measure_and_apply(&mut output, 8, 0, cfg);
         assert!(
             res.is_ok(),
-            "out_ch == 0 should be a graceful no-op, got {:?}",
-            res
+            "out_ch == 0 should be a graceful no-op, got {res:?}"
         );
     }
 

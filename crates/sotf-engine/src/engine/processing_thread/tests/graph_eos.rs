@@ -1,6 +1,6 @@
 //! Branched graph end-of-stream delivery on production engine paths.
 //!
-//! Real external-key DeEsser graphs built by
+//! Real external-key `DeEsser` graphs built by
 //! [`build_plugin_graph_host`](super::super::build::build_plugin_graph_host)
 //! drain their lookahead and linear-phase tails through the actual
 //! engine EOS loop as well as direct host drain. This module is
@@ -62,8 +62,8 @@ fn eos_deesser_params(mode: &str, topology: &str, lookahead_ms: f64) -> serde_js
     })
 }
 
-/// Program matrix -> external-key DeEsser via audio, key matrix ->
-/// DeEsser via sidechain. Selections index the 4-channel host input.
+/// Program matrix -> external-key `DeEsser` via audio, key matrix ->
+/// `DeEsser` via sidechain. Selections index the 4-channel host input.
 fn eos_deesser_key_graph(mode: &str, topology: &str, lookahead_ms: f64) -> PluginGraphConfig {
     PluginGraphConfig::try_new(
         vec![

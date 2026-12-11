@@ -211,7 +211,7 @@ pub(super) const STOP_LEG_FIFO_NAME: &str = "stop-leg.wav";
 /// -12 dB ceiling linear, bit-exact (f32(10^-0.6)): every clamped sample
 /// equals these exact bits (min(x, C) == C for all x >= C), so observing
 /// the ceiling in the latch before Stop pins the terminal exactly.
-pub(super) const LIMITED_CEILING_EXACT: f32 = 0.25118864;
+pub(super) const LIMITED_CEILING_EXACT: f32 = 0.251_188_64;
 
 /// Hot-program driver band for the LIMITED legs' byte oracle: the FIFO'd
 /// two-tone must peak here (measured ~0.8998; input peaks 0.9 >> C, so the

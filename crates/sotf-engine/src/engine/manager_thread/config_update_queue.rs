@@ -103,8 +103,7 @@ impl ConfigUpdateQueue {
                 } else {
                     // New update has equal or lower priority - reject it
                     log::warn!(
-                        "[Manager Thread] Config queue full with higher priority items, rejecting {:?} update",
-                        priority
+                        "[Manager Thread] Config queue full with higher priority items, rejecting {priority:?} update"
                     );
                     self.metrics.record_rejection();
                     return false;
@@ -197,7 +196,7 @@ pub(super) fn run_manager_thread(
     plugin_data_cache: PluginDataCache,
     startup_tx: &mut Option<std::sync::mpsc::SyncSender<Result<(), String>>>,
 ) -> Result<(), String> {
-    log::debug!("[Manager Thread] Starting with config: {:?}", config);
+    log::debug!("[Manager Thread] Starting with config: {config:?}");
     state.store(Arc::new(initial_engine_state_from_config(&config)));
 
     let feature_plan = plan_engine_features(&config);
@@ -229,7 +228,7 @@ pub(super) fn run_manager_thread(
     // Create bounded queues for backpressure
     // Queue capacity based on buffer_ms to provide proper flow control
     let queue_capacity = config.queue_capacity_frames();
-    log::debug!("[Manager Thread] Queue capacity: {} frames", queue_capacity);
+    log::debug!("[Manager Thread] Queue capacity: {queue_capacity} frames");
 
     let (decoder_tx, decoder_rx) = crossbeam::channel::bounded(queue_capacity);
     let (processing_tx, processing_rx) = crossbeam::channel::bounded(queue_capacity);
@@ -319,7 +318,7 @@ pub(super) fn run_manager_thread(
         match host_result {
             Ok((host, build_diagnostics)) => {
                 for diagnostic in &build_diagnostics {
-                    log::warn!("[Manager Thread] Initial plugin load: {}", diagnostic);
+                    log::warn!("[Manager Thread] Initial plugin load: {diagnostic}");
                 }
                 store_plugin_build_diagnostics(&state, build_diagnostics);
                 ensure_output_channel_capacity(
@@ -339,7 +338,7 @@ pub(super) fn run_manager_thread(
                     match processing_thread.send_host_update(prepared) {
                         Ok(ticket) => ticket,
                         Err(e) => {
-                            return Err(format!("Failed to send initial plugin host: {}", e));
+                            return Err(format!("Failed to send initial plugin host: {e}"));
                         }
                     };
 
@@ -354,9 +353,7 @@ pub(super) fn run_manager_thread(
                     Ok((ch, output_sample_rate, latency_samples)) => {
                         actual_output_sample_rate = output_sample_rate;
                         log::info!(
-                            "[Manager Thread] Initial plugin chain loaded, output channels: {}, latency: {} samples",
-                            ch,
-                            latency_samples
+                            "[Manager Thread] Initial plugin chain loaded, output channels: {ch}, latency: {latency_samples} samples"
                         );
                         // Update state with actual channel count
                         {
@@ -376,8 +373,7 @@ pub(super) fn run_manager_thread(
             Err(diagnostic) => {
                 store_plugin_build_diagnostics(&state, vec![diagnostic.clone()]);
                 return Err(format!(
-                    "Failed to build initial plugin chain: {}",
-                    diagnostic
+                    "Failed to build initial plugin chain: {diagnostic}"
                 ));
             }
         }
@@ -404,8 +400,7 @@ pub(super) fn run_manager_thread(
     }
 
     log::info!(
-        "[Manager Thread] CREATING playback thread with {} channels",
-        actual_output_channels
+        "[Manager Thread] CREATING playback thread with {actual_output_channels} channels"
     );
 
     // Now create playback thread with the correct channel count
@@ -456,7 +451,7 @@ pub(super) fn run_manager_thread(
                 Some(watcher)
             }
             Err(e) => {
-                log::debug!("[Manager Thread] Failed to create config watcher: {}", e);
+                log::debug!("[Manager Thread] Failed to create config watcher: {e}");
                 None
             }
         }
@@ -558,8 +553,7 @@ pub(super) fn run_manager_thread(
                     .send_command(ProcessingCommand::PollIsolatedExternalPluginWorkers)
                 {
                     log::trace!(
-                        "[Manager Thread] Failed to enqueue external plugin maintenance command: {}",
-                        e
+                        "[Manager Thread] Failed to enqueue external plugin maintenance command: {e}"
                     );
                 }
                 next_external_worker_maintenance =
@@ -607,7 +601,7 @@ pub(super) fn run_manager_thread(
                     }
                 }
                 Err(e) => {
-                    log::debug!("[Manager Thread] Config event error: {}", e);
+                    log::debug!("[Manager Thread] Config event error: {e}");
                 }
             }
         }
@@ -629,7 +623,7 @@ pub(super) fn run_manager_thread(
                 config.output_channels,
                 config.oversampling_policy,
             ) {
-                log::error!("[Manager Thread] Failed to apply config update: {}", e);
+                log::error!("[Manager Thread] Failed to apply config update: {e}");
                 if !e.is_plugin_build_error() {
                     // Avoid cloning the whole state when the same error is reported
                     // repeatedly. Only perform the in-place update when the error
@@ -677,7 +671,7 @@ pub(super) fn run_manager_thread(
                             id: request.id,
                             response,
                         }) {
-                            log::trace!("[Manager Thread] Response receiver dropped: {}", e);
+                            log::trace!("[Manager Thread] Response receiver dropped: {e}");
                         }
                     }
                     Err(_) => {

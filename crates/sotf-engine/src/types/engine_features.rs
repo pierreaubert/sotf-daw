@@ -11,6 +11,7 @@ pub enum LatencyCompensationMode {
 }
 
 impl LatencyCompensationMode {
+    #[must_use]
     pub fn is_enabled(self) -> bool {
         matches!(self, Self::Enabled)
     }
@@ -26,10 +27,12 @@ pub enum OutputAccessMode {
 }
 
 impl OutputAccessMode {
+    #[must_use]
     pub fn prefers_exclusive(self) -> bool {
         matches!(self, Self::ExclusivePreferred | Self::ExclusiveRequired)
     }
 
+    #[must_use]
     pub fn requires_exclusive(self) -> bool {
         matches!(self, Self::ExclusiveRequired)
     }
@@ -57,10 +60,12 @@ pub enum EngineOversamplingPolicy {
 }
 
 impl EngineOversamplingPolicy {
+    #[must_use]
     pub fn plugin_preferred_enabled(self) -> bool {
         matches!(self, Self::PluginPreferred)
     }
 
+    #[must_use]
     pub fn forced_factor(self) -> Option<u32> {
         match self {
             Self::Force2x => Some(2),
@@ -83,6 +88,7 @@ pub enum DsdOutputMode {
 }
 
 impl DsdOutputMode {
+    #[must_use]
     pub fn requires_bitstream_output(self) -> bool {
         matches!(self, Self::DopRequired | Self::NativeRequired)
     }

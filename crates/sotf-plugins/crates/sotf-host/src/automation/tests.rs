@@ -16,8 +16,7 @@ fn test_linear_curve_midpoint() {
     let val = eval_curve(&curve, mid, num_frames);
     assert!(
         (val - 0.5).abs() < 0.01,
-        "Linear curve at midpoint should be ~0.5, got {}",
-        val
+        "Linear curve at midpoint should be ~0.5, got {val}"
     );
 }
 
@@ -30,8 +29,7 @@ fn test_linear_curve_endpoints() {
     let val_start = eval_curve(&curve, 0, num_frames);
     assert!(
         (val_start - 2.0).abs() < 0.01,
-        "Linear curve at start should be ~2.0, got {}",
-        val_start
+        "Linear curve at start should be ~2.0, got {val_start}"
     );
 }
 

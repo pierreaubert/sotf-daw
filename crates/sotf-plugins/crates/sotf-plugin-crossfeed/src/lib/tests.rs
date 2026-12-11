@@ -715,7 +715,7 @@ fn test_itd_delay_zero() {
 
 #[test]
 fn test_delay_line_supports_fractional_and_high_sample_rate_delay() {
-    let mut delay = DelayLine::new(1.0, 192000.0);
+    let mut delay = DelayLine::new(1.0, 192_000.0);
     assert!(
         delay.capacity >= 194,
         "1ms at 192kHz needs at least 192 samples plus interpolation headroom"

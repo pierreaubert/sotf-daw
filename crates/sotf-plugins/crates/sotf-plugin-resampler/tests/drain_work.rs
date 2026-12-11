@@ -13,8 +13,8 @@ fn prepared_work_bound_covers_extreme_rates_small_chunks_and_partially_drained_s
         ResamplerQuality::High,
     ] {
         for (input_rate, output_rate) in [
-            (8000, 384000),
-            (384000, 8000),
+            (8000, 384_000),
+            (384_000, 8000),
             (44100, 48000),
             (48000, 44100),
         ] {

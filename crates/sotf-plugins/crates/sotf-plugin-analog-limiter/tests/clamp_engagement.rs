@@ -168,7 +168,7 @@ fn hot_dyad_drives_final_clamp_early_and_repeatedly() {
     let ceiling = 10f32.powf(THRESHOLD_DB / 20.0);
     assert_eq!(
         ceiling.to_bits(),
-        0.25118864f32.to_bits(),
+        0.251_188_64_f32.to_bits(),
         "ceiling formula drifted from the running suite literal"
     );
     let input = hot_dyad(TOTAL_FRAMES);

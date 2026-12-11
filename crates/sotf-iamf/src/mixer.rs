@@ -309,8 +309,8 @@ mod tests {
     #[test]
     fn test_db_to_linear() {
         assert!((db_to_linear(0.0) - 1.0).abs() < 1e-6);
-        assert!((db_to_linear(-6.0) - 0.501187).abs() < 1e-3);
-        assert!((db_to_linear(6.0) - 1.995262).abs() < 1e-3);
+        assert!((db_to_linear(-6.0) - 0.501_187).abs() < 1e-3);
+        assert!((db_to_linear(6.0) - 1.995_262).abs() < 1e-3);
     }
 
     #[test]
@@ -399,8 +399,8 @@ mod tests {
         state.mix(&[elem], &mut output, 1).unwrap();
 
         // -6 dB ≈ 0.501
-        assert!((output[0] - 0.501187).abs() < 1e-3);
-        assert!((output[1] - (-0.501187)).abs() < 1e-3);
+        assert!((output[0] - 0.501_187).abs() < 1e-3);
+        assert!((output[1] - (-0.501_187)).abs() < 1e-3);
     }
 
     #[test]
@@ -454,7 +454,7 @@ mod tests {
             }],
         };
         state.apply_parameter_block(&pb, &sub_mix);
-        assert!((state.element_gains[0] - 1.995262).abs() < 1e-3);
+        assert!((state.element_gains[0] - 1.995_262).abs() < 1e-3);
     }
 
     #[test]
@@ -501,7 +501,7 @@ mod tests {
             }],
         };
         state.apply_parameter_block(&pb, &sub_mix);
-        assert!((state.output_gain - 0.501187).abs() < 1e-3);
+        assert!((state.output_gain - 0.501_187).abs() < 1e-3);
     }
 
     #[test]
@@ -596,8 +596,8 @@ mod tests {
         let mut output = vec![0.0_f32; 2];
         state.mix_from_bufs(&[elem], &mut output, 1).unwrap();
 
-        assert!((output[0] - 0.501187).abs() < 1e-3);
-        assert!((output[1] - 0.501187).abs() < 1e-3);
+        assert!((output[0] - 0.501_187).abs() < 1e-3);
+        assert!((output[1] - 0.501_187).abs() < 1e-3);
     }
 
     #[test]

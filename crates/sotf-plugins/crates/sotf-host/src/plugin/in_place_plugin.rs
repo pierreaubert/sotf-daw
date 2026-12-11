@@ -95,9 +95,9 @@ pub trait InPlacePlugin: Send {
     fn validate_parameter(&self, id: &ParameterId, value: &ParameterValue) -> PluginResult<()> {
         let params = self.parameters();
         if let Some(param) = params.iter().find(|p| p.id == *id) {
-            param.validate(value).map_err(|e| format!("{}: {}", id, e))
+            param.validate(value).map_err(|e| format!("{id}: {e}"))
         } else {
-            Err(format!("Unknown parameter: {}", id))
+            Err(format!("Unknown parameter: {id}"))
         }
     }
 
@@ -133,8 +133,8 @@ pub trait InPlacePlugin: Send {
     /// Process audio samples in-place
     ///
     /// # Arguments
-    /// * `buffer` - Interleaved audio samples [C0_F0, C1_F0, ..., C0_F1, C1_F1, ...]
-    ///   Length is num_frames * channels()
+    /// * `buffer` - Interleaved audio samples [`C0_F0`, `C1_F0`, ..., `C0_F1`, `C1_F1`, ...]
+    ///   Length is `num_frames` * `channels()`
     /// * `context` - Processing context
     ///
     /// Standard adapters reject non-finite samples and malformed lengths before
@@ -240,7 +240,7 @@ pub trait InPlacePlugin: Send {
         }
         let frames = self.process_in_place(&mut buffer_f32, context)?;
         for (dst, &src) in buffer.iter_mut().zip(buffer_f32.iter()) {
-            *dst = src as f64;
+            *dst = f64::from(src);
         }
         Ok(frames)
     }

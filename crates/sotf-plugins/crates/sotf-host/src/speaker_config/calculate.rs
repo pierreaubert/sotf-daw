@@ -11,6 +11,7 @@ use super::misc::spherical_to_cartesian;
 ///
 /// # Returns
 /// Gain value (0.0 to 1.0)
+#[must_use]
 pub fn calculate_panning_gain(
     source_azimuth: f32,
     source_elevation: f32,
@@ -33,13 +34,7 @@ pub fn calculate_panning_gain(
     let gain = cosine_gain.powf(0.5);
 
     log::trace!(
-        "[VBAP] source=({:>6.1}°, {:>5.1}°) speaker=({:>6.1}°, {:>5.1}°) cosine={:.4} gain={:.4}",
-        source_azimuth,
-        source_elevation,
-        speaker_azimuth,
-        speaker_elevation,
-        cosine_gain,
-        gain
+        "[VBAP] source=({source_azimuth:>6.1}°, {source_elevation:>5.1}°) speaker=({speaker_azimuth:>6.1}°, {speaker_elevation:>5.1}°) cosine={cosine_gain:.4} gain={gain:.4}"
     );
 
     gain
@@ -64,6 +59,7 @@ pub fn calculate_panning_gain(
 ///
 /// # Returns
 /// Gain value (0.0 to 1.0)
+#[must_use]
 pub fn calculate_panning_gain_with_wraparound(
     source_azimuth: f32,
     source_elevation: f32,

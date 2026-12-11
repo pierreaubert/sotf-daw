@@ -47,6 +47,7 @@ pub struct CancellationMetrics {
 /// assert_eq!(metrics.raw_depth_db, [0.0; 2]);
 /// assert_eq!(metrics.separation_improvement_db, [0.0; 2]);
 /// ```
+#[must_use]
 pub fn evaluate_cancellation(
     plant: ComplexTransferMatrix,
     filter: ComplexTransferMatrix,

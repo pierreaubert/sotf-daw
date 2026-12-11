@@ -528,7 +528,7 @@ fn all_new_two_way_responses_match_independent_analog_pole_products() {
         for sample_rate in [44_100, 48_000, 96_000] {
             for cutoff in [20.0, 1_000.0, 18_000.0] {
                 let nyquist = f64::from(sample_rate) * 0.5;
-                let probes = [cutoff * 0.5, cutoff, (cutoff + nyquist) * 0.5];
+                let probes = [cutoff * 0.5, cutoff, f64::midpoint(cutoff, nyquist)];
                 for probe_frequency in probes {
                     let mut plugin = make_plugin(kind, sample_rate, cutoff, "both");
                     let measured = measure_converged_two_way(

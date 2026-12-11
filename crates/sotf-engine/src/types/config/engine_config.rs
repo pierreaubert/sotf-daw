@@ -61,8 +61,8 @@ pub struct EngineConfig {
     #[serde(skip)]
     pub watch_signals: bool,
 
-    /// Driver mode: audio comes from a platform audio driver (HAL, PipeWire, APO)
-    /// instead of file decoder. When true, decoder thread reads from the AudioDriver.
+    /// Driver mode: audio comes from a platform audio driver (HAL, `PipeWire`, APO)
+    /// instead of file decoder. When true, decoder thread reads from the `AudioDriver`.
     #[serde(default, alias = "hal_mode")]
     pub driver_mode: bool,
 
@@ -70,12 +70,12 @@ pub struct EngineConfig {
     #[serde(skip)]
     pub capture_source: Option<driver_common::CaptureSource>,
 
-    /// Allow output to virtual devices (BlackHole, loopback, etc.)
+    /// Allow output to virtual devices (`BlackHole`, loopback, etc.)
     /// Normally these are blocked to prevent feedback loops, but tests need them.
     #[serde(default)]
     pub allow_virtual_output: bool,
 
-    /// Output sink type (cpal, PipeWire, AirPlay, etc.)
+    /// Output sink type (cpal, `PipeWire`, `AirPlay`, etc.)
     #[serde(skip)]
     pub sink_type: SinkType,
 
@@ -276,14 +276,16 @@ impl EngineConfig {
     }
 
     /// Calculate queue capacity in frames
+    #[must_use]
     pub fn queue_capacity_frames(&self) -> usize {
         let fs = self.frame_size.max(1);
         self.total_buffer_frames().div_ceil(fs)
     }
 
     /// Calculate total buffer size in frames
+    #[must_use]
     pub fn total_buffer_frames(&self) -> usize {
-        (self.output_sample_rate as u64 * self.buffer_ms as u64).div_ceil(1000) as usize
+        (u64::from(self.output_sample_rate) * u64::from(self.buffer_ms)).div_ceil(1000) as usize
     }
 
     /// Load configuration from a JSON file, applying migrations if needed
@@ -300,9 +302,7 @@ impl EngineConfig {
 
         if config.version < LATEST_VERSION {
             log::info!(
-                "Migrating EngineConfig from version {} to {}",
-                original_version,
-                LATEST_VERSION
+                "Migrating EngineConfig from version {original_version} to {LATEST_VERSION}"
             );
 
             // Apply migrations
@@ -312,9 +312,7 @@ impl EngineConfig {
             config.save_to_file(path)?;
 
             log::info!(
-                "Successfully migrated EngineConfig from version {} to {}",
-                original_version,
-                LATEST_VERSION
+                "Successfully migrated EngineConfig from version {original_version} to {LATEST_VERSION}"
             );
         }
 
@@ -331,7 +329,7 @@ impl EngineConfig {
         Ok(())
     }
 
-    /// Apply all necessary migrations to bring EngineConfig to the latest version.
+    /// Apply all necessary migrations to bring `EngineConfig` to the latest version.
     ///
     /// Versions newer than `LATEST_VERSION` are unknown and rejected. Older
     /// versions are migrated forward. Currently v2 only adds serde-defaulted

@@ -2,6 +2,7 @@
 pub struct BufferComparison;
 
 impl BufferComparison {
+    #[must_use]
     pub fn compare_rms(buf1: &[f32], buf2: &[f32], threshold: f32) -> bool {
         if buf1.len() != buf2.len() {
             return false;
@@ -19,6 +20,7 @@ impl BufferComparison {
         rms_diff < threshold
     }
 
+    #[must_use]
     pub fn compare_bit_accurate(buf1: &[f32], buf2: &[f32]) -> bool {
         buf1 == buf2
     }

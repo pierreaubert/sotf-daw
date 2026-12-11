@@ -140,7 +140,7 @@ fn safety_cap_clock_matches_callback_partitions() {
 
 #[test]
 fn safety_clocks_match_rates_fft_hr_autogain_and_binaural_routes() {
-    for rate in [44100, 48000, 192000] {
+    for rate in [44100, 48000, 192_000] {
         for fft in [512, 4096] {
             for hr in [false, true] {
                 for (auto_gain, binaural) in

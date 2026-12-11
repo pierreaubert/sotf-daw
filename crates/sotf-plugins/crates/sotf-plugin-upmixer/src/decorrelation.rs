@@ -35,7 +35,7 @@ impl UpmixerPlugin {
         // full 2^32 period which is more than sufficient for 16 anchor points.
         let mut seed = 12345u32;
         let mut rand_f32 = || {
-            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             (seed as f32) / (u32::MAX as f32)
         };
 
@@ -250,7 +250,7 @@ impl UpmixerPlugin {
         // Simple LCG for determinism
         let mut rng_seed = 12345u64;
         let mut rand_u32 = || {
-            rng_seed = rng_seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            rng_seed = rng_seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
             (rng_seed >> 32) as u32
         };
         let mut rand_f32 = || rand_u32() as f32 / u32::MAX as f32;
@@ -384,7 +384,7 @@ impl UpmixerPlugin {
 
         let mut rng_seed = seed;
         let mut rand_u32 = || {
-            rng_seed = rng_seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            rng_seed = rng_seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
             (rng_seed >> 32) as u32
         };
         let mut rand_f32 = || rand_u32() as f32 / u32::MAX as f32;

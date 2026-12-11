@@ -97,7 +97,7 @@ impl DecodedIr {
                         buf.plane(ch)
                             .ok_or("Missing IR channel")?
                             .iter()
-                            .map(|&sample| sample as f32 * (1.0 / 32768.0)),
+                            .map(|&sample| f32::from(sample) * (1.0 / 32768.0)),
                     );
                 }
             }
@@ -107,7 +107,7 @@ impl DecodedIr {
                         buf.plane(ch)
                             .ok_or("Missing IR channel")?
                             .iter()
-                            .map(|sample| sample.inner() as f32 * (1.0 / 8388608.0)),
+                            .map(|sample| sample.inner() as f32 * (1.0 / 8_388_608.0)),
                     );
                 }
             }
@@ -117,7 +117,7 @@ impl DecodedIr {
                         buf.plane(ch)
                             .ok_or("Missing IR channel")?
                             .iter()
-                            .map(|&sample| sample as f32 * (1.0 / 2147483648.0)),
+                            .map(|&sample| sample as f32 * (1.0 / 2_147_483_648.0)),
                     );
                 }
             }
@@ -266,8 +266,8 @@ mod tests {
         let mut decoded = DecodedIr::new(48_000, 2, None).unwrap();
         let float = packet(48_000, &[0.25_f32, -0.5], 2);
         let short = packet(48_000, &[8192_i16, -16384], 3);
-        let medium = packet(48_000, &[i24(2097152), i24(-4194304)], 1);
-        let long = packet(48_000, &[536870912_i32, -1073741824], 4);
+        let medium = packet(48_000, &[i24(2_097_152), i24(-4_194_304)], 1);
+        let long = packet(48_000, &[536_870_912_i32, -1_073_741_824], 4);
         for buffer in [
             GenericAudioBufferRef::F32(&float),
             GenericAudioBufferRef::S16(&short),

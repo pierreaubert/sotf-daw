@@ -34,8 +34,7 @@ pub fn test_varied_buffer_sizes<P: Plugin>(
 
         assert!(
             BufferComparison::compare_rms(&output, expected_output, 1e-5),
-            "Failed for block size {}",
-            block_size
+            "Failed for block size {block_size}"
         );
     }
 }
@@ -110,10 +109,7 @@ pub fn test_parameter_ramp(
             let diff = (output[i] - output[prev_i]).abs();
             assert!(
                 diff < 0.1,
-                "Artifact detected at frame {} channel {}: jump of {}",
-                frame,
-                ch,
-                diff
+                "Artifact detected at frame {frame} channel {ch}: jump of {diff}"
             );
         }
     }

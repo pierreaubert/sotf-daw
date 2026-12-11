@@ -33,7 +33,7 @@ impl SeekCommand {
 impl ManagerCommandHandler for SeekCommand {
     fn execute(&self, ctx: &mut ManagerContext) -> ManagerResponse {
         let position = self.0;
-        log::debug!("[Manager Thread] Seek to {:.2}s", position);
+        log::debug!("[Manager Thread] Seek to {position:.2}s");
 
         let request_id = match ctx.send_counted_stream_command(DecoderCommand::Seek(position)) {
             Ok(request_id) => request_id,
@@ -72,8 +72,7 @@ impl ManagerCommandHandler for SeekCommand {
                 }
 
                 log::debug!(
-                    "[Manager Thread] Seek found no active decoder; reopening current source at {:.2}s",
-                    position
+                    "[Manager Thread] Seek found no active decoder; reopening current source at {position:.2}s"
                 );
                 let reopen_attempt = ctx.next_decode_attempt();
                 let play_request_id = match ctx.send_counted_stream_command(DecoderCommand::PlayAt(

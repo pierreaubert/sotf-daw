@@ -22,7 +22,7 @@ impl TpdfDither {
         self.state ^= self.state << 25;
         self.state ^= self.state >> 27;
         let value = self.state.wrapping_mul(0x2545_f491_4f6c_dd1d);
-        ((value >> 40) as u32) as f64 * (1.0 / 16_777_216.0)
+        f64::from((value >> 40) as u32) * (1.0 / 16_777_216.0)
     }
 
     /// Return TPDF noise spanning ±1 target integer LSB.
@@ -137,7 +137,7 @@ mod tests {
             sum += value;
         }
 
-        assert!((sum / samples as f64).abs() < 0.01);
+        assert!((sum / f64::from(samples)).abs() < 0.01);
     }
 
     #[test]

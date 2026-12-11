@@ -13,6 +13,7 @@ pub struct PluginSandboxIdentity {
 }
 
 impl PluginSandboxIdentity {
+    #[must_use]
     pub fn from_descriptor(descriptor: &PluginDescriptor) -> Self {
         Self {
             plugin_id: descriptor.id.clone(),
@@ -24,6 +25,7 @@ impl PluginSandboxIdentity {
         }
     }
 
+    #[must_use]
     pub fn stable_preset_component(&self) -> String {
         sanitize_path_component(&format!(
             "{}-{}-{}",

@@ -51,7 +51,7 @@ pub(super) fn choose_output_format(device: &Device, config: &StreamConfig) -> (S
         })
         .map(|c| c.channels())
         .collect();
-    available_channels.sort();
+    available_channels.sort_unstable();
     available_channels.dedup();
 
     if available_channels.iter().any(|&ch| ch >= config.channels)

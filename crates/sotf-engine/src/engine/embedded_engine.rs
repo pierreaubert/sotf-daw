@@ -199,8 +199,7 @@ impl EmbeddedAudioEngine {
     /// or contended; retry later). Call between renders after blends complete.
     pub fn linear_phase_eq_reclaim(&self, plugin_index: usize) -> usize {
         self.linear_phase_eq_handle(plugin_index)
-            .map(|handle| handle.try_reclaim())
-            .unwrap_or(0)
+            .map_or(0, |handle| handle.try_reclaim())
     }
 
     /// Report the last EQ audio commit refusal, if any.
@@ -237,8 +236,7 @@ impl EmbeddedAudioEngine {
                     sotf_plugins::plugin_linear_phase_eq::dynamic_host::LinearPhaseEqDynamicPlugin,
                 >()
             })
-            .map(|wrapper| wrapper.pending_len())
-            .unwrap_or(0)
+            .map_or(0, |wrapper| wrapper.pending_len())
     }
 
     /// Request eviction of the EQ audio head slot.
@@ -264,8 +262,7 @@ impl EmbeddedAudioEngine {
     /// unavailable, empty, or contended; retry later).
     pub fn linear_phase_eq_reclaim_cancelled(&self, plugin_index: usize) -> usize {
         self.linear_phase_eq_handle(plugin_index)
-            .map(|handle| handle.try_reclaim_cancelled())
-            .unwrap_or(0)
+            .map_or(0, |handle| handle.try_reclaim_cancelled())
     }
 
     /// Read an accepted linear-phase EQ band gain in dB.

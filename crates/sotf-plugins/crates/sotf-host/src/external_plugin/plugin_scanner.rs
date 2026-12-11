@@ -42,6 +42,7 @@ impl Default for PluginScanner {
 }
 
 impl PluginScanner {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             plugins: Vec::new(),
@@ -50,6 +51,7 @@ impl PluginScanner {
         }
     }
 
+    #[must_use]
     pub fn with_scan_status_mode(scan_status_mode: PluginScanStatusMode) -> Self {
         Self {
             plugins: Vec::new(),
@@ -62,6 +64,7 @@ impl PluginScanner {
         self.scan_status_mode = scan_status_mode;
     }
 
+    #[must_use]
     pub fn scan_status_mode(&self) -> PluginScanStatusMode {
         self.scan_status_mode
     }
@@ -382,16 +385,19 @@ impl PluginScanner {
     }
 
     /// Find a plugin by name (case-insensitive).
+    #[must_use]
     pub fn find_by_name(&self, name: &str) -> Option<&PluginDescriptor> {
         let lower = name.to_lowercase();
         self.plugins.iter().find(|p| p.name.to_lowercase() == lower)
     }
 
     /// List all discovered plugins.
+    #[must_use]
     pub fn list(&self) -> &[PluginDescriptor] {
         &self.plugins
     }
 
+    #[must_use]
     pub fn summary(&self) -> PluginScanSummary {
         let mut summary = PluginScanSummary::default();
         for plugin in &self.plugins {

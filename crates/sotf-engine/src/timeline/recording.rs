@@ -188,6 +188,7 @@ pub struct RecordingResult {
 
 impl RecordingResult {
     /// Create a Clip and Region from this recording result for adding to a track.
+    #[must_use]
     pub fn to_region(&self) -> super::clip::Region {
         let clip = super::clip::Clip::from_file(&self.output_path, self.frames_recorded);
         super::clip::Region::new(clip, self.start_position)
@@ -198,6 +199,7 @@ impl RecordingResult {
 ///
 /// Returns (producer, consumer). The cpal callback pushes samples via the producer,
 /// and the recording session reads via the consumer.
+#[must_use]
 pub fn create_input_buffer(capacity_samples: usize) -> (rtrb::Producer<f32>, rtrb::Consumer<f32>) {
     rtrb::RingBuffer::new(capacity_samples)
 }

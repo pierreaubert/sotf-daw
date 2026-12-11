@@ -30,11 +30,13 @@ impl PresetBank {
     }
 
     /// Find a preset by name
+    #[must_use]
     pub fn find_preset(&self, name: &str) -> Option<&PluginPreset> {
         self.presets.iter().find(|p| p.name == name)
     }
 
     /// Find all presets that match both plugin and major-version compatibility.
+    #[must_use]
     pub fn presets_for_plugin_version<'a>(
         &'a self,
         plugin_id: &str,
@@ -66,6 +68,7 @@ impl PresetBank {
     }
 
     /// Get presets by tag
+    #[must_use]
     pub fn presets_with_tag(&self, tag: &str) -> Vec<&PluginPreset> {
         self.presets
             .iter()
@@ -78,6 +81,7 @@ impl PresetBank {
     /// The query is split into whitespace-separated terms. All terms must
     /// match at least one searchable field. Results are ranked by match
     /// strength, then by preset name for deterministic ordering.
+    #[must_use]
     pub fn search(&self, query: &str) -> Vec<PresetSearchResult<'_>> {
         let terms = normalize_terms(query);
         if terms.is_empty() {

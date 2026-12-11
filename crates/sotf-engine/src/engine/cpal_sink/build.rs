@@ -205,7 +205,7 @@ pub(super) fn build_output_stream(
             event_tx,
             consumer,
         ),
-        _ => Err(format!("Unsupported sample format: {:?}", sample_format)),
+        _ => Err(format!("Unsupported sample format: {sample_format:?}")),
     }
 }
 
@@ -238,7 +238,7 @@ pub(super) fn build_output_stream_f32(
                 },
                 None,
             )
-            .map_err(|e| format!("Failed to build output stream: {}", e))?;
+            .map_err(|e| format!("Failed to build output stream: {e}"))?;
 
         return Ok(stream);
     }
@@ -267,7 +267,7 @@ pub(super) fn build_output_stream_f32(
             },
             None,
         )
-        .map_err(|e| format!("Failed to build output stream: {}", e))?;
+        .map_err(|e| format!("Failed to build output stream: {e}"))?;
 
     Ok(stream)
 }
@@ -364,7 +364,7 @@ where
             },
             None,
         )
-        .map_err(|e| format!("Failed to build output stream: {}", e))?;
+        .map_err(|e| format!("Failed to build output stream: {e}"))?;
 
     Ok(stream)
 }

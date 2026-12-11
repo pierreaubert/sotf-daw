@@ -39,7 +39,7 @@ fn near_nyquist_color_changes_preserve_samples_but_do_not_certify_true_peak() {
         for model in MODEL_NAMES {
             for frequency in [0.227, 0.371, 0.437, 0.473, 0.491] {
                 for _ in 0..3 {
-                    random = random.wrapping_mul(1664525).wrapping_add(1013904223);
+                    random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                     let phase = TAU * f64::from(random) / f64::from(u32::MAX);
                     let mut plugin = AnalogLimiterPlugin::from_params(
                         2,

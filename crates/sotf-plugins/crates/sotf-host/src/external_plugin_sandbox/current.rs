@@ -7,14 +7,17 @@ use super::types::platform;
 use super::types::platform;
 use crate::external_plugin_process::ExternalPluginWorkerCommand;
 
+#[must_use]
 pub fn current_plugin_sandbox_backend_capabilities() -> PluginSandboxBackendCapabilities {
     platform::capabilities()
 }
 
+#[must_use]
 pub fn current_plugin_sandbox_launch_backend() -> PluginSandboxLaunchBackend {
     platform::launch_backend()
 }
 
+#[must_use]
 pub fn current_plugin_sandbox_launcher_command() -> Option<ExternalPluginWorkerCommand> {
     default_plugin_sandbox_launcher_command_for_backend(current_plugin_sandbox_launch_backend())
 }

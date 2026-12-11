@@ -539,7 +539,7 @@ fn test_band_mask_reduces_out_of_band_energy() {
     let mut input = vec![0.0f32; num_frames * channels];
     let mut seed: u32 = 12345;
     for s in &mut input {
-        seed = seed.wrapping_mul(1103515245).wrapping_add(12345);
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
         *s = (seed as f32 / u32::MAX as f32) * 2.0 - 1.0;
     }
     // Scale down to avoid auto-gain artifacts

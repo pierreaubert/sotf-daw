@@ -1,6 +1,7 @@
 /// Convert a spherical direction `(azimuth_deg, elevation_deg)` to a unit
 /// Cartesian vector using the conventions described on `SpeakerPosition`.
 #[inline]
+#[must_use]
 pub fn spherical_to_cartesian(azimuth_deg: f32, elevation_deg: f32) -> [f32; 3] {
     let az = azimuth_deg.to_radians();
     let el = elevation_deg.to_radians();

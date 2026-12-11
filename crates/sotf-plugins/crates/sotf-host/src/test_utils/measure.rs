@@ -5,6 +5,7 @@ pub fn measure_peak_db(buffer: &[f32]) -> f32 {
 }
 
 /// Measure the RMS level of a buffer in dB.
+#[must_use]
 pub fn measure_rms_db(buffer: &[f32]) -> f32 {
     if buffer.is_empty() {
         return -100.0;

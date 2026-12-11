@@ -411,7 +411,7 @@ impl Plugin for SpectrumAnalyzerPlugin {
                 self.config.max_freq = v;
                 self.rebuild_config_dependent();
             }
-            _ => return Err(format!("Unknown parameter: {}", id)),
+            _ => return Err(format!("Unknown parameter: {id}")),
         }
         self.rebuild_cached_parameters();
         Ok(())

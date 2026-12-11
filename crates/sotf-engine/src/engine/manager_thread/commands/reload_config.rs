@@ -12,13 +12,13 @@ impl ManagerCommandHandler for ReloadConfigCommand {
             return ManagerResponse::Error("No config path configured".to_string());
         };
 
-        log::debug!("[Manager Thread] Reloading config from: {:?}", config_path);
+        log::debug!("[Manager Thread] Reloading config from: {config_path:?}");
 
         let new_config = match super::super::config_error::load_config_file(config_path) {
             Ok(cfg) => cfg,
             Err(e) => {
-                log::warn!("[Manager Thread] Config parse failed: {}", e);
-                return ManagerResponse::Error(format!("Config parse failed: {}", e));
+                log::warn!("[Manager Thread] Config parse failed: {e}");
+                return ManagerResponse::Error(format!("Config parse failed: {e}"));
             }
         };
 
@@ -32,9 +32,9 @@ impl ManagerCommandHandler for ReloadConfigCommand {
                 ManagerResponse::Ok
             }
             Err(e) => {
-                log::warn!("[Manager Thread] Config validation failed: {}", e);
+                log::warn!("[Manager Thread] Config validation failed: {e}");
                 ctx.config_queue.metrics.record_rejection();
-                ManagerResponse::Error(format!("Config validation failed: {}", e))
+                ManagerResponse::Error(format!("Config validation failed: {e}"))
             }
         }
     }

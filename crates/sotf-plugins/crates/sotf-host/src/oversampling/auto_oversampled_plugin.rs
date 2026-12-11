@@ -258,7 +258,7 @@ impl Plugin for AutoOversampledPlugin {
     }
 
     fn refresh_control_thread_metadata(&mut self) {
-        self.inner.refresh_control_thread_metadata()
+        self.inner.refresh_control_thread_metadata();
     }
 
     fn begin_drain(&mut self, context: &ProcessContext) -> PluginResult<()> {

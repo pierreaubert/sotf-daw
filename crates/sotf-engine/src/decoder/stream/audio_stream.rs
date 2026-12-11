@@ -116,8 +116,7 @@ impl AudioStream {
             && let Err(e) = cmd_tx.send(StreamCommand::Stop)
         {
             log::trace!(
-                "[AudioStream] Decoder command receiver dropped during stop: {}",
-                e
+                "[AudioStream] Decoder command receiver dropped during stop: {e}"
             );
         }
 
@@ -129,12 +128,11 @@ impl AudioStream {
                 .is_some();
             if completed {
                 if let Err(e) = handle.join() {
-                    log::warn!("[AudioStream] Decoder thread panicked during stop: {:?}", e);
+                    log::warn!("[AudioStream] Decoder thread panicked during stop: {e:?}");
                 }
             } else {
                 log::warn!(
-                    "[AudioStream] Decoder thread did not stop within {:?}; detaching",
-                    STREAM_STOP_JOIN_TIMEOUT
+                    "[AudioStream] Decoder thread did not stop within {STREAM_STOP_JOIN_TIMEOUT:?}; detaching"
                 );
             }
         } else {
@@ -163,6 +161,7 @@ impl AudioStream {
     }
 
     /// Try to receive the next event (non-blocking)
+    #[must_use]
     pub fn try_recv_event(&self) -> Option<StreamEvent> {
         if let Some(ref event_rx) = self.event_rx {
             event_rx.try_recv().ok()
@@ -190,11 +189,13 @@ impl AudioStream {
     }
 
     /// Get current stream state
+    #[must_use]
     pub fn state(&self) -> StreamState {
         lock_stream_state(&self.state).clone()
     }
 
     /// Get audio specification
+    #[must_use]
     pub fn spec(&self) -> &AudioSpec {
         &self.spec
     }
@@ -228,7 +229,7 @@ impl AudioStream {
         event_tx: Sender<StreamEvent>,
         recycle_rx: Receiver<DecodedAudio>,
     ) -> AudioDecoderResult<()> {
-        log::info!("[AudioStream] Decoder thread starting for: {:?}", path);
+        log::info!("[AudioStream] Decoder thread starting for: {path:?}");
 
         // Create decoder
         let mut decoder = create_decoder(&path)?;
@@ -299,7 +300,7 @@ impl AudioStream {
                             frame: position,
                             total_frames: spec.total_frames,
                             time: Duration::from_secs_f64(
-                                position as f64 / spec.sample_rate as f64,
+                                position as f64 / f64::from(spec.sample_rate),
                             ),
                             total_duration: spec.duration(),
                         };

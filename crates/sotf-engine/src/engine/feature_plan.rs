@@ -13,6 +13,7 @@ pub struct EngineFeaturePlan {
     pub network_endpoint: NetworkEndpointPlan,
 }
 
+#[must_use]
 pub fn plan_engine_features(config: &EngineConfig) -> EngineFeaturePlan {
     EngineFeaturePlan {
         output_access: plan_output_access(config.output_access, config.output_device.as_deref()),

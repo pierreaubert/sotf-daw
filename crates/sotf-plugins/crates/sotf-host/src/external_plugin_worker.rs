@@ -235,6 +235,7 @@ impl ExternalPluginWorker {
         self.process_request(request)
     }
 
+    #[must_use]
     pub fn shared(&self) -> &SecurePluginSharedMemory {
         &self.shared
     }
@@ -935,7 +936,7 @@ mod tests {
         );
         match host.take_control_response(1).unwrap().unwrap() {
             PluginIpcControlResponse::Description { parameters, .. } => {
-                assert_eq!(parameters[0].id.as_str(), "value")
+                assert_eq!(parameters[0].id.as_str(), "value");
             }
             response => panic!("unexpected response: {response:?}"),
         }

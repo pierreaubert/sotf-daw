@@ -7,7 +7,7 @@ pub(super) fn read_vlq(data: &[u8], pos: &mut usize) -> Result<u64, String> {
         }
         let byte = data[*pos];
         *pos += 1;
-        value = (value << 7) | (byte & 0x7F) as u64;
+        value = (value << 7) | u64::from(byte & 0x7F);
         if byte & 0x80 == 0 {
             return Ok(value);
         }

@@ -12,7 +12,7 @@ use sotf_plugins::{
     ParametricInPlacePluginAdapter, ParametricPluginAdapter, Plugin, PluginHost, ProcessContext,
 };
 
-const SAMPLE_RATES: [u32; 5] = [22050, 44100, 48000, 96000, 192000];
+const SAMPLE_RATES: [u32; 5] = [22050, 44100, 48000, 96000, 192_000];
 const NUM_FRAMES: usize = 512;
 
 /// Generate a stereo sine wave buffer

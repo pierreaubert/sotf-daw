@@ -96,17 +96,20 @@ impl Plugin {
         Ok(name)
     }
 
+    #[must_use]
     pub fn plugin_type(&self) -> PluginType {
         self.settings.plugin_type()
     }
 
     /// Returns true if this plugin is permanent and cannot be removed
+    #[must_use]
     pub fn is_permanent(&self) -> bool {
         self.permanent
     }
 
     /// User-facing display name. Falls back to the plugin type's static name
     /// when no custom name has been set.
+    #[must_use]
     pub fn display_name(&self) -> String {
         match &self.name {
             Some(n) if !n.is_empty() => n.clone(),
@@ -114,6 +117,7 @@ impl Plugin {
         }
     }
 
+    #[must_use]
     pub fn to_plugin_config(&self, sample_rate: f64) -> Option<PluginConfig> {
         if self.enabled && !self.suspended {
             let mut config = self.settings.to_plugin_config(sample_rate);

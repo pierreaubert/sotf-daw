@@ -23,6 +23,7 @@ pub struct PresetMetadata {
 
 impl PresetMetadata {
     /// Create empty metadata
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }

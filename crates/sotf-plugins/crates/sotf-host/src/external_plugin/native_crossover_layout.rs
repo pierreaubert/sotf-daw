@@ -21,6 +21,7 @@ pub enum NativeCrossoverInputLayout {
 impl NativeCrossoverInputLayout {
     /// Infers a name only when a width identifies exactly one supported layout.
     /// Eight- and ten-channel inputs are intentionally ambiguous.
+    #[must_use]
     pub const fn unique_for_channel_count(channels: usize) -> Option<Self> {
         match channels {
             1 => Some(Self::Mono),
@@ -34,6 +35,7 @@ impl NativeCrossoverInputLayout {
         }
     }
 
+    #[must_use]
     pub const fn channel_count(self) -> usize {
         match self {
             Self::Mono => 1,
@@ -50,6 +52,7 @@ impl NativeCrossoverInputLayout {
 
     /// Stable index in the Crossover CLAP audio-port configuration table.
     /// Stereo remains index zero for the legacy default instance layout.
+    #[must_use]
     pub const fn clap_configuration_index(self) -> usize {
         match self {
             Self::Stereo => 0,
@@ -66,6 +69,7 @@ impl NativeCrossoverInputLayout {
         }
     }
 
+    #[must_use]
     pub fn clap_configuration_id(self, output_channels: usize) -> Option<u32> {
         let width = self.channel_count();
         let output_variant = if output_channels == width {
@@ -83,6 +87,7 @@ impl NativeCrossoverInputLayout {
     }
 
     /// VST3 SDK speaker arrangement for this exact named layout.
+    #[must_use]
     pub const fn vst3_speaker_arrangement(self) -> Option<u64> {
         match self {
             // These are SDK speaker identities, not width masks: kMono is
@@ -103,6 +108,7 @@ impl NativeCrossoverInputLayout {
 
     /// Maps host bus-channel indices into SOTF speaker order. The same map is
     /// applied independently to every band in a Both output.
+    #[must_use]
     pub const fn vst3_bus_to_sotf_permutation(self) -> &'static [usize] {
         match self {
             Self::Mono => &[0],
@@ -119,6 +125,7 @@ impl NativeCrossoverInputLayout {
         }
     }
 
+    #[must_use]
     pub fn band_major_sotf_index(self, band: usize, bus_channel: usize) -> Option<usize> {
         let channel = *self.vst3_bus_to_sotf_permutation().get(bus_channel)?;
         band.checked_mul(self.channel_count())?.checked_add(channel)
@@ -161,6 +168,7 @@ pub struct NativeCrossoverStructure {
 }
 
 impl NativeCrossoverStructure {
+    #[must_use]
     pub const fn output_channels(self, input_channels: usize) -> Option<usize> {
         if matches!(self.topology, NativeCrossoverTopology::Bands)
             && matches!(self.mode, NativeCrossoverMode::Both)

@@ -19,6 +19,7 @@ pub struct NoteExpressionEvent {
 
 impl NoteExpressionEvent {
     /// Create a block-relative per-note expression event.
+    #[must_use]
     pub const fn new(
         sample_offset: usize,
         note_id: i32,

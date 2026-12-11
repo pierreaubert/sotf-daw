@@ -93,13 +93,13 @@ pub(super) struct DawQueueState {
 }
 
 pub(super) struct DawAutomationState {
-    /// Parameter automation state. Key = (NodeId, ParameterId).
+    /// Parameter automation state. Key = (`NodeId`, `ParameterId`).
     /// Evaluated before each processing stage.
     pub(super) automation: Vec<AutomationSlot>,
     /// Control-thread lookup for automation slots. The audio path iterates
     /// `automation` by index and never hashes `(NodeId, ParameterId)`.
     pub(super) automation_index: HashMap<(NodeId, ParameterId), usize>,
-    /// Current playback position in samples, advanced each process() call.
+    /// Current playback position in samples, advanced each `process()` call.
     pub(super) playback_position: usize,
 }
 
@@ -123,7 +123,7 @@ pub(super) struct DawConfig {
     pub(super) plugin_preferred_oversampling_enabled: bool,
     /// Force an oversampling wrapper around all same-I/O plugins when set.
     pub(super) forced_oversampling_factor: Option<u32>,
-    /// Current immutable topology snapshot, published with ArcSwap after build.
+    /// Current immutable topology snapshot, published with `ArcSwap` after build.
     pub(super) topology: Arc<ArcSwap<GraphTopology>>,
     pub(super) f64_input_scratch: Vec<f32>,
     pub(super) f64_output_scratch: Vec<f32>,
@@ -687,7 +687,7 @@ pub struct HostRenderStats {
 pub struct DawHost {
     processing_mode: ProcessingMode,
     pub(super) nodes: HashMap<NodeId, GraphNode>,
-    /// Plugin storage indexed by NodeId — disjoint from `nodes` for borrow checker.
+    /// Plugin storage indexed by `NodeId` — disjoint from `nodes` for borrow checker.
     /// `process()` can borrow `&self.nodes` (topology) and `&mut self.plugins[nid]` (plugin)
     /// without conflict.
     pub(super) plugins: Vec<Option<Box<dyn Plugin>>>,
@@ -713,21 +713,21 @@ pub struct DawHost {
     pub(super) is_input_node: Vec<bool>,
     pub(super) is_output_node: Vec<bool>,
     pub(super) has_variable_frame_plugin: bool,
-    /// True if all plugins return input_frames unchanged from output_frames_for_input()
+    /// True if all plugins return `input_frames` unchanged from `output_frames_for_input()`
     pub(super) cached_frames_identity: bool,
-    /// True if all plugins return input_rate unchanged from output_sample_rate()
+    /// True if all plugins return `input_rate` unchanged from `output_sample_rate()`
     pub(super) cached_rate_identity: bool,
     /// Cached per-node output frame ratios for non-identity chains (rare)
-    /// Only populated when cached_frames_identity is false
+    /// Only populated when `cached_frames_identity` is false
     pub(super) cached_output_frame_ratios: Vec<(NodeId, f64)>,
-    /// Indices of plugins in chain_nodes that have analyzer data (get_data() returns Some)
+    /// Indices of plugins in `chain_nodes` that have analyzer data (`get_data()` returns Some)
     pub(super) analyzer_indices: Vec<usize>,
     /// Prepared ID owners and admission modes keep scalar events allocation-free
     /// and prevent construction-sized changes from invalidating cached geometry/PDC.
     parameter_id_owners: Vec<Vec<(ParameterId, UpdateMode)>>,
     /// Prepared before processing so sink-volume notifications do not allocate IDs.
     playback_volume_id: ParameterId,
-    /// Cached total latency in samples, computed during build() and invalidated on graph changes
+    /// Cached total latency in samples, computed during `build()` and invalidated on graph changes
     pub(super) cached_latency: Option<usize>,
     pub(super) compiled_plan: CompiledRenderPlan,
     /// Per-node cost estimate used to decide whether a parallel stage has enough
@@ -750,10 +750,10 @@ pub struct DawHost {
     pub(super) cached_node_frames_identity: Vec<bool>,
     /// Monotonic compiled-plan block counter, for analyzer stride gating.
     pub(super) compiled_block_index: u64,
-    /// Per-node cumulative latency from graph inputs, computed during build().
+    /// Per-node cumulative latency from graph inputs, computed during `build()`.
     /// Used to calculate compensation delays at merge points.
     pub(super) node_latency_from_input: Vec<usize>,
-    /// Negotiated input sample rate for each node, indexed by NodeId.
+    /// Negotiated input sample rate for each node, indexed by `NodeId`.
     pub(super) node_input_sample_rates: Vec<f64>,
     /// Output clock for latency and edge routing, indexed by node.
     pub(super) node_output_sample_rates: Vec<f64>,
@@ -788,7 +788,7 @@ pub struct DawHost {
     terminal_sink_source_complete: bool,
     terminal_sink_producer_started: bool,
     terminal_sink_staging: Vec<f32>,
-    /// Pre-allocated scratch buffer for automation updates (avoids per-process() heap allocation).
+    /// Pre-allocated scratch buffer for automation updates (avoids `per-process()` heap allocation).
     pub(super) automation_scratch: Vec<(usize, f32)>,
     pub(super) queues: DawQueueEndpoints,
     pub(super) queue_state: DawQueueState,
@@ -818,9 +818,8 @@ impl DawHost {
 
     fn ensure_sink_commands_allowed(&self) -> Result<(), String> {
         match self.terminal_sink_lifecycle {
-            Some(TerminalSinkLifecycle::Draining)
-            | Some(TerminalSinkLifecycle::Complete)
-            | Some(TerminalSinkLifecycle::ResetRequired) => {
+            Some(TerminalSinkLifecycle::Draining | TerminalSinkLifecycle::Complete |
+TerminalSinkLifecycle::ResetRequired) => {
                 Err("terminal sink host is frozen; only DawHost::reset can reopen it".to_string())
             }
             Some(TerminalSinkLifecycle::Running) | None => Ok(()),
@@ -1015,6 +1014,7 @@ impl DawHost {
         self.processing_mode
     }
 
+    #[must_use]
     pub fn new_default(sr: u32) -> Self {
         Self::new(2, sr)
     }
@@ -3370,7 +3370,7 @@ impl DawHost {
         Some(result)
     }
 
-    /// Largest per-call node-buffer need at MAX_BLOCK_FRAMES: the block
+    /// Largest per-call node-buffer need at `MAX_BLOCK_FRAMES`: the block
     /// size itself maxed with the host output propagation (envelope where
     /// known, live otherwise). Sizes cold-process preparation, so the
     /// first callback (and every block within the documented ceiling)
@@ -3390,10 +3390,10 @@ impl DawHost {
         need
     }
 
-    /// Parallel-scratch output need for one node at MAX_BLOCK_FRAMES: the
-    /// isolated envelope-or-live bound, never below MAX_BLOCK (today's
+    /// Parallel-scratch output need for one node at `MAX_BLOCK_FRAMES`: the
+    /// isolated envelope-or-live bound, never below `MAX_BLOCK` (today's
     /// size). The parallel fast path sizes per-call output from the live
-    /// declaration at the block size, so the MAX_BLOCK value covers every
+    /// declaration at the block size, so the `MAX_BLOCK` value covers every
     /// smaller block (envelope monotonicity; same live assumption as
     /// everywhere else). Control-thread only.
     fn parallel_output_prep_frames(&self, id: NodeId, node: &GraphNode) -> usize {
@@ -3806,7 +3806,7 @@ impl DawHost {
             .ok_or("plugin not found")?;
         // Queued events and automation must never invoke this control route.
         catch_unwind(AssertUnwindSafe(|| {
-            plugin.refresh_control_thread_metadata()
+            plugin.refresh_control_thread_metadata();
         }))
         .map_err(|_| {
             format!("Plugin at index {index} panicked while refreshing control metadata")
@@ -4508,8 +4508,8 @@ impl DawHost {
         Ok(())
     }
 
-    /// Returns indices of plugins that have analyzer data (get_data() returns Some).
-    /// Computed during build() to avoid per-frame discovery.
+    /// Returns indices of plugins that have analyzer data (`get_data()` returns Some).
+    /// Computed during `build()` to avoid per-frame discovery.
     pub fn analyzer_indices(&self) -> &[usize] {
         &self.analyzer_indices
     }
@@ -7418,7 +7418,7 @@ impl DawHost {
         round.acted = true;
         for queue in &mut ctx.state.output_queues {
             let take = (queue.len() / output_channels).min(frames) * output_channels;
-            for slot in output[..take].iter_mut() {
+            for slot in &mut output[..take] {
                 *slot += queue.pop_front().unwrap_or_default();
             }
         }
@@ -8597,7 +8597,7 @@ impl DawHost {
             }
             match current_source {
                 CompiledLinearSource::ExternalInput => {
-                    Self::write_scaled_f32(&input[..current_len], &mut output[..current_len], gain)
+                    Self::write_scaled_f32(&input[..current_len], &mut output[..current_len], gain);
                 }
                 CompiledLinearSource::ScratchInput => Self::write_scaled_f32(
                     &bufs.scratch_input[..current_len],
@@ -8986,7 +8986,7 @@ impl DawHost {
             }
         };
         for (dst, &src) in output.iter_mut().zip(output_scratch[..out_len].iter()) {
-            *dst = src as f64;
+            *dst = f64::from(src);
         }
 
         self.config.f64_input_scratch = input_scratch;
@@ -9598,8 +9598,7 @@ impl DawHost {
         stage.nodes.iter().fold(0usize, |total, &nid| {
             let channels = nodes
                 .get(&nid)
-                .map(|node| node.input_channels().max(node.output_channels()).max(1))
-                .unwrap_or(1);
+                .map_or(1, |node| node.input_channels().max(node.output_channels()).max(1));
             let cost = parallel_node_costs
                 .get(nid)
                 .copied()
@@ -9633,8 +9632,7 @@ impl DawHost {
             for edge in &predecessors[*node_id] {
                 let source_channels = nodes
                     .get(&edge.from_node)
-                    .map(|node| node.output_channels())
-                    .unwrap_or(0);
+                    .map_or(0, |node| node.output_channels());
                 routed[edge.id] = Self::routed_channel_count(
                     dest,
                     edge,
@@ -10347,8 +10345,7 @@ impl DawHost {
         let held = state
             .edges
             .get(id)
-            .map(|edge| edge.queue.len())
-            .unwrap_or(0);
+            .map_or(0, |edge| edge.queue.len());
         let total = held
             .checked_add(add)
             .ok_or_else(|| format!("graph drain retention size overflows on edge {id}"))?;
@@ -10375,13 +10372,11 @@ impl DawHost {
         let f32_held: usize = self
             .process_buffers
             .as_ref()
-            .map(|buffers| buffers.merge_queues.iter().map(VecDeque::len).sum())
-            .unwrap_or(0);
+            .map_or(0, |buffers| buffers.merge_queues.iter().map(VecDeque::len).sum());
         let f64_held: usize = self
             .process_buffers_f64
             .as_ref()
-            .map(|buffers| buffers.merge_queues.iter().map(VecDeque::len).sum())
-            .unwrap_or(0);
+            .map_or(0, |buffers| buffers.merge_queues.iter().map(VecDeque::len).sum());
         if f32_held > 0 && f64_held > 0 {
             return Err(
                 "graph drain refused mixed-precision process retention without an intervening reset"
@@ -10669,8 +10664,7 @@ impl DawHost {
                 } else {
                     self.plugins[nid]
                         .as_ref()
-                        .map(|p| p.latency_samples())
-                        .unwrap_or(0)
+                        .map_or(0, |p| p.latency_samples())
                 };
 
                 let max_pred_frames = self.predecessors[nid]
@@ -10745,8 +10739,7 @@ impl DawHost {
                         let pred_channels = self
                             .nodes
                             .get(&edge.from_node)
-                            .map(|n| n.output_channels())
-                            .unwrap_or(2);
+                            .map_or(2, |n| n.output_channels());
                         let delay_channels = Self::routed_channel_count(
                             dest_node,
                             edge,
@@ -10762,8 +10755,7 @@ impl DawHost {
                         let pred_channels = self
                             .nodes
                             .get(&edge.from_node)
-                            .map(|n| n.output_channels())
-                            .unwrap_or(2);
+                            .map_or(2, |n| n.output_channels());
                         let _ = Self::routed_channel_count(
                             dest_node,
                             edge,
@@ -11140,20 +11132,17 @@ impl DawHost {
             .graph_drain_state
             .edges
             .get(edge_index)
-            .map(|state| state.queue.len())
-            .unwrap_or(0);
+            .map_or(0, |state| state.queue.len());
         let merge_len = self
             .process_buffers
             .as_ref()
             .and_then(|buffers| buffers.merge_queues.get(edge.id))
-            .map(VecDeque::len)
-            .unwrap_or(0)
+            .map_or(0, VecDeque::len)
             .checked_add(
                 self.process_buffers_f64
                     .as_ref()
                     .and_then(|buffers| buffers.merge_queues.get(edge.id))
-                    .map(VecDeque::len)
-                    .unwrap_or(0),
+                    .map_or(0, VecDeque::len),
             )?;
         let total_len = drain_len.checked_add(merge_len)?;
         let width = edge_plan.routed_channels;
@@ -11185,8 +11174,7 @@ impl DawHost {
             self.graph_drain_state
                 .edges
                 .get(edge_index)
-                .map(|state| state.flush_remaining)
-                .unwrap_or(0)
+                .map_or(0, |state| state.flush_remaining)
         } else {
             edge_plan.comp_frames
         };
@@ -11216,13 +11204,11 @@ impl DawHost {
         let f32_held: usize = self
             .process_buffers
             .as_ref()
-            .map(|buffers| buffers.merge_queues.iter().map(VecDeque::len).sum())
-            .unwrap_or(0);
+            .map_or(0, |buffers| buffers.merge_queues.iter().map(VecDeque::len).sum());
         let f64_held: usize = self
             .process_buffers_f64
             .as_ref()
-            .map(|buffers| buffers.merge_queues.iter().map(VecDeque::len).sum())
-            .unwrap_or(0);
+            .map_or(0, |buffers| buffers.merge_queues.iter().map(VecDeque::len).sum());
         if f32_held > 0 && f64_held > 0 {
             return TailLength::Unknown;
         }
@@ -11231,7 +11217,7 @@ impl DawHost {
             scratch.resize(num_slots, None);
         }
         scratch[..num_slots].fill(None);
-        for &node_id in self.graph_drain_plan.topo_order.iter() {
+        for &node_id in &self.graph_drain_plan.topo_order {
             if node_id >= num_slots {
                 continue;
             }
@@ -11276,8 +11262,7 @@ impl DawHost {
                         .graph_drain_state
                         .edges
                         .get(edge_index)
-                        .map(|state| state.eof)
-                        .unwrap_or(false);
+                        .is_some_and(|state| state.eof);
                     let stored = self.graph_edge_tail_content(edge_index);
                     let from_out = scratch.get(edge.from_node).copied().flatten();
                     let (Some(stored), Some(from_out)) = (stored, from_out) else {
@@ -11328,8 +11313,7 @@ impl DawHost {
                     .graph_drain_state
                     .output_queues
                     .get(pos)
-                    .map(VecDeque::len)
-                    .unwrap_or(0);
+                    .map_or(0, VecDeque::len);
                 // `checked_div` answers `None` exactly at zero width: the
                 // empty queue still folds to 0 frames, while a queued
                 // backlog at zero width is unprovable content.
@@ -11404,7 +11388,7 @@ impl DawHost {
             scratch.resize(num_slots, None);
         }
         scratch[..num_slots].fill(None);
-        for &node_id in self.graph_drain_plan.topo_order.iter() {
+        for &node_id in &self.graph_drain_plan.topo_order {
             if node_id >= num_slots {
                 continue;
             }
@@ -11513,7 +11497,7 @@ impl Host for DawHost {
         self.drain(output)
     }
     fn reset(&mut self) {
-        self.reset()
+        self.reset();
     }
     fn total_latency_samples(&self) -> usize {
         self.total_latency_samples()

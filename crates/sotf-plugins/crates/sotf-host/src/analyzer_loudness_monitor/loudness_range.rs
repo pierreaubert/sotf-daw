@@ -127,7 +127,7 @@ impl LoudnessRangeHistory {
             return self.data;
         }
         // Average before rescaling: summing large finite energies cannot overflow.
-        let relative_gate = (normalized_sum / count as f64) * max * 0.01;
+        let relative_gate = (normalized_sum / f64::from(count)) * max * 0.01;
         let gate = absolute_gate.max(relative_gate);
         let mut survivors = 0;
         for &energy in history {
@@ -214,7 +214,7 @@ mod tests {
                     (0..count)
                         .map(|i| {
                             let n = (i * 197 + 17) % 101;
-                            -65.0 + n as f64 * 0.5 + shift
+                            -65.0 + f64::from(n) * 0.5 + shift
                         })
                         .collect(),
                 );

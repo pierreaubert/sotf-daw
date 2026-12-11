@@ -529,7 +529,7 @@ fn matrix(automated: bool) {
     let script = if automated { events() } else { vec![] };
     let mut cases = 0;
     let mut maximum = 0.0_f64;
-    for (ri, rate) in [44100, 48000, 96000, 192000].into_iter().enumerate() {
+    for (ri, rate) in [44100, 48000, 96000, 192_000].into_iter().enumerate() {
         for channels in [2, 5] {
             let input = input(channels, rate);
             for mode in MODES.into_iter().filter(|m| !automated || !m.svf) {
@@ -680,7 +680,7 @@ fn per_channel_mixed_descriptions_survive_topology_rebuilds() {
     let mut round_trips = 0;
     let mut failures = 0;
     let mut maximum = 0.0_f64;
-    for rate in [44100, 48000, 96000, 192000] {
+    for rate in [44100, 48000, 96000, 192_000] {
         for channels in [2, 5] {
             let input = input(channels, rate);
             for permutation in PERMUTATIONS {
@@ -783,7 +783,7 @@ fn per_channel_advanced_only_banks_stay_recursive_through_topology_and_drain() {
     let mut cases = 0;
     let mut maximum = 0.0_f64;
     let mut smallest_tail = f64::INFINITY;
-    for rate in [44100, 48000, 96000, 192000] {
+    for rate in [44100, 48000, 96000, 192_000] {
         for channels in [2, 5] {
             let mode = MODES[0];
             let defs = definitions(mode, Some(0.37), 0, false);

@@ -16,6 +16,7 @@ pub struct GraphEdge {
 }
 
 impl GraphEdge {
+    #[must_use]
     pub fn new(from: NodeId, to: NodeId) -> Self {
         Self {
             from_node: from,
@@ -26,6 +27,7 @@ impl GraphEdge {
             id: usize::MAX,
         }
     }
+    #[must_use]
     pub fn with_channels(from: NodeId, to: NodeId, channels: Vec<usize>) -> Self {
         Self {
             from_node: from,
@@ -36,6 +38,7 @@ impl GraphEdge {
             id: usize::MAX,
         }
     }
+    #[must_use]
     pub fn with_channel_route(
         from: NodeId,
         to: NodeId,
@@ -51,6 +54,7 @@ impl GraphEdge {
             id: usize::MAX,
         }
     }
+    #[must_use]
     pub fn sidechain(from: NodeId, to: NodeId) -> Self {
         Self {
             from_node: from,
@@ -62,6 +66,7 @@ impl GraphEdge {
         }
     }
 
+    #[must_use]
     pub fn id(&self) -> usize {
         self.id
     }

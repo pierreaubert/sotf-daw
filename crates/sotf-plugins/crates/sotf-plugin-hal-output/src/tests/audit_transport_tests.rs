@@ -170,7 +170,7 @@ fn conservation_and_fifo_order_hold_across_transport_lifecycle_sequences() {
     let mut events = 0;
     let mut process_calls = 0;
     let mut drain_calls = 0;
-    let mut seed = 0x12345678_u32;
+    let mut seed = 0x1234_5678_u32;
     let mut random = || {
         seed ^= seed << 13;
         seed ^= seed >> 17;

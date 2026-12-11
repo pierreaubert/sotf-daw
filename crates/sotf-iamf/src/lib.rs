@@ -863,9 +863,9 @@ mod tests {
         assert!(right.iter().all(|x| *x == 0.0));
         // Bit-exact lossless spot checks (verified against ffmpeg decode).
         assert_eq!(left[0], 0.0);
-        assert!((left[5] - 0.035461426).abs() < 1e-9);
-        assert!((left[15] - 0.09503174).abs() < 1e-9);
-        assert!((left[31] - 0.12210083).abs() < 1e-9);
+        assert!((left[5] - 0.035_461_426).abs() < 1e-9);
+        assert!((left[15] - 0.095_031_74).abs() < 1e-9);
+        assert!((left[31] - 0.122_100_83).abs() < 1e-9);
     }
 
     #[test]
@@ -888,7 +888,7 @@ mod tests {
 
         // Mix 1 defaults the element to -6 dB: identical input samples at
         // ~half amplitude proves the switch took effect.
-        assert!((rms1 / rms0 - 0.501187).abs() < 1e-3);
+        assert!((rms1 / rms0 - 0.501_187).abs() < 1e-3);
 
         // Unknown index is an error.
         assert!(dec.select_mix_presentation(7).is_err());

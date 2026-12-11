@@ -54,7 +54,7 @@ fn zero_frame_callbacks_do_not_snap_a_nearly_settled_control() {
     let mut reference = GainPlugin::new(1, 0.0);
     for plugin in [&mut tested, &mut reference] {
         plugin.plugin_initialize(48_000.0).unwrap();
-        plugin.set_gain_linear(0.999995);
+        plugin.set_gain_linear(0.999_995);
     }
     ParametricPlugin::process(&mut tested, &[], &mut [], &ProcessContext::new(48_000, 0)).unwrap();
     tested.set_gain_linear(0.5);

@@ -9,6 +9,7 @@ pub struct LoopRange {
 
 impl LoopRange {
     /// Create a loop range when the end is after the start.
+    #[must_use]
     pub const fn new(start_sample: u64, end_sample: u64) -> Option<Self> {
         if end_sample > start_sample {
             Some(Self {

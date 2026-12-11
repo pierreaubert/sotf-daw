@@ -20,26 +20,32 @@ pub struct SignalGen {
 }
 
 impl SignalGen {
+    #[must_use]
     pub fn new_sine(sample_rate: f64, frequency: f64, amplitude: f32) -> Self {
         Self::new(sample_rate, amplitude, SignalType::Sine, frequency)
     }
 
+    #[must_use]
     pub fn new_white_noise(amplitude: f32) -> Self {
         Self::new(0.0, amplitude, SignalType::WhiteNoise, 0.0)
     }
 
+    #[must_use]
     pub fn new_pink_noise(amplitude: f32) -> Self {
         Self::new(0.0, amplitude, SignalType::PinkNoise, 0.0)
     }
 
+    #[must_use]
     pub fn new_impulse() -> Self {
         Self::new(0.0, 1.0, SignalType::Impulse, 0.0)
     }
 
+    #[must_use]
     pub fn new_step() -> Self {
         Self::new(0.0, 1.0, SignalType::Step, 0.0)
     }
 
+    #[must_use]
     pub fn new_log_sweep(
         sample_rate: f64,
         f_start: f64,
@@ -65,7 +71,7 @@ impl SignalGen {
             frequency,
             amplitude,
             gen_type,
-            seed: 1234567890,
+            seed: 1_234_567_890,
             pink_state: [0.0; 7],
             sweep_t: 0.0,
             sweep_f_end: 0.0,
@@ -82,8 +88,8 @@ impl SignalGen {
     pub(super) fn next_white(&mut self) -> f32 {
         // Simple LCG random number generator for deterministic output
         // LCG constants from Numerical Recipes
-        self.seed = self.seed.wrapping_mul(1664525).wrapping_add(1013904223);
-        let random_u32 = (self.seed & 0xFFFFFFFF) as u32;
+        self.seed = self.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let random_u32 = (self.seed & 0xFFFF_FFFF) as u32;
         (random_u32 as f32 / u32::MAX as f32) * 2.0 - 1.0
     }
 
@@ -92,7 +98,7 @@ impl SignalGen {
         for _ in 0..num_samples {
             let sample = match self.gen_type {
                 SignalType::Sine => {
-                    let s = (self.phase * 2.0 * PI as f64).sin() as f32 * self.amplitude;
+                    let s = (self.phase * 2.0 * f64::from(PI)).sin() as f32 * self.amplitude;
                     self.phase = (self.phase + self.frequency / self.sample_rate) % 1.0;
                     Self::clip(s)
                 }
@@ -100,15 +106,15 @@ impl SignalGen {
                 SignalType::PinkNoise => {
                     let white = self.next_white();
                     let b = &mut self.pink_state;
-                    b[0] = 0.99886 * b[0] + white * 0.0555179;
-                    b[1] = 0.99332 * b[1] + white * 0.0750759;
+                    b[0] = 0.99886 * b[0] + white * 0.055_517_9;
+                    b[1] = 0.99332 * b[1] + white * 0.075_075_9;
                     b[2] = 0.96900 * b[2] + white * 0.153_852;
-                    b[3] = 0.86650 * b[3] + white * 0.3104856;
-                    b[4] = 0.55000 * b[4] + white * 0.5329522;
-                    b[5] = -0.7616 * b[5] - white * 0.0168980;
+                    b[3] = 0.86650 * b[3] + white * 0.310_485_6;
+                    b[4] = 0.55000 * b[4] + white * 0.532_952_2;
+                    b[5] = -0.7616 * b[5] - white * 0.016_898_0;
 
                     let pink = b[0] + b[1] + b[2] + b[3] + b[4] + b[5] + b[6] + white * 0.5362;
-                    b[6] = white * 0.115926;
+                    b[6] = white * 0.115_926;
 
                     const PINK_NORM: f32 = 1.0 / 1.744;
                     Self::clip(self.amplitude * pink * PINK_NORM)
@@ -127,7 +133,7 @@ impl SignalGen {
                         0.0
                     } else {
                         let k = (self.sweep_f_end / self.frequency).ln() / self.sweep_duration;
-                        let coefficient = 2.0 * PI as f64 * self.frequency / k;
+                        let coefficient = 2.0 * f64::from(PI) * self.frequency / k;
                         let phase = coefficient * ((k * self.sweep_t).exp() - 1.0);
                         let s = (phase.sin() as f32) * self.amplitude;
                         self.sweep_t += 1.0 / self.sample_rate;

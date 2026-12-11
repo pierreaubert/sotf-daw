@@ -53,6 +53,7 @@ impl VbapPanner {
     ///
     /// `speakers`: non-empty slice of `SpeakerPosition` values (from `SpeakerConfig`).
     /// `num_channels`: total output channel count (must equal max(channel)+1).
+    #[must_use]
     pub fn new(speakers: &[SpeakerPosition], num_channels: usize) -> Self {
         // Check if any speaker has non-zero elevation
         let has_height = speakers
@@ -132,9 +133,9 @@ impl VbapPanner {
 
     /// 2D VBAP: find the speaker pair that brackets the source azimuth.
     ///
-    /// The speakers_2d list is sorted by azimuth descending. We look for the
+    /// The `speakers_2d` list is sorted by azimuth descending. We look for the
     /// adjacent pair (spk[i], spk[i+1]) such that
-    ///   spk[i].azimuth >= source_az > spk[i+1].azimuth,
+    ///   spk[i].azimuth >= `source_az` > spk[i+1].azimuth,
     /// then apply the sin-based constant-power pan law between them.
     /// If the source falls outside all pairs (wrap-around), we use the last
     /// speaker and the first (the pair that wraps from ±180°).
@@ -240,7 +241,7 @@ impl VbapPanner {
 
     /// 3D VBAP approximation using soft-knee cos(angle) gain per speaker.
     ///
-    /// For each non-LFE speaker, gain = max(0, cos(angle_between_source_and_spk)).
+    /// For each non-LFE speaker, gain = max(0, `cos(angle_between_source_and_spk)`).
     /// This avoids the full Delaunay triangulation on the sphere while giving
     /// perceptually convincing results for typical object positions.
     ///

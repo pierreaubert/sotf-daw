@@ -15,6 +15,7 @@ pub struct StreamPosition {
 
 impl StreamPosition {
     /// Get playback progress as a ratio (0.0 to 1.0)
+    #[must_use]
     pub fn progress_ratio(&self) -> Option<f32> {
         self.total_frames.map(|total| {
             if total == 0 {
@@ -26,6 +27,7 @@ impl StreamPosition {
     }
 
     /// Check if stream has ended
+    #[must_use]
     pub fn is_complete(&self) -> bool {
         if let Some(total) = self.total_frames {
             self.frame >= total

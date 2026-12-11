@@ -120,7 +120,7 @@ impl Plugin for DelayFixture {
         for (sample_in, sample_out) in input.iter().zip(output.iter_mut()) {
             // The ring is f32 by design; integer-valued test signals round-trip exactly.
             let narrowed = *sample_in as f32;
-            *sample_out = self.step(narrowed) as f64;
+            *sample_out = f64::from(self.step(narrowed));
         }
         Ok(input.len() / self.channels)
     }
@@ -157,7 +157,7 @@ impl Plugin for DelayFixture {
         }
         let remaining = *self.drain_remaining.get_or_insert(self.delay_frames);
         let frames = remaining.min(output.len() / self.channels);
-        for sample_out in output[..frames * self.channels].iter_mut() {
+        for sample_out in &mut output[..frames * self.channels] {
             *sample_out = self.step(0.0);
         }
         self.drain_remaining = Some(remaining - frames);

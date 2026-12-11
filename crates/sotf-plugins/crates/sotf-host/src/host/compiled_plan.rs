@@ -116,8 +116,7 @@ impl CompiledOp {
             output_channels: node.output_channels(),
             kind: metadata
                 .compiled_op
-                .map(Self::kind_from_plugin_op)
-                .unwrap_or(CompiledOpKind::PluginFallback),
+                .map_or(CompiledOpKind::PluginFallback, Self::kind_from_plugin_op),
             cost_class: metadata.cost_class,
             linear: metadata.linear,
             time_invariant_for_block: metadata.time_invariant_for_block,

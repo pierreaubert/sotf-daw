@@ -407,7 +407,7 @@ mod tests {
 
         // Process 5 seconds of white-ish noise
         let mut max_sample = 0.0_f32;
-        for i in 0..240000 {
+        for i in 0..240_000 {
             let input = ((i as f32 * 0.1234).sin() * 0.5).sin() * 0.3;
             let outputs = fdn.process(input);
             for &v in &outputs {

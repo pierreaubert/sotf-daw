@@ -6,7 +6,7 @@ use sotf_host::{ParametricInPlacePlugin, ProcessContext};
 
 fn input() -> (Vec<f32>, Vec<f64>) {
     let bytes = include_bytes!("../../sotf-plugin-de-esser/tests/fixtures/recorded/s.pcm");
-    let mut state = 0x12345678_u32;
+    let mut state = 0x1234_5678_u32;
     let mut random = || {
         state ^= state << 13;
         state ^= state >> 17;

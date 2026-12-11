@@ -16,6 +16,7 @@ pub enum ReleaseChannel {
 }
 
 impl ReleaseChannel {
+    #[must_use]
     pub fn all() -> &'static [ReleaseChannel] {
         &[
             ReleaseChannel::Prod,
@@ -24,6 +25,7 @@ impl ReleaseChannel {
         ]
     }
 
+    #[must_use]
     pub fn name(&self) -> &'static str {
         match self {
             ReleaseChannel::Prod => "Stable",
@@ -32,6 +34,7 @@ impl ReleaseChannel {
         }
     }
 
+    #[must_use]
     pub fn description(&self) -> &'static str {
         match self {
             ReleaseChannel::Prod => "Only stable, production-ready features",
@@ -41,6 +44,7 @@ impl ReleaseChannel {
     }
 
     /// Returns true if this channel level allows access to features at `item_level`.
+    #[must_use]
     pub fn allows(&self, item_level: ReleaseChannel) -> bool {
         *self >= item_level
     }

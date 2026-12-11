@@ -139,7 +139,7 @@ fn pose_paths_match_independent_f64_geometry() {
                 let left_x = -d * theta.sin() - f64::from(x);
                 let right_x = d * theta.sin() - f64::from(x);
                 let ranges = [left_x.hypot(forward), right_x.hypot(forward)];
-                let reference = (ranges[0] + ranges[1]) * 0.5;
+                let reference = f64::midpoint(ranges[0], ranges[1]);
                 for (speaker, sx) in [left_x, right_x].into_iter().enumerate() {
                     let projection =
                         ((sx * yaw.cos() - forward * yaw.sin()) / ranges[speaker]).clamp(-1.0, 1.0);
