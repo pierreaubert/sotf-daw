@@ -552,9 +552,9 @@ fn test_all_frequencies_remain_sorted_after_primary_update() {
     assert!(output.iter().all(|s| s.is_finite()));
 }
 
-/// Setting 'frequency_2' below 'frequency' re-ranks the set to [200, 500]
+/// Setting `frequency_2` below `frequency` re-ranks the set to [200, 500]
 /// (same resort contract as the primary-update test above) instead of
-/// leaving all_frequencies unsorted as [500, 200].
+/// leaving `all_frequencies` unsorted as [500, 200].
 #[test]
 fn test_all_frequencies_remain_sorted_after_extra_freq_update() {
     // 3-way: [500, 5000]

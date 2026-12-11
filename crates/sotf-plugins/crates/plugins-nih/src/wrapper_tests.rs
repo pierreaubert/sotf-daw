@@ -2104,14 +2104,18 @@ fn panicking_plugin_process_yields_silence_and_stays_failed() {
         // the buffer is dropped before the vectors.
         unsafe {
             buffer.set_slices(16, |slices| {
-                slices.extend(channels.iter_mut().map(Vec::as_mut_slice))
+                slices.extend(channels.iter_mut().map(Vec::as_mut_slice));
             });
         }
         let mut aux = AuxiliaryBuffers {
             inputs: &mut [],
             outputs: &mut [],
         };
-        let status = plugin.process_with_transport(&mut buffer, &mut aux, Default::default());
+        let status = plugin.process_with_transport(
+            &mut buffer,
+            &mut aux,
+            crate::wrapper::transport::NativeTransport::default(),
+        );
         assert!(
             matches!(status, ProcessStatus::Error(_)),
             "block {block}: {status:?}"

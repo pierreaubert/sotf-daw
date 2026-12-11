@@ -290,7 +290,7 @@ fn fft_length_mismatch_degrades_to_silence_instead_of_panicking() {
     plugin
         .work
         .fft_output_l
-        .resize(bins / 2, Default::default());
+        .resize(bins / 2, rustfft::num_complex::Complex::default());
     let input = vec![0.1; 4096 * 2];
     let mut output = vec![0.0; 4096 * 2];
     plugin

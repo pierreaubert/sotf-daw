@@ -130,7 +130,7 @@ fn bessel_lowpass(normalized_frequency: Complex64) -> Complex64 {
     )
 }
 
-/// High-band polarity per `section_designs` in iir_family.rs. LR12 and the
+/// High-band polarity per `section_designs` in `iir_family.rs`. LR12 and the
 /// even-order Butterworth prototypes (BW12, BW36) invert the high band so
 /// the complementary low+high sum at fc has magnitude sqrt(2) instead of
 /// the textbook cancellation null (commit 71c40b61); the analog oracle below must
@@ -1248,6 +1248,10 @@ fn assert_reset_matches_fresh(
 }
 
 #[test]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "stored cutoffs originate as f32 values widened to f64, so narrowing back is exact"
+)]
 fn admitted_upper_cutoffs_match_independent_oracles_and_clamp_just_outside() {
     const BOUNDARY_FAMILIES: &[&str] = &["LR48", "BW42", "BW48", "Bessel12"];
     // The declared sample-rate bound is strict. Use the nearest f32 value

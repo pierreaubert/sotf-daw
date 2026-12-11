@@ -365,7 +365,7 @@ fn fft_length_mismatch_degrades_to_silence_instead_of_panicking() {
     plugin
         .analysis
         .temp_freq_buffer
-        .resize(1, Default::default());
+        .resize(1, rustfft::num_complex::Complex::default());
     let frames = plugin.config.hop_size;
     for _ in 0..4 {
         let input = vec![0.1; frames * 2];
