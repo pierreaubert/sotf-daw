@@ -249,7 +249,9 @@ fn hold_keeps_its_existing_sample_and_hop_duration() {
                 let mut settings = params(false);
                 settings.knee_db = knee;
                 settings.hold_ms = hold_ms;
-                settings.attack_ms = 0.1;
+                // Since 84038784 the post-hold closing direction uses the
+                // release coefficient, so closing must be fast here.
+                settings.release_ms = 0.1;
                 let mut plugin = MultibandExpanderPlugin::with_params(1, settings);
                 plugin.initialize(f64::from(rate)).unwrap();
                 // For a soft knee this is ABOVE its center, but below unity.

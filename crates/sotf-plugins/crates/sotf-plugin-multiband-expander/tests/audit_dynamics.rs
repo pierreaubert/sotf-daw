@@ -93,10 +93,13 @@ impl Envelope {
                 c.attenuation(db)
             }
         };
+        // Since 84038784, attenuation increasing (target > current) is
+        // the closing/release direction and attenuation decreasing is
+        // the opening/attack direction; the oracle mirrors production.
         let decay = if target > self.db {
-            c.attack
-        } else {
             c.release
+        } else {
+            c.attack
         };
         self.db = target + decay * (self.db - target);
         assert!(self.db >= -1e-12 && self.db <= c.range + 1e-12);

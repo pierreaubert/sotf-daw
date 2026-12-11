@@ -48,9 +48,12 @@ fn expected_psd(rate: u32, frequency: f64, tpdf: bool) -> f64 {
             + Complex::from_polar(fraction, -omega * (lower + 1.0));
         ntf -= coefficient * phasor;
     }
-    // Quantizer error variance is 1/12 LSB². Explicit nonsubtractive TPDF
-    // contributes 1/6 LSB² outside this feedback loop; it is not itself shaped.
-    ntf.norm_sqr() / 12.0 + if tpdf { 1.0 / 6.0 } else { 0.0 }
+    // Quantizer error variance is 1/12 LSB². Since 07b2e884 the feedback
+    // is the total error `quantized - shaped`, i.e. Lipshitz-Vanderkooy-
+    // Wannamaker shaping of quantizer error plus explicit TPDF alike:
+    // output error = NTF * (q + d), with TPDF variance 1/6 LSB² inside
+    // the loop. The pre-07b2e884 model added TPDF unshaped outside it.
+    ntf.norm_sqr() * (1.0 / 12.0 + if tpdf { 1.0 / 6.0 } else { 0.0 })
 }
 
 #[test]
@@ -179,9 +182,37 @@ fn sub_lsb_sines_preserve_amplitude_phase_and_low_order_harmonics() {
                     worst = worst.max(error);
                     // Absolute LSB bounds avoid dividing by a nearly zero
                     // sub-LSB input. A round-only quantizer fails these checks.
+                    //
+                    // The bound also has a derived stochastic floor. A
+                    // coherent coefficient of the (correct) loop is a
+                    // projection of shaped noise with std
+                    // sqrt(2*S(k*f0)/N) per harmonic k, where S is the
+                    // modeled PSD above (07b2e884: TPDF inside the loop,
+                    // S = |NTF|^2 * 1/4; unshaped: white 1/4). The worst
+                    // case is rate=8000 (tap scale clamped to 1), whose
+                    // 3rd harmonic sits at the NTF peak: sigma = 0.0083
+                    // LSB, so 6 sigma = 0.05 LSB. Below that floor the
+                    // fixed 0.02 LSB bound applies unchanged; a broken
+                    // (undithered) quantizer still fails everywhere,
+                    // since its fundamental error is the amplitude
+                    // itself (>= 0.1 LSB). 6 sigma over the ~1300
+                    // projections in this sweep keeps the false-fail
+                    // probability negligible.
+                    let freq = bin as f64 * f64::from(rate) / FRAMES as f64;
+                    let sigma_worst = (1..=3)
+                        .map(|k| {
+                            let s = if shaping {
+                                expected_psd(rate, k as f64 * freq, true)
+                            } else {
+                                0.25
+                            };
+                            (2.0 * s / FRAMES as f64).sqrt()
+                        })
+                        .fold(0.0_f64, f64::max);
+                    let bound = 0.02_f64.max(6.0 * sigma_worst);
                     assert!(
-                        error < 0.02 && (mean / FRAMES as f64).abs() < 0.01,
-                        "rate={rate}, depth={depth}, amplitude={amplitude}, shaping={shaping}: coherent error={error} LSB"
+                        error < bound && (mean / FRAMES as f64).abs() < 0.01,
+                        "rate={rate}, depth={depth}, amplitude={amplitude}, shaping={shaping}: coherent error={error} LSB (bound={bound})"
                     );
                 }
             }

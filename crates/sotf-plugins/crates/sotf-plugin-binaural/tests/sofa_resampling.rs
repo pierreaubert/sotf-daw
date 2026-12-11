@@ -94,10 +94,14 @@ fn independent_passband_phase_has_no_backend_delay_or_fractional_offset() {
                 real += f64::from(value) * phase.cos();
                 imaginary += f64::from(value) * phase.sin();
             }
-            // Preserve the existing sample-amplitude resampling convention.
-            // Sampling the continuous impulse kernel scales its discrete sum by
-            // the rate ratio. This test introduces no HRIR gain normalization.
-            let magnitude = f64::from(target_rate) / f64::from(source_rate);
+            // Since 6464ba53 resampled IRs are scaled by source_rate /
+            // target_rate. Interpolation preserves sample amplitudes, so
+            // the resampled tap sum (the discrete transfer-function gain
+            // the convolution applies) grows by target/source; the factor
+            // restores unity gain (same derivation as 6f9dd7e5 in the
+            // convolution plugin). The pre-6464ba53 ratio expectation
+            // encoded the unnormalized convention those commits removed.
+            let magnitude = 1.0;
             let phase =
                 -std::f64::consts::TAU * frequency * position as f64 / f64::from(source_rate);
             let error = (real - magnitude * phase.cos()).hypot(imaginary - magnitude * phase.sin())

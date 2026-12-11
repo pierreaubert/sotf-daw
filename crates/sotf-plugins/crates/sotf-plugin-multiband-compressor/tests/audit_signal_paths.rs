@@ -82,12 +82,34 @@ fn bands(input: &[f32], channels: usize, rate: u32, cuts: &[f64]) -> Vec<Vec<f64
                 .collect()
         })
         .collect();
+    // Since 4388c78e, band b (< last) additionally passes through the
+    // LR4 allpass (LP + HP) of every higher crossover, so the bands sum
+    // to a flat allpass cascade. The oracle must apply the same
+    // compensators or 3+ band references differ by exactly those
+    // allpass phase rotations (2-band cases are unaffected).
+    let mut compensators: Vec<Vec<Vec<Split>>> = (0..cuts.len())
+        .map(|split| {
+            cuts[split + 1..]
+                .iter()
+                .map(|&cut| {
+                    (0..channels)
+                        .map(|_| Split::new(cut, f64::from(rate)))
+                        .collect()
+                })
+                .collect()
+        })
+        .collect();
     let mut output = vec![vec![0.0; input.len()]; cuts.len() + 1];
     for (index, &sample) in input.iter().enumerate() {
         let ch = index % channels;
         let mut remaining = f64::from(sample);
         for (split, state) in states.iter_mut().enumerate() {
             let (low, high) = state[ch].process(remaining);
+            let mut low = low;
+            for comp in &mut compensators[split] {
+                let (comp_low, comp_high) = comp[ch].process(low);
+                low = comp_low + comp_high;
+            }
             output[split][index] = low;
             remaining = high;
         }

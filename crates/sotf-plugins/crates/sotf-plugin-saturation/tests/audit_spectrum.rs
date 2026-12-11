@@ -77,7 +77,12 @@ fn curve(mode: &str, x: f64, drive: f64) -> f64 {
     let u = x * drive;
     match mode {
         "Soft Clip" | "Exciter" => u.tanh() / drive.tanh(),
-        "Tube" => u / (1.0 + u * u), // Tone = 2, independent rational reference.
+        // Tone = 2. Production curve since 11eb1a4b is the monotonic
+        // algebraic soft-clipper u / (1 + |u|^n)^(1/n); at n = 2 that is
+        // u / sqrt(1 + u^2). The pre-11eb1a4b u / (1 + u^2) folds back
+        // (decreases for |u| > 1), so it was a production bug, not a
+        // reference convention.
+        "Tube" => u / (1.0 + u * u).sqrt(),
         "Tape" => u.signum() * (-(-2.0 * u.abs()).exp_m1()) * 0.5,
         "Asymmetric" => {
             let bias = 0.24_f64.tanh();

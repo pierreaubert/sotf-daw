@@ -139,6 +139,9 @@ fn oracle_lr4_pair(freq: f64, cutoff: f64, sample_rate: f64) -> ((f64, f64), (f6
 
 /// Band transfers for the actual cascaded crossover topology used by this
 /// crate: B0 = L0, Bk = H0..H(k-1) * Lk, Blast = H0..H(last).
+/// Since 4388c78e, band b also passes through the LR4 allpass (Lj + Hj)
+/// of every higher crossover j > b, so the bands sum to a flat allpass
+/// cascade; the prototype below includes those compensator factors.
 fn oracle_cascade_bands(freq: f64, cuts: &[f64], sample_rate: f64) -> Vec<(f64, f64)> {
     let pairs: Vec<((f64, f64), (f64, f64))> = cuts
         .iter()
@@ -154,6 +157,9 @@ fn oracle_cascade_bands(freq: f64, cuts: &[f64], sample_rate: f64) -> Vec<(f64, 
                 break;
             }
             transfer = c_mul(transfer, *high);
+        }
+        for (low, high) in pairs.iter().skip(band + 1) {
+            transfer = c_mul(transfer, (low.0 + high.0, low.1 + high.1));
         }
         out.push(transfer);
     }

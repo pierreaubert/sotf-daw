@@ -16,8 +16,11 @@ const MAX_FFT_GRID_FRAMES: usize = 262_144;
 ///
 /// Keeps exactly `ceil(N * target/source)` output frames, removing the FFT
 /// backend's delay and flushing zeros as needed. This finite window can crop
-/// sinc response outside the original duration. Sample amplitudes retain the
-/// resampler's convention; no additional HRIR gain normalization is applied.
+/// sinc response outside the original duration. Samples are scaled by
+/// source_rate / target_rate (6464ba53): interpolation preserves sample
+/// amplitudes, so the tap sum grows by target/source; the factor keeps
+/// the discrete transfer-function gain (and hence convolution gain)
+/// unchanged across rates.
 /// Valid matching-rate data remains unchanged. Source rates retain the existing
 /// nearest-integer-Hz interpretation. All replacements are staged before commit.
 ///
