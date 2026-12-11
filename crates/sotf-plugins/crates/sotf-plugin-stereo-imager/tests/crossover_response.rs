@@ -312,19 +312,60 @@ fn reset_during_frequency_ramp_matches_fresh_target_configuration() {
 }
 
 #[test]
-fn cutoff_automation_rejects_nyquist_without_mutation() {
-    let mut plugin = StereoImagerPlugin::new(2, StereoImagerPluginParams::default());
-    plugin.initialize(16_000.0).unwrap();
-    let original = plugin.current_values();
+fn cutoff_automation_above_nyquist_clamps_and_preserves_stored_value() {
+    // Since 4570b3f5 a cutoff at or above Nyquist is not rejected:
+    // ComplementaryLowpass designs at min(cutoff, 0.495 * sample_rate)
+    // while the stored value survives a return to a higher rate.
+    let input = broadband_input(2048);
+    // The realized design frequency at 16 kHz, mirroring the clamp in
+    // ComplementaryLowpass::set_frequency.
+    let clamped = 16_000.0 * 0.495;
     for cutoff in [8000.0, 10_000.0] {
+        let mut plugin = StereoImagerPlugin::new(2, StereoImagerPluginParams::default());
+        plugin.initialize(16_000.0).unwrap();
         let mut values = ParameterSet::new();
         values.insert(ParameterId::from("width"), ParameterValue::Float(0.2));
         values.insert(
             ParameterId::from("mid_high_freq"),
             ParameterValue::Float(cutoff),
         );
-        assert!(plugin.apply_values(values).is_err());
-        assert_eq!(plugin.current_values(), original);
+        plugin.apply_values(values).unwrap();
+
+        // After reset (smoothers snapped, crossovers rebuilt) the output
+        // equals a plugin stored exactly at the clamped frequency.
+        plugin.reset();
+        let mut actual_at_16k = input.clone();
+        process_partitioned(&mut plugin, 16_000, &mut actual_at_16k, &[1, 7, 257, 1023, 31]);
+        assert!(actual_at_16k.iter().all(|sample| sample.is_finite()));
+        assert_eq!(
+            actual_at_16k,
+            render(
+                StereoImagerPluginParams {
+                    width: 0.2,
+                    mid_high_freq: clamped,
+                    ..Default::default()
+                },
+                16_000,
+                &input,
+            )
+        );
+
+        // The stored cutoff, not the clamp, is realized again at 48 kHz.
+        plugin.initialize(48_000.0).unwrap();
+        let mut actual_at_48k = input.clone();
+        process_partitioned(&mut plugin, 48_000, &mut actual_at_48k, &[1, 7, 257, 1023, 31]);
+        assert_eq!(
+            actual_at_48k,
+            render(
+                StereoImagerPluginParams {
+                    width: 0.2,
+                    mid_high_freq: cutoff,
+                    ..Default::default()
+                },
+                48_000,
+                &input,
+            )
+        );
     }
 }
 
