@@ -1911,13 +1911,7 @@ impl Plugin for LoudnessMonitorPlugin {
             let enabled = value.as_bool().unwrap_or(true);
             if self.enabled != enabled {
                 self.enabled = enabled;
-                if !enabled {
-                    // An enabled transition starts a fresh running epoch even
-                    // when the control was paused immediately beforehand.
-                    self.monitor.continue_integrated_measurement();
-                    self.set_cached_bool("integrated_running", true);
-                    self.clear_measurement()?;
-                } else {
+                if enabled {
                     // Re-enabling creates a fresh running programme epoch.
                     self.monitor.continue_integrated_measurement();
                     self.set_cached_bool("integrated_running", true);
@@ -1925,6 +1919,12 @@ impl Plugin for LoudnessMonitorPlugin {
                     // candidate so a previously retained spare cannot return
                     // pre-disable arrays with a newly enabled scalar flag.
                     self.clear_cached_measurement();
+                } else {
+                    // An enabled transition starts a fresh running epoch even
+                    // when the control was paused immediately beforehand.
+                    self.monitor.continue_integrated_measurement();
+                    self.set_cached_bool("integrated_running", true);
+                    self.clear_measurement()?;
                 }
                 self.set_cached_bool("enabled", enabled);
             }
@@ -2988,10 +2988,10 @@ mod integrated_history_audit_tests {
     #[test]
     fn rolling_integrated_nan_contamination_is_visible_until_reset() {
         let mut monitor = LoudnessMonitor::new(1, 48_000).unwrap();
-        monitor.add_frames(&[f32::NAN; 19_200]).unwrap();
+        monitor.add_frames(&vec![f32::NAN; 19_200]).unwrap();
         assert!(monitor.get_loudness().integrated_lufs.is_nan());
         monitor.reset().unwrap();
-        monitor.add_frames(&[0.0; 19_200]).unwrap();
+        monitor.add_frames(&vec![0.0; 19_200]).unwrap();
         assert_eq!(monitor.get_loudness().integrated_lufs, f64::NEG_INFINITY);
     }
 }

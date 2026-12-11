@@ -91,9 +91,10 @@ fn unaccepted_request_timeout_cannot_leave_a_stale_response() {
             owner: std::thread::current().id(),
         });
         // No audio receiver exists yet, so this request cannot be accepted.
-        let state = match sender.send_timeout(state, Duration::from_millis(1)) {
-            Err(crossbeam::channel::SendTimeoutError::Timeout(state)) => state,
-            _ => panic!("an unreceived rendezvous request must time out"),
+        let Err(crossbeam::channel::SendTimeoutError::Timeout(state)) =
+            sender.send_timeout(state, Duration::from_millis(1))
+        else {
+            panic!("an unreceived rendezvous request must time out")
         };
         assert_eq!(retired.load(Ordering::SeqCst), 0);
         drop(state);

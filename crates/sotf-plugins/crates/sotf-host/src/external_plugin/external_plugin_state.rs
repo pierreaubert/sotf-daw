@@ -732,14 +732,14 @@ impl NativePluginAudioSetup {
                 let input_channels = (usize::from(*order) + 1).pow(2);
                 Ok((input_channels, custom.speakers.len()))
             }
-            Self::AmbisonicsCustom { order, custom } => Err(if !(1..=7).contains(order) {
-                format!(
-                    "Ambisonics order {order} is unsupported; expected an order from 1 through 7"
-                )
-            } else {
+            Self::AmbisonicsCustom { order, custom } => Err(if (1..=7).contains(order) {
                 format!(
                     "Custom Ambisonics geometry has {} speakers; expected 1 through {MAX_AMBISONICS_CUSTOM_SPEAKERS}",
                     custom.speakers.len()
+                )
+            } else {
+                format!(
+                    "Ambisonics order {order} is unsupported; expected an order from 1 through 7"
                 )
             }),
             Self::BandSplit { num_bands, .. } if (2..=4).contains(num_bands) => {

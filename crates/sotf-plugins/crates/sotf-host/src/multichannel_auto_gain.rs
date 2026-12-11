@@ -431,13 +431,12 @@ impl MultichannelAutoGain {
                 for frame in 0..num_frames {
                     buf[frame * 2] *= scale;
                 }
-            } else if let Some(ch) = stats.dom_ch_l {
-                if stats.dom_power_l > 1e-24 {
-                    let scale = (stats.uncorr_power_l / stats.dom_power_l).sqrt() as f32;
-                    for frame in 0..num_frames {
-                        buf[frame * 2] =
-                            raw_source[(raw_offset_frames + frame) * out_ch + ch] * scale;
-                    }
+            } else if let Some(ch) = stats.dom_ch_l
+                && stats.dom_power_l > 1e-24
+            {
+                let scale = (stats.uncorr_power_l / stats.dom_power_l).sqrt() as f32;
+                for frame in 0..num_frames {
+                    buf[frame * 2] = raw_source[(raw_offset_frames + frame) * out_ch + ch] * scale;
                 }
             }
         }
@@ -447,13 +446,13 @@ impl MultichannelAutoGain {
                 for frame in 0..num_frames {
                     buf[frame * 2 + 1] *= scale;
                 }
-            } else if let Some(ch) = stats.dom_ch_r {
-                if stats.dom_power_r > 1e-24 {
-                    let scale = (stats.uncorr_power_r / stats.dom_power_r).sqrt() as f32;
-                    for frame in 0..num_frames {
-                        buf[frame * 2 + 1] =
-                            raw_source[(raw_offset_frames + frame) * out_ch + ch] * scale;
-                    }
+            } else if let Some(ch) = stats.dom_ch_r
+                && stats.dom_power_r > 1e-24
+            {
+                let scale = (stats.uncorr_power_r / stats.dom_power_r).sqrt() as f32;
+                for frame in 0..num_frames {
+                    buf[frame * 2 + 1] =
+                        raw_source[(raw_offset_frames + frame) * out_ch + ch] * scale;
                 }
             }
         }

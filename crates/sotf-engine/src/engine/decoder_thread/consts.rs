@@ -1,8 +1,5 @@
 use super::super::DecoderCommand;
-use std::sync::mpsc::{Receiver, SyncSender};
 use std::time::Duration;
-
-pub(super) const SPIN_MS_SLEEP_DECODER: u64 = 1;
 
 pub(super) const SEND_OR_INTERRUPT_MAX_RETRIES: usize = 200;
 

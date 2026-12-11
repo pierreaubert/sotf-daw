@@ -549,8 +549,8 @@ impl SpectralHissReducer {
             // > 0) and the window full, so startup hops never fire.
             if self.transient_guard {
                 let mut power_aggregate = 0.0f32;
-                for bin in cutoff_bin..SPECTRAL_HISS_NUM_BINS {
-                    power_aggregate += self.power[ch][bin];
+                for &power in &self.power[ch][cutoff_bin..SPECTRAL_HISS_NUM_BINS] {
+                    power_aggregate += power;
                 }
                 self.transient_power[ch] = power_aggregate;
                 let reference = self.transient_ref[ch];
@@ -719,8 +719,8 @@ impl SpectralHissReducer {
         if self.linked && self.channels > 0 {
             for bin in cutoff_bin..SPECTRAL_HISS_NUM_BINS {
                 let mut maximum = f32::NEG_INFINITY;
-                for ch in 0..self.channels {
-                    maximum = maximum.max(self.target_gain[ch][bin]);
+                for channel_gain in &self.target_gain[..self.channels] {
+                    maximum = maximum.max(channel_gain[bin]);
                 }
                 for ch in 0..self.channels {
                     self.target_gain[ch][bin] = maximum;

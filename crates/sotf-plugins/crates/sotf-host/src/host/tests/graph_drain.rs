@@ -1909,7 +1909,7 @@ fn multi_output_declared_tail_beyond_4096_drains_wave_bounded() {
     let input: Vec<f32> = signal.iter().map(|&sample| sample as f32).collect();
     let channels = host.output_channels();
     assert_eq!(channels, 1);
-    let mut total = [0.0f32; 5064];
+    let mut total = vec![0.0f32; 5064];
     let mut filled = 0usize;
     let mut process_frames = 0usize;
     let mut calls = 0usize;

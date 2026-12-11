@@ -6,7 +6,7 @@ use super::playback_state::PlaybackState;
 use rtrb::Producer;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::sync::mpsc::{Receiver, SyncSender};
+use std::sync::mpsc::SyncSender;
 
 #[expect(
     clippy::too_many_arguments,
@@ -88,7 +88,9 @@ pub(super) fn run_feeder(
                     // pause/resume and Stop-then-Resume included): the
                     // cutoff holds until the operator resumes flow.
                     state.stop_latched.store(false, Ordering::Release);
-                    let finalized = if epoch != meter_epoch {
+                    let finalized = if epoch == meter_epoch {
+                        false
+                    } else {
                         // A new-epoch fence supersedes a pending Stop:
                         // finalize its record before adoption discards
                         // it. The fence skips its meter reset exactly
@@ -101,8 +103,6 @@ pub(super) fn run_feeder(
                             &mut epoch_peak_max,
                             meter_epoch,
                         )
-                    } else {
-                        false
                     };
                     adopt_stub_epoch(
                         &state,
@@ -283,19 +283,16 @@ pub(super) fn run_feeder(
                     std::thread::sleep(std::time::Duration::from_millis(SPIN_MS_RINGBUFFER));
                     continue;
                 }
-                match producer.write_chunk_uninit(write_samples) {
-                    Ok(chunk) => {
-                        write_chunk_bulk(
-                            chunk,
-                            &frame.data[sample_offset..sample_offset + write_samples],
-                        );
-                        sample_offset += write_samples;
-                    }
-                    Err(_) => {
-                        pending_frame = Some((frame, sample_offset));
-                        std::thread::sleep(std::time::Duration::from_millis(SPIN_MS_RINGBUFFER));
-                        continue;
-                    }
+                if let Ok(chunk) = producer.write_chunk_uninit(write_samples) {
+                    write_chunk_bulk(
+                        chunk,
+                        &frame.data[sample_offset..sample_offset + write_samples],
+                    );
+                    sample_offset += write_samples;
+                } else {
+                    pending_frame = Some((frame, sample_offset));
+                    std::thread::sleep(std::time::Duration::from_millis(SPIN_MS_RINGBUFFER));
+                    continue;
                 }
                 if sample_offset < frame.data.len() {
                     pending_frame = Some((frame, sample_offset));

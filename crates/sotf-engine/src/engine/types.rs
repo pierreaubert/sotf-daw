@@ -1031,6 +1031,10 @@ pub struct EventSender {
 /// Trait unifying [`EventSender`] and raw `crossbeam::channel::Sender<ThreadEvent>`
 /// for internal helpers and unit tests.
 pub(in crate::engine) trait EventSend {
+    #[expect(
+        clippy::result_large_err,
+        reason = "crossbeam TrySendError<ThreadEvent> is the channel error type; callers recover the event from it, so the EventSend contract keeps it unboxed"
+    )]
     fn try_send(
         &self,
         event: ThreadEvent,
@@ -1062,6 +1066,10 @@ impl EventSender {
     /// Note: on an unbounded channel, `try_send` never returns `Full` (only
     /// `Disconnected`), while still remaining non-blocking if a test wraps a
     /// bounded sender via `From<Sender<ThreadEvent>>`.
+    #[expect(
+        clippy::result_large_err,
+        reason = "crossbeam TrySendError<ThreadEvent> is the channel error type; callers recover the event from it, so keeping it unboxed preserves the try_send contract"
+    )]
     pub(in crate::engine) fn try_send(
         &self,
         event: ThreadEvent,
@@ -1099,6 +1107,7 @@ impl EventReceiver {
     }
 
     /// Drain lifecycle events with priority over telemetry events.
+    #[cfg(test)]
     pub(in crate::engine) fn try_recv(&self) -> Result<ThreadEvent, crossbeam::channel::TryRecvError> {
         match self.lifecycle.try_recv() {
             Ok(event) => Ok(event),

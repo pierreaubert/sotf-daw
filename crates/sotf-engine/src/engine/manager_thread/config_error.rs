@@ -5,7 +5,7 @@ pub(super) fn ensure_output_channel_capacity(
     required_output_channels: usize,
     configured_output_channels: usize,
     output_device: Option<&str>,
-) -> Result<(), ConfigError> {
+) {
     if configured_output_channels > 0 && required_output_channels > configured_output_channels {
         // Log a warning but don't fail — the playback thread handles
         // channel mismatches via downmix in the frame receive path.
@@ -18,8 +18,6 @@ pub(super) fn ensure_output_channel_capacity(
              Playback thread will downmix automatically."
         );
     }
-
-    Ok(())
 }
 
 /// Load config from YAML file

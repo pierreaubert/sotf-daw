@@ -305,12 +305,9 @@ impl PluginChain {
                             _ => 2,
                         },
                         gain_db: db,
-                        smoothing_ms: match &plugin.settings {
-                            PluginSettings::Gain { smoothing_ms, .. } => *smoothing_ms,
-                            _ => {
-                                use sotf_plugins::param_specs::{find_by_key, gain};
-                                find_by_key(gain::PARAMS, "smoothing_ms").default_f64()
-                            }
+                        smoothing_ms: if let PluginSettings::Gain { smoothing_ms, .. } = &plugin.settings { *smoothing_ms } else {
+                            use sotf_plugins::param_specs::{find_by_key, gain};
+                            find_by_key(gain::PARAMS, "smoothing_ms").default_f64()
                         },
                     };
                 }
@@ -539,19 +536,7 @@ impl PluginChain {
             .is_some_and(|p| p.enabled && !p.suspended);
         let input_monitor_offset = usize::from(has_input_monitor);
 
-        if !target_is_monitor {
-            // Target is a processing plugin.
-            // Engine index is input_monitor_offset + count of enabled processing plugins before it.
-            let mut engine_idx = input_monitor_offset;
-            for (i, p) in self.plugins.iter().enumerate() {
-                if i == ui_index {
-                    return Some(engine_idx);
-                }
-                if p.enabled && !p.suspended && !p.plugin_type().is_monitoring() {
-                    engine_idx += 1;
-                }
-            }
-        } else {
+        if target_is_monitor {
             // Target is a monitoring plugin (but not first permanent LoudnessMonitor).
             // Engine index is input_monitor_offset + (all enabled processing plugins) + (count of enabled monitors before it, excluding first permanent LoudnessMonitor).
 
@@ -572,6 +557,18 @@ impl PluginChain {
                     return Some(engine_idx);
                 }
                 if p.enabled && !p.suspended && p.plugin_type().is_monitoring() {
+                    engine_idx += 1;
+                }
+            }
+        } else {
+            // Target is a processing plugin.
+            // Engine index is input_monitor_offset + count of enabled processing plugins before it.
+            let mut engine_idx = input_monitor_offset;
+            for (i, p) in self.plugins.iter().enumerate() {
+                if i == ui_index {
+                    return Some(engine_idx);
+                }
+                if p.enabled && !p.suspended && !p.plugin_type().is_monitoring() {
                     engine_idx += 1;
                 }
             }
@@ -777,7 +774,7 @@ impl PluginChain {
                 PluginSettings::BinauralDecoder { .. } => {
                     return Some("2.0");
                 }
-                _ => continue,
+                _ => {},
             }
         }
         None
@@ -1100,23 +1097,20 @@ impl PluginChain {
         log::debug!("Read {} bytes from file", json.len());
 
         // Parse as raw JSON so individual plugin failures don't reject the file.
-        let raw_preset: PluginPresetRaw = match serde_json::from_str(&json) {
-            Ok(p) => p,
-            Err(_) => {
-                // Fall back to loading as legacy format (direct JSON array)
-                log::info!("Loading legacy plugin preset format (no version field)");
-                let plugins: Vec<serde_json::Value> = serde_json::from_str(&json).map_err(|e| {
-                    log::error!(
-                        "Failed to parse plugin chain preset {} as current or legacy JSON: {}",
-                        full_path.display(),
-                        e
-                    );
+        let raw_preset: PluginPresetRaw = if let Ok(p) = serde_json::from_str(&json) { p } else {
+            // Fall back to loading as legacy format (direct JSON array)
+            log::info!("Loading legacy plugin preset format (no version field)");
+            let plugins: Vec<serde_json::Value> = serde_json::from_str(&json).map_err(|e| {
+                log::error!(
+                    "Failed to parse plugin chain preset {} as current or legacy JSON: {}",
+                    full_path.display(),
                     e
-                })?;
-                PluginPresetRaw {
-                    version: 0, // Mark as legacy
-                    plugins,
-                }
+                );
+                e
+            })?;
+            PluginPresetRaw {
+                version: 0, // Mark as legacy
+                plugins,
             }
         };
 

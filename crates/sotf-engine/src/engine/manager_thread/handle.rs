@@ -371,20 +371,20 @@ mod tests {
 }
 
 /// Handle a config watcher event
-/// Returns Ok(true) if shutdown requested, Ok(false) otherwise
+/// Returns true if shutdown requested, false otherwise
 pub(super) fn handle_config_event(
     event: ConfigEvent,
     config: &EngineConfig,
     config_queue: &mut ConfigUpdateQueue,
     state: &Arc<ArcSwap<AudioEngineState>>,
-) -> Result<bool, String> {
+) -> bool {
     match event {
         ConfigEvent::ConfigChanged(_) | ConfigEvent::Reload => {
             log::debug!("[Manager Thread] Config reload requested");
 
             // If we have a config path, reload from file
             if let Some(config_path) = config.config_path.as_ref() {
-                log::debug!("[Manager Thread] Reloading config from: {config_path:?}");
+                log::debug!("[Manager Thread] Reloading config from: {}", config_path.display());
 
                 // Load and parse config file
                 // Editors commonly truncate then rewrite a watched file. The
@@ -403,7 +403,7 @@ pub(super) fn handle_config_event(
                     Ok(new_config) => {
                         // Validate config before queuing
                         match validate_plugin_configs(&new_config.plugins) {
-                            Ok(_) => {
+                            Ok(()) => {
                                 log::debug!(
                                     "[Manager Thread] Config validated, enqueuing plugin update"
                                 );
@@ -428,7 +428,7 @@ pub(super) fn handle_config_event(
                 log::debug!("[Manager Thread] No config path set, ignoring reload request");
             }
 
-            Ok(false)
+            false
         }
         ConfigEvent::Shutdown => {
             log::debug!("[Manager Thread] Shutdown signal received");
@@ -438,7 +438,7 @@ pub(super) fn handle_config_event(
             new_state.playback_state = PlaybackState::Stopped;
             state.store(Arc::new(new_state));
 
-            Ok(true)
+            true
         }
     }
 }

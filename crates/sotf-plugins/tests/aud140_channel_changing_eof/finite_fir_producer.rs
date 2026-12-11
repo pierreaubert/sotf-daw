@@ -4,6 +4,10 @@ use sotf_host::plugin::{Plugin, PluginDrainResult, PluginInfo, ProcessContext, T
 use std::num::NonZeroU64;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+#[expect(
+    unused_imports,
+    reason = "r2factor facade: child modules import these names via super::*"
+)]
 use super::process;
 use super::consts::FIR_TAIL_FRAMES;
 use super::consts::SAMPLE_RATE;

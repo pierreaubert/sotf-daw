@@ -40,7 +40,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("=== Config Watcher Demo ===");
     println!("Audio file: {audio_file}");
-    println!("Config file: {config_file:?}");
+    println!("Config file: {}", config_file.display());
     println!("Process ID: {}", std::process::id());
     println!();
 
@@ -68,7 +68,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Play the file
     println!("Playing: {audio_file}");
     println!();
-    println!("Try editing {config_file:?} to trigger a hot-reload!");
+    println!("Try editing {} to trigger a hot-reload!", config_file.display());
     println!("Or send SIGHUP: kill -HUP {}", std::process::id());
     println!("Send SIGTERM or Ctrl-C to shutdown");
     println!();

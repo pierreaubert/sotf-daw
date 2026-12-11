@@ -500,7 +500,9 @@ fn nondefault_realtime_values_preserve_runtime_types() {
                 assert_eq!(info.kind, BridgedParamKind::Int, "{name}.{id}");
                 f64::from(value)
             }
-            _ => unreachable!("this test covers scalar realtime controls"),
+            ParameterValue::String(_) => {
+                unreachable!("this test covers scalar realtime controls")
+            }
         };
         assert_ne!(info.default_value, raw_value, "{name}.{id}");
         // Model the parameter state restored by the DAW before activation.
@@ -927,9 +929,9 @@ fn compressor_detector_roundtrip_restores_and_processes() {
             .unwrap_or_else(|| panic!("missing Compressor.{id}"))
             .default_value = 1.0;
         let params = DynamicParams::from_infos(&infos);
-        let error = match super::configuration::create_plugin("Compressor", 48_000.0, &params) {
-            Ok(_) => panic!("unsupported control must reject"),
-            Err(error) => error,
+        let Err(error) = super::configuration::create_plugin("Compressor", 48_000.0, &params)
+        else {
+            panic!("unsupported control must reject")
         };
         assert!(
             error.contains("not implemented"),

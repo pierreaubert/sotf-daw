@@ -296,10 +296,10 @@ impl Plugin for ClockPlugin {
     fn reset(&mut self) {
         // Draining consumes the delay line; restore its length so the
         // fixture is reusable after reset.
-        if self.history.len() != self.delay {
-            self.history = vec![0.0; self.delay].into();
-        } else {
+        if self.history.len() == self.delay {
             self.history.iter_mut().for_each(|value| *value = 0.0);
+        } else {
+            self.history = vec![0.0; self.delay].into();
         }
         self.input_frames = 0;
         self.phase = 0;

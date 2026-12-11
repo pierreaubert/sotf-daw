@@ -512,7 +512,7 @@ fn native_upmixer_retains_surround_bass_settings_across_stereo_layout() {
         let layouts = match api {
             PluginApi::Clap => &crate::wrapper::native_upmixer_layout::CLAP_LAYOUTS[..],
             PluginApi::Vst3 => &crate::wrapper::native_upmixer_layout::VST3_LAYOUTS[..],
-            _ => unreachable!(),
+            PluginApi::Standalone => unreachable!(),
         };
         for iteration in 0..2 {
             initialize_on_layout(&mut plugin, &layouts[0], api);

@@ -143,7 +143,7 @@ impl RateReference {
                             .map(|_| ModalReference::new(&cfg.kautz_sections, rate))
                             .collect();
                     }
-                    _ => unreachable!(),
+                    Core::Sections(_) => unreachable!(),
                 }
             }
         }

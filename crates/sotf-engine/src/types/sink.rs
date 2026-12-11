@@ -73,6 +73,13 @@ impl SinkType {
         }
     }
 
+    #[cfg_attr(
+        not(feature = "test-util"),
+        expect(
+            clippy::unused_self,
+            reason = "self is only inspected when the test-util feature is enabled; the default build always returns false"
+        )
+    )]
     pub(crate) const fn is_test_file_output(&self) -> bool {
         #[cfg(feature = "test-util")]
         {

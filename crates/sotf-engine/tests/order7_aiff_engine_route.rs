@@ -143,9 +143,8 @@ fn decoded_sixty_five_channel_aiff_is_rejected_at_engine_admission() {
         output_channels: 16,
         ..EngineConfig::default()
     };
-    let error = match EmbeddedAudioEngine::new(&config) {
-        Ok(_) => panic!("65-channel file unexpectedly passed engine admission"),
-        Err(error) => error,
+    let Err(error) = EmbeddedAudioEngine::new(&config) else {
+        panic!("65-channel file unexpectedly passed engine admission")
     };
     assert!(
         error

@@ -2,7 +2,7 @@
 use super::super::ProcessingCommand;
 use super::super::{
     AudioEngineState, ConfigWatcher, DecoderThread, EngineConfig, GcThread, ManagerResponse,
-    PlaybackCommand, PlaybackThread, PluginDataCache, ProcessingThread, ThreadEvent,
+    PlaybackCommand, PlaybackThread, PluginDataCache, ProcessingThread,
     plan_engine_features,
 };
 use super::apply::{apply_plugin_update, store_plugin_build_diagnostics};
@@ -32,7 +32,7 @@ use arc_swap::ArcSwap;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::sync::mpsc::{Receiver, Sender, sync_channel};
+use std::sync::mpsc::{Sender, sync_channel};
 
 fn drain_thread_events(
     event_rx: &super::super::EventReceiver,
@@ -325,8 +325,7 @@ pub(super) fn run_manager_thread(
                     host.output_channels(),
                     config.output_channels,
                     config.output_device.as_deref(),
-                )
-                .map_err(|e| e.to_string())?;
+                );
                 // Send host to processing thread
                 let prepared = super::super::PreparedHostUpdate::prepare(
                     host,
@@ -592,18 +591,10 @@ pub(super) fn run_manager_thread(
         // Check for config watcher events (non-blocking)
         if let Some(ref watcher) = config_watcher
             && let Some(config_event) = watcher.try_recv()
+            && handle_config_event(config_event, &config, &mut config_update_queue, &state)
         {
-            match handle_config_event(config_event, &config, &mut config_update_queue, &state) {
-                Ok(should_exit) => {
-                    if should_exit {
-                        log::debug!("[Manager Thread] Shutdown requested via signal");
-                        break;
-                    }
-                }
-                Err(e) => {
-                    log::debug!("[Manager Thread] Config event error: {e}");
-                }
-            }
+            log::debug!("[Manager Thread] Shutdown requested via signal");
+            break;
         }
 
         // Process pending config updates (one at a time)
@@ -649,35 +640,32 @@ pub(super) fn run_manager_thread(
         // Wait reactively for commands, lifecycle events, or telemetry bursts.
         crossbeam::channel::select! {
             recv(command_rx) -> result => {
-                match result {
-                    Ok(request) => {
-                        let response = handle_command(
-                            request.command,
-                            &mut decoder_thread,
-                            &mut processing_thread,
-                            &mut playback_thread,
-                            &state,
-                            &config,
-                            &mut config_update_queue,
-                        );
+                if let Ok(request) = result {
+                    let response = handle_command(
+                        request.command,
+                        &mut decoder_thread,
+                        &mut processing_thread,
+                        &mut playback_thread,
+                        &state,
+                        &config,
+                        &mut config_update_queue,
+                    );
 
-                        let should_exit = matches!(response, ManagerResponse::Shutdown);
-                        if should_exit {
-                            shutdown_reply_id = Some(request.id);
-                            log::debug!("[Manager Thread] Shutdown requested; cleaning up workers");
-                            break;
-                        }
-                        if let Err(e) = response_tx.send(ManagerReply {
-                            id: request.id,
-                            response,
-                        }) {
-                            log::trace!("[Manager Thread] Response receiver dropped: {e}");
-                        }
-                    }
-                    Err(_) => {
-                        log::debug!("[Manager Thread] Command channel disconnected");
+                    let should_exit = matches!(response, ManagerResponse::Shutdown);
+                    if should_exit {
+                        shutdown_reply_id = Some(request.id);
+                        log::debug!("[Manager Thread] Shutdown requested; cleaning up workers");
                         break;
                     }
+                    if let Err(e) = response_tx.send(ManagerReply {
+                        id: request.id,
+                        response,
+                    }) {
+                        log::trace!("[Manager Thread] Response receiver dropped: {e}");
+                    }
+                } else {
+                    log::debug!("[Manager Thread] Command channel disconnected");
+                    break;
                 }
             }
             recv(event_rx.lifecycle()) -> result => {
@@ -740,6 +728,7 @@ fn config_watcher_enabled(config: &super::super::EngineConfig) -> bool {
 
 #[cfg(test)]
 mod event_drain_tests {
+    use super::super::super::ThreadEvent;
     use super::*;
 
     #[test]

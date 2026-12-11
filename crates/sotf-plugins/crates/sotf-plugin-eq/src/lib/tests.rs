@@ -1193,9 +1193,8 @@ fn test_from_params_rejects_odd_filter_order() {
         auto_gain: Default::default(),
     };
 
-    let err = match EqPlugin::from_params(1, 48000, params) {
-        Ok(_) => panic!("odd order should be rejected"),
-        Err(err) => err,
+    let Err(err) = EqPlugin::from_params(1, 48000, params) else {
+        panic!("odd order should be rejected")
     };
     assert!(
         err.contains("Filter order must be even"),

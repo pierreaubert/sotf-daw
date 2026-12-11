@@ -120,7 +120,7 @@ fn main() {
 
     // Override speaker config from CLI if provided
     if let Some(fmt) = &cli.format {
-        params.core.speaker_config = fmt.clone();
+        params.core.speaker_config.clone_from(fmt);
         println!("  Format override: {fmt}");
     }
 

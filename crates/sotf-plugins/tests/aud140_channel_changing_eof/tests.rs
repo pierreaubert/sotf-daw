@@ -6,7 +6,15 @@ use sotf_plugin_ambisonics :: { AmbisonicsDecoderPlugin } ;
 use std::fs;
 use std::sync::Arc;
 use std :: sync :: atomic :: { Ordering } ;
+#[expect(
+    unused_imports,
+    reason = "r2factor facade: child modules import these names via super::*"
+)]
 use super::assert;
+#[expect(
+    unused_imports,
+    reason = "r2factor facade: child modules import these names via super::*"
+)]
 use super::process;
 use super::assert::assert_close;
 use super::assert::assert_oversized_channel_changing_drain_is_rejected_before_begin;

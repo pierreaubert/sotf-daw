@@ -379,6 +379,10 @@ impl SecurePluginSharedMemory {
         self.publish_host_block_with_events(sequence, frames, input, context, &[])
     }
 
+    #[expect(
+        clippy::cast_ptr_alignment,
+        reason = "mmap base is page-aligned and offsets are sums of aligned struct sizes (header, MIDI and parameter event rings), so event pointers are aligned by construction"
+    )]
     pub(crate) fn publish_host_block_with_events(
         &mut self,
         sequence: u64,
@@ -519,6 +523,10 @@ impl SecurePluginSharedMemory {
         Ok(())
     }
 
+    #[expect(
+        clippy::cast_ptr_alignment,
+        reason = "mmap base is page-aligned and the MIDI ring offset is the aligned header size, so MIDI event pointers are aligned by construction"
+    )]
     pub fn read_host_context(
         &self,
         frames: usize,
@@ -578,6 +586,10 @@ impl SecurePluginSharedMemory {
         })
     }
 
+    #[expect(
+        clippy::cast_ptr_alignment,
+        reason = "mmap base is page-aligned and the parameter ring offset is the sum of aligned header and MIDI event sizes, so parameter pointers are aligned by construction"
+    )]
     pub fn read_parameter_events(
         &self,
         frames: usize,
@@ -866,6 +878,10 @@ impl SecurePluginSharedMemory {
         }
     }
 
+    #[expect(
+        clippy::cast_ptr_alignment,
+        reason = "mmap base is page-aligned, audio_base_offset is aligned up to f32, and the output offset adds a whole number of f32 samples, so both pointers are f32-aligned by construction"
+    )]
     pub fn audio_slices_mut(&mut self) -> (&mut [f32], &mut [f32]) {
         let input_len = self.layout.input_samples();
         let output_len = self.layout.output_samples();
@@ -876,10 +892,12 @@ impl SecurePluginSharedMemory {
         // been checked to cover the full range.
         unsafe {
             let base = mmap.as_mut_ptr();
-            let input =
-                std::slice::from_raw_parts_mut(base.add(self.input_offset) as *mut f32, input_len);
+            let input = std::slice::from_raw_parts_mut(
+                base.add(self.input_offset).cast::<f32>(),
+                input_len,
+            );
             let output = std::slice::from_raw_parts_mut(
-                base.add(self.output_offset) as *mut f32,
+                base.add(self.output_offset).cast::<f32>(),
                 output_len,
             );
             (input, output)
@@ -900,31 +918,43 @@ impl SecurePluginSharedMemory {
         Ok(())
     }
 
+    #[expect(
+        clippy::cast_ptr_alignment,
+        reason = "mmap base is page-aligned and audio_base_offset is aligned up to f32, so the input pointer is f32-aligned by construction"
+    )]
     pub(super) fn input_slice(&self) -> &[f32] {
         let len = self.layout.input_samples();
         let mmap = self.mmap.as_ref().expect("mapping is present");
         // SAFETY: layout validation guarantees the range is in-bounds.
         unsafe {
-            std::slice::from_raw_parts(mmap.as_ptr().add(self.input_offset) as *const f32, len)
+            std::slice::from_raw_parts(mmap.as_ptr().add(self.input_offset).cast::<f32>(), len)
         }
     }
 
+    #[expect(
+        clippy::cast_ptr_alignment,
+        reason = "mmap base is page-aligned, audio_base_offset is aligned up to f32, and the output offset adds a whole number of f32 samples, so the output pointer is f32-aligned by construction"
+    )]
     pub(super) fn output_slice(&self) -> &[f32] {
         let len = self.layout.output_samples();
         let mmap = self.mmap.as_ref().expect("mapping is present");
         // SAFETY: layout validation guarantees the range is in-bounds.
         unsafe {
-            std::slice::from_raw_parts(mmap.as_ptr().add(self.output_offset) as *const f32, len)
+            std::slice::from_raw_parts(mmap.as_ptr().add(self.output_offset).cast::<f32>(), len)
         }
     }
 
+    #[expect(
+        clippy::cast_ptr_alignment,
+        reason = "mmap base is page-aligned, audio_base_offset is aligned up to f32, and the output offset adds a whole number of f32 samples, so the output pointer is f32-aligned by construction"
+    )]
     pub(super) fn output_slice_mut(&mut self) -> &mut [f32] {
         let len = self.layout.output_samples();
         let mmap = self.mmap.as_mut().expect("mapping is present");
         // SAFETY: layout validation guarantees the range is in-bounds.
         unsafe {
             std::slice::from_raw_parts_mut(
-                mmap.as_mut_ptr().add(self.output_offset) as *mut f32,
+                mmap.as_mut_ptr().add(self.output_offset).cast::<f32>(),
                 len,
             )
         }

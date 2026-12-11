@@ -67,7 +67,7 @@ macro_rules! impl_signed_dithered {
                     sample.clamp(-1.0, 1.0)
                 };
                 let quantized = (f64::from(normalized) * $scale + noise).round();
-                quantized.clamp(<$ty>::MIN as f64, <$ty>::MAX as f64) as $ty
+                quantized.clamp(f64::from(<$ty>::MIN), f64::from(<$ty>::MAX)) as $ty
             }
 
             #[inline(always)]
@@ -91,7 +91,7 @@ macro_rules! impl_unsigned_dithered {
                     sample.clamp(-1.0, 1.0)
                 };
                 let quantized = (f64::from(normalized) * $scale + $scale + noise).round();
-                quantized.clamp(<$ty>::MIN as f64, <$ty>::MAX as f64) as $ty
+                quantized.clamp(f64::from(<$ty>::MIN), f64::from(<$ty>::MAX)) as $ty
             }
 
             #[inline(always)]
@@ -173,7 +173,7 @@ mod tests {
                     let mut below = false;
                     let mut above = false;
                     for _ in 0..4096 {
-                        let value = <$ty>::from_f32_dithered(0.0, &mut dither, true) as i128;
+                        let value = i128::from(<$ty>::from_f32_dithered(0.0, &mut dither, true));
                         below |= value < $silence;
                         above |= value > $silence;
                     }
@@ -187,10 +187,10 @@ mod tests {
                     let mut sum = 0.0;
                     let samples = 100_000;
                     for _ in 0..samples {
-                        sum += <$ty>::from_f32_dithered(input, &mut dither, true) as f64
+                        sum += f64::from(<$ty>::from_f32_dithered(input, &mut dither, true))
                             - $silence as f64;
                     }
-                    assert!((sum / samples as f64 - 0.25).abs() < 0.02);
+                    assert!((sum / f64::from(samples) - 0.25).abs() < 0.02);
                 }
 
                 #[test]
@@ -212,7 +212,7 @@ mod tests {
                 fn nan_stays_at_silence() {
                     let mut dither = TpdfDither::new(17);
                     for _ in 0..1024 {
-                        let value = <$ty>::from_f32_dithered(f32::NAN, &mut dither, true) as i128;
+                        let value = i128::from(<$ty>::from_f32_dithered(f32::NAN, &mut dither, true));
                         assert!((value - $silence).abs() <= 1);
                     }
                 }

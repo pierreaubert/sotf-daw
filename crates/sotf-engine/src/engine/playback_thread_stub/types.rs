@@ -1,3 +1,4 @@
+use super::super::volume_ramp::ensure_callback_ftz;
 use super::misc::core_audio_ffi as ca;
 use super::playback_state::PlaybackState;
 use rtrb::Consumer;
@@ -38,6 +39,7 @@ pub(super) unsafe extern "C" fn render_callback(
     let ctx = unsafe { &mut *(in_ref_con as *mut RenderContext) };
     ctx.state.callback_active.store(true, Ordering::Release);
     let _active = CallbackActive(&ctx.state.callback_active);
+    ensure_callback_ftz();
     // SAFETY: `io_data` was checked non-null and follows CoreAudio's ABI.
     let buf_list = unsafe { &mut *io_data };
     if buf_list.number_buffers == 0 {

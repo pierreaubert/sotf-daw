@@ -2,6 +2,7 @@ use super::PluginFuzzer;
 use rand::RngExt;
 use rand::rngs::StdRng;
 use sotf_plugins::{EqPlugin, EqPluginParams, ParametricPluginAdapter, Plugin};
+use std::fmt::Write as _;
 
 pub(super) struct EqFuzzer {
     pub(super) sample_rate: u32,
@@ -80,10 +81,11 @@ impl PluginFuzzer for EqFuzzer {
             if i > 0 {
                 desc.push_str(", ");
             }
-            desc.push_str(&format!(
+            let _ = write!(
+                desc,
                 "{}:{:.0}Hz q={:.2} gain={:.2}dB",
                 f.filter_type, f.freq, f.q, f.db_gain
-            ));
+            );
         }
         desc.push(']');
 

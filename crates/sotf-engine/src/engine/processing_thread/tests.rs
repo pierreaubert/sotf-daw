@@ -469,9 +469,8 @@ fn graph_build_rejects_failed_node_instead_of_returning_partial_dag() {
     )
     .unwrap();
 
-    let error = match build_plugin_graph_host(&graph, 48_000, 2) {
-        Ok(_) => panic!("invalid graph node unexpectedly produced a host"),
-        Err(error) => error,
+    let Err(error) = build_plugin_graph_host(&graph, 48_000, 2) else {
+        panic!("invalid graph node unexpectedly produced a host")
     };
 
     assert!(matches!(

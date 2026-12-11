@@ -1,10 +1,12 @@
 use sotf_plugins::BandSplitRecombinationMode;
 use sotf_plugins::param_specs::{self};
 
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "invoked through the impl_param_accessors macro, which passes field references for every field type; the reference keeps one shared macro arm for all accessor types")]
 pub(super) fn band_split_mode_to_index(mode: &BandSplitRecombinationMode) -> f64 {
     mode.index() as f64
 }
 
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "invoked through the impl_param_accessors macro, which passes field references for every field type; the reference keeps one shared macro arm for all accessor types")]
 pub(super) fn band_split_num_bands_to_index(num_bands: &usize) -> f64 {
     num_bands.saturating_sub(2).min(2) as f64
 }

@@ -173,7 +173,10 @@ fn main() -> Result<(), String> {
 fn run_focused(args: &Args) -> Result<(), String> {
     match args.focus {
         Focus::Stress => unreachable!(),
-        Focus::Flush => benchmark_flush(args),
+        Focus::Flush => {
+            benchmark_flush(args);
+            Ok(())
+        }
         Focus::AutoGain => benchmark_auto_gain(args),
         Focus::Scheduling => benchmark_scheduling(args),
     }
@@ -301,34 +304,34 @@ fn make_plugin(
     plugin_index: usize,
 ) -> Result<Box<dyn Plugin>, String> {
     match chain {
-        ChainKind::Gain => make_gain(channels, plugin_index),
-        ChainKind::Eq => make_eq(channels, sample_rate, plugin_index),
+        ChainKind::Gain => Ok(make_gain(channels, plugin_index)),
+        ChainKind::Eq => Ok(make_eq(channels, sample_rate, plugin_index)),
         ChainKind::MuteSolo => make_mute_solo(channels, plugin_index),
-        ChainKind::Limiter => make_limiter(channels, 0.0),
-        ChainKind::MultibandCompressor => make_multiband_compressor(channels),
+        ChainKind::Limiter => Ok(make_limiter(channels, 0.0)),
+        ChainKind::MultibandCompressor => Ok(make_multiband_compressor(channels)),
         ChainKind::Linear => match plugin_index % 5 {
-            0 | 4 => make_gain(channels, plugin_index),
+            0 | 4 => Ok(make_gain(channels, plugin_index)),
             1 => make_crossfeed(),
-            2 => make_eq(channels, sample_rate, plugin_index),
-            _ => make_loudness(channels),
+            2 => Ok(make_eq(channels, sample_rate, plugin_index)),
+            _ => Ok(make_loudness(channels)),
         },
         ChainKind::Dynamics => match plugin_index % 3 {
-            0 => make_eq(channels, sample_rate, plugin_index),
-            1 => make_multiband_compressor(channels),
-            _ => make_limiter(channels, 0.0),
+            0 => Ok(make_eq(channels, sample_rate, plugin_index)),
+            1 => Ok(make_multiband_compressor(channels)),
+            _ => Ok(make_limiter(channels, 0.0)),
         },
-        ChainKind::Stft => make_denoiser(channels, plugin_index),
+        ChainKind::Stft => Ok(make_denoiser(channels, plugin_index)),
         ChainKind::Mixed => match plugin_index % 4 {
-            0 => make_gain(channels, plugin_index),
-            1 => make_eq(channels, sample_rate, plugin_index),
-            2 => make_delay(channels, plugin_index),
-            _ => make_limiter(channels, 5.0),
+            0 => Ok(make_gain(channels, plugin_index)),
+            1 => Ok(make_eq(channels, sample_rate, plugin_index)),
+            2 => Ok(make_delay(channels, plugin_index)),
+            _ => Ok(make_limiter(channels, 5.0)),
         },
         ChainKind::Heavy => match plugin_index % 5 {
-            0 | 3 => make_eq(channels, sample_rate, plugin_index),
-            1 => make_delay(channels, plugin_index),
-            2 => make_limiter(channels, 5.0),
-            _ => make_multiband_compressor(channels),
+            0 | 3 => Ok(make_eq(channels, sample_rate, plugin_index)),
+            1 => Ok(make_delay(channels, plugin_index)),
+            2 => Ok(make_limiter(channels, 5.0)),
+            _ => Ok(make_multiband_compressor(channels)),
         },
     }
 }
@@ -347,22 +350,18 @@ fn make_mute_solo(channels: usize, plugin_index: usize) -> Result<Box<dyn Plugin
     Ok(Box::new(ParametricInPlacePluginAdapter::new(plugin)))
 }
 
-fn make_gain(channels: usize, plugin_index: usize) -> Result<Box<dyn Plugin>, String> {
+fn make_gain(channels: usize, plugin_index: usize) -> Box<dyn Plugin> {
     let gain_db = match plugin_index % 3 {
         0 => -1.5,
         1 => 0.0,
         _ => 1.5,
     };
-    Ok(Box::new(ParametricPluginAdapter::new(GainPlugin::new(
+    Box::new(ParametricPluginAdapter::new(GainPlugin::new(
         channels, gain_db,
-    ))))
+    )))
 }
 
-fn make_eq(
-    channels: usize,
-    sample_rate: u32,
-    plugin_index: usize,
-) -> Result<Box<dyn Plugin>, String> {
+fn make_eq(channels: usize, sample_rate: u32, plugin_index: usize) -> Box<dyn Plugin> {
     let sr = f64::from(sample_rate);
     let offset = plugin_index as f64 * 17.0;
     let filters = vec![
@@ -373,9 +372,9 @@ fn make_eq(
         Biquad::new(BiquadFilterType::Peak, 4_200.0 + offset, sr, 1.4, -1.0),
         Biquad::new(BiquadFilterType::Highshelf, 10_000.0, sr, 0.707, 1.0),
     ];
-    Ok(Box::new(ParametricPluginAdapter::new(EqPlugin::new(
+    Box::new(ParametricPluginAdapter::new(EqPlugin::new(
         channels, filters,
-    ))))
+    )))
 }
 
 fn make_crossfeed() -> Result<Box<dyn Plugin>, String> {
@@ -388,34 +387,39 @@ fn make_crossfeed() -> Result<Box<dyn Plugin>, String> {
     )))
 }
 
-fn make_loudness(channels: usize) -> Result<Box<dyn Plugin>, String> {
-    Ok(Box::new(ParametricInPlacePluginAdapter::new(
+fn make_loudness(channels: usize) -> Box<dyn Plugin> {
+    Box::new(ParametricInPlacePluginAdapter::new(
         LoudnessCompensationPlugin::new(channels, 120.0, 1.0, 10_000.0, 1.0),
-    )))
+    ))
 }
 
-fn make_delay(channels: usize, plugin_index: usize) -> Result<Box<dyn Plugin>, String> {
+fn make_delay(channels: usize, plugin_index: usize) -> Box<dyn Plugin> {
     let delay_ms = 8.0 + (plugin_index % 7) as f32 * 3.0;
-    Ok(Box::new(ParametricInPlacePluginAdapter::new(
-        DelayPlugin::new(channels, delay_ms, 0.18, 0.22),
+    Box::new(ParametricInPlacePluginAdapter::new(DelayPlugin::new(
+        channels, delay_ms, 0.18, 0.22,
     )))
 }
 
-fn make_limiter(channels: usize, lookahead_ms: f32) -> Result<Box<dyn Plugin>, String> {
-    Ok(Box::new(ParametricInPlacePluginAdapter::new(
-        LimiterPlugin::new(channels, -1.0, 50.0, lookahead_ms, false),
+fn make_limiter(channels: usize, lookahead_ms: f32) -> Box<dyn Plugin> {
+    Box::new(ParametricInPlacePluginAdapter::new(LimiterPlugin::new(
+        channels,
+        -1.0,
+        50.0,
+        lookahead_ms,
+        false,
     )))
 }
 
-fn make_multiband_compressor(channels: usize) -> Result<Box<dyn Plugin>, String> {
-    Ok(Box::new(ParametricInPlacePluginAdapter::new(
+fn make_multiband_compressor(channels: usize) -> Box<dyn Plugin> {
+    Box::new(ParametricInPlacePluginAdapter::new(
         MultibandCompressorPlugin::new(channels),
-    )))
+    ))
 }
 
-fn make_denoiser(channels: usize, plugin_index: usize) -> Result<Box<dyn Plugin>, String> {
-    Ok(Box::new(ParametricInPlacePluginAdapter::new(
-        DenoiserPlugin::new(channels, plugin_index.is_multiple_of(2)),
+fn make_denoiser(channels: usize, plugin_index: usize) -> Box<dyn Plugin> {
+    Box::new(ParametricInPlacePluginAdapter::new(DenoiserPlugin::new(
+        channels,
+        plugin_index.is_multiple_of(2),
     )))
 }
 
@@ -601,7 +605,7 @@ fn print_focus_row(
     );
 }
 
-fn benchmark_flush(args: &Args) -> Result<(), String> {
+fn benchmark_flush(args: &Args) {
     let iterations = measured_blocks(args);
     let samples = args.block_size * CHANNELS;
     let mut normal = generated_input(samples, 0);
@@ -636,7 +640,6 @@ fn benchmark_flush(args: &Args) -> Result<(), String> {
             &stats,
         );
     }
-    Ok(())
 }
 
 fn benchmark_auto_gain(args: &Args) -> Result<(), String> {
@@ -716,7 +719,7 @@ fn benchmark_scheduling(args: &Args) -> Result<(), String> {
                     let mut host = DawHost::new(CHANNELS, args.sample_rate);
                     host.set_compiled_linear_enabled(!args.disable_compiled_linear)?;
                     for plugin_index in 0..plugins_per_track {
-                        host.add_plugin(make_gain(CHANNELS, plugin_index)?)?;
+                        host.add_plugin(make_gain(CHANNELS, plugin_index))?;
                     }
                     Ok(TrackState {
                         host,

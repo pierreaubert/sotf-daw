@@ -9,6 +9,10 @@ crate::sotf_nih_plugin!(NativeDelay, plugin_type: "Delay", name: "Delay Tail Pro
 crate::sotf_nih_plugin!(NativeConvolution, plugin_type: "Convolution", name: "Convolution Tail Probe", clap_id: "org.sotf.convolution-tail-probe", vst3_class_id: *b"SotfConvTail0001", channels: 2);
 
 #[test]
+#[expect(
+    clippy::needless_range_loop,
+    reason = "frame index addresses the per-channel output buffers and the expected pulse position within the block"
+)]
 fn actual_convolution_native_initial_tail_includes_buffered_dry_output() {
     let mut host = NativeHost::<NativeConvolution>::with_tail_extension(1, true);
     assert_eq!(

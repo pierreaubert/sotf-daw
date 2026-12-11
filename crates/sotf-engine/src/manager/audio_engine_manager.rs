@@ -139,7 +139,7 @@ impl AudioEngineManager {
         }
         self.set_state(StreamingState::Loading);
 
-        log::debug!("[AudioEngineManager] Loading file: {path:?}");
+        log::debug!("[AudioEngineManager] Loading file: {}", path.display());
 
         // Probe the file to get format and spec information
         let (format, spec) = match probe_file(&path) {
@@ -390,10 +390,10 @@ impl AudioEngineManager {
             config.input_channels,
             config.output_channels,
             config.plugins.len(),
-            if file_sample_rate != config.output_sample_rate {
-                " (RESAMPLING)"
-            } else {
+            if file_sample_rate == config.output_sample_rate {
                 ""
+            } else {
+                " (RESAMPLING)"
             }
         );
 
@@ -857,7 +857,7 @@ impl AudioEngineManager {
         let new_state = match engine_state.playback_state {
             PlaybackState::Playing => StreamingState::Playing,
             PlaybackState::Paused => StreamingState::Paused,
-            _ => StreamingState::Idle,
+            PlaybackState::Stopped => StreamingState::Idle,
         };
         self.set_state(new_state);
 
@@ -1134,7 +1134,7 @@ impl AudioEngineManager {
             let mut last_stream_metadata =
                 lock_recover(&self.last_seen_stream_metadata, "last_seen_stream_metadata");
             if *last_stream_metadata != engine_state.stream_metadata {
-                *last_stream_metadata = engine_state.stream_metadata.clone();
+                (*last_stream_metadata).clone_from(&engine_state.stream_metadata);
                 return Some(StreamingEvent::StreamMetadataChanged(
                     engine_state.stream_metadata.clone(),
                 ));

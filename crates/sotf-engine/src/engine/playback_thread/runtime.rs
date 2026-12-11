@@ -38,7 +38,7 @@ use cpal::{Device, SampleFormat, Stream, StreamConfig};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, SyncSender, TryRecvError};
+use std::sync::mpsc::SyncSender;
 use std::time::{Duration, Instant};
 
 /// Main playback thread function.
@@ -91,7 +91,8 @@ pub(super) fn run_playback_thread(
     if startup_tx.send(Ok(())).is_err() {
         return Ok(());
     }
-    runtime.run()
+    runtime.run();
+    Ok(())
 }
 
 struct PlaybackRuntimeParams {
@@ -415,7 +416,7 @@ const LAB_SAMPLE_RATES: [u32; 6] = [44_100, 48_000, 88_200, 96_000, 176_400, 192
 #[cfg(test)]
 mod lab_tests {
     use super::*;
-    use std::sync::mpsc::{channel, sync_channel};
+    use std::sync::mpsc::sync_channel;
 
     fn runtime() -> PlaybackRuntime {
         let (_message_tx, message_rx) = crossbeam::channel::unbounded();
@@ -599,7 +600,7 @@ mod lab_tests {
         let mut runtime = runtime();
         while runtime.lab_output.as_mut().unwrap().consumer.pop().is_ok() {}
         let now = Instant::now();
-        runtime.lab_output.as_mut().unwrap().next_tick = now - Duration::from_secs(1);
+        runtime.lab_output.as_mut().unwrap().next_tick = now.checked_sub(Duration::from_secs(1)).unwrap();
         for _ in 0..(LAB_MAX_CATCHUP_FRAMES + 64) * 2 {
             runtime.producer.push(0.25).unwrap();
         }
@@ -662,7 +663,7 @@ mod lab_tests {
     fn paused_eos_waits_for_resume_before_drain() {
         let mut runtime = runtime();
         runtime.drain.end_of_stream = true;
-        runtime.drain.drain_start = Some(Instant::now() - Duration::from_secs(5));
+        runtime.drain.drain_start = Some(Instant::now().checked_sub(Duration::from_secs(5)).unwrap());
         runtime.handle_command(PlaybackCommand::Pause);
         runtime.handle_empty_queue();
         assert!(runtime.drain.end_of_stream);
@@ -1206,7 +1207,7 @@ impl PlaybackRuntime {
         }
     }
 
-    fn run(&mut self) -> Result<(), String> {
+    fn run(&mut self) {
         loop {
             self.flush_output_configuration();
             self.tick_lab_output();
@@ -1248,7 +1249,6 @@ impl PlaybackRuntime {
 
         self.log_final_accounting();
         log::debug!("[Playback Thread] Stopped");
-        Ok(())
     }
 
     fn handle_command(&mut self, command: PlaybackCommand) -> RuntimeDecision {
@@ -1284,7 +1284,9 @@ impl PlaybackRuntime {
                 // resumes flow (post-quiesce the ring is empty and
                 // frames stay dropped until the next Flush).
                 self.state.stop_latched.store(false, Ordering::Relaxed);
-                let finalized = if epoch != self.drain.meter_epoch {
+                let finalized = if epoch == self.drain.meter_epoch {
+                    false
+                } else {
                     // A new-epoch fence supersedes a pending Stop:
                     // finalize its record before adoption discards it.
                     // The fence skips its meter reset exactly when this
@@ -1295,8 +1297,6 @@ impl PlaybackRuntime {
                     // the unit-interleaving test above IS the live
                     // coverage for the skip; healthy paths never take it.
                     self.finalize_pending_stop_ack(false)
-                } else {
-                    false
                 };
                 self.drain
                     .adopt_playback_epoch(&self.state, epoch, finalized);
@@ -1589,24 +1589,23 @@ impl PlaybackRuntime {
                         "sample-rate stream start failure",
                         "sample-rate stream start fallback",
                     );
-                } else {
-                    self.install_rebuilt_parts(
-                        new_stream,
-                        new_config,
-                        new_state,
-                        new_channels,
-                        new_producer,
-                        new_buffer_capacity,
-                        new_format,
-                    );
-                    self.publish_output_configuration();
-                    self.drain_pending_messages();
-                    log::info!(
-                        "[Playback Thread] STREAM REBUILT successfully with {}Hz {}ch",
-                        new_sample_rate,
-                        self.channels
-                    );
                 }
+                self.install_rebuilt_parts(
+                    new_stream,
+                    new_config,
+                    new_state,
+                    new_channels,
+                    new_producer,
+                    new_buffer_capacity,
+                    new_format,
+                );
+                self.publish_output_configuration();
+                self.drain_pending_messages();
+                log::info!(
+                    "[Playback Thread] STREAM REBUILT successfully with {}Hz {}ch",
+                    new_sample_rate,
+                    self.channels
+                );
             }
             Err(e) => {
                 log::error!(

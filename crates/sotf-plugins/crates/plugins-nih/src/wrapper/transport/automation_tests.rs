@@ -49,6 +49,10 @@ pub(super) fn change(id: u32, time: u32, value: f64) -> clap_event_param_value {
 }
 
 #[test]
+#[expect(
+    clippy::needless_range_loop,
+    reason = "frame index addresses the per-channel output buffers and the gain step position within the block"
+)]
 fn native_gain_change_begins_at_the_exact_clap_event_sample() {
     let mut host = NativeHost::<NativeGain>::new(1);
     host.input[0].fill(0.25);

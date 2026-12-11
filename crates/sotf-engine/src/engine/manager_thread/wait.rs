@@ -22,7 +22,7 @@ pub(in crate::engine::manager_thread) fn wait_for_processing_ack(
         match processing.recv_response_for(request_id, remaining) {
             Ok(super::super::ProcessingResponse::Ok) => return Ok(()),
             Ok(super::super::ProcessingResponse::Error(e)) => return Err(e),
-            Ok(_) => continue,
+            Ok(_) => {},
             Err(RecvTimeoutError::Disconnected) => {
                 processing.abandon_request(request_id);
                 return Err(
@@ -81,7 +81,7 @@ pub(in crate::engine::manager_thread) fn wait_for_parameter_update(
                 latency_samples,
             }) => return Ok((output_channels, output_sample_rate, latency_samples)),
             Ok(super::super::ProcessingResponse::Error(e)) => return Err(e),
-            Ok(_) => continue,
+            Ok(_) => {},
             Err(RecvTimeoutError::Disconnected) => {
                 processing.abandon_request(request_id);
                 return Err(
@@ -147,7 +147,7 @@ pub(in crate::engine::manager_thread) fn wait_for_plugin_chain_update(
             }) if response_generation == generation => {
                 return Ok((output_channels, output_sample_rate, latency_samples));
             }
-            Ok(super::super::ProcessingResponse::PluginChainUpdated { .. }) => continue,
+            Ok(super::super::ProcessingResponse::PluginChainUpdated { .. }) => {},
             Ok(super::super::ProcessingResponse::Error(reason)) => {
                 return Err(ConfigError::ProcessingError { reason });
             }
@@ -155,7 +155,7 @@ pub(in crate::engine::manager_thread) fn wait_for_plugin_chain_update(
                 super::super::ProcessingResponse::PluginData(_)
                 | super::super::ProcessingResponse::ParameterUpdated { .. }
                 | super::super::ProcessingResponse::Ok,
-            ) => continue,
+            ) => {},
             Err(RecvTimeoutError::Disconnected) => {
                 processing.invalidate_host_update(generation);
                 return Err(ConfigError::ProcessingError {

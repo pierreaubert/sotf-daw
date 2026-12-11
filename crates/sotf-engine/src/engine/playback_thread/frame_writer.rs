@@ -60,13 +60,10 @@ pub(in crate::engine) fn write_frame_to_ring(
             copy_shared_channels(&frame, channels, conversion_buffer);
         }
 
-        let chunk = match producer.write_chunk_uninit(conversion_buffer.len()) {
-            Ok(chunk) => chunk,
-            Err(_) => {
-                recycle_frame_data(recycle_tx, frame.data, "converted frame drop");
-                std::thread::sleep(std::time::Duration::from_millis(SPIN_MS_RINGBUFFER));
-                return FrameWriteOutcome::Dropped;
-            }
+        let Ok(chunk) = producer.write_chunk_uninit(conversion_buffer.len()) else {
+            recycle_frame_data(recycle_tx, frame.data, "converted frame drop");
+            std::thread::sleep(std::time::Duration::from_millis(SPIN_MS_RINGBUFFER));
+            return FrameWriteOutcome::Dropped;
         };
         write_chunk_bulk(chunk, conversion_buffer);
         recycle_frame_data(recycle_tx, frame.data, "converted frame written");
@@ -76,13 +73,10 @@ pub(in crate::engine) fn write_frame_to_ring(
     }
 
     let frame_samples = frame.data.len();
-    let chunk = match producer.write_chunk_uninit(frame_samples) {
-        Ok(chunk) => chunk,
-        Err(_) => {
-            recycle_frame_data(recycle_tx, frame.data, "frame drop");
-            std::thread::sleep(std::time::Duration::from_millis(SPIN_MS_RINGBUFFER));
-            return FrameWriteOutcome::Dropped;
-        }
+    let Ok(chunk) = producer.write_chunk_uninit(frame_samples) else {
+        recycle_frame_data(recycle_tx, frame.data, "frame drop");
+        std::thread::sleep(std::time::Duration::from_millis(SPIN_MS_RINGBUFFER));
+        return FrameWriteOutcome::Dropped;
     };
     write_chunk_bulk(chunk, &frame.data);
     recycle_frame_data(recycle_tx, frame.data, "frame written");

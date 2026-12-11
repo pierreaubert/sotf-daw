@@ -7,6 +7,10 @@
     semicolon_in_expressions_from_non_local_macros,
     reason = "vst3_com::vtable expansion emits a trailing semicolon; fixed upstream in vst3-sys, not locally"
 )]
+#![expect(
+    clippy::unnecessary_box_returns,
+    reason = "the VST3 derive allocate() heap-allocates COM objects and the Box is the ownership handle; the lint fires on the generated allocate fn, so module scope is the narrowest reachable scope"
+)]
 use super::*;
 use nih_plug::wrapper::state::{ParamValue, PluginState};
 use nih_plug::wrapper::vst3::{Wrapper, vst3_sys};
@@ -670,9 +674,9 @@ fn vst3_bandsplit_legacy_packed_process_preserves_old_audio_and_silences_reserve
         assert_eq!(processor.set_processing(1), kResultOk);
     }
 
-    output_channels
-        .iter_mut()
-        .for_each(|channel| channel.fill(STEP_CANARY));
+    for channel in &mut output_channels {
+        channel.fill(STEP_CANARY);
+    }
     reference.reset();
     let expected = reference_block(reference.as_mut(), &interleaved_input, 4);
     let mut reserved_channels = guarded_output_channels(2);

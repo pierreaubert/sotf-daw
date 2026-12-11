@@ -194,14 +194,13 @@ fn test_parameter_sync_get_matches_parameters_list() {
         let config = settings.to_plugin_config(f64::from(sample_rate));
         let channels = input_channels_for(&plugin_type);
 
-        let plugin = match create_plugin(
+        let Ok(plugin) = create_plugin(
             &config.plugin_type,
             &config.parameters,
             channels,
             sample_rate,
-        ) {
-            Ok(p) => p,
-            Err(_) => continue,
+        ) else {
+            continue;
         };
 
         let params = plugin.parameters();
@@ -237,14 +236,13 @@ fn test_parameter_set_then_get_roundtrip() {
         let config = settings.to_plugin_config(f64::from(sample_rate));
         let channels = input_channels_for(&plugin_type);
 
-        let mut plugin = match create_plugin(
+        let Ok(mut plugin) = create_plugin(
             &config.plugin_type,
             &config.parameters,
             channels,
             sample_rate,
-        ) {
-            Ok(p) => p,
-            Err(_) => continue,
+        ) else {
+            continue;
         };
 
         let params = plugin.parameters();
@@ -306,14 +304,13 @@ fn test_nan_parameter_values_rejected_or_safe() {
 
         let type_name = config.plugin_type.clone();
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let mut plugin = match create_plugin(
+            let Ok(mut plugin) = create_plugin(
                 &config.plugin_type,
                 &config.parameters,
                 channels,
                 sample_rate,
-            ) {
-                Ok(p) => p,
-                Err(_) => return,
+            ) else {
+                return;
             };
 
             let params = plugin.parameters();
@@ -369,14 +366,13 @@ fn test_process_zero_frames_does_not_panic() {
         let config = settings.to_plugin_config(f64::from(sample_rate));
         let channels = input_channels_for(&plugin_type);
 
-        let mut plugin = match create_plugin(
+        let Ok(mut plugin) = create_plugin(
             &config.plugin_type,
             &config.parameters,
             channels,
             sample_rate,
-        ) {
-            Ok(p) => p,
-            Err(_) => continue,
+        ) else {
+            continue;
         };
 
         let context = sotf_plugins::plugin::ProcessContext::new(sample_rate, 0);

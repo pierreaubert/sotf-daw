@@ -13,7 +13,7 @@ fn canonical_runtime_defaults_match_every_schema_default() {
         let expected = match spec.param_type {
             ParamType::Float { default, .. } => default,
             ParamType::Int { default, .. } => default as f64,
-            ParamType::Bool { default, .. } => f64::from(default as u8),
+            ParamType::Bool { default, .. } => f64::from(u8::from(default)),
             ParamType::Choice { default_index, .. } => default_index as f64,
             ParamType::FilePath => unreachable!(),
         };

@@ -3,13 +3,12 @@
 
 use super::offline_render_config::OfflineRenderConfig;
 use super::render::render_offline;
-use super::render::render_passthrough;
 use super::render::render_timeline;
 use super::render_progress::RenderProgress;
 use super::types::OutputFormat;
 use crate::decoder::source::AudioSource;
 use crate::engine::PluginConfig;
-use crate::plugins::{PluginSettings, PluginType};
+use crate::plugins::PluginSettings;
 use std::path::Path;
 
 mod endpoint_composition;
@@ -25,30 +24,14 @@ mod misc;
 mod typed;
 mod types;
 
-use complex::complex_add;
-use complex::complex_mul;
-use complex::complex_power;
-use complex::complex_reciprocal;
 use create::create_constant_test_wav;
 use create::create_impulse_test_wav;
 use create::create_stereo_tone_test_wav;
 use create::create_test_wav;
-use create::parallel_render_matches_serial_within_priming_transient;
-use create::render_timeline_restores_loop_range_when_progress_panics;
-use create::test_offline_float_render_preserves_headroom;
-use create::test_offline_render_passthrough;
-use create::test_offline_render_progress;
-use create::test_offline_render_rejects_invalid_configuration;
-use create::test_offline_render_resamples_to_requested_rate_and_duration;
-use create::test_offline_render_supports_integer_wav_depths_with_dither;
-use create::test_offline_render_with_gain;
-use create::test_render_timeline;
-use independent::independent_lr_allpass_response;
 use independent::independent_split_merge_response;
 use misc::convolution_plugin_config;
 use typed::typed_band_merge_config;
 use typed::typed_band_split_config;
-use types::BandSplitComplex;
 
 #[test]
 fn rate_changing_chain_preserves_export_clock_pitch_and_duration() {

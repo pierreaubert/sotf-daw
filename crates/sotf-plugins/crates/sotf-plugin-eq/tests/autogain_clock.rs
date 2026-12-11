@@ -173,7 +173,9 @@ fn clock_oracle(rate: u32, input: &[f32], raw: &[f32], delay: usize) -> Vec<f32>
         gain.ingest_output(output).unwrap();
         for frame in output.as_chunks_mut::<2>().0 {
             let scalar = gain.next_gain_linear();
-            frame.iter_mut().for_each(|sample| *sample *= scalar);
+            for sample in frame.iter_mut() {
+                *sample *= scalar;
+            }
         }
         if output.len() == interval_samples {
             gain.refresh_input_measurement();

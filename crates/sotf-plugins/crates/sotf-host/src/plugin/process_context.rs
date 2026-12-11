@@ -20,7 +20,7 @@ pub struct ProcessContext<'a> {
     pub parameter_events: &'a [ParameterEvent],
 }
 
-impl<'a> ProcessContext<'a> {
+impl ProcessContext<'_> {
     /// Create a processing context with default transport and no MIDI events.
     pub fn new(sample_rate: impl Into<f64>, num_frames: usize) -> Self {
         let sample_rate = sample_rate.into();
@@ -59,7 +59,7 @@ impl<'a> ProcessContext<'a> {
 
     /// Return a copy with borrowed MIDI events.
     #[must_use]
-    pub const fn with_midi_events<'b>(self, midi_events: &'b [MidiEvent]) -> ProcessContext<'b> {
+    pub const fn with_midi_events(self, midi_events: &[MidiEvent]) -> ProcessContext<'_> {
         ProcessContext {
             sample_rate: self.sample_rate,
             num_frames: self.num_frames,
@@ -89,10 +89,10 @@ impl<'a> ProcessContext<'a> {
 
     /// Return a copy with sample-accurate parameter events.
     #[must_use]
-    pub const fn with_parameter_events<'b>(
+    pub const fn with_parameter_events(
         self,
-        parameter_events: &'b [ParameterEvent],
-    ) -> ProcessContext<'b> {
+        parameter_events: &[ParameterEvent],
+    ) -> ProcessContext<'_> {
         ProcessContext {
             sample_rate: self.sample_rate,
             num_frames: self.num_frames,

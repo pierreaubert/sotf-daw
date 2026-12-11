@@ -26,7 +26,6 @@ use super::super::default_upmixer_velvet_noise_duration_ms;
 use super::super::default_upmixer_voice_freq_max_hz;
 use super::super::default_upmixer_voice_freq_min_hz;
 use serde::{Deserialize, Serialize};
-use super::default;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpmixerGainSettings {

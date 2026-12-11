@@ -234,8 +234,8 @@ mod common {
             descriptor_path,
             args,
             policy,
-            &shared_memory_from_forwarded(&args.forwarded_args),
-            &state_file_from_forwarded(&args.forwarded_args),
+            shared_memory_from_forwarded(&args.forwarded_args).as_ref(),
+            state_file_from_forwarded(&args.forwarded_args).as_ref(),
             is_dir,
         )
     }
@@ -246,8 +246,8 @@ mod common {
         descriptor_path: &Path,
         args: &LauncherArgs,
         policy: Option<&sotf_host::PluginSandboxPolicy>,
-        shared_memory: &Option<PathBuf>,
-        state_file: &Option<PathBuf>,
+        shared_memory: Option<&PathBuf>,
+        state_file: Option<&PathBuf>,
         is_dir: &impl Fn(&Path) -> bool,
     ) -> Vec<FileGrant> {
         let mut grants: Vec<FileGrant> = Vec::new();

@@ -105,15 +105,15 @@ fn placement_index(placement: Option<EqBandPlacement>) -> i32 {
     }
 }
 
-fn placement_from_index(index: i32) -> Option<Option<EqBandPlacement>> {
+fn placement_from_index(index: i32) -> Result<Option<EqBandPlacement>, String> {
     match index {
-        0 => Some(None),
-        1 => Some(Some(EqBandPlacement::Stereo)),
-        2 => Some(Some(EqBandPlacement::Left)),
-        3 => Some(Some(EqBandPlacement::Right)),
-        4 => Some(Some(EqBandPlacement::Mid)),
-        5 => Some(Some(EqBandPlacement::Side)),
-        _ => None,
+        0 => Ok(None),
+        1 => Ok(Some(EqBandPlacement::Stereo)),
+        2 => Ok(Some(EqBandPlacement::Left)),
+        3 => Ok(Some(EqBandPlacement::Right)),
+        4 => Ok(Some(EqBandPlacement::Mid)),
+        5 => Ok(Some(EqBandPlacement::Side)),
+        _ => Err(format!("Invalid filter placement choice {index}")),
     }
 }
 
@@ -1083,6 +1083,10 @@ impl EqPlugin {
         self.publish_cleared_meter_diagnostics();
     }
 
+    #[expect(
+        clippy::needless_range_loop,
+        reason = "channel index addresses both the interleaved buffer offset and the per-channel advanced filter bank"
+    )]
     pub(super) fn process_advanced_interleaved(&mut self, buffer: &mut [f32], num_frames: usize) {
         if self.advanced_filters.iter().all(Vec::is_empty) {
             return;
@@ -1459,7 +1463,7 @@ impl EqPlugin {
 
 impl ParametricPlugin for EqPlugin {
     fn plugin_info(&self) -> PluginInfo {
-        self.info()
+        EqPlugin::info()
     }
 
     fn cost_class(&self) -> PluginCostClass {
@@ -1718,7 +1722,7 @@ impl ParametricPlugin for EqPlugin {
     }
 
     fn get_data(&self) -> Option<Arc<dyn Any + Send + Sync>> {
-        EqPlugin::get_data(self)
+        Some(EqPlugin::get_data(self))
     }
 }
 
@@ -1734,7 +1738,7 @@ impl EqPlugin {
         self.cache.update(|published| *published = data);
     }
 
-    fn info(&self) -> PluginInfo {
+    fn info() -> PluginInfo {
         PluginInfo::new("Parametric EQ", env!("CARGO_PKG_VERSION"), "SotF")
     }
     fn parameters(&self) -> Vec<Parameter> {
@@ -1933,8 +1937,7 @@ impl EqPlugin {
                 let index = value
                     .as_int()
                     .ok_or_else(|| "Placement must be an integer choice".to_string())?;
-                let placement = placement_from_index(index)
-                    .ok_or_else(|| format!("Invalid filter placement choice {index}"))?;
+                let placement = placement_from_index(index)?;
                 let current = self
                     .ordered_filters
                     .get(filter_index)
@@ -2439,6 +2442,10 @@ impl EqPlugin {
         Ok(num_frames)
     }
 
+    #[expect(
+        clippy::needless_range_loop,
+        reason = "channel index addresses both the interleaved buffer offset and the per-channel SVF filter bank"
+    )]
     fn process_raw(&mut self, buffer: &mut [f32], num_frames: usize) -> PluginResult<()> {
         if self.ordered_route_active {
             if self.topology == 1 || self.oversampling_factor == 1 {
@@ -2520,8 +2527,8 @@ impl EqPlugin {
         self.process_advanced_interleaved(buffer, num_frames);
         Ok(())
     }
-    fn get_data(&self) -> Option<Arc<dyn Any + Send + Sync>> {
-        Some(self.cache.load() as Arc<dyn Any + Send + Sync>)
+    fn get_data(&self) -> Arc<dyn Any + Send + Sync> {
+        self.cache.load() as Arc<dyn Any + Send + Sync>
     }
 }
 

@@ -1,5 +1,9 @@
 //! Exercise surround negotiation and audio through the native plugin callbacks.
 
+#![expect(
+    clippy::unnecessary_box_returns,
+    reason = "the VST3 derive allocate() heap-allocates COM objects and the Box is the ownership handle; the lint fires on the generated allocate fn, so module scope is the narrowest reachable scope"
+)]
 use super::*;
 use crate::wrapper::native_upmixer_layout::{CLAP_LAYOUTS, SpeakerLayout, clap_channel_map, pair};
 use clap_sys::audio_buffer::clap_audio_buffer;

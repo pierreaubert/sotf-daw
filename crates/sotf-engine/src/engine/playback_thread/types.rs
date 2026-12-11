@@ -1,4 +1,3 @@
-use super::super::ThreadEvent;
 use super::playback_state::PlaybackState;
 use cpal::{Device, SampleFormat, Stream, StreamConfig};
 use rtrb::Producer;

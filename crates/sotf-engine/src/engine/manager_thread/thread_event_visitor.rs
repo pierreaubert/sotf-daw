@@ -770,8 +770,8 @@ mod incident_tests {
     use super::*;
     use crate::{PlaybackIncident, PlaybackIncidentKind, PlaybackIncidentResolution};
 
-    fn incident(id: u64, resolved: bool) -> Option<PlaybackIncident> {
-        Some(PlaybackIncident {
+    fn incident(id: u64, resolved: bool) -> PlaybackIncident {
+        PlaybackIncident {
             id,
             stream_generation: 41,
             kind: PlaybackIncidentKind::StreamError,
@@ -780,7 +780,7 @@ mod incident_tests {
                 output_generation: 42,
                 callback_count: 9,
             }),
-        })
+        }
     }
 
     #[test]
@@ -790,16 +790,16 @@ mod incident_tests {
             last_error: Some("decoder failure".into()),
             ..AudioEngineState::default()
         };
-        adopt_output_incident(&mut state, incident(100, false), 42);
-        adopt_output_incident(&mut state, incident(101, false), 42);
-        adopt_output_incident(&mut state, incident(100, true), 42);
+        adopt_output_incident(&mut state, Some(incident(100, false)), 42);
+        adopt_output_incident(&mut state, Some(incident(101, false)), 42);
+        adopt_output_incident(&mut state, Some(incident(100, true)), 42);
         assert_eq!(state.playback_incident.as_ref().unwrap().id, 101);
         assert!(state.playback_incident.as_ref().unwrap().is_active());
         adopt_output_incident(&mut state, None, 42);
         assert!(state.playback_incident.as_ref().unwrap().is_active());
-        adopt_output_incident(&mut state, incident(101, true), 42);
+        adopt_output_incident(&mut state, Some(incident(101, true)), 42);
         assert!(!state.playback_incident.as_ref().unwrap().is_active());
-        adopt_output_incident(&mut state, incident(101, false), 42);
+        adopt_output_incident(&mut state, Some(incident(101, false)), 42);
         assert!(!state.playback_incident.as_ref().unwrap().is_active());
         assert_eq!(state.last_error.as_deref(), Some("decoder failure"));
     }
@@ -811,8 +811,8 @@ mod incident_tests {
             playback_callback_count: 5,
             ..AudioEngineState::default()
         };
-        adopt_output_incident(&mut state, incident(100, false), 42);
-        let mut invalid = incident(100, true).unwrap();
+        adopt_output_incident(&mut state, Some(incident(100, false)), 42);
+        let mut invalid = incident(100, true);
         invalid.resolution.as_mut().unwrap().output_generation = 40;
         adopt_output_incident(&mut state, Some(invalid), 42);
         assert!(state.playback_incident.as_ref().unwrap().is_active());
@@ -828,7 +828,7 @@ mod incident_tests {
         assert_eq!(state.playback_callback_count, 5);
         assert!(adopt_output_generation(&mut state, 43));
         assert_eq!(state.playback_callback_count, 0);
-        adopt_output_incident(&mut state, incident(100, true), 43);
+        adopt_output_incident(&mut state, Some(incident(100, true)), 43);
         assert!(!state.playback_incident.as_ref().unwrap().is_active());
         assert_eq!(state.playback_callback_count, 0);
     }

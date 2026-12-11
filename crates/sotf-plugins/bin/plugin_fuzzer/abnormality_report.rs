@@ -7,6 +7,7 @@ use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 use rayon::prelude::*;
 use sotf_plugins::DawHost;
+use std::fmt::Write as _;
 use std::io::Write;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -369,7 +370,7 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
                 let _ = tx.send(output_worker);
             });
 
-            let mut output = if let Ok(out) = rx.recv_timeout(std::time::Duration::from_secs(15)) { out } else {
+            let Ok(mut output) = rx.recv_timeout(std::time::Duration::from_secs(15)) else {
                 let mut param_desc = format!("{params_desc} @{test_sample_rate}Hz");
                 param_desc.push_str(" [TIMEOUT]");
                 let report = detect_abnormalities(
@@ -399,7 +400,7 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
             // Build parameter description with all details for debugging
             let mut param_desc = format!("{params_desc} @{test_sample_rate}Hz");
             if gain_compensation_db > 0.1 {
-                param_desc.push_str(&format!(" (normalized -{gain_compensation_db:.1}dB)"));
+                let _ = write!(param_desc, " (normalized -{gain_compensation_db:.1}dB)");
             }
             let report = detect_abnormalities(
                 &output,

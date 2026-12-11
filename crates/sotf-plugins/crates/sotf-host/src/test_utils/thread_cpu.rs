@@ -17,7 +17,7 @@ pub fn thread_cpu_time() -> Option<Duration> {
     // SAFETY: timestamp is initialized, has libc's C-compatible timespec layout,
     // and remains exclusively writable and alive for this synchronous call.
     // CLOCK_THREAD_CPUTIME_ID needs no externally owned handle or registration.
-    if unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut timestamp) } != 0 {
+    if unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &raw mut timestamp) } != 0 {
         return None;
     }
     timestamp_duration(timestamp)
@@ -82,6 +82,9 @@ mod tests {
         std::hint::black_box(accumulator);
         let end = thread_cpu_time().expect("available CPU clock failed on second read");
         assert!(end > begin);
-        println!("thread_cpu_busy_ns={}", (end - begin).as_nanos());
+        println!(
+            "thread_cpu_busy_ns={}",
+            end.saturating_sub(begin).as_nanos()
+        );
     }
 }

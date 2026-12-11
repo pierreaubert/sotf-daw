@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, Sender, SyncSender};
+use std::sync::mpsc::{Receiver, SyncSender};
 
 mod build;
 mod isolated;
@@ -116,7 +116,7 @@ impl ProcessingThread {
     pub(in crate::engine) fn response_probe() -> (
         Self,
         crossbeam::channel::Receiver<ProcessingRequest>,
-        Sender<ProcessingReply>,
+        std::sync::mpsc::Sender<ProcessingReply>,
     ) {
         let (command_tx, command_rx) = crossbeam::channel::bounded(PROCESSING_COMMAND_CAPACITY);
         let (response_tx, response_rx) = std::sync::mpsc::channel();

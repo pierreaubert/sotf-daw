@@ -294,12 +294,14 @@ fn factory_defaults_and_legacy_presets_reconstruct_through_host() {
     let input = sine_input();
     for slope in ["LR24", "LR48"] {
         for bands in [2, 3, 4] {
-            let mut params = sotf_plugin_band_split::params::Params::default();
-            params.frequency = 1_000.0;
-            params.frequency_2 = 1_200.0;
-            params.frequency_3 = 4_800.0;
-            params.num_bands = bands;
-            params.crossover_type = slope.to_owned();
+            let params = sotf_plugin_band_split::params::Params {
+                frequency: 1_000.0,
+                frequency_2: 1_200.0,
+                frequency_3: 4_800.0,
+                num_bands: bands,
+                crossover_type: slope.to_owned(),
+                ..Default::default()
+            };
             let cutoffs = &([1_000.0, 1_200.0, 4_800.0])[..bands - 1];
             for legacy in [false, true] {
                 let mut saved = serde_json::to_value(&params).unwrap();

@@ -42,7 +42,7 @@ pub fn process_usage() -> Option<ProcessUsage> {
     let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
     // SAFETY: libc's initialized C-compatible record is exclusively writable and
     // lives through this synchronous call. RUSAGE_SELF requires no owned handle.
-    if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) } != 0 {
+    if unsafe { libc::getrusage(libc::RUSAGE_SELF, &raw mut usage) } != 0 {
         return None;
     }
     Some(ProcessUsage {

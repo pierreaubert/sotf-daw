@@ -77,9 +77,8 @@ pub(super) fn load_audio_file(path: &PathBuf) -> Result<(Vec<f32>, usize, u32), 
         .ok_or("No valid audio track found")?;
 
     let track_id = track.id;
-    let codec_params = match track.codec_params.clone() {
-        Some(CodecParameters::Audio(params)) => params,
-        _ => return Err("No valid audio track found".into()),
+    let Some(CodecParameters::Audio(codec_params)) = track.codec_params.clone() else {
+        return Err("No valid audio track found".into());
     };
 
     // Create codec registry with explicit codec support
@@ -213,7 +212,7 @@ pub(super) fn load_audio_file(path: &PathBuf) -> Result<(Vec<f32>, usize, u32), 
                     }
                 }
             }
-            Err(SymphoniaError::DecodeError(_)) => continue,
+            Err(SymphoniaError::DecodeError(_)) => {}
             Err(_) => break,
         }
     }

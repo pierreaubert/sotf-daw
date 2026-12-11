@@ -11,9 +11,8 @@ use sotf_host::plugin_params::PluginParamDef;
 
 /// Verify all structural invariants for a plugin's layout.
 fn assert_layout_invariants<P: PluginParamDef>() {
-    let layout = match P::LAYOUT {
-        Some(l) => l,
-        None => return, // no layout = nothing to check
+    let Some(layout) = P::LAYOUT else {
+        return; // no layout = nothing to check
     };
     let params = P::PARAMS;
     let plugin_type = P::PLUGIN_TYPE_KEY;

@@ -229,7 +229,7 @@ impl AudioStream {
         event_tx: Sender<StreamEvent>,
         recycle_rx: Receiver<DecodedAudio>,
     ) -> AudioDecoderResult<()> {
-        log::info!("[AudioStream] Decoder thread starting for: {path:?}");
+        log::info!("[AudioStream] Decoder thread starting for: {}", path.display());
 
         // Create decoder
         let mut decoder = create_decoder(&path)?;

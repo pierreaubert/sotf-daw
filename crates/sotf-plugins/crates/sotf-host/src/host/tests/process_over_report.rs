@@ -122,7 +122,7 @@ struct CoincidenceFixture {
 }
 
 impl CoincidenceFixture {
-    fn declared_frames(&self, input_frames: usize) -> usize {
+    fn declared_frames(input_frames: usize) -> usize {
         if input_frames == 83 { 84 } else { input_frames }
     }
 }
@@ -153,7 +153,7 @@ impl Plugin for CoincidenceFixture {
     }
 
     fn output_frames_for_input(&self, input_frames: usize) -> usize {
-        self.declared_frames(input_frames)
+        Self::declared_frames(input_frames)
     }
 
     fn supports_f64(&self) -> bool {
@@ -169,7 +169,7 @@ impl Plugin for CoincidenceFixture {
         let honest = output.len().min(input.len());
         output[..honest].copy_from_slice(&input[..honest]);
         if self.lie {
-            Ok(self.declared_frames(context.num_frames) + 1)
+            Ok(Self::declared_frames(context.num_frames) + 1)
         } else {
             Ok(context.num_frames)
         }
@@ -184,7 +184,7 @@ impl Plugin for CoincidenceFixture {
         let honest = output.len().min(input.len());
         output[..honest].copy_from_slice(&input[..honest]);
         if self.lie {
-            Ok(self.declared_frames(context.num_frames) + 1)
+            Ok(Self::declared_frames(context.num_frames) + 1)
         } else {
             Ok(context.num_frames)
         }

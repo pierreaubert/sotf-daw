@@ -81,7 +81,6 @@ fn completed_poses_share_the_immutable_dataset_without_measurement_sized_allocat
                     &[],
                     (pose as f32 * 7.25 - 40.0, 0.0, 0.0),
                 )
-                .unwrap()
             });
             maximum_ns = maximum_ns.max(start.elapsed().as_nanos());
             assert_eq!(Arc::strong_count(sofa), 2);
@@ -102,8 +101,7 @@ fn completed_poses_share_the_immutable_dataset_without_measurement_sized_allocat
                 &p.fft,
                 &[],
                 (0.0, 0.0, 0.0),
-            )
-            .unwrap();
+            );
             assert_eq!(Arc::strong_count(sofa), 3);
             for (actual, expected) in result
                 .hrtf_filters_freq

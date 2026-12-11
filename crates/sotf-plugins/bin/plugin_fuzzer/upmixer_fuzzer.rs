@@ -36,7 +36,7 @@ impl PluginFuzzer for UpmixerFuzzer {
 
         let mut params = UpmixerPluginParams::default();
         params.core.fft_size = fft_size;
-        params.core.speaker_config = speaker_config.clone();
+        params.core.speaker_config.clone_from(&speaker_config);
         params.gains.gain_front_direct = gain_front_direct;
         params.gains.gain_front_ambient = gain_front_ambient;
         params.gains.gain_rear_ambient = gain_rear_ambient;

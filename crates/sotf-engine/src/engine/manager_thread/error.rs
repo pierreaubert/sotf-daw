@@ -24,7 +24,7 @@ impl std::fmt::Display for ConfigError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
             Self::ParseError { path, reason } => {
-                write!(f, "Failed to parse config {path:?}: {reason}")
+                write!(f, "Failed to parse config {}: {reason}", path.display())
             }
             Self::ValidationError {
                 plugin_index,

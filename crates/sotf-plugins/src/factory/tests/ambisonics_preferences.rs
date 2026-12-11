@@ -27,10 +27,10 @@ fn ambisonics_preference_export_preserves_decoder_and_applies_only_diagonal_corr
     assert_eq!(matrix.len(), 36);
     for (index, value) in matrix.iter().enumerate() {
         let value = value.as_f64().unwrap();
-        if index / 6 != index % 6 {
-            assert_eq!(value, 0.0);
-        } else {
+        if index / 6 == index % 6 {
             assert!((0.8..=1.25).contains(&value));
+        } else {
+            assert_eq!(value, 0.0);
         }
     }
     assert_eq!(matrix[3 * 6 + 3], 1.0);

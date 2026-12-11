@@ -2274,12 +2274,9 @@ macro_rules! sotf_nih_plugin {
                             return false;
                         }
 
-                        let latency = match u32::try_from(plugin.latency_samples()) {
-                            Ok(latency) => latency,
-                            Err(_) => {
-                                log::error!("{} latency does not fit the host ABI", $plugin_type);
-                                return false;
-                            }
+                        let Ok(latency) = u32::try_from(plugin.latency_samples()) else {
+                            log::error!("{} latency does not fit the host ABI", $plugin_type);
+                            return false;
                         };
                         let interleaved_in = vec![0.0; max_frames * input_channels];
                         let interleaved_out = vec![0.0; max_frames * output_channels];
@@ -2478,9 +2475,8 @@ macro_rules! sotf_nih_plugin {
                         "Plugin failed after a processing panic; reactivate plugin",
                     );
                 }
-                let plugin = match self.inner.as_mut() {
-                    Some(p) => p,
-                    None => return nih_plug::prelude::ProcessStatus::Error("Not initialized"),
+                let Some(plugin) = self.inner.as_mut() else {
+                    return nih_plug::prelude::ProcessStatus::Error("Not initialized");
                 };
 
                 let num_frames = buffer.samples();
@@ -2495,19 +2491,16 @@ macro_rules! sotf_nih_plugin {
                 // count. The scratch vectors are sized from `initialize()`,
                 // so reject the block with silence instead of indexing them
                 // out of bounds (mirrors the FFI crate's BufferTooSmall path).
-                let _buffer_sample_count = match $crate::wrapper::check_host_block(
+                let Some(_buffer_sample_count) = $crate::wrapper::check_host_block(
                     num_frames,
                     num_channels,
                     self.max_frames,
                     expected_channels,
-                ) {
-                    Some(needed) => needed,
-                    None => {
-                        $crate::wrapper::silence_host_outputs(buffer, aux);
-                        return nih_plug::prelude::ProcessStatus::Error(
-                            "Host block exceeds the negotiated maximum",
-                        );
-                    }
+                ) else {
+                    $crate::wrapper::silence_host_outputs(buffer, aux);
+                    return nih_plug::prelude::ProcessStatus::Error(
+                        "Host block exceeds the negotiated maximum",
+                    );
                 };
                 let input_sample_count = num_frames
                     .checked_mul(input_channels)

@@ -22,11 +22,10 @@ pub fn assert_no_allocs<F: FnOnce()>(label: &str, f: F) {
     f();
     COUNTING_ENABLED.with(|c| c.set(false));
     let count = ALLOC_COUNT.with(|c| c.get());
-    if count > 0 {
-        panic!(
-            "{label} failed: {count} allocations detected in hot path"
-        );
-    }
+    assert!(
+        count == 0,
+        "{label} failed: {count} allocations detected in hot path"
+    );
 }
 
 /// Run a closure and assert it performs no heap allocations or deallocations.

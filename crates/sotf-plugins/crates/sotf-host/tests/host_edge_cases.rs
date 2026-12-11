@@ -188,19 +188,23 @@ impl Plugin for ChannelChangingPlugin {
         for frame in 0..frames {
             let in_base = frame * self.in_ch;
             let out_base = frame * self.out_ch;
-            if self.out_ch == self.in_ch {
-                output[out_base..out_base + self.out_ch]
-                    .copy_from_slice(&input[in_base..in_base + self.in_ch]);
-            } else if self.out_ch > self.in_ch {
-                // Upmix: duplicate the first input channel to every output channel.
-                let sample = input[in_base];
-                for ch in 0..self.out_ch {
-                    output[out_base + ch] = sample;
+            match self.out_ch.cmp(&self.in_ch) {
+                std::cmp::Ordering::Equal => {
+                    output[out_base..out_base + self.out_ch]
+                        .copy_from_slice(&input[in_base..in_base + self.in_ch]);
                 }
-            } else {
-                // Downmix: average input channels into the single output channel.
-                let sum: f32 = input[in_base..in_base + self.in_ch].iter().sum();
-                output[out_base] = sum / self.in_ch as f32;
+                std::cmp::Ordering::Greater => {
+                    // Upmix: duplicate the first input channel to every output channel.
+                    let sample = input[in_base];
+                    for ch in 0..self.out_ch {
+                        output[out_base + ch] = sample;
+                    }
+                }
+                std::cmp::Ordering::Less => {
+                    // Downmix: average input channels into the single output channel.
+                    let sum: f32 = input[in_base..in_base + self.in_ch].iter().sum();
+                    output[out_base] = sum / self.in_ch as f32;
+                }
             }
         }
         Ok(frames)

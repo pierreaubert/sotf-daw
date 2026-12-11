@@ -218,9 +218,9 @@ fn concurrent_mailbox_snapshots_never_mix_pose_coordinates() {
         reads
     });
     ready.recv_timeout(Duration::from_secs(2)).unwrap();
-    for value in 1..=100_000 {
+    for value in 1u32..=100_000 {
         requests.publish((value as f32, -(value as f32), value as f32 + 1000.0));
-        if value & 1023 == 0 {
+        if value.trailing_zeros() >= 10 {
             std::thread::yield_now();
         }
     }

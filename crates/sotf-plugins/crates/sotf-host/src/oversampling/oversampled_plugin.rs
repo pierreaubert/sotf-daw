@@ -219,7 +219,7 @@ impl<P: InPlacePlugin> InPlacePlugin for OversampledPlugin<P> {
                 interleaved_to_planar(&os_interleaved[..total_os], planar, os_frames, nc);
                 processed_frames += os_frames / factor as usize;
             })
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.clone())?;
 
         if let Some(err) = inner_error {
             return Err(err);

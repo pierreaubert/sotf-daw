@@ -21,7 +21,7 @@ impl<'a, T: AudioSample> BufferGuard<'a, T> {
     }
 }
 
-impl<'a, T: AudioSample> Drop for BufferGuard<'a, T> {
+impl<T: AudioSample> Drop for BufferGuard<'_, T> {
     fn drop(&mut self) {
         *self.slot = self.buffers.take();
     }

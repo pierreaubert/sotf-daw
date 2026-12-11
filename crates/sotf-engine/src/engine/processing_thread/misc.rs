@@ -1,7 +1,6 @@
 use super::ProcessingRequest;
 use crate::EngineOversamplingPolicy;
 use sotf_plugins::{Plugin, PluginHost};
-use std::sync::mpsc::{Receiver, SyncSender};
 use std::time::Duration;
 
 /// Helper to send a message with backpressure handling and interruption support.

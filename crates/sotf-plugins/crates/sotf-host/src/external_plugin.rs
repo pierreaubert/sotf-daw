@@ -914,7 +914,7 @@ impl ExternalPlugin {
                 )?;
             }
         }
-        plugin.opaque_state = state.opaque_state.clone();
+        plugin.opaque_state.clone_from(&state.opaque_state);
         Ok(plugin)
     }
 

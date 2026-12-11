@@ -1527,16 +1527,15 @@ fn isolated_external_plugin_rejects_unprobed_scanner_channel_metadata() {
     let mut descriptor = descriptor();
     descriptor.audio_inputs = 0;
     descriptor.audio_outputs = 0;
-    let error = match IsolatedExternalPlugin::new(
+    let Err(error) = IsolatedExternalPlugin::new(
         descriptor,
         48_000,
         IsolatedExternalPluginConfig {
             start_worker: false,
             ..Default::default()
         },
-    ) {
-        Ok(_) => panic!("unprobed scanner metadata must not define IPC layout"),
-        Err(error) => error,
+    ) else {
+        panic!("unprobed scanner metadata must not define IPC layout")
     };
     assert!(error.contains("unprobed channel metadata"));
 }
@@ -1571,7 +1570,7 @@ fn isolated_external_plugin_times_out_to_passthrough_without_worker() {
 
 #[test]
 fn isolated_external_plugin_rejects_launch_failure() {
-    let error = match IsolatedExternalPlugin::new(
+    let Err(error) = IsolatedExternalPlugin::new(
         descriptor(),
         48_000,
         IsolatedExternalPluginConfig {
@@ -1580,9 +1579,8 @@ fn isolated_external_plugin_rejects_launch_failure() {
             ),
             ..Default::default()
         },
-    ) {
-        Ok(_) => panic!("launch failure must fail graph construction"),
-        Err(error) => error,
+    ) else {
+        panic!("launch failure must fail graph construction")
     };
 
     assert!(error.contains("failed to launch isolated external plugin"));
@@ -1983,9 +1981,8 @@ fn isolated_external_plugin_rejects_helper_backend_without_launcher() {
         ..Default::default()
     };
 
-    let err = match IsolatedExternalPlugin::new(descriptor(), 48_000, config) {
-        Ok(_) => panic!("expected helper backend to require launcher command"),
-        Err(err) => err,
+    let Err(err) = IsolatedExternalPlugin::new(descriptor(), 48_000, config) else {
+        panic!("expected helper backend to require launcher command")
     };
 
     assert!(err.contains("requires a host-owned sandbox launcher command"));
@@ -2003,9 +2000,8 @@ fn isolated_external_plugin_rejects_windows_backend_without_launcher() {
         ..Default::default()
     };
 
-    let err = match IsolatedExternalPlugin::new(descriptor(), 48_000, config) {
-        Ok(_) => panic!("expected Windows backend to require launcher command"),
-        Err(err) => err,
+    let Err(err) = IsolatedExternalPlugin::new(descriptor(), 48_000, config) else {
+        panic!("expected Windows backend to require launcher command")
     };
 
     assert!(err.contains("requires a host-owned sandbox launcher command"));
@@ -2100,9 +2096,8 @@ fn isolated_external_plugin_rejects_capability_policy_for_process_only_backend()
         ..Default::default()
     };
 
-    let err = match IsolatedExternalPlugin::new(descriptor(), 48_000, config) {
-        Ok(_) => panic!("expected process-only backend to reject strict capability policy"),
-        Err(err) => err,
+    let Err(err) = IsolatedExternalPlugin::new(descriptor(), 48_000, config) else {
+        panic!("expected process-only backend to reject strict capability policy")
     };
 
     assert!(err.contains("cannot satisfy required policy"));

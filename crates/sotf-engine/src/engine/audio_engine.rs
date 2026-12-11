@@ -350,7 +350,7 @@ impl AudioEngine {
             return self
                 .manager
                 .wait_for_exit(SHUTDOWN_RESPONSE_TIMEOUT)
-                .map(|_| {
+                .map(|()| {
                     self.shutdown_state
                         .store(SHUTDOWN_COMPLETE, Ordering::Release);
                 });

@@ -101,9 +101,8 @@ fn xtc_hrtf_source_requires_an_explicit_file() {
         source_mode: "hrtf_file".to_string(),
         ..Default::default()
     };
-    let err = match XtcPlugin::new(params, 44_100) {
-        Ok(_) => panic!("expected missing HRTF error"),
-        Err(err) => err,
+    let Err(err) = XtcPlugin::new(params, 44_100) else {
+        panic!("expected missing HRTF error")
     };
     assert!(err.contains("requires hrtf_file"));
 }
@@ -152,9 +151,8 @@ fn xtc_synthetic_source_rejects_hidden_hrtf_override() {
         hrtf_file: Some("/does/not/exist.sofa".to_string()),
         ..Default::default()
     };
-    let err = match XtcPlugin::new(params, 44_100) {
-        Ok(_) => panic!("expected contradictory source error"),
-        Err(err) => err,
+    let Err(err) = XtcPlugin::new(params, 44_100) else {
+        panic!("expected contradictory source error")
     };
     assert!(err.contains("cannot be combined"));
 }

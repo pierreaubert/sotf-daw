@@ -5,7 +5,6 @@ use super::super::default_upmixer_auto_gain_max_db;
 use super::super::default_upmixer_auto_gain_smoothing_ms;
 use super::super::default_upmixer_multi_source_threshold;
 use serde::{Deserialize, Serialize};
-use super::default;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpmixerOutputSettings {

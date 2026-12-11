@@ -73,15 +73,18 @@ impl Project {
             .map_err(|e| format!("Failed to read project file: {e}"))?;
         let mut project: Self =
             serde_json::from_str(&json).map_err(|e| format!("Failed to parse project: {e}"))?;
-        project.migrate()?;
+        project.migrate();
         Ok(project)
     }
 
     /// Apply version migrations.
-    fn migrate(&mut self) -> Result<(), String> {
+    #[expect(
+        clippy::unused_self,
+        reason = "migration hook takes &mut self so future version migrations can mutate project state"
+    )]
+    fn migrate(&mut self) {
         // Future: add migration logic as version increments
         // if self.version < 2 { ... self.version = 2; }
-        Ok(())
     }
 
     /// Resolve relative audio paths against a base directory.

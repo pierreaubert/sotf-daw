@@ -48,6 +48,10 @@ pub(super) mod core_audio_ffi {
 
     #[repr(C)]
     #[derive(Clone, Copy, Debug)]
+    #[expect(
+        clippy::struct_field_names,
+        reason = "field names mirror the CoreAudio AudioComponentDescription C struct layout"
+    )]
     pub struct AudioComponentDescription {
         pub component_type: u32,
         pub component_sub_type: u32,

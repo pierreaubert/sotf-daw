@@ -6,6 +6,7 @@
 
 use sotf_host::{ParameterId, ParameterValue, ParametricPlugin, ProcessContext};
 use sotf_plugin_eq::{EqPlugin, EqPluginParams};
+use std::fmt::Write as _;
 use std::fs;
 use std::hint::black_box;
 use std::path::PathBuf;
@@ -192,11 +193,13 @@ fn main() {
                 drop(plugin);
             }
             let elapsed_ns = start.elapsed().as_secs_f64() * 1_000_000_000.0;
-            csv.push_str(&format!(
-                "{},setup,{sample},{:.3}\n",
+            writeln!(
+                csv,
+                "{},setup,{sample},{:.3}",
                 case.name,
                 elapsed_ns / SETUP_REPETITIONS as f64
-            ));
+            )
+            .expect("write CSV row");
         }
 
         let mut plugin = make_plugin(&case);
@@ -214,11 +217,13 @@ fn main() {
                 black_box(&output);
             }
             let elapsed_ns = start.elapsed().as_secs_f64() * 1_000_000_000.0;
-            csv.push_str(&format!(
-                "{},process,{sample},{:.3}\n",
+            writeln!(
+                csv,
+                "{},process,{sample},{:.3}",
                 case.name,
                 elapsed_ns / CALLBACKS_PER_SAMPLE as f64
-            ));
+            )
+            .expect("write CSV row");
         }
     }
 

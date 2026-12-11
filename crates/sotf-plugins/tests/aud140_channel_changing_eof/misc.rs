@@ -4,6 +4,10 @@ use sotf_plugin_ambisonics :: { AmbisonicsDecoderConfig } ;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+#[expect(
+    unused_imports,
+    reason = "r2factor facade: child modules import these names via super::*"
+)]
 use super::assert;
 
 pub(super) fn ambisonics_config(order: usize, target_layout: &str) -> AmbisonicsDecoderConfig {

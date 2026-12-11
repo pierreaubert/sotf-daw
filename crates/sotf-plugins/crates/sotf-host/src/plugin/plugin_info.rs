@@ -27,6 +27,7 @@ impl PluginInfo {
     }
 
     /// Add a description to the `PluginInfo` (builder pattern)
+    #[must_use]
     pub fn with_description(mut self, description: impl Into<String>) -> Self {
         self.description = description.into();
         self

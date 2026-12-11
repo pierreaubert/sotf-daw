@@ -23,7 +23,7 @@ use crate::decoder::{
 #[cfg(all(target_os = "macos", feature = "hal"))]
 use driver_hal::HalInputReader;
 use sotf_plugins::{Plugin, ProcessContext, ResamplerPlugin};
-use std::sync::mpsc::{Receiver, Sender, SyncSender};
+use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
 
 const POSITION_UPDATE_INTERVAL: Duration = Duration::from_millis(100);
@@ -283,7 +283,9 @@ impl DecoderState {
         );
 
         // Create resampler if needed
-        let resampler = if source_sample_rate != target_sample_rate {
+        let resampler = if source_sample_rate == target_sample_rate {
+            None
+        } else {
             log::info!(
                 "[Decoder Thread] Resampling: {source_sample_rate}Hz -> {target_sample_rate}Hz"
             );
@@ -291,8 +293,6 @@ impl DecoderState {
                 ResamplerPlugin::new(channels, source_sample_rate, target_sample_rate, frame_size)
                     .map_err(|e| format!("Failed to create resampler: {e}"))?;
             Some(rs)
-        } else {
-            None
         };
 
         self.decoder = Some(decoder);
@@ -684,48 +684,47 @@ impl DecoderState {
 
                         // All sending handled in the inner loop above; continue outer loop.
                         continue;
-                    } else {
-                        // Exact one-block decoder packets can transfer their
-                        // allocation directly to the pipeline. Partial or
-                        // multi-block packets retain the queue/copy path.
-                        let interrupted =
-                            if let Some(frame_data) = self.take_exact_decoded_block(chunk_len) {
-                                let frame = AudioFrame::try_new(
-                                    frame_data,
-                                    frame_size,
-                                    channels,
-                                    source_sample_rate,
-                                )
-                                .map_err(|error| {
-                                    format!("decoder produced an invalid direct frame: {error}")
-                                })?;
-                                self.send_decoder_message(
-                                    message_tx,
-                                    command_rx,
-                                    response_tx,
-                                    DecoderMessage::Frame(frame),
-                                )?
-                            } else {
-                                Self::ensure_buffer_len(&mut self.frame_send_buffer, chunk_len)?;
-                                self.frame_send_buffer[..chunk_len]
-                                    .copy_from_slice(self.resampler_buffer.prefix(chunk_len));
-                                self.resampler_buffer.consume(chunk_len);
-                                self.send_prepared_frame(
-                                    message_tx,
-                                    command_rx,
-                                    response_tx,
-                                    chunk_len,
-                                    frame_size,
-                                    channels,
-                                    source_sample_rate,
-                                )?
-                            };
-
-                        if let Some(cmd) = interrupted {
-                            return Ok(DecoderLoopAction::Interrupted(cmd));
-                        }
-                        total_send_time += s_start.elapsed();
                     }
+                    // Exact one-block decoder packets can transfer their
+                    // allocation directly to the pipeline. Partial or
+                    // multi-block packets retain the queue/copy path.
+                    let interrupted =
+                        if let Some(frame_data) = self.take_exact_decoded_block(chunk_len) {
+                            let frame = AudioFrame::try_new(
+                                frame_data,
+                                frame_size,
+                                channels,
+                                source_sample_rate,
+                            )
+                            .map_err(|error| {
+                                format!("decoder produced an invalid direct frame: {error}")
+                            })?;
+                            self.send_decoder_message(
+                                message_tx,
+                                command_rx,
+                                response_tx,
+                                DecoderMessage::Frame(frame),
+                            )?
+                        } else {
+                            Self::ensure_buffer_len(&mut self.frame_send_buffer, chunk_len)?;
+                            self.frame_send_buffer[..chunk_len]
+                                .copy_from_slice(self.resampler_buffer.prefix(chunk_len));
+                            self.resampler_buffer.consume(chunk_len);
+                            self.send_prepared_frame(
+                                message_tx,
+                                command_rx,
+                                response_tx,
+                                chunk_len,
+                                frame_size,
+                                channels,
+                                source_sample_rate,
+                            )?
+                        };
+
+                    if let Some(cmd) = interrupted {
+                        return Ok(DecoderLoopAction::Interrupted(cmd));
+                    }
+                    total_send_time += s_start.elapsed();
                 }
 
                 // Update position
@@ -1205,7 +1204,44 @@ impl DecoderState {
             }
 
             // Check if resampling is needed
-            if hal_sample_rate != target_sample_rate {
+            if hal_sample_rate == target_sample_rate {
+                // No resampling needed
+                if self.resampler.is_some() {
+                    log::info!("[Decoder Thread] Removing HAL resampler (rates match)");
+                    self.resampler = None;
+                    self.resample_staging.clear();
+                    self.last_hal_sample_rate = Some(hal_sample_rate);
+                }
+
+                Self::ensure_buffer_len(&mut self.frame_send_buffer, buffer_len)?;
+                self.frame_send_buffer[..buffer_len]
+                    .copy_from_slice(&self.hal_input_buffer[..buffer_len]);
+                let frame_data = take_frame_buffer(
+                    &mut self.frame_send_buffer,
+                    &self.recycle_rx,
+                    &mut self.frame_buffer_pool,
+                    buffer_len,
+                );
+
+                // Send frame with HAL sample rate (which matches target)
+                let frame =
+                    AudioFrame::try_new(frame_data, frame_size, hal_channels, hal_sample_rate)
+                        .map_err(|error| format!("HAL input produced an invalid frame: {error}"))?;
+
+                match self.send_decoder_message(
+                    message_tx,
+                    command_rx,
+                    response_tx,
+                    DecoderMessage::Frame(frame),
+                ) {
+                    Ok(Some(cmd)) => {
+                        log::debug!("[Decoder Thread] HAL send interrupted by command");
+                        return Ok((false, Some(cmd)));
+                    }
+                    Ok(None) => {}
+                    Err(e) => return Err(format!("Failed to send HAL frame: {e}")),
+                }
+            } else {
                 // Initialize or re-initialize resampler if needed
                 let config_changed = self.resampler.is_none()
                     || self.last_hal_sample_rate != Some(hal_sample_rate)
@@ -1270,43 +1306,6 @@ impl DecoderState {
                     false,
                 )? {
                     return Ok((false, Some(cmd)));
-                }
-            } else {
-                // No resampling needed
-                if self.resampler.is_some() {
-                    log::info!("[Decoder Thread] Removing HAL resampler (rates match)");
-                    self.resampler = None;
-                    self.resample_staging.clear();
-                    self.last_hal_sample_rate = Some(hal_sample_rate);
-                }
-
-                Self::ensure_buffer_len(&mut self.frame_send_buffer, buffer_len)?;
-                self.frame_send_buffer[..buffer_len]
-                    .copy_from_slice(&self.hal_input_buffer[..buffer_len]);
-                let frame_data = take_frame_buffer(
-                    &mut self.frame_send_buffer,
-                    &self.recycle_rx,
-                    &mut self.frame_buffer_pool,
-                    buffer_len,
-                );
-
-                // Send frame with HAL sample rate (which matches target)
-                let frame =
-                    AudioFrame::try_new(frame_data, frame_size, hal_channels, hal_sample_rate)
-                        .map_err(|error| format!("HAL input produced an invalid frame: {error}"))?;
-
-                match self.send_decoder_message(
-                    message_tx,
-                    command_rx,
-                    response_tx,
-                    DecoderMessage::Frame(frame),
-                ) {
-                    Ok(Some(cmd)) => {
-                        log::debug!("[Decoder Thread] HAL send interrupted by command");
-                        return Ok((false, Some(cmd)));
-                    }
-                    Ok(None) => {}
-                    Err(e) => return Err(format!("Failed to send HAL frame: {e}")),
                 }
             }
 

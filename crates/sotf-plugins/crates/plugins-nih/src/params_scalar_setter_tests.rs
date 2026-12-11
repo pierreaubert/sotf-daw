@@ -67,7 +67,7 @@ fn check_changed_sync(name: &str, changes: &[(&str, ParameterValue)], oracle: Op
                 ParameterValue::Float(value) => f64::from(*value),
                 ParameterValue::Bool(value) => f64::from(*value),
                 ParameterValue::Int(value) => f64::from(*value),
-                _ => panic!("primitive controls only"),
+                ParameterValue::String(_) => panic!("primitive controls only"),
             };
             assert!((info.min_value..=info.max_value).contains(&raw));
             assert_ne!(info.default_value, raw, "fixture must change {name}.{id}");

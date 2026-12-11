@@ -113,7 +113,7 @@ impl PluginScanner {
                 }
             } else if let Some(format) = Self::format_from_path(path) {
                 self.add_plugin(path.to_path_buf());
-                if self.detect_format(path) != format {
+                if Self::detect_format(path) != format {
                     return Err(format!(
                         "plugin path {} does not match inferred format {:?}",
                         path.display(),
@@ -337,9 +337,8 @@ impl PluginScanner {
     }
 
     pub(super) fn add_plugin(&mut self, path: PathBuf) {
-        let path = match path.canonicalize() {
-            Ok(p) => p,
-            Err(_) => return,
+        let Ok(path) = path.canonicalize() else {
+            return;
         };
 
         if !self.seen_paths.insert(path.clone()) {
@@ -353,7 +352,7 @@ impl PluginScanner {
             .to_string_lossy()
             .to_string();
 
-        let format = self.detect_format(&path);
+        let format = Self::detect_format(&path);
         self.plugins.push(PluginDescriptor {
             id: format!("{}.{}", format.extension(), name),
             name,
@@ -380,7 +379,7 @@ impl PluginScanner {
         }
     }
 
-    pub(super) fn detect_format(&self, path: &Path) -> PluginFormat {
+    pub(super) fn detect_format(path: &Path) -> PluginFormat {
         Self::format_from_path(path).unwrap_or(PluginFormat::AudioUnit)
     }
 

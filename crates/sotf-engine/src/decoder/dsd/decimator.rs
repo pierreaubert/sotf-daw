@@ -43,6 +43,7 @@ impl DsdPcmDecimator {
     }
 
     /// Push one DSD sample per channel. Returns a PCM frame every 64 pushes.
+    #[cfg(test)]
     pub(super) fn push(&mut self, input: &[f64]) -> Option<&[f32]> {
         debug_assert_eq!(self.channels.len(), input.len());
         let mut produced = true;
@@ -114,6 +115,7 @@ impl ChannelDecimator {
         self.final_stage.reset();
     }
 
+    #[cfg(test)]
     fn push(&mut self, sample: f64) -> Option<f64> {
         let stage_one = self.cic.push(sample)?;
         let stage_two = self.intermediate.push(stage_one)?;

@@ -141,8 +141,7 @@ fn worker_prepared_pose_updates_reflection_audio_with_direct_filters() {
                 &p.fft,
                 &[],
                 (head, 0.0, 0.0),
-            )
-            .unwrap();
+            );
             p.state.store(state);
             let warm = (rate as usize / 50 + 1024).div_ceil(p.config.hop_size) * p.config.hop_size;
             let audio = pulse(&mut p, rate, warm);
@@ -176,7 +175,6 @@ fn prepared_pose(
         &[],
         (head, 0.0, 0.0),
     )
-    .unwrap()
 }
 
 #[test]
@@ -648,8 +646,7 @@ fn merged_reflection_paths_follow_independent_three_axis_head_basis() {
             &p.fft,
             &[],
             angles,
-        )
-        .unwrap();
+        );
         let actual = result.reflection_gains.as_ref().unwrap();
         assert_eq!(actual.len(), expected.len());
         for (gain, reference) in actual.iter().zip(expected.values()) {
@@ -704,7 +701,6 @@ fn audit_reflection_pose_preparation_cost() {
                 &p.coefficients.lfe_channels,
                 (angle, 15.0, -10.0),
             )
-            .unwrap()
         });
         maximum_ns = maximum_ns.max(start.elapsed().as_nanos());
         maximum_bytes = maximum_bytes.max(bytes);

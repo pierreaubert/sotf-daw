@@ -240,7 +240,7 @@ impl SymphoniaDecoder {
                         spec.channels = channels;
                         let mut audio = DecodedAudio::new(spec);
                         audio.frame_position = 0;
-                        Self::convert_audio_buffer_into(decoded, &mut audio.samples)?;
+                        Self::convert_audio_buffer_into(decoded, &mut audio.samples);
                         debug_assert_eq!(audio.frame_count(), frame_count);
                         Some(audio)
                     } else {
@@ -425,7 +425,7 @@ impl SymphoniaDecoder {
     pub(super) fn convert_audio_buffer_into(
         audio_buf: GenericAudioBufferRef<'_>,
         samples: &mut Vec<f32>,
-    ) -> AudioDecoderResult<()> {
+    ) {
         let channels_count = audio_buf.spec().channels().count();
         let duration = audio_buf.frames();
         let total_samples = duration * channels_count;
@@ -518,8 +518,6 @@ impl SymphoniaDecoder {
                 interleave_planes(buf, output, duration, channels_count, |s| s as f32);
             }
         }
-
-        Ok(())
     }
 
     /// Log a recoverable decode error and check whether we've hit the limit.
@@ -685,7 +683,7 @@ impl AudioDecoder for SymphoniaDecoder {
             dest.frame_position = self.position;
 
             // Convert directly into destination buffer
-            Self::convert_audio_buffer_into(decoded_audio_buf, &mut dest.samples)?;
+            Self::convert_audio_buffer_into(decoded_audio_buf, &mut dest.samples);
 
             self.position = self.position.saturating_add(frame_count);
 

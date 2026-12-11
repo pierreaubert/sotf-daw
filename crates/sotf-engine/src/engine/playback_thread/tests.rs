@@ -252,7 +252,7 @@ fn macos_exclusive_output_uses_coreaudio_hog_mode_guard() {
 fn playback_recovery_ignores_coreaudio_identity_change_while_callbacks_advance() {
     let mut last_stream_error_count = 0;
     let mut last_callback_count = 41;
-    let mut last_callback_check = Instant::now() - Duration::from_secs(10);
+    let mut last_callback_check = Instant::now().checked_sub(Duration::from_secs(10)).unwrap();
 
     let recovery = playback_recovery_reason(
         false,
@@ -275,7 +275,7 @@ fn playback_recovery_ignores_coreaudio_identity_change_while_callbacks_advance()
 fn paused_output_defers_recovery_until_resume() {
     let mut errors = 0;
     let mut callbacks = 3;
-    let mut last_check = Instant::now() - Duration::from_secs(10);
+    let mut last_check = Instant::now().checked_sub(Duration::from_secs(10)).unwrap();
     let timeout = Duration::from_secs(3);
     assert_eq!(
         playback_recovery_reason(
@@ -315,7 +315,7 @@ fn paused_output_defers_recovery_until_resume() {
 fn stalled_callbacks_trigger_recovery_even_when_capture_is_idle() {
     let mut errors = 0;
     let mut callbacks = 0;
-    let mut last_check = Instant::now() - Duration::from_secs(10);
+    let mut last_check = Instant::now().checked_sub(Duration::from_secs(10)).unwrap();
     let recovery = playback_recovery_reason(
         false,
         0,

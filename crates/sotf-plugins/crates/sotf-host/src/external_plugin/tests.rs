@@ -912,9 +912,8 @@ fn test_external_plugin_new_never_silently_bypasses_unavailable_backend() {
         scan_status: PluginScanStatus::Discovered,
     };
 
-    let error = match ExternalPlugin::new(&descriptor, 48_000) {
-        Ok(_) => panic!("unavailable backend must not become a runnable bypass"),
-        Err(error) => error,
+    let Err(error) = ExternalPlugin::new(&descriptor, 48_000) else {
+        panic!("unavailable backend must not become a runnable bypass")
     };
     assert!(!error.is_empty());
 }
@@ -935,9 +934,8 @@ fn test_external_plugin_rejects_invalid_negotiated_block_contract() {
         scan_status: PluginScanStatus::Discovered,
     };
 
-    let error = match ExternalPlugin::new_with_max_block_frames(&descriptor, 48_000, 0) {
-        Ok(_) => panic!("zero-sized block contract must be rejected"),
-        Err(error) => error,
+    let Err(error) = ExternalPlugin::new_with_max_block_frames(&descriptor, 48_000, 0) else {
+        panic!("zero-sized block contract must be rejected")
     };
     assert!(error.contains("maximum block frame count must be positive"));
 }
@@ -1167,9 +1165,8 @@ fn test_external_plugin_placeholder_state_round_trips() {
 
     let json = serde_json::to_string(&state).unwrap();
     let decoded: ExternalPluginState = serde_json::from_str(&json).unwrap();
-    let restore_error = match ExternalPlugin::from_placeholder_state(&decoded, 48_000) {
-        Ok(_) => panic!("stub plugin must not restore as a runnable processor"),
-        Err(error) => error,
+    let Err(restore_error) = ExternalPlugin::from_placeholder_state(&decoded, 48_000) else {
+        panic!("stub plugin must not restore as a runnable processor")
     };
 
     assert_eq!(decoded, state);
@@ -1216,9 +1213,8 @@ fn test_external_plugin_placeholder_state_rejects_missing_plugin() {
         vec![1, 2, 3],
     );
 
-    let error = match ExternalPlugin::from_placeholder_state(&state, 48_000) {
-        Ok(_) => panic!("missing plugin must not restore as a runnable processor"),
-        Err(error) => error,
+    let Err(error) = ExternalPlugin::from_placeholder_state(&state, 48_000) else {
+        panic!("missing plugin must not restore as a runnable processor")
     };
     assert!(
         error.contains("plugin path does not exist") || error.contains("native hosting feature")

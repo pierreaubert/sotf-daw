@@ -9,17 +9,17 @@ use crate::decoder::error::AudioDecoderError;
 use crate::decoder::formats::AudioFormat;
 use std::io::Write;
 
-fn chunk(id: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+fn chunk(id: [u8; 4], payload: &[u8]) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(DSF_HEADER_LEN + payload.len());
-    bytes.extend_from_slice(id);
+    bytes.extend_from_slice(&id);
     bytes.extend_from_slice(&(DSF_HEADER_LEN as u64 + payload.len() as u64).to_le_bytes());
     bytes.extend_from_slice(payload);
     bytes
 }
 
-fn chunk_be(id: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+fn chunk_be(id: [u8; 4], payload: &[u8]) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(DFF_HEADER_LEN + payload.len() + (payload.len() & 1));
-    bytes.extend_from_slice(id);
+    bytes.extend_from_slice(&id);
     bytes.extend_from_slice(&(payload.len() as u64).to_be_bytes());
     bytes.extend_from_slice(payload);
     if !payload.len().is_multiple_of(2) {
@@ -50,8 +50,8 @@ fn minimal_dsf_with_bit_order(
     fmt.extend_from_slice(&block_size.to_le_bytes());
     fmt.extend_from_slice(&0u32.to_le_bytes());
 
-    let fmt_chunk = chunk(b"fmt ", &fmt);
-    let data_chunk = chunk(b"data", payload);
+    let fmt_chunk = chunk(*b"fmt ", &fmt);
+    let data_chunk = chunk(*b"data", payload);
     let file_size = DSF_ROOT_CHUNK_SIZE + fmt_chunk.len() + data_chunk.len();
 
     let mut bytes = Vec::new();
@@ -65,7 +65,7 @@ fn minimal_dsf_with_bit_order(
 }
 
 fn minimal_dff(channels: u16, payload: &[u8]) -> Vec<u8> {
-    let fs = chunk_be(b"FS  ", &2_822_400u32.to_be_bytes());
+    let fs = chunk_be(*b"FS  ", &2_822_400u32.to_be_bytes());
 
     let mut chnl = Vec::new();
     chnl.extend_from_slice(&channels.to_be_bytes());
@@ -79,20 +79,20 @@ fn minimal_dff(channels: u16, payload: &[u8]) -> Vec<u8> {
         };
         chnl.extend_from_slice(&id);
     }
-    let chnl = chunk_be(b"CHNL", &chnl);
+    let chnl = chunk_be(*b"CHNL", &chnl);
 
     let mut cmpr = Vec::new();
     cmpr.extend_from_slice(b"DSD ");
     cmpr.push(0);
-    let cmpr = chunk_be(b"CMPR", &cmpr);
+    let cmpr = chunk_be(*b"CMPR", &cmpr);
 
     let mut prop_payload = Vec::new();
     prop_payload.extend_from_slice(b"SND ");
     prop_payload.extend_from_slice(&fs);
     prop_payload.extend_from_slice(&chnl);
     prop_payload.extend_from_slice(&cmpr);
-    let prop = chunk_be(b"PROP", &prop_payload);
-    let dsd = chunk_be(b"DSD ", payload);
+    let prop = chunk_be(*b"PROP", &prop_payload);
+    let dsd = chunk_be(*b"DSD ", payload);
     let form_size = 4 + prop.len() + dsd.len();
 
     let mut bytes = Vec::new();
@@ -203,9 +203,8 @@ fn dff_pcm_decoder_rejects_dst_compression() {
         .expect("compression marker should exist");
     bytes[pos + DFF_HEADER_LEN..pos + DFF_HEADER_LEN + 4].copy_from_slice(b"DST ");
 
-    let err = match DffPcmDecoder::from_bytes(bytes) {
-        Ok(_) => panic!("DST-compressed DFF should be rejected"),
-        Err(err) => err,
+    let Err(err) = DffPcmDecoder::from_bytes(bytes) else {
+        panic!("DST-compressed DFF should be rejected")
     };
     assert!(
         matches!(err, AudioDecoderError::UnsupportedFormat(message) if message.contains("DST"))
@@ -295,17 +294,15 @@ fn alternating_short_dsf_has_neutral_start_and_eof_padding() {
 
 #[test]
 fn dsd_parsers_reject_implausible_channel_counts() {
-    let dsf_err = match DsfPcmDecoder::from_bytes(minimal_dsf(65, 64, 8, &[])) {
-        Ok(_) => panic!("implausible DSF channel count should be rejected"),
-        Err(err) => err,
+    let Err(dsf_err) = DsfPcmDecoder::from_bytes(minimal_dsf(65, 64, 8, &[])) else {
+        panic!("implausible DSF channel count should be rejected")
     };
     assert!(
         matches!(dsf_err, AudioDecoderError::UnsupportedFormat(message) if message.contains("channel count"))
     );
 
-    let dff_err = match DffPcmDecoder::from_bytes(minimal_dff(65, &[])) {
-        Ok(_) => panic!("implausible DFF channel count should be rejected"),
-        Err(err) => err,
+    let Err(dff_err) = DffPcmDecoder::from_bytes(minimal_dff(65, &[])) else {
+        panic!("implausible DFF channel count should be rejected")
     };
     assert!(
         matches!(dff_err, AudioDecoderError::UnsupportedFormat(message) if message.contains("channel count"))
@@ -314,9 +311,8 @@ fn dsd_parsers_reject_implausible_channel_counts() {
 
 #[test]
 fn dsf_rejects_truncated_declared_sample_data() {
-    let err = match DsfPcmDecoder::from_bytes(minimal_dsf(2, 1024, 128, &[0xff; 16])) {
-        Ok(_) => panic!("truncated DSF data should be rejected"),
-        Err(err) => err,
+    let Err(err) = DsfPcmDecoder::from_bytes(minimal_dsf(2, 1024, 128, &[0xff; 16])) else {
+        panic!("truncated DSF data should be rejected")
     };
     assert!(
         matches!(err, AudioDecoderError::InvalidFile(message) if message.contains("truncated"))

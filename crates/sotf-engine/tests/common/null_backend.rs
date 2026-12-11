@@ -604,7 +604,9 @@ impl FifoFeeder {
     /// the supply cap, or when pipe/thread setup fails.
     pub fn start(bytes: Vec<u8>, file_name: &str) -> Self {
         assert!(
-            file_name.ends_with(".wav"),
+            std::path::Path::new(file_name)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("wav")),
             "decoder routes by extension; FIFO must look like a WAV"
         );
         let tempdir = tempfile::tempdir().expect("feeder tempdir must open");

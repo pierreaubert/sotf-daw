@@ -207,7 +207,7 @@ fn run_config_watcher(
 
         // Check for shutdown request from parent (with short timeout for responsiveness)
         match shutdown_rx.recv_timeout(Duration::from_millis(SPIN_MS_DELAY_WATCHER / 2)) {
-            Ok(_) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                 log::debug!("[Config Watcher] Shutting down");
                 break;
             }
@@ -259,7 +259,7 @@ fn setup_file_watcher(
 ) -> Result<notify::RecommendedWatcher, String> {
     use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Watcher};
 
-    log::debug!("[Config Watcher] Watching file: {config_path:?}");
+    log::debug!("[Config Watcher] Watching file: {}", config_path.display());
 
     let match_config_path = normalized_config_path(&config_path);
     let config_path_clone = match_config_path.clone();
@@ -274,7 +274,8 @@ fn setup_file_watcher(
 
                     if is_config_change_event(event.kind) {
                         log::debug!(
-                            "[Config Watcher] File changed: {config_path_clone:?} (debouncing)"
+                            "[Config Watcher] File changed: {} (debouncing)",
+                            config_path_clone.display()
                         );
                         // Update the debounce state
                         let mut state = debounce_state
@@ -303,7 +304,8 @@ fn setup_file_watcher(
             .map_err(|e| format!("Failed to watch config path: {e}"))?;
     } else {
         log::info!(
-            "[Config Watcher] File doesn't exist, watching parent directory: {parent:?}"
+            "[Config Watcher] File doesn't exist, watching parent directory: {}",
+            parent.display()
         );
     }
 

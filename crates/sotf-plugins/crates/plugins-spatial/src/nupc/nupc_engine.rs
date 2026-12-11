@@ -405,6 +405,10 @@ impl NupcEngine {
     }
 }
 
+#[expect(
+    clippy::missing_fields_in_debug,
+    reason = "Debug is an intentional summary reporting the partition level count; kernels, delay taps and the time-domain head are omitted to keep diagnostics compact"
+)]
 impl std::fmt::Debug for NupcEngine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("NupcEngine")

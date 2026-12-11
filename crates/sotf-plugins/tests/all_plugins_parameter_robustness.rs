@@ -545,9 +545,8 @@ fn all_plugins_reject_unknown_parameters() {
         let channels = channels_for_type(plugin_type);
         let params = default_params(plugin_type);
 
-        let mut plugin = match create_plugin(plugin_type, &params, channels, SAMPLE_RATE) {
-            Ok(p) => p,
-            Err(_) => continue,
+        let Ok(mut plugin) = create_plugin(plugin_type, &params, channels, SAMPLE_RATE) else {
+            continue;
         };
 
         let result = plugin.set_parameter(

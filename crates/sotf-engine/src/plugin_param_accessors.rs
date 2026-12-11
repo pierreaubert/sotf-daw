@@ -34,7 +34,6 @@ use index::index_to_de_esser_mode;
 use index::index_to_de_esser_split_topology;
 use index::index_to_detection_mode;
 use index::index_to_hpf_order;
-use index::index_to_speaker_config;
 use index::index_to_spectral_tilt;
 use index::index_to_speech_denoiser_model;
 use index::index_to_tilt_reference;
@@ -44,7 +43,6 @@ use misc::b2f;
 use misc::f2b;
 use misc::spectral_tilt_to_index;
 use misc::tilt_reference_to_index;
-use speaker::speaker_config_to_index;
 use speech_denoiser::speech_denoiser_model_to_index;
 
 macro_rules! field_to_f64 {
@@ -58,13 +56,13 @@ macro_rules! field_to_f64 {
         Some(*$field as f64)
     };
     ($field:expr, i32) => {
-        Some(*$field as f64)
+        Some(f64::from(*$field))
     };
     ($field:expr, u32) => {
         Some(f64::from(*$field))
     };
     ($field:expr, f32) => {
-        Some(*$field as f64)
+        Some(f64::from(*$field))
     };
     ($field:expr, skip) => {
         None
@@ -143,12 +141,12 @@ macro_rules! impl_param_accessors {
         impl PluginSettings {
             /// Return the static `PARAMS` array for this plugin variant.
             ///
-            /// For dynamic-param plugins (EQ, MultibandCompressor, MultibandExpander),
+            /// For dynamic-param plugins (`EQ`, `MultibandCompressor`, `MultibandExpander`),
             /// returns only the global params. Per-band params use the `BAND_TEMPLATE`
             /// arrays and are handled separately by consumer code.
             ///
             /// Returns an empty slice for plugins without user-editable params
-            /// (LoudnessMonitor, SpectrumAnalyzer, ChannelMuteSolo, Matrix).
+            /// (`LoudnessMonitor`, `SpectrumAnalyzer`, `ChannelMuteSolo`, `Matrix`).
             pub fn param_specs(&self) -> &'static [ParamSpec] {
                 match self {
                     $(Self::$Variant { .. } => $params,)*
@@ -160,9 +158,9 @@ macro_rules! impl_param_accessors {
 
             /// Return the declarative `PluginLayout` for this variant, if one is defined.
             ///
-            /// Returns `None` for plugins that keep custom renderers (EQ, SpectrumAnalyzer,
-            /// Matrix, ChannelMuteSolo, LoudnessMonitor) or dynamic-param plugins that
-            /// require band selection UI (MultibandCompressor, MultibandExpander).
+            /// Returns `None` for plugins that keep custom renderers (`EQ`, `SpectrumAnalyzer`,
+            /// `Matrix`, `ChannelMuteSolo`, `LoudnessMonitor`) or dynamic-param plugins that
+            /// require band selection UI (`MultibandCompressor`, `MultibandExpander`).
             pub fn layout(&self) -> Option<&'static PluginLayout> {
                 match self {
                     $(Self::$Variant { .. } => $layout_val,)*
@@ -174,7 +172,7 @@ macro_rules! impl_param_accessors {
 
             /// Read the current value of parameter at `index` as f64.
             ///
-            /// Returns `None` if the index is out of range or the parameter is a FilePath type.
+            /// Returns `None` if the index is out of range or the parameter is a `FilePath` type.
             /// Bool parameters are returned as 1.0 (true) or 0.0 (false).
             /// Choice parameters are returned as their numeric index.
             #[allow(unused_variables)]
@@ -201,7 +199,7 @@ macro_rules! impl_param_accessors {
 
             /// Set the value of parameter at `index` from an f64 value.
             ///
-            /// Does nothing for FilePath params, out-of-range indices, or non-editable plugins.
+            /// Does nothing for `FilePath` params, out-of-range indices, or non-editable plugins.
             /// Bool parameters: values > 0.5 are treated as true.
             /// Choice parameters: value is cast to the appropriate integer/enum type.
             #[allow(unused_variables)]
@@ -241,7 +239,7 @@ macro_rules! impl_param_accessors {
             /// Adjust parameter at `index` by `delta`, clamping to spec bounds.
             ///
             /// Returns `true` if the parameter was adjusted, `false` if the index
-            /// is out of range or the parameter is not adjustable (e.g., FilePath).
+            /// is out of range or the parameter is not adjustable (e.g., `FilePath`).
             pub fn adjust_param_value(&mut self, index: usize, delta: f64) -> bool {
                 let specs = self.param_specs();
                 if let Some(spec) = specs.get(index) {

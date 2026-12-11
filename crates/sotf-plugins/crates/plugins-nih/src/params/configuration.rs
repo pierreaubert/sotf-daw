@@ -940,11 +940,11 @@ mod tests {
         let mut integer_shape_config = parsed_default.clone();
         integer_shape_config["bands"][0]["shape"] = Value::from(0);
         let integer_shape_json = serde_json::to_string(&integer_shape_config).unwrap();
-        let integer_shape_error =
-            match plugins_bridge::create_plugin("DynamicEQ", 2, 48_000.0, &integer_shape_json) {
-                Ok(_) => panic!("integer DynamicEQ shape unexpectedly parsed"),
-                Err(error) => error,
-            };
+        let Err(integer_shape_error) =
+            plugins_bridge::create_plugin("DynamicEQ", 2, 48_000.0, &integer_shape_json)
+        else {
+            panic!("integer DynamicEQ shape unexpectedly parsed")
+        };
         println!(
             "AUD139 pre-fix DynamicEQ constructor JSON: {integer_shape_json}; parse error: {integer_shape_error}"
         );

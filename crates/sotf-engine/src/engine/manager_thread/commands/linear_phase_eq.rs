@@ -45,13 +45,10 @@ impl ManagerCommandHandler for LinearPhaseEqRequestCommand {
             Ok(handle) => handle,
             Err(reason) => return ManagerResponse::Error(reason),
         };
-        let accepted = match handle.try_accepted_snapshot() {
-            Ok(accepted) => accepted,
-            Err(_) => {
-                return ManagerResponse::Error(
-                    "linear-phase EQ accepted snapshot busy; retry later".to_string(),
-                );
-            }
+        let Ok(accepted) = handle.try_accepted_snapshot() else {
+            return ManagerResponse::Error(
+                "linear-phase EQ accepted snapshot busy; retry later".to_string(),
+            );
         };
         let prepared = match LinearPhaseEqPlugin::prepare_band_update(
             &accepted.snapshot,

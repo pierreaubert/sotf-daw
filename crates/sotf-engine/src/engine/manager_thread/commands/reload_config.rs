@@ -12,7 +12,7 @@ impl ManagerCommandHandler for ReloadConfigCommand {
             return ManagerResponse::Error("No config path configured".to_string());
         };
 
-        log::debug!("[Manager Thread] Reloading config from: {config_path:?}");
+        log::debug!("[Manager Thread] Reloading config from: {}", config_path.display());
 
         let new_config = match super::super::config_error::load_config_file(config_path) {
             Ok(cfg) => cfg,
@@ -23,7 +23,7 @@ impl ManagerCommandHandler for ReloadConfigCommand {
         };
 
         match super::super::validate::validate_plugin_configs(&new_config.plugins) {
-            Ok(_) => {
+            Ok(()) => {
                 log::debug!("[Manager Thread] Config validated, enqueuing plugin update");
                 ctx.config_queue.enqueue(
                     new_config.plugins,

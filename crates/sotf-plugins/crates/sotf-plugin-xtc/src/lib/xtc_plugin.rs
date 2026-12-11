@@ -538,7 +538,7 @@ impl XtcPlugin {
         }
 
         // Validate IR file path if provided
-        if let Some(ref ir_path) = params
+        if let Some(ir_path) = params
             .room_ir_file
             .as_ref()
             .filter(|p| !std::path::Path::new(p.as_str()).exists())
@@ -1166,8 +1166,12 @@ impl XtcPlugin {
             Arc::clone(&update.filters),
         );
         // The old active bundle still owns these auxiliary resources.
-        state.hrtf_transfer_functions = update.hrtf_transfer_functions.clone();
-        state.room_reflection_cache = update.room_reflection_cache.clone();
+        state
+            .hrtf_transfer_functions
+            .clone_from(&update.hrtf_transfer_functions);
+        state
+            .room_reflection_cache
+            .clone_from(&update.room_reflection_cache);
         state.room_params_hash = update.room_params_hash;
         // Capacity was reserved above (an existing fade with no slot returns
         // early), so the None arms only install into an empty owner: nothing
@@ -2117,8 +2121,12 @@ impl Plugin for XtcPlugin {
             math_audio_dsp::fast_math::fast_exp(-1.0 / (50.0 * 0.001 * sample_rate as f32));
         self.set_crossfade_rate();
         self.filter_state.cached_current_filters = Arc::clone(&update.filters);
-        self.filter_state.hrtf_transfer_functions = update.hrtf_transfer_functions.clone();
-        self.filter_state.room_reflection_cache = update.room_reflection_cache.clone();
+        self.filter_state
+            .hrtf_transfer_functions
+            .clone_from(&update.hrtf_transfer_functions);
+        self.filter_state
+            .room_reflection_cache
+            .clone_from(&update.room_reflection_cache);
         self.filter_state.room_params_hash = update.room_params_hash;
         self.filter_state.active_filter_update = Some(update);
         self.dynamics.auto_gain = prepared.auto_gain;
@@ -2247,14 +2255,14 @@ impl Plugin for XtcPlugin {
     }
 
     fn tail_length(&self) -> TailLength {
-        if !self.initialized {
-            TailLength::Unknown
-        } else {
+        if self.initialized {
             TailLength::Finite(
                 self.drain_state
                     .tail_bound
                     .unwrap_or_else(|| self.current_tail_bound()) as u64,
             )
+        } else {
+            TailLength::Unknown
         }
     }
 

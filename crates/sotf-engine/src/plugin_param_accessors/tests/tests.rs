@@ -20,12 +20,10 @@ fn validate_all_plugin_layout_indices() {
         }
     }
 
-    if !all_errors.is_empty() {
-        panic!(
-            "LAYOUT/PARAMS index mismatches found:\n  {}",
-            all_errors.join("\n  ")
-        );
-    }
+    assert!(all_errors.is_empty(), 
+        "LAYOUT/PARAMS index mismatches found:\n  {}",
+        all_errors.join("\n  ")
+    );
 }
 
 /// Validate that every PARAMS index appears somewhere in the LAYOUT.
@@ -46,13 +44,11 @@ fn validate_all_params_have_layout_coverage() {
         }
     }
 
-    if !all_errors.is_empty() {
-        panic!(
-            "PARAMS entries missing from LAYOUT ({} total):\n  {}",
-            all_errors.len(),
-            all_errors.join("\n  ")
-        );
-    }
+    assert!(all_errors.is_empty(), 
+        "PARAMS entries missing from LAYOUT ({} total):\n  {}",
+        all_errors.len(),
+        all_errors.join("\n  ")
+    );
 }
 
 #[test]
@@ -210,13 +206,11 @@ fn validate_engine_keys_exist_in_dsp_plugin() {
         }
     }
 
-    if !all_errors.is_empty() {
-        panic!(
-            "Engine keys missing from DSP plugin ({} total):\n  {}",
-            all_errors.len(),
-            all_errors.join("\n  ")
-        );
-    }
+    assert!(all_errors.is_empty(), 
+        "Engine keys missing from DSP plugin ({} total):\n  {}",
+        all_errors.len(),
+        all_errors.join("\n  ")
+    );
 }
 
 #[test]
@@ -1122,11 +1116,9 @@ fn compressor_unsupported_legacy_settings_serialize_populated_on_factory_rejecti
     settings.set_param_value(13, 1.0);
     let config = settings.to_plugin_config(48_000.0);
     assert_eq!(config.parameters["program_dependent_release"], true);
-    let error =
-        match sotf_plugins::create_plugin(&config.plugin_type, &config.parameters, 2, 48_000) {
-            Ok(_) => panic!("program-dependent release must fail loudly"),
-            Err(error) => error,
-        };
+    let Err(error) = sotf_plugins::create_plugin(&config.plugin_type, &config.parameters, 2, 48_000) else {
+        panic!("program-dependent release must fail loudly")
+    };
     assert!(
         error.contains("unsupported legacy sidechain control"),
         "unexpected rejection: {error}"

@@ -1551,18 +1551,17 @@ fn crossover_factory_canonicalizes_choice_labels_and_preserves_numeric_counts() 
 #[test]
 fn compressor_factory_rejects_invalid_dsp_configuration() {
     let invalid_ratio = serde_json::json!({"ratio": 0.5});
-    let error = match create_plugin("compressor", &invalid_ratio, 2, 48_000) {
-        Err(error) => error,
-        Ok(_) => panic!("compressor factory must reject ratios below its schema range"),
+    let Err(error) = create_plugin("compressor", &invalid_ratio, 2, 48_000) else {
+        panic!("compressor factory must reject ratios below its schema range")
     };
     assert!(error.contains("ratio"), "unexpected error: {error}");
 
     let descending_crossovers = serde_json::json!({
         "crossover_frequencies": [200.0, 100.0, 8_000.0, 12_000.0]
     });
-    let error = match create_plugin("multiband_compressor", &descending_crossovers, 2, 48_000) {
-        Err(error) => error,
-        Ok(_) => panic!("factory must reject descending crossover frequencies"),
+    let Err(error) = create_plugin("multiband_compressor", &descending_crossovers, 2, 48_000)
+    else {
+        panic!("factory must reject descending crossover frequencies")
     };
     assert!(error.contains("crossover"), "unexpected error: {error}");
 }
@@ -1753,7 +1752,7 @@ fn factory_rejects_external_state_for_a_different_sandbox_mode() {
         vec![1, 2, 3],
     );
 
-    let error = match create_plugin(
+    let Err(error) = create_plugin(
         "external",
         &serde_json::json!({
             "descriptor": descriptor,
@@ -1762,9 +1761,8 @@ fn factory_rejects_external_state_for_a_different_sandbox_mode() {
         }),
         2,
         48_000,
-    ) {
-        Ok(_) => panic!("in-process state must not load into the default isolated host"),
-        Err(error) => error,
+    ) else {
+        panic!("in-process state must not load into the default isolated host")
     };
     assert!(error.contains("cannot restore isolated plugin"), "{error}");
 }
@@ -1892,9 +1890,8 @@ fn create_external_plugin_respects_backend_for_host_owned_sandbox_grants() {
         assert_eq!(plugin.input_channels(), 2);
         assert_eq!(plugin.output_channels(), 2);
     } else {
-        let err = match result {
-            Ok(_) => panic!("expected unsupported sandbox backend to fail"),
-            Err(err) => err,
+        let Err(err) = result else {
+            panic!("expected unsupported sandbox backend to fail")
         };
         assert!(err.contains("cannot satisfy required policy"));
     }
@@ -1966,7 +1963,7 @@ fn create_external_plugin_rejects_helper_backend_without_launcher() {
     });
     let grants = PluginSandboxGrantStore::default();
 
-    let err = match create_plugin_with_sandbox_grants_for_backend(
+    let Err(err) = create_plugin_with_sandbox_grants_for_backend(
         "external",
         &params,
         2,
@@ -1974,9 +1971,8 @@ fn create_external_plugin_rejects_helper_backend_without_launcher() {
         &grants,
         dir.path().join("presets"),
         PluginSandboxLaunchBackend::MacosAppSandboxHelper,
-    ) {
-        Ok(_) => panic!("expected helper backend to require launcher command"),
-        Err(err) => err,
+    ) else {
+        panic!("expected helper backend to require launcher command")
     };
 
     assert!(err.contains("requires a host-owned sandbox launcher command"));
@@ -2012,16 +2008,15 @@ fn create_external_plugin_rejects_unrepresentable_host_owned_sandbox_grants() {
         permission: PluginSandboxPermission::Network(PluginSandboxNetworkGrant::LoopbackOnly),
     });
 
-    let err = match create_plugin_with_sandbox_grants(
+    let Err(err) = create_plugin_with_sandbox_grants(
         "external",
         &params,
         2,
         48_000,
         &grants,
         dir.path().join("presets"),
-    ) {
-        Ok(_) => panic!("expected unrepresentable sandbox grant to fail"),
-        Err(err) => err,
+    ) else {
+        panic!("expected unrepresentable sandbox grant to fail")
     };
 
     assert!(
@@ -2158,14 +2153,13 @@ fn external_plugin_security_rejects_relaxed_untrusted_sandbox() {
 
 #[test]
 fn create_external_plugin_reports_invalid_parameters() {
-    let err = match create_plugin(
+    let Err(err) = create_plugin(
         "external",
         &serde_json::json!({"audio_inputs": 2}),
         2,
         48_000,
-    ) {
-        Ok(_) => panic!("external plugin creation should fail"),
-        Err(err) => err,
+    ) else {
+        panic!("external plugin creation should fail")
     };
     assert!(
         err.contains("External plugin descriptor is missing required `path`")
@@ -2211,7 +2205,7 @@ fn isolated_untrusted_config_rejects_child_process_grant() {
 
 #[test]
 fn create_external_plugin_rejects_missing_file_path() {
-    let err = match create_plugin(
+    let Err(err) = create_plugin(
         "external",
         &serde_json::json!({
             "path": "/nonexistent/path/to/plugin.clap",
@@ -2222,9 +2216,8 @@ fn create_external_plugin_rejects_missing_file_path() {
         }),
         2,
         48_000,
-    ) {
-        Ok(_) => panic!("expected missing external plugin path to fail"),
-        Err(err) => err,
+    ) else {
+        panic!("expected missing external plugin path to fail")
     };
     assert!(
         err.to_ascii_lowercase().contains("path")

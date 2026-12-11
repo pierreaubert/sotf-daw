@@ -39,7 +39,7 @@ pub(super) fn format_control_type(ct: &ControlType) -> String {
     }
 }
 
-pub(super) fn format_toggle_variant(tv: &crate::design_system::ToggleVariant) -> String {
+pub(super) fn format_toggle_variant(tv: crate::design_system::ToggleVariant) -> String {
     use crate::design_system::ToggleVariant;
     match tv {
         ToggleVariant::Capsule => "capsule".to_string(),
@@ -49,7 +49,7 @@ pub(super) fn format_toggle_variant(tv: &crate::design_system::ToggleVariant) ->
     }
 }
 
-pub(super) fn format_label_position(lp: &crate::design_system::LabelPosition) -> String {
+pub(super) fn format_label_position(lp: crate::design_system::LabelPosition) -> String {
     use crate::design_system::LabelPosition;
     match lp {
         LabelPosition::Below => "below".to_string(),

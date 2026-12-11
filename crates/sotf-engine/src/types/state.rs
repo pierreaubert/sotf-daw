@@ -646,7 +646,7 @@ mod tests {
     #[test]
     fn audio_frame_new_panics_on_mismatch() {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            AudioFrame::new(vec![0.0; 3], 2, 2, 48_000);
+            let _frame = AudioFrame::new(vec![0.0; 3], 2, 2, 48_000);
         }));
         assert!(result.is_err());
     }

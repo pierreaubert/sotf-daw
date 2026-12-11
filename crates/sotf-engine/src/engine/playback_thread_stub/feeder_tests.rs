@@ -20,7 +20,7 @@ use std::alloc::{GlobalAlloc, Layout};
 use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 // Callback counters are thread-local: ordinary feeder work is not claimed to be realtime.
@@ -99,11 +99,11 @@ fn render(context: &mut RenderContext, output: &mut [f32]) {
     let status = unsafe {
         render_callback(
             std::ptr::from_mut(context).cast(),
-            &mut flags,
+            &raw mut flags,
             std::ptr::null(),
             0,
             (output.len() / context.channels) as u32,
-            &mut buffers,
+            &raw mut buffers,
         )
     };
     assert_eq!(status, ca::noErr);

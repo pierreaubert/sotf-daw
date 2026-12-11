@@ -273,7 +273,7 @@ fn receives_frames_transport_proof() {
                     break std::time::Instant::now();
                 }
             }
-            Err(_) => panic!("drained receipt never arrived; events so far: {events:?}"),
+            Err(e) => panic!("drained receipt never arrived ({e:?}); events so far: {events:?}"),
         }
     };
     assert!(
@@ -784,7 +784,7 @@ fn test_playback_terminal_stats_precede_drained_for_short_stream() {
                     break std::time::Instant::now();
                 }
             }
-            Err(_) => panic!("drained receipt never arrived; events so far: {events:?}"),
+            Err(e) => panic!("drained receipt never arrived ({e:?}); events so far: {events:?}"),
         }
     };
     // Before the five-second interval, only the prompt first-callback and

@@ -85,7 +85,7 @@ impl AudioDecoder for IamfAudioDecoder {
 
         loop {
             match self.decoder.decode_next_into(&mut dest.samples) {
-                Ok(0) if !self.decoder.is_eof() => continue,
+                Ok(0) if !self.decoder.is_eof() => {},
                 Ok(0) | Err(sotf_iamf::error::IamfError::EndOfStream) => {
                     self.eof = true;
                     return Ok(0);
@@ -132,9 +132,8 @@ mod tests {
 
     #[test]
     fn opus_fixture_reports_actionable_unsupported_codec() {
-        let error = match IamfAudioDecoder::new(fixture("noise_3s_stereo_opus.iamf")) {
-            Ok(_) => panic!("Opus fixture unexpectedly supported"),
-            Err(error) => error,
+        let Err(error) = IamfAudioDecoder::new(fixture("noise_3s_stereo_opus.iamf")) else {
+            panic!("Opus fixture unexpectedly supported")
         };
         let message = crate::decoder::error::user_friendly_error(&error);
         assert!(matches!(error, AudioDecoderError::UnsupportedCodec(_)));

@@ -6,7 +6,6 @@ use super::index::index_to_speaker_config;
 use super::misc::b2f;
 use super::misc::f2b;
 use super::speaker::speaker_config_to_index;
-use super::index;
 
 impl PluginSettings {
     /// Translate a legacy preset into current Loudness Compensation settings.

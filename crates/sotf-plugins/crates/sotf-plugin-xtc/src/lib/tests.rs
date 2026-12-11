@@ -794,12 +794,10 @@ fn test_reflection_zero_amplitude_full_absorption() {
     }
 
     // Beta boost should be all 1.0 (no boost needed with no reflections)
-    for bin in 0..num_bins {
+    for (bin, &beta_boost) in data.beta_boost[..num_bins].iter().enumerate() {
         assert!(
-            (data.beta_boost[bin] - 1.0).abs() < 0.1,
-            "Beta boost at bin {} should be ~1.0 with full absorption, got {}",
-            bin,
-            data.beta_boost[bin]
+            (beta_boost - 1.0).abs() < 0.1,
+            "Beta boost at bin {bin} should be ~1.0 with full absorption, got {beta_boost}"
         );
     }
 }
@@ -1475,9 +1473,8 @@ fn test_roomeq_recommended_source_rejects_invalid_artifact_on_enable() {
     let mut params = XtcPluginParams::default();
     params.recommended_matrix_file = Some(path.to_string_lossy().to_string());
     params.source_mode = "roomeq_recommended".to_string();
-    let err = match XtcPlugin::new(params, 48_000) {
-        Ok(_) => panic!("invalid roomEQ artifact unexpectedly accepted"),
-        Err(error) => error,
+    let Err(err) = XtcPlugin::new(params, 48_000) else {
+        panic!("invalid roomEQ artifact unexpectedly accepted")
     };
     assert!(err.contains("roomEQ recommended matrix"));
 
@@ -2081,9 +2078,8 @@ fn test_load_hrtf_not_found() {
     let params = XtcPluginParams::default();
     let result = super::load::load_hrtf_for_xtc("/nonexistent/file.sofa", &params, 48000, 513);
     assert!(result.is_err());
-    let msg = match result {
-        Err(e) => e,
-        Ok(_) => panic!("expected error"),
+    let Err(msg) = result else {
+        panic!("expected error")
     };
     assert!(msg.contains("not found") || msg.contains("No such file"));
 }
@@ -2826,11 +2822,11 @@ fn room_ir_accepts_pcm16_and_rejects_implicit_long_tail_truncation() {
 
     let long = std::env::temp_dir().join(format!("xtc-pcm16-long-{}.wav", std::process::id()));
     write_pcm16_wav(&long, 4096);
-    let error =
-        match reflections::build_reflection_data_ir(long.to_str().unwrap(), 48_000, 1025, None) {
-            Ok(_) => panic!("long room IR unexpectedly truncated"),
-            Err(error) => error,
-        };
+    let Err(error) =
+        reflections::build_reflection_data_ir(long.to_str().unwrap(), 48_000, 1025, None)
+    else {
+        panic!("long room IR unexpectedly truncated")
+    };
     assert!(error.contains("trim/window"));
     let _ = std::fs::remove_file(short);
     let _ = std::fs::remove_file(long);

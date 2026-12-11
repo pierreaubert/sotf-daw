@@ -57,6 +57,10 @@ unsafe extern "C" fn no_extension(_host: *const clap_host, _id: *const c_char) -
 
 unsafe extern "C" fn no_host_request(_host: *const clap_host) {}
 
+#[expect(
+    clippy::unnecessary_box_returns,
+    reason = "the boxed CLAP host struct must keep a stable address while the wrapper under test holds its pointer"
+)]
 fn test_host() -> Box<clap_host> {
     Box::new(clap_host {
         clap_version: clap_sys::version::CLAP_VERSION,
@@ -324,9 +328,9 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
     let mut output: Vec<Vec<f32>> = (0..output_channels)
         .map(|_| vec![FRAME_CANARY; FRAMES + 2])
         .collect();
-    output
-        .iter_mut()
-        .for_each(|channel| channel[1..=FRAMES].fill(-0.875));
+    for channel in &mut output {
+        channel[1..=FRAMES].fill(-0.875);
+    }
     // Keep extra host storage behind the advertised output width. A callback that writes using a
     // stale or unnegotiated wider layout must leave these channel canaries untouched.
     let mut extra_output_channels = vec![vec![CHANNEL_CANARY; FRAMES + 2]; 4];
@@ -583,12 +587,12 @@ fn clap_callbacks_negotiate_and_process_full_order_seven_vector() {
     // rejected without reinterpreting their storage as f32 or touching host output memory.
     let mut input64: Vec<Vec<f64>> = vec![vec![FRAME_CANARY_F64; FRAMES + 2]; input_channels];
     let mut output64: Vec<Vec<f64>> = vec![vec![FRAME_CANARY_F64; FRAMES + 2]; output_channels];
-    input64
-        .iter_mut()
-        .for_each(|channel| channel[1..=FRAMES].fill(0.125));
-    output64
-        .iter_mut()
-        .for_each(|channel| channel[1..=FRAMES].fill(-9.25));
+    for channel in &mut input64 {
+        channel[1..=FRAMES].fill(0.125);
+    }
+    for channel in &mut output64 {
+        channel[1..=FRAMES].fill(-9.25);
+    }
     let mut input64_ptrs: Vec<*mut f64> = input64
         .iter_mut()
         .map(|channel| unsafe { channel.as_mut_ptr().add(1) })
@@ -1067,9 +1071,9 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
         let mut output: Vec<Vec<f32>> = (0..output_channels)
             .map(|_| vec![FRAME_CANARY; FRAMES + 2])
             .collect();
-        output
-            .iter_mut()
-            .for_each(|channel| channel[1..=FRAMES].fill(-0.8125));
+        for channel in &mut output {
+            channel[1..=FRAMES].fill(-0.8125);
+        }
         let mut overflow_output = vec![vec![CHANNEL_CANARY; FRAMES + 2]; 1];
         let mut output_ptrs: Vec<*mut c_void> = output
             .iter_mut()
@@ -1300,12 +1304,12 @@ fn vst3_com_callbacks_negotiate_and_process_order_seven_wide_layout() {
         // array or writing output memory, even if a host ignores can_process_sample_size().
         let mut input64 = vec![vec![FRAME_CANARY_F64; FRAMES + 2]; input_channels];
         let mut output64 = vec![vec![FRAME_CANARY_F64; FRAMES + 2]; output_channels];
-        input64
-            .iter_mut()
-            .for_each(|channel| channel[1..=FRAMES].fill(0.125));
-        output64
-            .iter_mut()
-            .for_each(|channel| channel[1..=FRAMES].fill(-9.5));
+        for channel in &mut input64 {
+            channel[1..=FRAMES].fill(0.125);
+        }
+        for channel in &mut output64 {
+            channel[1..=FRAMES].fill(-9.5);
+        }
         let mut input64_ptrs: Vec<*mut c_void> = input64
             .iter_mut()
             .map(|channel| channel.as_mut_ptr().add(1).cast())

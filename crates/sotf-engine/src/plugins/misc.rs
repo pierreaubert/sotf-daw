@@ -27,7 +27,7 @@ where
 
     struct SpeakerConfigVisitor;
 
-    impl<'de> de::Visitor<'de> for SpeakerConfigVisitor {
+    impl de::Visitor<'_> for SpeakerConfigVisitor {
         type Value = String;
 
         fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {

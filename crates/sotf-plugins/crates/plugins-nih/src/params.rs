@@ -321,6 +321,10 @@ impl Drop for ConvolutionRestoreAttempt {
 }
 
 #[derive(Default)]
+#[expect(
+    clippy::option_option,
+    reason = "outer None means no staged restore, Some(None) means a staged profile clear, and Some(profile) means a staged profile"
+)]
 struct HissProfileRestoreState {
     committed: Option<NoiseProfileData>,
     committed_generation: Option<u64>,
@@ -1597,6 +1601,13 @@ impl DynamicParams {
         true
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "called from sotf_nih_plugin macro expansions and unit tests, never from the lib build"
+        )
+    )]
     pub(crate) fn begin_upmixer_restore(&self) -> bool {
         let Some(restore) = &self.upmixer_restore else {
             return true;
@@ -1647,6 +1658,13 @@ impl DynamicParams {
         restore.contested = false;
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "called from sotf_nih_plugin macro expansions and unit tests, never from the lib build"
+        )
+    )]
     pub(crate) fn complete_upmixer_restore(&self, sample_rate: f64) -> bool {
         self.complete_upmixer_restore_with_hook(sample_rate, || {}, |_| {})
     }
@@ -1661,6 +1679,13 @@ impl DynamicParams {
         }
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "only reached through complete_upmixer_restore_with_hook from sotf_nih_plugin macro expansions and unit tests"
+        )
+    )]
     fn set_upmixer_value_untracked(
         &self,
         entry: &ParamEntry,
@@ -1681,6 +1706,13 @@ impl DynamicParams {
         }
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "called from sotf_nih_plugin macro expansions and unit tests, never from the lib build"
+        )
+    )]
     fn complete_upmixer_restore_with_hook(
         &self,
         sample_rate: f64,
@@ -2261,9 +2293,8 @@ impl DynamicParams {
             return false;
         }
 
-        let mut restore_state = match restore_state.lock() {
-            Ok(state) => state,
-            Err(_) => return false,
+        let Ok(mut restore_state) = restore_state.lock() else {
+            return false;
         };
         // Keep the last accepted candidate intact until this request has
         // completed every validation step. An invalid replacement must not
@@ -3950,28 +3981,29 @@ unsafe impl Params for DynamicParams {
             if let Some(state) = &self.ambisonics_custom_state
                 && let Ok(mut state) = state.lock()
             {
-                match serialized.get(ambisonics_custom::ambisonics_custom_state_field()) {
-                    Some(encoded) => {
-                        if let Ok(geometry) = ambisonics_custom::decode_ambisonics_custom_field(encoded) {
-                            state.pending_restore = Some(geometry);
-                            state.invalid_restore = false;
-                            state.missing_field = false;
-                        } else {
-                            state.pending_restore = None;
-                            state.invalid_restore = true;
-                            state.missing_field = false;
-                        }
+                if let Some(encoded) =
+                    serialized.get(ambisonics_custom::ambisonics_custom_state_field())
+                {
+                    if let Ok(geometry) =
+                        ambisonics_custom::decode_ambisonics_custom_field(encoded)
+                    {
+                        state.pending_restore = Some(geometry);
+                        state.invalid_restore = false;
+                        state.missing_field = false;
+                    } else {
+                        state.pending_restore = None;
+                        state.invalid_restore = true;
+                        state.missing_field = false;
                     }
+                } else {
                     // A fieldless Ambisonics state is explicit absence,
                     // not a malformed candidate: clear staged state and
                     // record missing-field intent so target-8 construction
                     // fails instead of resurrecting committed geometry.
                     // The committed geometry itself is preserved.
-                    None => {
-                        state.pending_restore = None;
-                        state.invalid_restore = false;
-                        state.missing_field = true;
-                    }
+                    state.pending_restore = None;
+                    state.invalid_restore = false;
+                    state.missing_field = true;
                 }
             }
         }

@@ -206,7 +206,7 @@ pub struct MeterChannelSpec {
     pub index: usize,
     /// Short label (e.g., "L", "R", "C")
     pub label: &'static str,
-    /// Display characters for vertical rendering (e.g., ["S", "L"] for "SL")
+    /// Display characters for vertical rendering (e.g., `["S", "L"]` for `"SL"`)
     pub display_chars: &'static [&'static str],
 }
 

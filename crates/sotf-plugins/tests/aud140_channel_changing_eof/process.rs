@@ -3,6 +3,10 @@
 use sotf_host :: host :: { DawHost } ;
 use sotf_host :: plugin :: { Plugin , ProcessContext } ;
 use sotf_plugin_ambisonics::{AmbisonicsDecoderConfig, AmbisonicsDecoderPlugin};
+#[expect(
+    unused_imports,
+    reason = "r2factor facade: child modules import these names via super::*"
+)]
 use super::assert;
 use super::assert::assert_close;
 use super::consts::ORDER7_INPUT_CHANNELS;

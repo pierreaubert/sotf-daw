@@ -31,16 +31,15 @@ fn probe_loopback_available(
     let capture_clone = captured.clone();
     let in_channels = in_config.channels() as usize;
 
-    let in_stream = match in_device.build_input_stream(
+    let Ok(in_stream) = in_device.build_input_stream(
         (*in_config).into(),
         move |data: &[f32], _: &_| {
             captured.lock().unwrap().extend_from_slice(data);
         },
         |err| eprintln!("Probe capture error: {err}"),
         None,
-    ) {
-        Ok(s) => s,
-        Err(_) => return false,
+    ) else {
+        return false;
     };
     if in_stream.play().is_err() {
         return false;
@@ -52,7 +51,7 @@ fn probe_loopback_available(
     let write_pos = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let write_pos_clone = write_pos.clone();
 
-    let out_stream = match out_device.build_output_stream(
+    let Ok(out_stream) = out_device.build_output_stream(
         (*out_config).into(),
         move |data: &mut [f32], _: &_| {
             for frame in data.chunks_mut(channels) {
@@ -69,9 +68,8 @@ fn probe_loopback_available(
         },
         |err| eprintln!("Probe playback error: {err}"),
         None,
-    ) {
-        Ok(s) => s,
-        Err(_) => return false,
+    ) else {
+        return false;
     };
     if out_stream.play().is_err() {
         return false;
@@ -198,7 +196,7 @@ fn run_eq_sweep_loopback_verification_once() {
             ]
         }),
     )];
-    config.plugins = plugins.clone();
+    config.plugins.clone_from(&plugins);
 
     let engine = match AudioEngine::new(config) {
         Ok(e) => e,

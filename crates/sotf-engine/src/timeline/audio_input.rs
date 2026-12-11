@@ -141,18 +141,15 @@ impl AudioInput {
                     let full_frames = (available / channels).min(data.len() / channels);
                     let samples_to_write = full_frames * channels;
                     if samples_to_write > 0 {
-                        match producer.write_chunk_uninit(samples_to_write) {
-                            Ok(chunk) => write_chunk_bulk(chunk, &data[..samples_to_write]),
-                            Err(_) => {
-                                state_clone.overruns.fetch_add(1, Ordering::Relaxed);
-                                crate::rate_limited_log!(
-                                    warn,
-                                    5,
-                                    "[AudioInput] Input ring buffer overrun while reserving {} samples",
-                                    samples_to_write
-                                );
-                                return;
-                            }
+                        if let Ok(chunk) = producer.write_chunk_uninit(samples_to_write) { write_chunk_bulk(chunk, &data[..samples_to_write]) } else {
+                            state_clone.overruns.fetch_add(1, Ordering::Relaxed);
+                            crate::rate_limited_log!(
+                                warn,
+                                5,
+                                "[AudioInput] Input ring buffer overrun while reserving {} samples",
+                                samples_to_write
+                            );
+                            return;
                         }
                     }
                     if samples_to_write < data.len() {

@@ -309,12 +309,7 @@ impl Track {
             if !exact_forward && let Some(decoder) = self.decoders.get_mut(&work.region_idx) {
                 decoder.direct_cache_frames = 0;
             }
-            if !self.decoders.contains_key(&work.region_idx) {
-                return Err(format!(
-                    "Decoder for region {} on track '{}' is not prepared; call build() before rendering",
-                    work.region_idx, self.name
-                ));
-            } else {
+            if self.decoders.contains_key(&work.region_idx) {
                 let dec = self.decoders.get_mut(&work.region_idx).ok_or_else(|| {
                     format!(
                         "Missing active decoder for region {} on track '{}'",
@@ -330,6 +325,11 @@ impl Track {
                     })?;
                     dec.source_position = work.source_position;
                 }
+            } else {
+                return Err(format!(
+                    "Decoder for region {} on track '{}' is not prepared; call build() before rendering",
+                    work.region_idx, self.name
+                ));
             }
 
             // Preserve the allocation-free common path for ordinary forward

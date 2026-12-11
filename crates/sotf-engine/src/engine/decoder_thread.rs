@@ -3,7 +3,7 @@ use super::{DecoderAsyncError, DecoderCommand, DecoderMessage, DecoderResponse, 
 use crate::DsdOutputMode;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, Sender, SyncSender};
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 
 mod consts;

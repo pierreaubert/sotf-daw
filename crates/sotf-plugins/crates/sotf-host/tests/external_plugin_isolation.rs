@@ -18,7 +18,7 @@ use sotf_host::{ExternalPluginTrust, Plugin, PluginSandboxStatusCode, ProcessCon
 fn isolated_external_plugin_rejects_worker_without_native_backend() {
     let (_dir, descriptor) = test_descriptor("external-worker-smoke");
     let worker_binary = env!("CARGO_BIN_EXE_sotf-external-plugin-worker");
-    let error = match IsolatedExternalPlugin::new(
+    let Err(error) = IsolatedExternalPlugin::new(
         descriptor,
         48_000,
         IsolatedExternalPluginConfig {
@@ -35,9 +35,8 @@ fn isolated_external_plugin_rejects_worker_without_native_backend() {
             sandbox_launcher_command: None,
             ..Default::default()
         },
-    ) {
-        Ok(_) => panic!("disabled native backend must not run as isolated passthrough"),
-        Err(error) => error,
+    ) else {
+        panic!("disabled native backend must not run as isolated passthrough")
     };
 
     assert!(

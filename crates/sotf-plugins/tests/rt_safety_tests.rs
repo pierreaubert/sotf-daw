@@ -17,7 +17,7 @@ mod tests {
     #[test]
     fn test_no_allocation_passes() {
         assert_no_allocs("test_no_allocation", || {
-            let _x = 1 + 1;
+            assert_eq!(1 + 1, 2);
         });
     }
 }

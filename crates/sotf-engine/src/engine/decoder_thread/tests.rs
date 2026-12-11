@@ -508,8 +508,8 @@ fn play_sends_flush_before_ack() {
     loop {
         match message_rx.recv_timeout(BARRIER_DEADLINE).unwrap() {
             DecoderMessage::Flush => break,
-            DecoderMessage::Frame(_) => continue,
-            other => panic!("unexpected message before barrier Flush: {other:?}"),
+            DecoderMessage::Frame(_) => {},
+            other @ DecoderMessage::EndOfStream => panic!("unexpected message before barrier Flush: {other:?}"),
         }
     }
     assert!(matches!(
@@ -806,7 +806,7 @@ fn mixed_stream_commands_emit_exactly_one_flush_each() {
     match response_rx.recv_timeout(BARRIER_DEADLINE).unwrap() {
         DecoderResponse::Ok => {}
         DecoderResponse::Error(e) if e == "No decoder" => {}
-        other => panic!("Seek must ack Ok or No-decoder, got {other:?}"),
+        other @ DecoderResponse::Error(_) => panic!("Seek must ack Ok or No-decoder, got {other:?}"),
     }
     command_tx.send(DecoderCommand::Stop).unwrap();
     expect_ok("Stop");
@@ -916,8 +916,8 @@ fn async_decode_error_reports_adopted_tag_and_replay_recovers() {
     loop {
         match message_rx.recv_timeout(BARRIER_DEADLINE).unwrap() {
             DecoderMessage::Flush => break,
-            DecoderMessage::Frame(_) => continue,
-            other => panic!("unexpected message before barrier Flush: {other:?}"),
+            DecoderMessage::Frame(_) => {},
+            other @ DecoderMessage::EndOfStream => panic!("unexpected message before barrier Flush: {other:?}"),
         }
     }
     assert!(matches!(

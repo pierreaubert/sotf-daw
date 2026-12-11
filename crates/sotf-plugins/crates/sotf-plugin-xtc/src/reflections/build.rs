@@ -144,9 +144,8 @@ pub(crate) fn build_reflection_data_ir(
     let track = reader
         .default_track(TrackType::Audio)
         .ok_or("No track in WAV file")?;
-    let codec_params = match track.codec_params.clone() {
-        Some(CodecParameters::Audio(params)) => params,
-        _ => return Err("WAV file does not contain an audio track".into()),
+    let Some(CodecParameters::Audio(codec_params)) = track.codec_params.clone() else {
+        return Err("WAV file does not contain an audio track".into());
     };
 
     // Validate sample rate

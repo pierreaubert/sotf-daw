@@ -205,7 +205,7 @@ mod tests {
         // This test will only pass if the system is properly configured
         // On CI or systems without audio group, this might fail
         match run_preflight_checks() {
-            Ok(_) => println!("Pre-flight checks passed"),
+            Ok(()) => println!("Pre-flight checks passed"),
             Err(e) => println!("Pre-flight checks failed (expected on some systems): {e}"),
         }
     }

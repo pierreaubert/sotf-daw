@@ -638,7 +638,7 @@ pub(super) fn handle_processing_command(
                 Ok(notification) => notification,
                 Err(reason) => {
                     response_tx
-                        .send(ProcessingResponse::Error(reason.to_string()))
+                        .send(ProcessingResponse::Error(reason.clone()))
                         .ok();
                     return CommandOutcome::Continue;
                 }
@@ -711,7 +711,7 @@ pub(super) fn handle_processing_command(
                 .host
                 .set_plugin_parameter_immediate(plugin_index, &param_id, param_value)
             {
-                Ok(_) => {
+                Ok(()) => {
                     log::debug!(
                         "[Processing Thread] Parameter set successfully on plugin {plugin_index}"
                     );
@@ -973,20 +973,17 @@ pub(super) fn run_processing_thread(
         // Wait reactively with zero idle wakeups for either a command or a decoded frame.
         let message = crossbeam::channel::select! {
             recv(command_rx) -> result => {
-                match result {
-                    Ok(request) => {
-                        if matches!(
-                            handle_processing_command(request, &mut state, &response_tx, &event_tx),
-                            CommandOutcome::Shutdown
-                        ) {
-                            break 'processing;
-                        }
-                        continue 'processing;
-                    }
-                    Err(_) => {
-                        log::debug!("[Processing Thread] Command channel disconnected");
+                if let Ok(request) = result {
+                    if matches!(
+                        handle_processing_command(request, &mut state, &response_tx, &event_tx),
+                        CommandOutcome::Shutdown
+                    ) {
                         break 'processing;
                     }
+                    continue 'processing;
+                } else {
+                    log::debug!("[Processing Thread] Command channel disconnected");
+                    break 'processing;
                 }
             }
             recv(decoder_rx) -> result => result,
@@ -1089,13 +1086,15 @@ pub(super) fn run_processing_thread(
                         })?;
 
                         #[cfg(feature = "streaming")]
-                        if let Some(tap) = &state.network_stream_tap {
-                            tap.publish(
+                        if let Some(tap) = &state.network_stream_tap
+                            && !tap.publish(
                                 &processed_frame.data,
                                 processed_frame.num_frames,
                                 processed_frame.num_channels,
                                 processed_frame.sample_rate,
-                            );
+                            )
+                        {
+                            log::debug!("[Processing Thread] Network stream tap dropped a chunk");
                         }
 
                         let mut pending_msg = Some(ProcessingMessage::Frame(processed_frame));
@@ -1110,14 +1109,13 @@ pub(super) fn run_processing_thread(
                                         &response_tx,
                                         &event_tx,
                                     );
-                                    if outcome != CommandOutcome::Continue {
+                                    if outcome != CommandOutcome::Continue
                                         
-                                        if let Some(ProcessingMessage::Frame(frame)) =
+                                        && let Some(ProcessingMessage::Frame(frame)) =
                                             pending_msg.take()
                                         {
                                             state.recycle_output_buffer_locally(frame.data);
                                         }
-                                    }
                                     if outcome == CommandOutcome::Shutdown {
                                         break 'processing;
                                     }

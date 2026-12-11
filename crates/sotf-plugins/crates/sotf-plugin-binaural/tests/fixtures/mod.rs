@@ -150,7 +150,7 @@ pub fn create_test_sofa_file(
 
     w.finish(&path).unwrap();
 
-    println!("Created test SOFA file: {path:?}");
+    println!("Created test SOFA file: {}", path.display());
     println!(
         "  Positions: {num_positions}, IR length: {ir_length}, Sample rate: {sample_rate} Hz"
     );

@@ -17,18 +17,15 @@ pub(super) fn start_network_stream_server(
         return None;
     }
 
-    let initial_channels = match u16::try_from(config.output_channels.max(1)) {
-        Ok(channels) => channels,
-        Err(_) => {
-            let mut new_state = (**state.load()).clone();
-            new_state.network_endpoint_status = NetworkEndpointStatus::EndpointUnavailable;
-            new_state.last_error = Some(format!(
-                "Network streaming endpoint does not support {} output channels",
-                config.output_channels
-            ));
-            state.store(Arc::new(new_state));
-            return None;
-        }
+    let Ok(initial_channels) = u16::try_from(config.output_channels.max(1)) else {
+        let mut new_state = (**state.load()).clone();
+        new_state.network_endpoint_status = NetworkEndpointStatus::EndpointUnavailable;
+        new_state.last_error = Some(format!(
+            "Network streaming endpoint does not support {} output channels",
+            config.output_channels
+        ));
+        state.store(Arc::new(new_state));
+        return None;
     };
 
     let server_config = PcmStreamServerConfig {

@@ -136,7 +136,9 @@ impl HttpMediaSource {
         let client = Client::builder()
             .timeout(None)
             .connect_timeout(Duration::from_secs(10))
-            .tcp_keepalive(Some(Duration::from_secs(30)))
+            .tcp_keepalive(Some(Duration::from_secs(15)))
+            .tcp_keepalive_interval(Some(Duration::from_secs(5)))
+            .tcp_keepalive_retries(Some(3))
             .redirect(redirect_policy)
             .build()
             .map_err(|e| io::Error::other(e.to_string()))?;

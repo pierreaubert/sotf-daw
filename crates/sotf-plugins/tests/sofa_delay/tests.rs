@@ -4,9 +4,25 @@
 use sofa_reader :: { SofaFile } ;
 use sotf_host::sofa::load_sofa;
 use sotf_host::{ParameterId, ParameterValue, Plugin, ProcessContext};
+#[expect(
+    unused_imports,
+    reason = "r2factor facade: child modules import these names via super::*"
+)]
 use std::path::Path;
+#[expect(
+    unused_imports,
+    reason = "r2factor facade: child modules import these names via super::*"
+)]
 use super::consts;
+#[expect(
+    unused_imports,
+    reason = "r2factor facade: child modules import these names via super::*"
+)]
 use super::fixture;
+#[expect(
+    unused_imports,
+    reason = "r2factor facade: child modules import these names via super::*"
+)]
 use super::write;
 use super::binaural::binaural;
 use super::binaural::binaural_plugin;
@@ -197,12 +213,12 @@ fn signed_fractional_delays_match_independent_full_response_oracle() {
             .flatten()
             .map(|&delay| {
                 let integer_delay = delay.floor();
-                let prefix = if delay.fract() != 0.0 {
-                    (integer_delay + expected_offset as f64 - 32.0) as usize
-                } else {
+                let prefix = if delay.fract() == 0.0 {
                     (integer_delay + expected_offset as f64) as usize
+                } else {
+                    (integer_delay + expected_offset as f64 - 32.0) as usize
                 };
-                prefix + 12 + if delay.fract() != 0.0 { 64 } else { 0 }
+                prefix + 12 + if delay.fract() == 0.0 { 0 } else { 64 }
             })
             .max()
             .unwrap();

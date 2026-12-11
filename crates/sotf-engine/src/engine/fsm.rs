@@ -23,6 +23,11 @@ pub struct StreamSeq(pub u64);
 
 impl StreamSeq {
     /// Allocate the next strictly greater sequence number.
+    #[expect(
+        clippy::should_implement_trait,
+        reason = "StreamSeq::next is an inherent monotonic counter advance, not an Iterator adapter; call sites use it to allocate the next sequence"
+    )]
+    #[must_use]
     #[inline]
     pub fn next(&mut self) -> Self {
         self.0 = self.0.wrapping_add(1);
@@ -454,8 +459,7 @@ pub fn step(lifecycle: &mut EngineLifecycle, event: FsmEvent) -> Vec<FsmEffect> 
     if let EngineLifecycle::Poisoned(poisoned) = lifecycle {
         match event {
             FsmEvent::Stop => {
-                poisoned.last_stream_seq.next();
-                let seq = poisoned.last_stream_seq;
+                let seq = poisoned.last_stream_seq.next();
                 effects.push(FsmEffect::DecoderStop { seq });
                 effects.push(FsmEffect::ProcessingStop);
                 effects.push(FsmEffect::PlaybackStop { seq });
@@ -472,10 +476,11 @@ pub fn step(lifecycle: &mut EngineLifecycle, event: FsmEvent) -> Vec<FsmEffect> 
                     poisoned.peak_max = fold_peak(poisoned.peak_max, epoch_peak_max);
                 }
             }
-            FsmEvent::WorkerDied { retained_peak, .. } => {
-                if let Some(peak) = retained_peak {
-                    poisoned.peak_max = fold_peak(poisoned.peak_max, peak);
-                }
+            FsmEvent::WorkerDied {
+                retained_peak: Some(peak),
+                ..
+            } => {
+                poisoned.peak_max = fold_peak(poisoned.peak_max, peak);
             }
             FsmEvent::Play { .. }
             | FsmEvent::Pause

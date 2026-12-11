@@ -182,8 +182,7 @@ fn non_grid_native_sofa_matches_complete_causal_fir_across_callbacks_and_eof() {
                                         &p.fft,
                                         &[],
                                         (-45.0, 0.0, 0.0),
-                                    )
-                                    .unwrap();
+                                    );
                                 for (actual, expected) in rotated
                                     .hrtf_filters_freq
                                     .iter()

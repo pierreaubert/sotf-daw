@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU32;
 #[cfg(target_os = "ios")]
 use std::sync::mpsc::SyncSender;
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::Receiver;
 
 /// Capacity of the playback command queue. Mirrors the desktop
 /// playback thread: the manager is the only production sender and it

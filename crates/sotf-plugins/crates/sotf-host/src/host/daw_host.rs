@@ -74,7 +74,7 @@ fn plugin_compiled_op(kind: CompiledOpKind) -> Option<PluginCompiledOp> {
         CompiledOpKind::Limiter => Some(PluginCompiledOp::Limiter),
         CompiledOpKind::MultibandCompressor => Some(PluginCompiledOp::MultibandCompressor),
         CompiledOpKind::AnalyzerTap => Some(PluginCompiledOp::AnalyzerTap),
-        _ => None,
+        CompiledOpKind::PluginFallback => None,
     }
 }
 
@@ -5731,13 +5731,20 @@ TerminalSinkLifecycle::ResetRequired) => {
     fn snapshot_compensation<T: AudioSample>(
         delays: &CompensationDelays<T>,
     ) -> CompDelaySnapshot<T> {
-        fn snap<T: AudioSample>(slot: &Option<DelayBuffer<T>>) -> Option<(Vec<T>, usize, usize)> {
-            slot.as_ref()
-                .map(|delay| (delay.buffer.clone(), delay.pos, delay.channels))
+        fn snap<T: AudioSample>(slot: Option<&DelayBuffer<T>>) -> Option<(Vec<T>, usize, usize)> {
+            slot.map(|delay| (delay.buffer.clone(), delay.pos, delay.channels))
         }
         CompDelaySnapshot {
-            edges: delays.delays.iter().map(snap).collect(),
-            outputs: delays.output_delays.iter().map(snap).collect(),
+            edges: delays
+                .delays
+                .iter()
+                .map(|slot| snap(slot.as_ref()))
+                .collect(),
+            outputs: delays
+                .output_delays
+                .iter()
+                .map(|slot| snap(slot.as_ref()))
+                .collect(),
         }
     }
 
@@ -5974,8 +5981,7 @@ TerminalSinkLifecycle::ResetRequired) => {
         let process_caps: &[usize] = self
             .process_buffers
             .as_ref()
-            .map(|buffers| buffers.merge_queue_caps.as_slice())
-            .unwrap_or(&[]);
+            .map_or(&[], |buffers| buffers.merge_queue_caps.as_slice());
         let mut edge_plan = vec![GraphEdgeDrainPlan::default(); self.edges.len()];
         for (index, edge) in self.edges.iter().enumerate() {
             // The EOS queue also receives process-phase retention ahead of
@@ -6643,7 +6649,7 @@ TerminalSinkLifecycle::ResetRequired) => {
             Self::graph_drain_node(ctx, node_id, &mut round, bufs)?;
         }
         Self::graph_drain_discard_key_surplus(ctx, &mut round);
-        Self::graph_drain_output_flush(ctx, &mut round, bufs)?;
+        Self::graph_drain_output_flush(ctx, &mut round, bufs);
         Self::graph_drain_consume_outputs(ctx, output, &mut round);
         if !round.acted && !Self::graph_drain_complete(&*ctx.state, ctx.nodes) {
             return Err("graph drain scheduler stalled before completion".into());
@@ -6691,7 +6697,7 @@ TerminalSinkLifecycle::ResetRequired) => {
             // The final wave precedes compensation flushing in time.
             Self::graph_drain_commit_holdover(ctx, node_id, round, bufs)?;
             if ctx.state.holdover_frames[node_id] == 0 {
-                Self::graph_drain_flush_edges(ctx, node_id, bufs, &mut round.acted)?;
+                Self::graph_drain_flush_edges(ctx, node_id, bufs, &mut round.acted);
             }
             return Ok(());
         }
@@ -6718,13 +6724,12 @@ TerminalSinkLifecycle::ResetRequired) => {
         source: NodeId,
         bufs: &mut ProcessBuffers<f32>,
         acted: &mut bool,
-    ) -> Result<(), String> {
+    ) {
         let out_len = ctx.successors[source].len();
         for pos in 0..out_len {
             let edge_index = ctx.successors[source][pos];
-            Self::graph_drain_flush_edge(ctx, edge_index, bufs, acted)?;
+            Self::graph_drain_flush_edge(ctx, edge_index, bufs, acted);
         }
-        Ok(())
     }
 
     fn graph_drain_flush_edge(
@@ -6732,15 +6737,15 @@ TerminalSinkLifecycle::ResetRequired) => {
         edge_index: usize,
         bufs: &mut ProcessBuffers<f32>,
         acted: &mut bool,
-    ) -> Result<(), String> {
+    ) {
         if ctx.state.edges[edge_index].eof {
-            return Ok(());
+            return;
         }
         let plan = ctx.plan.edge_plan[edge_index];
         if plan.routed_channels == 0 {
             ctx.state.edges[edge_index].eof = true;
             *acted = true;
-            return Ok(());
+            return;
         }
         let width = plan.routed_channels;
         let cap_samples = plan.queue_cap_frames.saturating_mul(width);
@@ -6772,7 +6777,6 @@ TerminalSinkLifecycle::ResetRequired) => {
             ctx.state.edges[edge_index].eof = true;
             *acted = true;
         }
-        Ok(())
     }
 
     /// Commit a retained holdover wave to out-edges or the pending FIFO.
@@ -7320,10 +7324,10 @@ TerminalSinkLifecycle::ResetRequired) => {
         ctx: &mut GraphDrainRoundCtx<'_>,
         round: &mut GraphDrainRound,
         bufs: &mut ProcessBuffers<f32>,
-    ) -> Result<(), String> {
+    ) {
         let output_channels = ctx.output_channels;
         if output_channels == 0 {
-            return Ok(());
+            return;
         }
         for (out_pos, &node_id) in ctx.output_nodes.iter().enumerate() {
             let remaining = ctx.state.output_flush_remaining[out_pos];
@@ -7359,7 +7363,6 @@ TerminalSinkLifecycle::ResetRequired) => {
             ctx.state.output_flush_remaining[out_pos] -= push;
             round.acted = true;
         }
-        Ok(())
     }
 
     /// Consume one aligned slice from concurrent output queues.
@@ -7948,7 +7951,7 @@ TerminalSinkLifecycle::ResetRequired) => {
 
             for &nid in &stage.nodes {
                 let node = &self.nodes[&nid];
-                let cf = Self::node_input_frames(nid, nf, &self.predecessors, &bufs.node_buffers)?;
+                let cf = Self::node_input_frames(nid, nf, &self.predecessors, &bufs.node_buffers);
                 if self.is_input_node[nid] {
                     self.node_input_positions[nid] = block_start_sample;
                 }
@@ -8104,18 +8107,14 @@ TerminalSinkLifecycle::ResetRequired) => {
             }
         }
         if self.terminal_sink_lifecycle.is_none() {
-            cf = Self::terminal_output_frames(&self.output_nodes, &bufs.node_buffers)?;
+            cf = Self::terminal_output_frames(&self.output_nodes, &bufs.node_buffers);
             Self::collect_output_from_buffers(
                 &self.output_nodes,
                 &mut bufs.node_buffers,
                 &mut bufs.compensation_delays,
                 output,
                 cf,
-            )
-            .map_err(|e| {
-                crate::rate_limited_log!(error, 5, "host: collect_output_from_buffers failed: {e}");
-                e
-            })?;
+            );
             if pad_short_blocks
                 && cf < nf
                 && self.has_variable_frame_plugin
@@ -9066,7 +9065,7 @@ TerminalSinkLifecycle::ResetRequired) => {
         for stage in &self.stages {
             for &nid in &stage.nodes {
                 let node = &self.nodes[&nid];
-                let cf = Self::node_input_frames(nid, nf, &self.predecessors, &bufs.node_buffers)?;
+                let cf = Self::node_input_frames(nid, nf, &self.predecessors, &bufs.node_buffers);
                 if self.is_input_node[nid] {
                     self.node_input_positions[nid] = block_start_sample;
                 }
@@ -9156,22 +9155,14 @@ TerminalSinkLifecycle::ResetRequired) => {
             }
         }
 
-        cf = Self::terminal_output_frames(&self.output_nodes, &bufs.node_buffers)?;
+        cf = Self::terminal_output_frames(&self.output_nodes, &bufs.node_buffers);
         Self::collect_output_from_buffers(
             &self.output_nodes,
             &mut bufs.node_buffers,
             &mut bufs.compensation_delays,
             output,
             cf,
-        )
-        .map_err(|e| {
-            crate::rate_limited_log!(
-                error,
-                5,
-                "host: f64 collect_output_from_buffers failed: {e}"
-            );
-            e
-        })?;
+        );
         if cf < nf && self.has_variable_frame_plugin && self.cached_rate_identity {
             output[cf * out_ch..].fill(0.0);
             cf = nf;
@@ -10174,7 +10165,7 @@ TerminalSinkLifecycle::ResetRequired) => {
         source_frames: usize,
         predecessors: &[Vec<GraphEdge>],
         buffers: &[Option<NodeBuffer<T>>],
-    ) -> Result<usize, String> {
+    ) -> usize {
         let mut frames = None;
         for edge in &predecessors[id] {
             let buffer = buffers[edge.from_node].as_ref().unwrap();
@@ -10185,20 +10176,20 @@ TerminalSinkLifecycle::ResetRequired) => {
             // count from the exact merged samples.
             frames = Some(frames.map_or(count, |previous: usize| previous.min(count)));
         }
-        Ok(frames.unwrap_or(source_frames))
+        frames.unwrap_or(source_frames)
     }
 
     fn terminal_output_frames<T: AudioSample>(
         outputs: &[NodeId],
         buffers: &[Option<NodeBuffer<T>>],
-    ) -> Result<usize, String> {
+    ) -> usize {
         let mut frames = None;
         for &id in outputs {
             let buffer = buffers[id].as_ref().unwrap();
             let count = buffer.actual_len / buffer.num_channels;
             frames = Some(frames.map_or(count, |previous: usize| previous.min(count)));
         }
-        Ok(frames.unwrap_or(0))
+        frames.unwrap_or(0)
     }
 
     /// Apply latency compensation delay (if any) to `src_data` for the given edge,
@@ -10303,7 +10294,7 @@ TerminalSinkLifecycle::ResetRequired) => {
         delays: &mut CompensationDelays<T>,
         out: &mut [T],
         _nf: usize,
-    ) -> Result<(), String> {
+    ) {
         if ons.len() == 1 {
             let d = nbs[ons[0]].as_ref().unwrap().read();
             let l = d.len().min(out.len());
@@ -10321,7 +10312,6 @@ TerminalSinkLifecycle::ResetRequired) => {
                 T::scale_add(&mut out[..l], &d[..l]);
             }
         }
-        Ok(())
     }
 
     /// Verify one edge's EOS queue can absorb a retention handoff.
@@ -10906,10 +10896,10 @@ TerminalSinkLifecycle::ResetRequired) => {
                 self.stages.push(s);
             }
         }
-        if count != self.nodes.len() {
-            Err("Cycle".into())
-        } else {
+        if count == self.nodes.len() {
             Ok(())
+        } else {
+            Err("Cycle".into())
         }
     }
     pub fn num_stages(&self) -> usize {

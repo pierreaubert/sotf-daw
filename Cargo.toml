@@ -74,7 +74,6 @@ resolver = "3"
 version = "0.8.2"
 authors = ["Pierre F. Aubert pierre@spinorama.org"]
 edition = "2024"
-rust-version = "1.99.0"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/pierreaubert/all_of_sotf"
 keywords = ["audio", "dsp", "eq"]

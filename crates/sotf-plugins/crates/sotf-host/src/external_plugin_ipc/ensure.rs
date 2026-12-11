@@ -25,7 +25,7 @@ pub(super) fn create_session_dir() -> io::Result<PathBuf> {
                 clamp_dir_permissions(&session_dir)?;
                 return Ok(session_dir);
             }
-            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
             Err(err) => return Err(err),
         }
     }

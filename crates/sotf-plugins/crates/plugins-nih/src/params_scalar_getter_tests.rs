@@ -13,7 +13,9 @@ fn check_cold_sync(name: &str, changed_id: &str, changed_value: ParameterValue) 
                 ParameterValue::Float(value) => f64::from(value),
                 ParameterValue::Int(value) => f64::from(value),
                 ParameterValue::Bool(value) => f64::from(value),
-                _ => unreachable!("this fixture changes primitive controls"),
+                ParameterValue::String(_) => {
+                    unreachable!("this fixture changes primitive controls")
+                }
             };
             assert!((info.min_value..=info.max_value).contains(&raw));
             assert_ne!(info.default_value, raw, "{name}.{changed_id}");

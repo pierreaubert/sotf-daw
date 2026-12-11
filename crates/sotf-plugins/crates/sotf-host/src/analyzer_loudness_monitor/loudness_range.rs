@@ -22,7 +22,7 @@ impl LoudnessRangeHistory {
         let bytes = config
             .capacity_windows
             .checked_mul(2 * size_of::<f64>())
-            .filter(|bytes| *bytes <= isize::MAX as usize)
+            .filter(|bytes| isize::try_from(*bytes).is_ok())
             .ok_or_else(|| "loudness range storage size overflow".to_string())?;
         let prepare = || {
             let mut values = Vec::new();

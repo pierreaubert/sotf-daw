@@ -30,7 +30,7 @@ impl Project {
             track.pan = track_config.pan;
             track.muted = track_config.muted;
             track.solo = track_config.solo;
-            track.plugin_configs = track_config.plugins.clone();
+            track.plugin_configs.clone_from(&track_config.plugins);
 
             for region_config in &track_config.regions {
                 let region = region_config_to_region(region_config, base_dir);
@@ -69,7 +69,7 @@ impl Project {
             midi_track.muted = midi_config.muted;
             midi_track.solo = midi_config.solo;
             midi_track.instrument_config = Some(midi_config.instrument.clone());
-            midi_track.plugin_configs = midi_config.plugins.clone();
+            midi_track.plugin_configs.clone_from(&midi_config.plugins);
 
             for region_config in &midi_config.regions {
                 midi_track.add_region(midi_region_config_to_region(region_config)?);
@@ -95,7 +95,7 @@ impl Project {
         }
 
         // Reconstruct master plugin chain
-        timeline.master_plugin_configs = self.master_plugins.clone();
+        timeline.master_plugin_configs.clone_from(&self.master_plugins);
         if !self.master_plugins.is_empty() {
             match build_plugin_host(&self.master_plugins, self.sample_rate, self.output_channels) {
                 Ok((host, _warnings)) => timeline.master_chain = host,
@@ -131,7 +131,7 @@ impl Project {
                     .regions
                     .push(region_to_region_config(region, base_dir));
             }
-            track_config.plugins = track.plugin_configs.clone();
+            track_config.plugins.clone_from(&track.plugin_configs);
 
             project.tracks.push(track_config);
         }
@@ -167,7 +167,7 @@ impl Project {
             project.midi_tracks.push(midi_config);
         }
 
-        project.master_plugins = timeline.master_plugin_configs.clone();
+        project.master_plugins.clone_from(&timeline.master_plugin_configs);
 
         project
     }

@@ -1,5 +1,3 @@
-pub(super) const SPIN_MS_SLEEP_MANAGER: u64 = 10;
-
 pub(super) const SPIN_MS_CHECK_MANAGER: u64 = 50;
 
 /// Bound per-loop event work while still draining faster than audio threads can

@@ -83,6 +83,7 @@ impl HalDriver {
 
     /// Try to open (or reopen) the config buffer for status/config operations.
     pub(super) fn ensure_config_buffer(&mut self) {
+        let mut stale_backing = false;
         if self
             .config_buffer
             .as_ref()
@@ -92,11 +93,23 @@ impl HalDriver {
             self.config_buffer = None;
             self.last_polled_request_id = 0;
             self.pending_config_ack = None;
+            stale_backing = true;
         }
-        if self.config_buffer.is_none()
-            && let Ok(buf) = SharedAudioBuffer::open_default()
-        {
-            self.config_buffer = Some(buf);
+        if self.config_buffer.is_none() {
+            match SharedAudioBuffer::open_default() {
+                Ok(buf) => self.config_buffer = Some(buf),
+                Err(error)
+                    if stale_backing && error.kind() == std::io::ErrorKind::NotFound =>
+                {
+                    log::warn!(
+                        "Shared audio rendezvous file vanished; recreating default mapping"
+                    );
+                    if let Ok(buf) = SharedAudioBuffer::create_replacement_default(48_000, 512, 2) {
+                        self.config_buffer = Some(buf);
+                    }
+                }
+                Err(_) => {}
+            }
         }
     }
 

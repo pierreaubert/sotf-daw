@@ -138,7 +138,9 @@ fn clap_missing_auxiliary_output_never_accesses_hidden_valid_bus() {
     for (ports, frames) in [(3, 17), (2, 257), (3, 17), (1, 257), (3, 257)] {
         main.fill(99.0);
         mono.fill(71.0);
-        stereo.iter_mut().for_each(|channel| channel.fill(73.0));
+        for channel in &mut stereo {
+            channel.fill(73.0);
+        }
         let process = clap_process {
             steady_time: -1,
             frames_count: frames as u32,
@@ -165,7 +167,9 @@ fn clap_missing_auxiliary_output_never_accesses_hidden_valid_bus() {
     main.fill(99.0);
     mono.fill(71.0);
     extra_mono.fill(83.0);
-    stereo.iter_mut().for_each(|channel| channel.fill(73.0));
+    for channel in &mut stereo {
+        channel.fill(73.0);
+    }
     output_buses[1].channel_count = 2;
     let malformed_process = clap_process {
         steady_time: -1,
@@ -265,7 +269,9 @@ fn vst3_missing_auxiliary_output_never_accesses_hidden_valid_bus() {
         for (ports, frames) in [(3, 17), (2, 257), (3, 17), (1, 257), (3, 257)] {
             main.fill(99.0);
             mono.fill(71.0);
-            stereo.iter_mut().for_each(|channel| channel.fill(73.0));
+            for channel in &mut stereo {
+                channel.fill(73.0);
+            }
             let mut data = ProcessData {
                 process_mode: 0,
                 symbolic_sample_size: 0,
@@ -293,7 +299,9 @@ fn vst3_missing_auxiliary_output_never_accesses_hidden_valid_bus() {
         main.fill(99.0);
         mono.fill(71.0);
         extra_mono.fill(83.0);
-        stereo.iter_mut().for_each(|channel| channel.fill(73.0));
+        for channel in &mut stereo {
+            channel.fill(73.0);
+        }
         output_buses[1].num_channels = 2;
         let mut malformed_data = ProcessData {
             process_mode: 0,
@@ -574,7 +582,9 @@ fn vst3_inactive_auxiliary_output_reuse_tracks_absent_present_absent_buffers() {
         for (callback, frames) in [(0, 17), (1, 33), (2, 9)] {
             main.fill(99.0);
             mono.fill(71.0);
-            stereo.iter_mut().for_each(|channel| channel.fill(73.0));
+            for channel in &mut stereo {
+                channel.fill(73.0);
+            }
 
             if callback == 1 {
                 output_buses[1].buffers = mono_ptrs.as_mut_ptr();

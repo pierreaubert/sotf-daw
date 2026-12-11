@@ -20,6 +20,7 @@ pub(super) fn index_to_band_split_num_bands(index: f64) -> usize {
     index.round().clamp(0.0, 2.0) as usize + 2
 }
 
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "invoked through the impl_param_accessors macro, which passes field references for every field type; the reference keeps one shared macro arm for all accessor types")]
 pub(super) fn gate_mode_to_index(mode: &sotf_plugins::GateMode) -> f64 {
     mode.index() as f64
 }

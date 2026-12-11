@@ -210,6 +210,10 @@ pub(super) fn run_decoder_thread(
     cancelled_attempt_through: Arc<AtomicU64>,
 ) -> Result<(), String> {
     let event_tx = event_tx.into();
+    // Enable FTZ/DAZ CPU flags, mirroring the processing thread: the
+    // resampler FIR below can ring denormals out on decaying tails, and
+    // flushing them keeps the elevated-priority decoder thread cheap.
+    sotf_plugins::enable_ftz_daz();
     // The HAL reader feeds every downstream audio stage. Leaving it at the
     // default QoS lets unrelated filesystem/UI work starve it even though the
     // CoreAudio callback itself is realtime, which presents as ring underruns.

@@ -279,7 +279,7 @@ fn is_stalled_returns_true_when_callback_count_is_unchanged_for_three_seconds() 
     // Place the epoch 10 s in the past so the atomic timestamps are meaningful
     // without having to sleep in the test.
     sink.stall_check = super::stall_check_state::StallCheckState {
-        epoch: std::time::Instant::now() - std::time::Duration::from_secs(10),
+        epoch: std::time::Instant::now().checked_sub(std::time::Duration::from_secs(10)).unwrap(),
         last_callback_count: std::sync::atomic::AtomicU64::new(5),
         last_callback_check_nanos: std::sync::atomic::AtomicU64::new(6_000_000_000),
     };

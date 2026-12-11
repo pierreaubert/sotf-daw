@@ -179,9 +179,8 @@ fn factory_rejects_mismatched_channel_layout_configuration() {
     ];
 
     for (plugin_type, params, graph_channels) in cases {
-        let err = match create_plugin(plugin_type, &params, graph_channels, SAMPLE_RATE) {
-            Ok(_) => panic!("{plugin_type} unexpectedly accepted {graph_channels} channels"),
-            Err(err) => err,
+        let Err(err) = create_plugin(plugin_type, &params, graph_channels, SAMPLE_RATE) else {
+            panic!("{plugin_type} unexpectedly accepted {graph_channels} channels")
         };
         assert!(
             err.contains("channel") || err.contains("microphone") || err.contains("divisible"),

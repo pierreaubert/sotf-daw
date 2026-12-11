@@ -337,6 +337,10 @@ pub fn convert_convolution(settings: &PluginSettings, _sample_rate: f64) -> Opti
     ))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "registered as a PluginConfigConverter, whose fn signature returns Option<PluginConfig>"
+)]
 pub fn convert_loudness_monitor(
     _settings: &PluginSettings,
     _sample_rate: f64,

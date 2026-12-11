@@ -334,9 +334,8 @@ fn graph_sidechain_refuses_key_bus_less_target_and_continues_twin() {
         ],
     )
     .unwrap();
-    let error = match build_plugin_graph_host(&bad, SAMPLE_RATE, 4) {
-        Ok(_) => panic!("sidechain edge into a bus-less node must be refused"),
-        Err(error) => error,
+    let Err(error) = build_plugin_graph_host(&bad, SAMPLE_RATE, 4) else {
+        panic!("sidechain edge into a bus-less node must be refused")
     };
     assert!(
         matches!(
@@ -415,9 +414,8 @@ fn graph_sidechain_refuses_overwide_key_routing() {
         ],
     )
     .unwrap();
-    let error = match build_plugin_graph_host(&wide_key, SAMPLE_RATE, 4) {
-        Ok(_) => panic!("over-wide key routing must be refused"),
-        Err(error) => error,
+    let Err(error) = build_plugin_graph_host(&wide_key, SAMPLE_RATE, 4) else {
+        panic!("over-wide key routing must be refused")
     };
     assert!(
         error.message.contains("key bus"),
@@ -442,9 +440,8 @@ fn graph_sidechain_refuses_overwide_key_routing() {
         ],
     )
     .unwrap();
-    let error = match build_plugin_graph_host(&packed_keys, SAMPLE_RATE, 4) {
-        Ok(_) => panic!("cumulative key overflow must be refused"),
-        Err(error) => error,
+    let Err(error) = build_plugin_graph_host(&packed_keys, SAMPLE_RATE, 4) else {
+        panic!("cumulative key overflow must be refused")
     };
     let message = error.message.as_str();
     assert!(

@@ -52,6 +52,7 @@ impl TransportInfo {
     }
 
     /// Return a copy with updated tempo and recalculated PPQ position.
+    #[must_use]
     pub fn with_tempo(mut self, bpm: f64, sample_rate: impl Into<f64>) -> Self {
         let sample_rate = sample_rate.into();
         if bpm.is_finite() && bpm > 0.0 {

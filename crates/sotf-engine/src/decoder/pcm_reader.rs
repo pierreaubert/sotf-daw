@@ -100,7 +100,7 @@ impl AudioDecoder for PcmDecoder {
                 Ok(n) => {
                     total_read += n;
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {},
                 Err(e)
                     if matches!(
                         e.kind(),

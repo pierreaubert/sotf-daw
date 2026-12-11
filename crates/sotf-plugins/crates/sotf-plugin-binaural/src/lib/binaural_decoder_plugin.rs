@@ -1412,14 +1412,14 @@ impl BinauralDecoderPlugin {
         let (tx, rx) = sync_channel(1);
         let handle = std::thread::spawn(move || {
             run_head_worker(rx, requests, state, move |pose| {
-                Self::compute_head_rotated_hrtf_state(
+                Ok(Self::compute_head_rotated_hrtf_state(
                     &base,
                     &config,
                     prepared.as_ref(),
                     &fft,
                     &lfe_channels,
                     pose.angles,
-                )
+                ))
             });
         });
 
@@ -1448,22 +1448,22 @@ impl BinauralDecoderPlugin {
         fft: &BinauralFft,
         lfe_channels: &[usize],
         angles: (f32, f32, f32),
-    ) -> PluginResult<Arc<BinauralState>> {
+    ) -> Arc<BinauralState> {
         let (yaw, pitch, roll) = angles;
         if config.sample_rate == 0.0 {
-            return Ok(Arc::clone(state));
+            return Arc::clone(state);
         }
 
         let state_guard = state;
         let Some(sofa_ref) = state_guard._hrtf_data.as_deref() else {
-            return Ok(Arc::new(BinauralState {
+            return Arc::new(BinauralState {
                 hrtf_filters_freq: state.hrtf_filters_freq.clone(),
                 design_diffuse_field_eq: state.design_diffuse_field_eq.clone(),
                 reflection_gains: Some(Self::prepare_reflection_gains(
                     config, fft, None, None, angles,
                 )),
                 _hrtf_data: None,
-            }));
+            });
         };
         let prepared = prepared.expect("SOFA worker owns prepared spectra");
         let design_bins = config.fft_size / 2 + 1;
@@ -1508,7 +1508,7 @@ impl BinauralDecoderPlugin {
         let filters = Self::linearize_filters(filters, eq.as_ref(), fft);
         let sofa_clone = state_guard._hrtf_data.clone();
 
-        Ok(Arc::new(BinauralState {
+        Arc::new(BinauralState {
             hrtf_filters_freq: filters,
             design_diffuse_field_eq: eq,
             reflection_gains: Some(Self::prepare_reflection_gains(
@@ -1519,7 +1519,7 @@ impl BinauralDecoderPlugin {
                 angles,
             )),
             _hrtf_data: sofa_clone,
-        }))
+        })
     }
 
     pub(super) fn reset_state(&mut self) {
@@ -1771,7 +1771,7 @@ impl Plugin for BinauralDecoderPlugin {
                 .as_string()
                 .ok_or_else(|| "hrtf_database_dir must be a string".to_string())?
                 .to_string();
-            self.config.hrtf_database_dir = dir.clone();
+            self.config.hrtf_database_dir.clone_from(&dir);
             if self.config.sample_rate > 0.0 && !dir.is_empty() {
                 if let Some(best) = super::hrtf_database::best_match(
                     std::path::Path::new(&dir),
@@ -2019,7 +2019,7 @@ impl Plugin for BinauralDecoderPlugin {
                         srir_path.display()
                     );
                     for &channel in &self.coefficients.main_channels {
-                        self.room.cached_reflections[channel] = refs.clone();
+                        self.room.cached_reflections[channel].clone_from(&refs);
                     }
                 }
                 Err(e) => {

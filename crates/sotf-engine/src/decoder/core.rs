@@ -435,7 +435,12 @@ fn is_hls_source(url: &str, format_hint: Option<&str>) -> bool {
         .next()
         .unwrap_or(url)
         .to_ascii_lowercase();
-    path.ends_with(".m3u8") || path.ends_with(".m3u")
+    std::path::Path::new(&path)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("m3u8"))
+        || std::path::Path::new(&path)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("m3u"))
 }
 
 #[cfg(feature = "streaming")]

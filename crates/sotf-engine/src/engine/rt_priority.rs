@@ -31,7 +31,7 @@ pub fn set_realtime_priority(
 ) -> Result<bool, String> {
     #[cfg(target_os = "macos")]
     {
-        set_priority_macos(level, audio_timing)
+        Ok(set_priority_macos(level, audio_timing))
     }
 
     #[cfg(target_os = "linux")]
@@ -54,12 +54,12 @@ pub fn set_realtime_priority(
 fn set_priority_macos(
     level: RtPriority,
     audio_timing: Option<(u32, usize)>,
-) -> Result<bool, String> {
+) -> bool {
     match level {
         RtPriority::Playback => match set_time_constraint_priority_macos(audio_timing) {
             Ok(()) => {
                 log::info!("[RT Priority] macOS: set THREAD_TIME_CONSTRAINT_POLICY for playback");
-                Ok(true)
+                true
             }
             Err(err) => {
                 log::warn!(
@@ -73,7 +73,7 @@ fn set_priority_macos(
 }
 
 #[cfg(target_os = "macos")]
-fn set_qos_priority_macos(level: RtPriority) -> Result<bool, String> {
+fn set_qos_priority_macos(level: RtPriority) -> bool {
     // pthread_set_qos_class_self_np(qos_class, relative_priority)
     unsafe extern "C" {
         fn pthread_set_qos_class_self_np(qos_class: u32, relative_priority: i32) -> i32;
@@ -86,12 +86,12 @@ fn set_qos_priority_macos(level: RtPriority) -> Result<bool, String> {
         log::info!(
             "[RT Priority] macOS: set QoS class to USER_INTERACTIVE for {level:?}"
         );
-        Ok(true)
+        true
     } else {
         log::warn!(
             "[RT Priority] macOS: failed to set QoS class (errno={ret}), continuing at default priority"
         );
-        Ok(false)
+        false
     }
 }
 
@@ -171,7 +171,7 @@ fn set_time_constraint_priority_macos(audio_timing: Option<(u32, usize)>) -> Res
         thread_policy_set(
             thread,
             THREAD_TIME_CONSTRAINT_POLICY,
-            &mut policy as *mut ThreadTimeConstraintPolicyData as *mut IntegerT,
+            (&raw mut policy).cast::<IntegerT>(),
             THREAD_TIME_CONSTRAINT_POLICY_COUNT,
         )
     };
@@ -243,7 +243,7 @@ impl std::fmt::Debug for WorkgroupMembership {
 impl Drop for WorkgroupMembership {
     fn drop(&mut self) {
         unsafe {
-            workgroup_ffi::os_workgroup_leave(self.workgroup, &mut self.token);
+            workgroup_ffi::os_workgroup_leave(self.workgroup, &raw mut self.token);
             workgroup_ffi::os_release(self.workgroup);
         }
     }
@@ -273,7 +273,7 @@ pub fn join_device_workgroup(
     let device_id = workgroup_ffi::audio_device_id(device_name, input)?;
     let workgroup = workgroup_ffi::fetch_io_thread_workgroup(device_id)?;
     let mut token = workgroup_ffi::OsWorkgroupJoinToken::zeroed();
-    let status = unsafe { workgroup_ffi::os_workgroup_join(workgroup, &mut token) };
+    let status = unsafe { workgroup_ffi::os_workgroup_join(workgroup, &raw mut token) };
     if status != 0 {
         log::warn!("[Workgroup] join failed for {context} (errno={status}), keeping QoS only");
         unsafe { workgroup_ffi::os_release(workgroup) };
@@ -363,15 +363,15 @@ mod workgroup_ffi {
 
     pub(super) fn audio_device_id(device_name: Option<&str>, input: bool) -> Option<u32> {
         use coreaudio_rs::audio_unit::macos_helpers::get_device_id_from_name;
-        match device_name {
-            // The workgroup property is device-global; the scope only gates
-            // the by-name search. Virtual capture devices such as the SotF
-            // HAL present as output devices to applications, so fall back
-            // to the opposite scope instead of giving up.
-            Some(name) => get_device_id_from_name(name, input)
-                .or_else(|| get_device_id_from_name(name, !input)),
-            None => {
-                let selector = if input {
+        // The workgroup property is device-global; the scope only gates
+        // the by-name search. Virtual capture devices such as the SotF
+        // HAL present as output devices to applications, so fall back
+        // to the opposite scope instead of giving up.
+        if let Some(name) = device_name {
+            get_device_id_from_name(name, input)
+                .or_else(|| get_device_id_from_name(name, !input))
+        } else {
+            let selector = if input {
                     PROPERTY_DEFAULT_INPUT_DEVICE
                 } else {
                     PROPERTY_DEFAULT_OUTPUT_DEVICE
@@ -386,15 +386,14 @@ mod workgroup_ffi {
                 let status = unsafe {
                     AudioObjectGetPropertyData(
                         AUDIO_OBJECT_SYSTEM_OBJECT,
-                        &address,
+                        &raw const address,
                         0,
                         std::ptr::null(),
-                        &mut data_size,
-                        &mut device_id as *mut u32 as *mut c_void,
+                        &raw mut data_size,
+                        (&raw mut device_id).cast::<c_void>(),
                     )
                 };
-                (status == 0 && device_id != 0).then_some(device_id)
-            }
+            (status == 0 && device_id != 0).then_some(device_id)
         }
     }
 
@@ -411,11 +410,11 @@ mod workgroup_ffi {
         let status = unsafe {
             AudioObjectGetPropertyData(
                 device_id,
-                &address,
+                &raw const address,
                 0,
                 std::ptr::null(),
-                &mut data_size,
-                &mut workgroup as *mut *mut c_void as *mut c_void,
+                &raw mut data_size,
+                (&raw mut workgroup).cast::<c_void>(),
             )
         };
         (status == 0 && !workgroup.is_null()).then_some(workgroup)
@@ -482,6 +481,10 @@ mod macos_tests {
 
     #[cfg(target_os = "macos")]
     #[test]
+    #[expect(
+        clippy::no_effect_underscore_binding,
+        reason = "the _leave_fn binding exists only to type-check the FFI signature assignment"
+    )]
     fn os_workgroup_join_token_matches_apple_lp64_abi() {
         use super::workgroup_ffi::{OsWorkgroupJoinToken, os_workgroup_leave};
         use std::ffi::c_void;

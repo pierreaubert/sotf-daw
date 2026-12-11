@@ -7,7 +7,7 @@ use crate::{OutputAccessMode, SinkType};
 use arc_swap::ArcSwap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU32;
-use std::sync::mpsc::{Receiver, Sender, SyncSender};
+use std::sync::mpsc::{Receiver, SyncSender};
 
 mod apply;
 mod build;

@@ -246,8 +246,7 @@ fn test_validate_plugin_configs_accepts_all_types() {
 fn test_ensure_output_channel_capacity_warns_but_allows_mismatch() {
     // When the chain needs more channels than configured, the function
     // logs a warning but succeeds — the playback thread handles downmix.
-    let result = ensure_output_channel_capacity(6, 2, Some("Built-in Output"));
-    assert!(result.is_ok());
+    ensure_output_channel_capacity(6, 2, Some("Built-in Output"));
 }
 
 #[test]
@@ -283,9 +282,7 @@ fn lowercase_eq_timeout_counts_filters() {
 
 #[test]
 fn test_ensure_output_channel_capacity_accepts_supported_chain() {
-    let result = ensure_output_channel_capacity(2, 2, Some("Built-in Output"));
-
-    assert!(result.is_ok());
+    ensure_output_channel_capacity(2, 2, Some("Built-in Output"));
 }
 
 #[test]

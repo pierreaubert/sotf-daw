@@ -792,7 +792,7 @@ fn create_plugin_inner(
                 if external_plugin_isolation_requested(parameters, plugin_trust)? {
                     let mut config =
                         parse_isolated_external_plugin_config(parameters, plugin_trust)?;
-                    config.initial_state = external_state.clone();
+                    config.initial_state.clone_from(&external_state);
                     let plugin = IsolatedExternalPlugin::new(descriptor, sample_rate, config)
                         .map_err(|e| format!("Failed to create isolated external plugin: {e}"))?;
                     return Ok(Box::new(plugin));
@@ -1067,7 +1067,9 @@ fn create_external_plugin_with_sandbox_options(
     if external_plugin_isolation_requested(parameters, plugin_trust)? {
         let mut config = parse_isolated_external_plugin_config(parameters, plugin_trust)?;
         config.sandbox_launch_backend = options.sandbox_launch_backend;
-        config.sandbox_launcher_command = options.sandbox_launcher_command.clone();
+        config
+            .sandbox_launcher_command
+            .clone_from(&options.sandbox_launcher_command);
         config.capability_sandbox_policy =
             Some(sandbox_policy_for_creation_options(options, &descriptor)?);
         config.initial_state = external_state;

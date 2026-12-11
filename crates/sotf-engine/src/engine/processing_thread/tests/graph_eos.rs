@@ -21,7 +21,7 @@ use arc_swap::ArcSwap;
 use sotf_plugins::PluginHost;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -288,7 +288,7 @@ fn worker_delivers_external_key_lookahead_tail_at_eos() {
                 program.extend_from_slice(&frame.data);
             }
             ProcessingMessage::EndOfStream => break,
-            other => panic!("unexpected worker message: {other:?}"),
+            other @ ProcessingMessage::Flush => panic!("unexpected worker message: {other:?}"),
         }
     }
     while let Ok(event) = worker.event_rx.try_recv() {

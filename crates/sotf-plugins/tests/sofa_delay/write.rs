@@ -2,6 +2,10 @@
 
 use sofa_reader :: { SofaWriter } ;
 use std::path::Path;
+#[expect(
+    unused_imports,
+    reason = "r2factor facade: child modules import these names via super::*"
+)]
 use super::fixture;
 use super::consts::AMPLITUDES;
 use super::consts::PER_MEASUREMENT;

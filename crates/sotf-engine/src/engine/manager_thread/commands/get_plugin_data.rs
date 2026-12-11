@@ -30,7 +30,6 @@ impl ManagerCommandHandler for GetPluginDataCommand {
                 }
                 Ok(_) => {
                     // Ignore unexpected responses (e.g. from previous timed out requests)
-                    continue;
                 }
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                     ctx.processing.cancel_request(request_id);

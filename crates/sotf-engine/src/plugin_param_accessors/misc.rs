@@ -2,6 +2,7 @@ use crate::plugins::PluginSettings;
 use sotf_plugins::param_specs::{self};
 use sotf_plugins::{SpectralTiltCorrection, TiltReferenceFreq};
 
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "invoked through the impl_param_accessors macro, which passes field references for every field type; the reference keeps one shared macro arm for all accessor types")]
 pub(super) fn spectral_tilt_to_index(stc: &SpectralTiltCorrection) -> f64 {
     match stc {
         SpectralTiltCorrection::None => 0.0,
@@ -12,6 +13,7 @@ pub(super) fn spectral_tilt_to_index(stc: &SpectralTiltCorrection) -> f64 {
     }
 }
 
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "invoked through the impl_param_accessors macro, which passes field references for every field type; the reference keeps one shared macro arm for all accessor types")]
 pub(super) fn tilt_reference_to_index(trf: &TiltReferenceFreq) -> f64 {
     match trf {
         TiltReferenceFreq::Standard => 0.0,

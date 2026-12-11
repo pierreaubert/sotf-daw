@@ -52,6 +52,7 @@ impl std::fmt::Debug for EnginePlayback {
             .field("active", &self.manager.is_some())
             .field("allow_virtual_output", &self.allow_virtual_output)
             .field("log_tag", &self.log_tag)
+            .field("stream_width", &self.stream_width)
             .finish()
     }
 }
