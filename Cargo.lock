@@ -726,7 +726,7 @@ version = "0.5.15"
 dependencies = [
  "libm",
  "log",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01)",
+ "math-iir-fir",
  "ndarray",
  "num-complex",
  "rustfft",
@@ -766,8 +766,8 @@ dependencies = [
  "autoeq-measurements",
  "log",
  "math-autodiff",
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01)",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01)",
+ "math-dsp",
+ "math-iir-fir",
  "math-optimisation",
  "ndarray",
  "num-complex",
@@ -4511,10 +4511,10 @@ checksum = "3e2e65a1a2e43cfcb47a895c4c8b10d1f4a61097f9f254f183aee60cad9c651d"
 [[package]]
 name = "math-analog"
 version = "0.5.7"
-source = "git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18#7373753147899a886ab716bb7749e4ee11feef18"
+source = "git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01#99312dd7baf398b2641184c1e55e818e28b78c01"
 dependencies = [
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
+ "math-iir-fir",
  "rustfft",
  "thiserror 2.0.21",
 ]
@@ -4524,8 +4524,8 @@ name = "math-autodiff"
 version = "0.6.0"
 source = "git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01#99312dd7baf398b2641184c1e55e818e28b78c01"
 dependencies = [
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01)",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01)",
+ "math-dsp",
+ "math-iir-fir",
  "nalgebra",
  "ndarray",
  "num-complex",
@@ -4548,34 +4548,12 @@ dependencies = [
 [[package]]
 name = "math-dsp"
 version = "0.5.38"
-source = "git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18#7373753147899a886ab716bb7749e4ee11feef18"
-dependencies = [
- "clap",
- "hound",
- "log",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
- "nalgebra",
- "ndarray",
- "num-complex",
- "oxiblas-ndarray",
- "rand 0.10.5",
- "rayon",
- "realfft",
- "rustfft",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "math-dsp"
-version = "0.5.38"
 source = "git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01#99312dd7baf398b2641184c1e55e818e28b78c01"
 dependencies = [
  "clap",
  "hound",
  "log",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01)",
+ "math-iir-fir",
  "nalgebra",
  "ndarray",
  "num-complex",
@@ -4587,23 +4565,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
-]
-
-[[package]]
-name = "math-iir-fir"
-version = "0.5.30"
-source = "git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18#7373753147899a886ab716bb7749e4ee11feef18"
-dependencies = [
- "base64",
- "byteorder",
- "hound",
- "ndarray",
- "num-complex",
- "num-traits",
- "rustfft",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4645,18 +4606,9 @@ dependencies = [
 [[package]]
 name = "math-rir"
 version = "0.5.15"
-source = "git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18#7373753147899a886ab716bb7749e4ee11feef18"
-dependencies = [
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
- "rayon",
-]
-
-[[package]]
-name = "math-rir"
-version = "0.5.15"
 source = "git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01#99312dd7baf398b2641184c1e55e818e28b78c01"
 dependencies = [
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01)",
+ "math-iir-fir",
  "rayon",
 ]
 
@@ -6243,7 +6195,7 @@ dependencies = [
 name = "plugins-denoiser"
 version = "0.5.14"
 dependencies = [
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
  "ndarray",
  "plugins-inference",
  "serde",
@@ -6261,7 +6213,7 @@ dependencies = [
  "gpui-audio-kit",
  "gpui-ui-kit",
  "log",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-iir-fir",
  "plugins-bridge",
  "plugins-gpui",
  "serde",
@@ -6280,7 +6232,7 @@ dependencies = [
  "gpui-audio-kit",
  "gpui-design",
  "gpui-ui-kit",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-iir-fir",
  "sotf-gpui-toolkit-gpui",
  "sotf-host",
  "sotf-midi",
@@ -7175,10 +7127,10 @@ dependencies = [
  "autoeq-optim",
  "hound",
  "log",
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01)",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01)",
+ "math-dsp",
+ "math-iir-fir",
  "math-optimisation",
- "math-rir 0.5.15 (git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01)",
+ "math-rir",
  "nalgebra",
  "ndarray",
  "num-complex",
@@ -7201,7 +7153,7 @@ version = "0.5.19"
 dependencies = [
  "autoeq-core",
  "log",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01)",
+ "math-iir-fir",
  "ndarray",
  "num-complex",
  "rustfft",
@@ -7221,9 +7173,9 @@ dependencies = [
  "chrono",
  "hound",
  "log",
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01)",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01)",
- "math-rir 0.5.15 (git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01)",
+ "math-dsp",
+ "math-iir-fir",
+ "math-rir",
  "ndarray",
  "num-complex",
  "rayon",
@@ -8020,8 +7972,8 @@ dependencies = [
  "libspa",
  "libspa-sys",
  "log",
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01)",
- "math-rir 0.5.15 (git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01)",
+ "math-dsp",
+ "math-rir",
  "pipewire",
  "roomeq-model",
  "roomeq-workflow",
@@ -8153,8 +8105,8 @@ dependencies = [
  "insta",
  "libc",
  "log",
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
+ "math-iir-fir",
  "ndarray",
  "notify",
  "num-complex",
@@ -8616,8 +8568,8 @@ dependencies = [
  "libc",
  "libloading 0.9.1",
  "log",
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
+ "math-iir-fir",
  "memmap2",
  "objc2-audio-toolbox",
  "objc2-core-audio-types",
@@ -8828,7 +8780,7 @@ dependencies = [
 name = "sotf-plugin-ab-compare"
 version = "0.6.0"
 dependencies = [
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-iir-fir",
  "rand 0.10.5",
  "serde",
  "serde_json",
@@ -8895,7 +8847,7 @@ dependencies = [
 name = "sotf-plugin-analog-eq"
 version = "0.5.0"
 dependencies = [
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-iir-fir",
  "serde",
  "serde_json",
  "sotf-host",
@@ -8941,7 +8893,7 @@ dependencies = [
 name = "sotf-plugin-beamformer"
 version = "0.5.4"
 dependencies = [
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
  "nalgebra",
  "plugins-spatial",
  "realfft",
@@ -8960,8 +8912,8 @@ dependencies = [
  "criterion",
  "hound",
  "log",
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
- "math-rir 0.5.15 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
+ "math-rir",
  "plugins-spatial",
  "realfft",
  "rustfft",
@@ -9007,8 +8959,8 @@ dependencies = [
 name = "sotf-plugin-crossfeed"
 version = "0.5.14"
 dependencies = [
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
+ "math-iir-fir",
  "serde",
  "serde_json",
  "sotf-host",
@@ -9028,8 +8980,8 @@ dependencies = [
 name = "sotf-plugin-de-esser"
 version = "0.5.11"
 dependencies = [
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
+ "math-iir-fir",
  "serde",
  "serde_json",
  "sotf-host",
@@ -9061,7 +9013,7 @@ name = "sotf-plugin-denoiser"
 version = "0.5.8"
 dependencies = [
  "hound",
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
  "realfft",
  "rustfft",
  "serde",
@@ -9086,8 +9038,8 @@ dependencies = [
 name = "sotf-plugin-downmix"
 version = "0.5.28"
 dependencies = [
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
+ "math-iir-fir",
  "realfft",
  "rustfft",
  "serde",
@@ -9100,8 +9052,8 @@ dependencies = [
 name = "sotf-plugin-dynamic-eq"
 version = "0.6.0"
 dependencies = [
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
+ "math-iir-fir",
  "serde",
  "serde_json",
  "sotf-host",
@@ -9114,7 +9066,7 @@ dependencies = [
  "gpui-audio-kit",
  "gpui-px",
  "gpui-ui-kit",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-iir-fir",
  "plugins-gpui",
  "proptest",
  "serde",
@@ -9138,8 +9090,8 @@ dependencies = [
 name = "sotf-plugin-gate"
 version = "0.5.12"
 dependencies = [
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
+ "math-iir-fir",
  "plugins-denoiser",
  "plugins-inference",
  "proptest",
@@ -9190,7 +9142,7 @@ dependencies = [
 name = "sotf-plugin-limiter"
 version = "0.5.14"
 dependencies = [
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
  "proptest",
  "serde",
  "serde_json",
@@ -9201,7 +9153,7 @@ dependencies = [
 name = "sotf-plugin-linear-phase-eq"
 version = "0.5.6"
 dependencies = [
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-iir-fir",
  "num-complex",
  "plugins-spatial",
  "proptest",
@@ -9216,7 +9168,7 @@ name = "sotf-plugin-loudness-compensation"
 version = "0.5.5"
 dependencies = [
  "criterion",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-iir-fir",
  "serde",
  "serde_json",
  "sotf-host",
@@ -9249,8 +9201,8 @@ name = "sotf-plugin-multiband-compressor"
 version = "0.5.16"
 dependencies = [
  "log",
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
+ "math-iir-fir",
  "serde",
  "serde_json",
  "sotf-host",
@@ -9260,8 +9212,8 @@ dependencies = [
 name = "sotf-plugin-multiband-expander"
 version = "0.5.26"
 dependencies = [
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
+ "math-iir-fir",
  "rustfft",
  "serde",
  "serde_json",
@@ -9299,7 +9251,7 @@ dependencies = [
 name = "sotf-plugin-saturation"
 version = "0.5.12"
 dependencies = [
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
  "serde",
  "serde_json",
  "sha2",
@@ -9311,7 +9263,7 @@ dependencies = [
 name = "sotf-plugin-spectral-compressor"
 version = "0.5.25"
 dependencies = [
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
  "serde",
  "serde_json",
  "sha2",
@@ -9361,8 +9313,8 @@ dependencies = [
  "hound",
  "libc",
  "log",
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
+ "math-iir-fir",
  "ndarray",
  "plugins-inference",
  "realfft",
@@ -9382,7 +9334,7 @@ name = "sotf-plugin-xtc"
 version = "0.5.42"
 dependencies = [
  "criterion",
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
  "realfft",
  "rustfft",
  "serde",
@@ -9418,8 +9370,8 @@ dependencies = [
  "insta",
  "libc",
  "log",
- "math-dsp 0.5.38 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
- "math-iir-fir 0.5.30 (git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18)",
+ "math-dsp",
+ "math-iir-fir",
  "ndarray",
  "notify",
  "proptest",

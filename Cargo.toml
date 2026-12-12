@@ -183,10 +183,10 @@ insta = { version = "1.42", features = ["json"] }
 libc = "=0.2.191"
 libloading = { version = "0.9.0" }
 log = "0.4.28"
-math-analog = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "7373753147899a886ab716bb7749e4ee11feef18" }
-math-dsp = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "7373753147899a886ab716bb7749e4ee11feef18" }
-math-iir-fir = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "7373753147899a886ab716bb7749e4ee11feef18" }
-math-rir = { version = "0.5.12", git = "https://github.com/pierreaubert/math-audio", rev = "7373753147899a886ab716bb7749e4ee11feef18" }
+math-analog = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "99312dd7baf398b2641184c1e55e818e28b78c01" }
+math-dsp = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "99312dd7baf398b2641184c1e55e818e28b78c01" }
+math-iir-fir = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "99312dd7baf398b2641184c1e55e818e28b78c01" }
+math-rir = { version = "0.5.12", git = "https://github.com/pierreaubert/math-audio", rev = "99312dd7baf398b2641184c1e55e818e28b78c01" }
 memmap2 = "0.9.11"
 midir = "0.11"
 nalgebra = { version = "0.35", default-features = false, features = ["std"] }

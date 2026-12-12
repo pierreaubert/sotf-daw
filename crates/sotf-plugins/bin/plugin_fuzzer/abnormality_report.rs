@@ -341,6 +341,11 @@ pub(super) fn run_fuzzer(args: Args) -> Result<(), String> {
                 setup_failures.fetch_add(1, Ordering::Relaxed);
                 return None;
             }
+            if let Err(e) = host.settle_graph_mutations() {
+                eprintln!("\nError settling graph mutations: {e}");
+                setup_failures.fetch_add(1, Ordering::Relaxed);
+                return None;
+            }
 
             // Get output channel count (may differ from input for plugins like upmixer)
             let output_channels = host.output_channels();
