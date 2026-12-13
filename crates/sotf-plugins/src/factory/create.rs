@@ -1119,6 +1119,21 @@ fn create_matrix_plugin(
             .map_err(|e| format!("Failed to create sparse matrix plugin: {e}"))?
     } else if let (Some(in_ch), Some(out_ch)) = (params.input_channels, params.output_channels) {
         if in_ch == out_ch && in_ch != channels {
+            if in_ch == 0 {
+                return Err(
+                    "Failed to create matrix plugin: Matrix channel counts must be nonzero"
+                        .to_string(),
+                );
+            }
+            let expected_len = in_ch
+                .checked_mul(out_ch)
+                .ok_or_else(|| "Failed to create matrix plugin: Matrix size overflow".to_string())?;
+            if params.matrix.len() != expected_len {
+                return Err(format!(
+                    "Failed to create matrix plugin: expected {expected_len} matrix entries for {in_ch}x{out_ch}, got {}",
+                    params.matrix.len()
+                ));
+            }
             log::info!(
                 "[factory:matrix] Resizing square matrix from {in_ch}x{out_ch} to {channels}x{channels}"
             );

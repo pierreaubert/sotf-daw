@@ -63,3 +63,36 @@ fn create_plugin_uses_installed_authorized_runtime_sandbox_options() {
     assert_eq!(plugin.output_channels(), 2);
     set_default_sandboxed_plugin_creation_options(None);
 }
+
+#[test]
+fn create_matrix_plugin_rejects_short_and_oversized_matrix_when_resizing() {
+    // Short matrix payload (1 element for declared 2x2) resized to 4ch must return Err, not panic OOB.
+    let short_params = serde_json::json!({
+        "input_channels": 2,
+        "output_channels": 2,
+        "matrix": [1.0],
+    });
+    let short_err = create_plugin("matrix", &short_params, 4, 48_000)
+        .err()
+        .expect("short matrix payload must be rejected");
+    assert!(
+        short_err.contains('4') || short_err.contains("mismatch") || short_err.contains("entries"),
+        "unexpected short matrix error: {short_err}"
+    );
+
+    // Oversized matrix payload (5 elements for declared 2x2) resized to 4ch must return Err, not silently truncate.
+    let oversized_params = serde_json::json!({
+        "input_channels": 2,
+        "output_channels": 2,
+        "matrix": [1.0, 0.0, 0.0, 1.0, 0.5],
+    });
+    let oversized_err = create_plugin("matrix", &oversized_params, 4, 48_000)
+        .err()
+        .expect("oversized matrix payload must be rejected");
+    assert!(
+        oversized_err.contains('4')
+            || oversized_err.contains("mismatch")
+            || oversized_err.contains("entries"),
+        "unexpected oversized matrix error: {oversized_err}"
+    );
+}
