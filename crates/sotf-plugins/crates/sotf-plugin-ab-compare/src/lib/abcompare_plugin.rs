@@ -2294,9 +2294,19 @@ impl Plugin for ABComparePlugin {
         self.dry_queue_start = 0;
         self.last_process_frames = 0;
 
-        // Reset mix smoother with new sample rate
+        // Reset mix smoother with new sample rate, respecting MixMode::Binary
+        let initial_mix = match self.mix_mode {
+            MixMode::Potentiometer => self.mix,
+            MixMode::Binary => {
+                if self.selected_path == 0 {
+                    -1.0
+                } else {
+                    1.0
+                }
+            }
+        };
         self.transition_smoothers.mix =
-            Smoother::new(self.mix, self.mix_transition_ms, sample_rate);
+            Smoother::new(initial_mix, self.mix_transition_ms, sample_rate);
         self.transition_smoothers.bypass = Smoother::new(
             if self.bypass { 1.0 } else { 0.0 },
             self.mix_transition_ms,
@@ -3635,5 +3645,43 @@ mod abx_assignment_tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn initialize_preserves_binary_mode_selected_path_without_ramp() {
+        let mut plugin = ABComparePlugin::from_params(
+            1,
+            ABComparePluginParams {
+                path_b: PathConfig::Plugin {
+                    plugin_type: "gain".into(),
+                    parameters: serde_json::json!({"gain_db": -12.0}),
+                },
+                mix: -1.0,
+                mix_mode: MixMode::Binary,
+                selected_path: 1,
+                mix_transition_ms: 50.0,
+                auto_gain_enabled: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        plugin.initialize(48_000.0).unwrap();
+
+        let input = vec![0.5; 64];
+        let mut output = vec![0.0; input.len()];
+        plugin
+            .process(
+                &input,
+                &mut output,
+                &ProcessContext::new(48_000, input.len()),
+            )
+            .unwrap();
+
+        let expected_b = 0.5 * 10.0_f32.powf(-12.0 / 20.0);
+        assert!(
+            (output[0] - expected_b).abs() < 1e-5,
+            "first sample after initialize() in Binary mode (selected_path=1) should be pure Path B ({expected_b}), got {}",
+            output[0]
+        );
     }
 }
