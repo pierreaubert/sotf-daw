@@ -69,9 +69,9 @@ pub fn scaling_for_param(spec: &ParamSpec) -> ValueScaling {
             }
         }
         ParamType::Int { min, max, .. } => {
-            let steps = (max - min) as u8;
-            if steps <= 16 {
-                ValueScaling::Stepped(steps.max(1) + 1)
+            let span = if max >= min { max.abs_diff(min) } else { 0 };
+            if span <= 16 {
+                ValueScaling::Stepped((span as u8).max(1) + 1)
             } else {
                 ValueScaling::Linear
             }
@@ -464,5 +464,29 @@ mod tests {
 
         assert_eq!(mapping.total_pages, 1);
         assert_eq!(mapping.bindings.len(), 1);
+    }
+
+    #[test]
+    fn test_scaling_for_wide_int_param_does_not_truncate_mod_256() {
+        for (min, max) in [
+            (0, 256),
+            (0, 512),
+            (0, 1024),
+            (-128, 128),
+            (0, 260),
+            (i64::MIN, i64::MAX),
+        ] {
+            let spec = ParamSpec::int("Wide", "wide", 0, min, max, 1, "", "Test");
+            assert_eq!(
+                scaling_for_param(&spec),
+                ValueScaling::Linear,
+                "expected Linear scaling for int range {min}..={max}"
+            );
+        }
+
+        let small = ParamSpec::int("Small", "small", 0, 0, 16, 1, "", "Test");
+        assert_eq!(scaling_for_param(&small), ValueScaling::Stepped(17));
+        let above = ParamSpec::int("Above", "above", 0, 0, 17, 1, "", "Test");
+        assert_eq!(scaling_for_param(&above), ValueScaling::Linear);
     }
 }
