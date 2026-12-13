@@ -79,7 +79,7 @@ pub enum UmpMessage {
         /// Payload bytes.
         bytes: Vec<u8>,
     },
-    /// Types `0x8`-`0xE`: Flex Data as raw validated words.
+    /// Type `0xD`: Flex Data as raw validated words.
     FlexData {
         /// Raw packet words.
         words: [u32; 4],
@@ -194,12 +194,10 @@ impl UmpMessage {
                 }
                 Ok(words.to_vec())
             }
-            Self::FlexData { words } => match (words[0] >> 28) as u8 {
-                0x8..=0xE => Ok(words.to_vec()),
-                other => Err(MidiError::InvalidMessage(format!(
-                    "Flex Data needs type 0x8-0xE, got {other:#X}"
-                ))),
-            },
+            Self::FlexData { words } => {
+                check_raw_packet(words, 0xD)?;
+                Ok(words.to_vec())
+            }
             Self::Stream { words } => {
                 check_raw_packet(words, 0xF)?;
                 Ok(words.to_vec())
@@ -228,8 +226,8 @@ impl UmpMessage {
             0x3 => decode_sysex7(group, &words[..2])?,
             0x4 => decode_voice2(group, &words[..2])?,
             0x5 => decode_sysex8(group, &words[..4])?,
-            0x8..=0xE => {
-                check_raw_packet(&[words[0], words[1], words[2], words[3]], message_type).ok()?;
+            0xD => {
+                check_raw_packet(&[words[0], words[1], words[2], words[3]], 0xD).ok()?;
                 Self::FlexData {
                     words: [words[0], words[1], words[2], words[3]],
                 }
