@@ -139,6 +139,16 @@ impl Track {
         self.chain.build()
     }
 
+    /// Effective number of output channels produced by `render_block()`.
+    #[must_use]
+    pub fn output_channels(&self) -> usize {
+        if self.chain.plugin_count() > 0 {
+            self.chain.output_channels()
+        } else {
+            self.channels
+        }
+    }
+
     /// Pre-allocate scratch used by `render_block` for the timeline's fixed
     /// processing block size. The timeline calls this during `build()` so
     /// fractional and reverse playback cannot grow a Vec on the audio thread.

@@ -162,7 +162,7 @@ impl Timeline {
                 PathDelay::new(
                     self.maximum_track_latency
                         .saturating_sub(track.chain.total_latency_samples()),
-                    track.channels,
+                    track.output_channels(),
                 )
             })
             .collect();
@@ -177,6 +177,18 @@ impl Timeline {
                 )
             })
             .collect();
+        let max_track_channels = self
+            .tracks
+            .iter()
+            .map(Track::output_channels)
+            .chain(self.midi_tracks.iter().map(MidiTrack::output_channels))
+            .max()
+            .unwrap_or(0)
+            .max(self.output_channels);
+        let required_track_buf = self.frame_size.saturating_mul(max_track_channels);
+        if self.track_buf.len() < required_track_buf {
+            self.track_buf.resize(required_track_buf, 0.0);
+        }
         Ok(())
     }
 
@@ -241,15 +253,19 @@ impl Timeline {
                 }
                 continue;
             }
-            self.track_buf[..total].fill(0.0);
-            track.render_block(pos, nf, &mut self.track_buf[..total])?;
+            let track_ch = track.output_channels();
+            let track_samples = nf.saturating_mul(track_ch);
+            if self.track_buf.len() < track_samples {
+                self.track_buf.resize(track_samples, 0.0);
+            }
+            self.track_buf[..track_samples].fill(0.0);
+            track.render_block(pos, nf, &mut self.track_buf[..track_samples])?;
             if let Some(delay) = self.audio_path_delays.get_mut(track_index) {
-                let track_samples = nf.saturating_mul(track.channels).min(self.track_buf.len());
                 delay.process(&mut self.track_buf[..track_samples]);
             }
             mix_with_channel_adapt(
-                &self.track_buf,
-                track.channels,
+                &self.track_buf[..track_samples],
+                track_ch,
                 &mut self.mix_buf,
                 self.output_channels,
                 nf,
@@ -265,17 +281,19 @@ impl Timeline {
                 }
                 continue;
             }
-            self.track_buf[..total].fill(0.0);
-            midi_track.render_block(pos, nf, sr, &mut self.track_buf[..total])?;
+            let track_ch = midi_track.output_channels();
+            let track_samples = nf.saturating_mul(track_ch);
+            if self.track_buf.len() < track_samples {
+                self.track_buf.resize(track_samples, 0.0);
+            }
+            self.track_buf[..track_samples].fill(0.0);
+            midi_track.render_block(pos, nf, sr, &mut self.track_buf[..track_samples])?;
             if let Some(delay) = self.midi_path_delays.get_mut(track_index) {
-                let track_samples = nf
-                    .saturating_mul(midi_track.output_channels())
-                    .min(self.track_buf.len());
                 delay.process(&mut self.track_buf[..track_samples]);
             }
             mix_with_channel_adapt(
-                &self.track_buf,
-                midi_track.output_channels(),
+                &self.track_buf[..track_samples],
+                track_ch,
                 &mut self.mix_buf,
                 self.output_channels,
                 nf,

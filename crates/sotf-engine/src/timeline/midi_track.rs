@@ -123,9 +123,14 @@ impl MidiTrack {
         self.chain_output.fill(0.0);
     }
 
-    /// Output channels of this track (from the instrument).
+    /// Output channels of this track (post-effect chain if any, else the instrument).
+    #[must_use]
     pub fn output_channels(&self) -> usize {
-        self.instrument.output_channels()
+        if self.chain.plugin_count() > 0 {
+            self.chain.output_channels()
+        } else {
+            self.instrument.output_channels()
+        }
     }
 
     /// Render one block of audio at the given timeline position.

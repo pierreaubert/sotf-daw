@@ -328,4 +328,181 @@ mod tests {
         assert_eq!(timeline.duration_samples(), 72000);
         assert!((timeline.duration_seconds() - 1.5).abs() < 1e-6);
     }
+
+    struct MonoToStereoSplitPlugin {
+        left_gain: f32,
+        right_gain: f32,
+    }
+
+    impl sotf_plugins::Plugin for MonoToStereoSplitPlugin {
+        fn info(&self) -> sotf_plugins::PluginInfo {
+            sotf_plugins::PluginInfo::new("MonoToStereoSplit", "1", "Test")
+        }
+        fn input_channels(&self) -> usize {
+            1
+        }
+        fn output_channels(&self) -> usize {
+            2
+        }
+        fn parameters(&self) -> Vec<sotf_plugins::Parameter> {
+            Vec::new()
+        }
+        fn set_parameter(
+            &mut self,
+            _: sotf_plugins::ParameterId,
+            _: sotf_plugins::ParameterValue,
+        ) -> Result<(), String> {
+            Err("no params".to_owned())
+        }
+        fn get_parameter(
+            &self,
+            _: &sotf_plugins::ParameterId,
+        ) -> Option<sotf_plugins::ParameterValue> {
+            None
+        }
+        fn process(
+            &mut self,
+            input: &[f32],
+            output: &mut [f32],
+            context: &sotf_plugins::ProcessContext,
+        ) -> Result<usize, String> {
+            for f in 0..context.num_frames {
+                let s = input[f];
+                output[f * 2] = s * self.left_gain;
+                output[f * 2 + 1] = s * self.right_gain;
+            }
+            Ok(context.num_frames)
+        }
+    }
+
+    struct ZeroAudioLatencyPlugin {
+        channels: usize,
+        latency: usize,
+    }
+
+    impl sotf_plugins::Plugin for ZeroAudioLatencyPlugin {
+        fn info(&self) -> sotf_plugins::PluginInfo {
+            sotf_plugins::PluginInfo::new("LatencyStub", "1", "Test")
+        }
+        fn input_channels(&self) -> usize {
+            self.channels
+        }
+        fn output_channels(&self) -> usize {
+            self.channels
+        }
+        fn parameters(&self) -> Vec<sotf_plugins::Parameter> {
+            Vec::new()
+        }
+        fn set_parameter(
+            &mut self,
+            _: sotf_plugins::ParameterId,
+            _: sotf_plugins::ParameterValue,
+        ) -> Result<(), String> {
+            Err("no params".to_owned())
+        }
+        fn get_parameter(
+            &self,
+            _: &sotf_plugins::ParameterId,
+        ) -> Option<sotf_plugins::ParameterValue> {
+            None
+        }
+        fn latency_samples(&self) -> usize {
+            self.latency
+        }
+        fn process(
+            &mut self,
+            _input: &[f32],
+            output: &mut [f32],
+            context: &sotf_plugins::ProcessContext,
+        ) -> Result<usize, String> {
+            output[..context.num_frames * self.channels].fill(0.0);
+            Ok(context.num_frames)
+        }
+    }
+
+    #[test]
+    fn test_timeline_uses_track_chain_output_channels_and_sizes_track_buf() {
+        let dir = temp_dir("chain_output_channels");
+        let mono_wav = dir.join("mono.wav");
+        let stereo_wav = dir.join("stereo.wav");
+        let sr = 48_000;
+        let frames = 256;
+        create_dc_wav(&mono_wav, sr, 1, frames, 1.0).unwrap();
+        create_dc_wav(&stereo_wav, sr, 2, frames, 0.5).unwrap();
+
+        // 1. Mono audio track -> 1-to-2 chain plugin on a stereo timeline with active path delay.
+        let mut tl = Timeline::new(2, sr, 64);
+        let mut t1 = Track::new("MonoToStereo", 1, sr);
+        t1.add_region(Region::new(Clip::from_file(&mono_wav, frames as u64), 0));
+        t1.chain
+            .add_plugin(Box::new(MonoToStereoSplitPlugin {
+                left_gain: 0.8,
+                right_gain: 0.2,
+            }))
+            .unwrap();
+        tl.add_track(t1);
+
+        // Second track adds 4 frames of latency so t1's PathDelay is exercised.
+        let mut t_lat = Track::new("LatencyPeer", 2, sr);
+        t_lat
+            .chain
+            .add_plugin(Box::new(ZeroAudioLatencyPlugin {
+                channels: 2,
+                latency: 4,
+            }))
+            .unwrap();
+        tl.add_track(t_lat);
+
+        tl.build().unwrap();
+        tl.transport.play();
+
+        let mut out = vec![0.0f32; 64 * 2];
+        tl.process(&mut out).unwrap();
+        // Frames 0..4 are delayed silence; frames 6..64 must be [0.8, 0.2] on L/R.
+        for f in 6..64 {
+            assert!(
+                (out[f * 2] - 0.8).abs() < 1e-4 && (out[f * 2 + 1] - 0.2).abs() < 1e-4,
+                "frame {f}: expected [0.8, 0.2], got [{}, {}]",
+                out[f * 2],
+                out[f * 2 + 1]
+            );
+        }
+
+        // 2. Stereo track mixed into a mono master bus: track_buf must hold all 2*nf samples.
+        let mut mono_tl = Timeline::new(1, sr, 64);
+        let mut t_stereo = Track::new("StereoToMono", 2, sr);
+        t_stereo.add_region(Region::new(Clip::from_file(&stereo_wav, frames as u64), 0));
+        mono_tl.add_track(t_stereo);
+        mono_tl.build().unwrap();
+        mono_tl.transport.play();
+
+        let mut mono_out = vec![0.0f32; 64];
+        mono_tl.process(&mut mono_out).unwrap();
+        // Second half of block (frames 32..64) was previously truncated to 0.0.
+        for f in 1..64 {
+            assert!(
+                (mono_out[f] - 0.5).abs() < 1e-4,
+                "mono frame {f}: expected 0.5, got {}",
+                mono_out[f]
+            );
+        }
+
+        // 3. MidiTrack with 1->2 plugin chain reports output_channels() == 2.
+        let synth = Box::new(crate::timeline::midi_track::TestSynth::new(1, sr));
+        let mut midi = crate::timeline::midi_track::MidiTrack::new("MidiSplit", synth, sr);
+        midi.chain
+            .add_plugin(Box::new(MonoToStereoSplitPlugin {
+                left_gain: 0.8,
+                right_gain: 0.2,
+            }))
+            .unwrap();
+        midi.build().unwrap();
+        assert_eq!(
+            midi.output_channels(),
+            2,
+            "MidiTrack::output_channels() must reflect its plugin chain output channels"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
