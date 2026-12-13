@@ -246,56 +246,102 @@ fn apply_plugin_update_once(
             }
         };
 
-    let current = state.load();
-    let old_playback_channels = current.playback_channels;
-    let old_sample_rate = current.sample_rate;
-    let playback_channels = if playback_channel_limit > 0 {
-        output_channels.min(playback_channel_limit)
-    } else {
-        output_channels
-    };
-    let mut new_state = (**current).clone();
-    drop(current);
-    let (actual_playback_channels, actual_playback_sample_rate) =
-        if playback_channels != old_playback_channels || output_sample_rate != old_sample_rate {
-            match playback.reconfigure(output_sample_rate, playback_channels) {
-                Ok(actual) => {
-                    // Fence queued output events before publishing the synchronous commit.
-                    super::thread_event_visitor::adopt_output_generation(
-                        &mut new_state,
-                        actual.output_generation,
-                    );
-                    (actual.channels, actual.sample_rate)
-                }
-                Err(error) => {
-                    let reason = format!(
-                        "Plugin host committed, but playback output reconfiguration failed: {error}"
-                    );
-                    new_state.num_channels = output_channels;
-                    new_state.sample_rate = output_sample_rate;
-                    new_state.plugin_latency_samples = latency_samples;
-                    // Death-text preservation: the failure is still
-                    // returned and metrics-recorded; only the
-                    // shared-state text is preserved.
-                    if !new_state.worker_death_poisoned {
-                        new_state.last_error = Some(reason.clone());
-                    }
-                    new_state.playback_state = crate::PlaybackState::Stopped;
-                    state.store(Arc::new(new_state));
-                    config_queue.metrics.record_failure();
-                    return Err(ConfigError::ProcessingError { reason });
-                }
-            }
-        } else {
-            (old_playback_channels, old_sample_rate)
-        };
-    new_state.num_channels = output_channels;
-    new_state.playback_channels = actual_playback_channels;
-    new_state.sample_rate = actual_playback_sample_rate;
-    new_state.plugin_latency_samples = latency_samples;
-    state.store(Arc::new(new_state));
+    if let Err(err) = reconcile_playback_after_host_commit(
+        playback,
+        state,
+        sample_rate,
+        playback_channel_limit,
+        output_channels,
+        output_sample_rate,
+        latency_samples,
+        "Plugin host committed, but playback output reconfiguration failed",
+    ) {
+        config_queue.metrics.record_failure();
+        return Err(err);
+    }
 
     config_queue.metrics.record_success(start.elapsed());
+    Ok(())
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "reconciles playback format and shared state after a committed host/graph swap"
+)]
+fn reconcile_playback_after_host_commit(
+    playback: &mut PlaybackThread,
+    state: &Arc<ArcSwap<AudioEngineState>>,
+    input_sample_rate: u32,
+    playback_channel_limit: usize,
+    output_channels: usize,
+    output_sample_rate: u32,
+    latency_samples: usize,
+    failure_prefix: &str,
+) -> Result<(), ConfigError> {
+    let current = state.load();
+    let old_playback_channels = current.playback_channels;
+    let bypassed = current.processing_bypassed;
+    let old_effective_sample_rate = super::state_helpers::effective_output_sample_rate(
+        input_sample_rate,
+        current.sample_rate,
+        bypassed,
+    );
+    let playback_channels = super::state_helpers::effective_playback_channels(
+        output_channels,
+        playback_channel_limit,
+    );
+    let target_playback_sample_rate = super::state_helpers::effective_output_sample_rate(
+        input_sample_rate,
+        output_sample_rate,
+        bypassed,
+    );
+    let mut new_state = (**current).clone();
+    drop(current);
+    let (actual_playback_channels, actual_sample_rate) = if playback_channels
+        != old_playback_channels
+        || target_playback_sample_rate != old_effective_sample_rate
+    {
+        match playback.reconfigure(target_playback_sample_rate, playback_channels) {
+            Ok(actual) => {
+                // Fence queued output events before publishing the synchronous commit.
+                super::thread_event_visitor::adopt_output_generation(
+                    &mut new_state,
+                    actual.output_generation,
+                );
+                // When bypassed, playback runs at the input sample rate while
+                // `AudioEngineState::sample_rate` continues to record the host's
+                // un-bypassed output sample rate so un-bypassing restores it.
+                let state_sample_rate = if bypassed {
+                    output_sample_rate
+                } else {
+                    actual.sample_rate
+                };
+                (actual.channels, state_sample_rate)
+            }
+            Err(error) => {
+                let reason = format!("{failure_prefix}: {error}");
+                new_state.num_channels = output_channels;
+                new_state.sample_rate = output_sample_rate;
+                new_state.plugin_latency_samples = latency_samples;
+                // Death-text preservation: the failure is still
+                // returned and metrics-recorded; only the
+                // shared-state text is preserved.
+                if !new_state.worker_death_poisoned {
+                    new_state.last_error = Some(reason.clone());
+                }
+                new_state.playback_state = crate::PlaybackState::Stopped;
+                state.store(Arc::new(new_state));
+                return Err(ConfigError::ProcessingError { reason });
+            }
+        }
+    } else {
+        (old_playback_channels, output_sample_rate)
+    };
+    new_state.num_channels = output_channels;
+    new_state.playback_channels = actual_playback_channels;
+    new_state.sample_rate = actual_sample_rate;
+    new_state.plugin_latency_samples = latency_samples;
+    state.store(Arc::new(new_state));
     Ok(())
 }
 
@@ -406,58 +452,20 @@ pub(in crate::engine::manager_thread) fn apply_plugin_graph_update(
         .send_host_update(prepared)
         .map_err(|_| ConfigError::ChannelDisconnected)?;
 
-    let current = state.load();
-    let old_playback_channels = current.playback_channels;
-    let old_sample_rate = current.sample_rate;
-    drop(current);
     let timeout = estimate_graph_update_timeout(&graph_config);
     let (output_channels, output_sample_rate, latency_samples) =
         wait_for_plugin_chain_update(processing, request_id, generation, &ticket, timeout)?;
-    let playback_channels = if playback_channel_limit > 0 {
-        output_channels.min(playback_channel_limit)
-    } else {
-        output_channels
-    };
 
-    let mut new_state = (**state.load()).clone();
-    let (actual_playback_channels, actual_playback_sample_rate) = if playback_channels
-        != old_playback_channels
-        || output_sample_rate != old_sample_rate
-    {
-        match playback.reconfigure(output_sample_rate, playback_channels) {
-            Ok(actual) => {
-                // Fence queued output events before publishing the synchronous commit.
-                super::thread_event_visitor::adopt_output_generation(
-                    &mut new_state,
-                    actual.output_generation,
-                );
-                (actual.channels, actual.sample_rate)
-            }
-            Err(error) => {
-                let reason = format!(
-                    "Plugin graph committed, but playback output reconfiguration failed: {error}"
-                );
-                new_state.num_channels = output_channels;
-                new_state.sample_rate = output_sample_rate;
-                new_state.plugin_latency_samples = latency_samples;
-                // Death-text preservation: the failure is still
-                // returned; only the shared-state text is preserved.
-                if !new_state.worker_death_poisoned {
-                    new_state.last_error = Some(reason.clone());
-                }
-                new_state.playback_state = crate::PlaybackState::Stopped;
-                state.store(Arc::new(new_state));
-                return Err(ConfigError::ProcessingError { reason });
-            }
-        }
-    } else {
-        (old_playback_channels, old_sample_rate)
-    };
-    new_state.num_channels = output_channels;
-    new_state.playback_channels = actual_playback_channels;
-    new_state.sample_rate = actual_playback_sample_rate;
-    new_state.plugin_latency_samples = latency_samples;
-    state.store(Arc::new(new_state));
+    reconcile_playback_after_host_commit(
+        playback,
+        state,
+        sample_rate,
+        playback_channel_limit,
+        output_channels,
+        output_sample_rate,
+        latency_samples,
+        "Plugin graph committed, but playback output reconfiguration failed",
+    )?;
 
     Ok(())
 }
@@ -2390,6 +2398,124 @@ mod tests {
             adoption_difference > 1.0e-4,
             "valid replacement did not audibly adopt"
         );
+    }
+
+    #[test]
+    fn bypassed_plugin_and_graph_updates_keep_input_playback_sample_rate() {
+        let mut route = RunningEngineRoute::new(1);
+        // Put both processing thread and shared engine state in bypassed mode at 48kHz.
+        let req_id = route
+            .processing
+            .send_command(crate::engine::ProcessingCommand::Bypass(true))
+            .expect("send bypass command");
+        super::super::wait::wait_for_processing_ack(&route.processing, req_id, NATIVE_ROUTE_WAIT)
+            .expect("bypass ack");
+        {
+            let mut s = (**route.state.load()).clone();
+            s.processing_bypassed = true;
+            route.state.store(Arc::new(s));
+        }
+
+        // Answer any playback reconfigure probe immediately and record every (rate, channels).
+        let command_rx = route
+            .playback_command_rx
+            .take()
+            .expect("playback probe available");
+        let recorded = Arc::new(std::sync::Mutex::new(Vec::<(u32, usize)>::new()));
+        let recorded_bg = Arc::clone(&recorded);
+        let responder = std::thread::spawn(move || {
+            let mut generation = 1u64;
+            while let Ok(cmd) = command_rx.recv() {
+                if let PlaybackCommand::Reconfigure(req) = cmd {
+                    recorded_bg
+                        .lock()
+                        .unwrap()
+                        .push((req.requested.sample_rate, req.requested.channels));
+                    generation += 1;
+                    let _ = req.reply_tx.send(Ok(PlaybackConfiguration {
+                        output_generation: generation,
+                        sample_rate: req.requested.sample_rate,
+                        channels: req.requested.channels,
+                    }));
+                }
+            }
+        });
+
+        let resampler = PluginConfig::new(
+            "resampler",
+            serde_json::json!({
+                "input_sample_rate": NATIVE_ROUTE_SAMPLE_RATE,
+                "output_sample_rate": 96_000,
+                "chunk_size": 64
+            }),
+        );
+
+        // 1. Chain update adding a 48k->96k resampler while bypassed (channels unchanged = 1):
+        // must NOT reconfigure playback to 96kHz, and must preserve host's 96kHz sample_rate in state.
+        route
+            .apply(vec![resampler.clone()], 2)
+            .expect("bypassed chain update succeeds");
+        assert!(
+            recorded.lock().unwrap().is_empty(),
+            "bypassed chain update with unchanged channels must not reconfigure playback, got {:?}",
+            *recorded.lock().unwrap()
+        );
+        assert_eq!(route.state.load().sample_rate, 96_000);
+
+        // 2. Graph update changing channels 1 -> 2 while still bypassed with a 96kHz resampler:
+        // must reconfigure playback to (48_000, 2) — the bypassed input rate — NOT (96_000, 2).
+        let graph = PluginGraphConfig {
+            nodes: vec![
+                PluginGraphNodeConfig {
+                    id: 1,
+                    plugin_type: "mono_to_stereo".to_string(),
+                    parameters: serde_json::json!({}),
+                    input_channels: 1,
+                    bypassed: false,
+                },
+                PluginGraphNodeConfig {
+                    id: 2,
+                    plugin_type: "resampler".to_string(),
+                    parameters: serde_json::json!({
+                        "input_sample_rate": NATIVE_ROUTE_SAMPLE_RATE,
+                        "output_sample_rate": 96_000,
+                        "chunk_size": 64
+                    }),
+                    input_channels: 2,
+                    bypassed: false,
+                },
+            ],
+            edges: vec![PluginGraphEdgeConfig {
+                from_node: 1,
+                to_node: 2,
+                kind: Default::default(),
+            }],
+        };
+        apply_plugin_graph_update(
+            &mut route.processing,
+            &mut route.playback,
+            &route.state,
+            graph,
+            NATIVE_ROUTE_SAMPLE_RATE,
+            1,
+            2,
+            EngineOversamplingPolicy::PluginPreferred,
+            None,
+        )
+        .expect("bypassed graph update succeeds");
+
+        assert_eq!(
+            *recorded.lock().unwrap(),
+            vec![(NATIVE_ROUTE_SAMPLE_RATE, 2)],
+            "bypassed graph update must reconfigure playback at input sample rate (48kHz), not host rate (96kHz)"
+        );
+        let final_state = route.state.load();
+        assert_eq!(final_state.playback_channels, 2);
+        assert_eq!(final_state.num_channels, 2);
+        assert_eq!(final_state.sample_rate, 96_000);
+
+        drop(route);
+        responder.join().expect("responder exits cleanly");
     }
 }
 
