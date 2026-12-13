@@ -469,9 +469,12 @@ impl UpmixerPlugin {
         let spec_size = self.core.fft_size / 2 + 1;
         let num_ch = self.core.num_output_channels;
 
-        // Only reblend when strength changed significantly, or in LFO mode
-        // (LFO mode updates the underlying decorrelation filters every block)
+        // Only reblend when strength changed significantly, in LFO mode
+        // (LFO mode updates the underlying decorrelation filters every block),
+        // or while crossfading (the crossfade blends prev -> target in place,
+        // so target must be recomputed before each crossfade step).
         let needs_reblend = self.decorrelation.decorrelation_mode == 1
+            || self.decorrelation.decorrelation_crossfade_remaining > 0
             || (strength - self.decorrelation.prev_decorrelation_strength).abs() > 0.02;
 
         if needs_reblend {
@@ -515,29 +518,32 @@ impl UpmixerPlugin {
         // A cosine crossfade shape (equal-power) avoids the click at t=0 that a
         // linear ramp produces when the two phase responses differ widely.
         if self.decorrelation.decorrelation_crossfade_remaining > 0 {
-            let total = 25.0_f32;
-            let t_linear =
-                1.0 - (self.decorrelation.decorrelation_crossfade_remaining as f32 / total);
-            // Equal-power crossfade shape
-            let t = 0.5 - 0.5 * (std::f32::consts::PI * t_linear).cos();
-            for ch in 0..num_ch {
-                if ch < self.decorrelation.prev_blended_filters_for_crossfade.len() {
-                    let prev = &self.decorrelation.prev_blended_filters_for_crossfade[ch];
-                    let cur = &mut self.decorrelation.blended_decorrelation_filters[ch];
-                    for i in 0..spec_size {
-                        // Phase-angle interpolation preserves the all-pass property
-                        // during mode transitions (linear complex interp does not).
-                        // Use fast math approximations for real-time efficiency.
-                        let prev_phase = fast_atan2(prev[i].im, prev[i].re);
-                        let cur_phase = fast_atan2(cur[i].im, cur[i].re);
-                        let mut delta = cur_phase - prev_phase;
-                        if delta > std::f32::consts::PI {
-                            delta -= 2.0 * std::f32::consts::PI;
-                        } else if delta < -std::f32::consts::PI {
-                            delta += 2.0 * std::f32::consts::PI;
+            if self.decorrelation.decorrelation_crossfade_remaining > 1 {
+                let total = 25.0_f32;
+                let t_linear = (total - self.decorrelation.decorrelation_crossfade_remaining as f32)
+                    .clamp(0.0, total - 1.0)
+                    / (total - 1.0);
+                // Equal-power crossfade shape
+                let t = 0.5 - 0.5 * (std::f32::consts::PI * t_linear).cos();
+                for ch in 0..num_ch {
+                    if ch < self.decorrelation.prev_blended_filters_for_crossfade.len() {
+                        let prev = &self.decorrelation.prev_blended_filters_for_crossfade[ch];
+                        let cur = &mut self.decorrelation.blended_decorrelation_filters[ch];
+                        for i in 0..spec_size {
+                            // Phase-angle interpolation preserves the all-pass property
+                            // during mode transitions (linear complex interp does not).
+                            // Use fast math approximations for real-time efficiency.
+                            let prev_phase = fast_atan2(prev[i].im, prev[i].re);
+                            let cur_phase = fast_atan2(cur[i].im, cur[i].re);
+                            let mut delta = cur_phase - prev_phase;
+                            if delta > std::f32::consts::PI {
+                                delta -= 2.0 * std::f32::consts::PI;
+                            } else if delta < -std::f32::consts::PI {
+                                delta += 2.0 * std::f32::consts::PI;
+                            }
+                            let blended_phase = prev_phase + t * delta;
+                            cur[i] = Complex::new(fast_cos(blended_phase), fast_sin(blended_phase));
                         }
-                        let blended_phase = prev_phase + t * delta;
-                        cur[i] = Complex::new(fast_cos(blended_phase), fast_sin(blended_phase));
                     }
                 }
             }

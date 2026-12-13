@@ -2443,14 +2443,20 @@ impl Plugin for UpmixerPlugin {
             }
             20
                 // velvet_noise_duration_ms: regenerate if in velvet mode
-                if self.decorrelation.decorrelation_mode == 0 => {
-                    self.generate_velvet_noise_decorrelators();
-                }
+                if self.decorrelation.decorrelation_mode == 0
+                    && !self.params.bypass_decorrelation =>
+            {
+                self.generate_velvet_noise_decorrelators();
+                self.decorrelation.prev_decorrelation_strength = -1.0;
+            }
             21
                 // velvet_noise_density: regenerate if in velvet mode
-                if self.decorrelation.decorrelation_mode == 0 => {
-                    self.generate_velvet_noise_decorrelators();
-                }
+                if self.decorrelation.decorrelation_mode == 0
+                    && !self.params.bypass_decorrelation =>
+            {
+                self.generate_velvet_noise_decorrelators();
+                self.decorrelation.prev_decorrelation_strength = -1.0;
+            }
             29 | 30 => self.recache_bin_indices(), // voice_freq_min/max_hz
             31..=33 => self.recache_dialogue_weights(), // dialogue sub-weights
             35 => {

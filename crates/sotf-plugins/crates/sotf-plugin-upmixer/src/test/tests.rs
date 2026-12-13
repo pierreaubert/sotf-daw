@@ -2912,4 +2912,137 @@ mod upmixer_tests {
             plugin.steering.erb_bands.len()
         );
     }
+
+    #[test]
+    fn test_decorrelation_crossfade_and_velvet_updates_in_velvet_mode() {
+        let fft_size = 2048;
+        let mut plugin = UpmixerPlugin::new(
+            fft_size, "5.1", 1.0, 0.5, 1.0, 120.0, 0.5, 250.0, 1.0, 1.0, false, 0.5,
+        );
+        plugin.initialize(48_000.0).unwrap();
+        assert_eq!(plugin.decorrelation.decorrelation_mode, 0);
+
+        // Steady uncorrelated stereo signal outside voice band so dialogue
+        // spatial control stays 0.0 and decorrelation strength is constant (1.0).
+        let mut input = vec![0.0_f32; fft_size * 2];
+        for i in 0..fft_size {
+            let t = i as f32 / 48_000.0;
+            input[i * 2] = (std::f32::consts::TAU * 5000.0 * t).sin() * 0.4;
+            input[i * 2 + 1] = (std::f32::consts::TAU * 7000.0 * t).cos() * 0.4;
+        }
+        let mut output = vec![0.0_f32; fft_size * plugin.core.num_output_channels];
+
+        // Settle dialogue_spatial_control and blended_decorrelation_filters so
+        // decorrelation strength is constant across the crossfade window.
+        for _ in 0..100 {
+            plugin.process_fft_block(&input, &mut output);
+        }
+
+        let sl_ch = 4; // Surround Left in 5.1
+        let identity = rustfft::num_complex::Complex::new(1.0_f32, 0.0);
+        let initial_velvet = plugin.decorrelation.blended_decorrelation_filters[sl_ch].clone();
+        let initial_dev_from_identity = initial_velvet
+            .iter()
+            .map(|c| (*c - identity).norm())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            initial_dev_from_identity > 0.5,
+            "velvet-noise surround filter should differ from identity, max dev = {initial_dev_from_identity}"
+        );
+
+        // Toggle bypass_decorrelation -> true: triggers 25-block crossfade toward identity
+        plugin
+            .set_parameter(
+                ParameterId::from("bypass_decorrelation"),
+                ParameterValue::Bool(true),
+            )
+            .unwrap();
+        assert_eq!(plugin.decorrelation.decorrelation_crossfade_remaining, 25);
+
+        let mut mean_devs = Vec::with_capacity(25);
+        for _ in 0..25 {
+            plugin.process_fft_block(&input, &mut output);
+            let mean_dev: f32 = plugin.decorrelation.blended_decorrelation_filters[sl_ch]
+                .iter()
+                .map(|c| (*c - identity).norm())
+                .sum::<f32>()
+                / plugin.decorrelation.blended_decorrelation_filters[sl_ch].len() as f32;
+            mean_devs.push(mean_dev);
+        }
+        assert_eq!(plugin.decorrelation.decorrelation_crossfade_remaining, 0);
+
+        // Verify smooth progression from old filter toward identity and exact arrival at remaining == 0
+        assert!(
+            mean_devs[0] > 0.1,
+            "first crossfade block should start at old filter, got mean_dev={}",
+            mean_devs[0]
+        );
+        assert!(
+            mean_devs[12] < mean_devs[0] * 0.8 && mean_devs[12] > 0.05,
+            "midpoint of crossfade should lie strictly between prev and target: start={}, mid={}",
+            mean_devs[0],
+            mean_devs[12]
+        );
+        let final_max_err = plugin.decorrelation.blended_decorrelation_filters[sl_ch]
+            .iter()
+            .map(|c| (*c - identity).norm())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            final_max_err < 1e-6,
+            "blended_decorrelation_filters must reach exact identity when crossfade ends, max err = {final_max_err}"
+        );
+
+        // Toggle bypass_decorrelation back to false and finish crossfade back to velvet noise
+        plugin
+            .set_parameter(
+                ParameterId::from("bypass_decorrelation"),
+                ParameterValue::Bool(false),
+            )
+            .unwrap();
+        for _ in 0..25 {
+            plugin.process_fft_block(&input, &mut output);
+        }
+        assert_eq!(plugin.decorrelation.decorrelation_crossfade_remaining, 0);
+        let before_duration_change =
+            plugin.decorrelation.blended_decorrelation_filters[sl_ch].clone();
+
+        // Updating velvet_noise_duration_ms must invalidate prev_decorrelation_strength and reblend
+        plugin
+            .set_parameter(
+                ParameterId::from("velvet_noise_duration_ms"),
+                ParameterValue::Float(15.0),
+            )
+            .unwrap();
+        plugin.process_fft_block(&input, &mut output);
+        let after_duration_change =
+            plugin.decorrelation.blended_decorrelation_filters[sl_ch].clone();
+        let duration_diff = before_duration_change
+            .iter()
+            .zip(&after_duration_change)
+            .map(|(a, b)| (*a - *b).norm())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            duration_diff > 0.1,
+            "velvet_noise_duration_ms change must refresh blended_decorrelation_filters, max diff = {duration_diff}"
+        );
+
+        // Updating velvet_noise_density must likewise invalidate and reblend
+        plugin
+            .set_parameter(
+                ParameterId::from("velvet_noise_density"),
+                ParameterValue::Float(1000.0),
+            )
+            .unwrap();
+        plugin.process_fft_block(&input, &mut output);
+        let after_density_change = &plugin.decorrelation.blended_decorrelation_filters[sl_ch];
+        let density_diff = after_duration_change
+            .iter()
+            .zip(after_density_change)
+            .map(|(a, b)| (*a - *b).norm())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            density_diff > 0.1,
+            "velvet_noise_density change must refresh blended_decorrelation_filters, max diff = {density_diff}"
+        );
+    }
 }
