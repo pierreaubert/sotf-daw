@@ -84,6 +84,11 @@ pub fn ping_reply() -> MidiMessage {
 }
 
 /// Whether a message is a HUI ping in either direction.
+///
+/// Accepts both `NoteOn` (including un-normalized velocity-0 ping and
+/// velocity-`0x7F` reply) and `NoteOff` with velocity `0` on channel 0 note 0,
+/// because `MidiMessage::from_bytes` normalizes `[0x90, 0x00, 0x00]` to
+/// `NoteOff { channel: 0, note: 0, velocity: 0 }`.
 #[must_use]
 pub fn is_ping(message: &MidiMessage) -> bool {
     matches!(
@@ -92,6 +97,10 @@ pub fn is_ping(message: &MidiMessage) -> bool {
             channel: 0,
             note: 0,
             ..
+        } | MidiMessage::NoteOff {
+            channel: 0,
+            note: 0,
+            velocity: 0,
         }
     )
 }
@@ -530,6 +539,28 @@ mod tests {
             velocity: 0
         }));
     }
+
+    #[test]
+    fn is_ping_recognizes_parsed_wire_bytes_from_ping() {
+        let parsed_ping = MidiMessage::from_bytes(&ping().to_bytes()).unwrap();
+        assert!(
+            is_ping(&parsed_ping),
+            "parsed ping wire bytes ({parsed_ping:?}) must be recognized as HUI ping"
+        );
+        let parsed_reply = MidiMessage::from_bytes(&ping_reply().to_bytes()).unwrap();
+        assert!(is_ping(&parsed_reply));
+        assert!(!is_ping(&MidiMessage::NoteOff {
+            channel: 0,
+            note: 0,
+            velocity: 64,
+        }));
+        assert!(!is_ping(&MidiMessage::NoteOff {
+            channel: 1,
+            note: 0,
+            velocity: 0,
+        }));
+    }
+
 
     #[test]
     fn scribble_frames_four_chars() {
