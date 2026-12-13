@@ -72,6 +72,33 @@ fn parses_media_playlist_with_init_map_and_byte_ranges() {
 }
 
 #[test]
+fn parses_ext_x_map_implicit_byte_range_starting_at_zero() {
+    // RFC 8216 §4.3.2.5: if BYTERANGE on #EXT-X-MAP omits @offset, it starts at offset 0.
+    let playlist = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MAP:URI=\"main.mp4\",BYTERANGE=\"720\"\n#EXTINF:4,\n#EXT-X-BYTERANGE:1000@720\nmain.mp4\n#EXT-X-ENDLIST\n";
+    let parsed = parse_media_playlist(&base_url("hls/fmp4/index.m3u8"), playlist).unwrap();
+
+    assert_eq!(parsed.segments.len(), 2);
+    assert_eq!(
+        parsed.segments[0].url.as_str(),
+        "http://example.test/hls/fmp4/main.mp4"
+    );
+    assert_eq!(
+        parsed.segments[0].byte_range,
+        Some(HlsByteRange {
+            offset: 0,
+            length: 720,
+        })
+    );
+    assert_eq!(
+        parsed.segments[1].byte_range,
+        Some(HlsByteRange {
+            offset: 720,
+            length: 1000,
+        })
+    );
+}
+
+#[test]
 fn rejects_encrypted_media_segments() {
     let playlist = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n#EXTINF:4,\nseg0.aac\n";
     let err = parse_media_playlist(&base_url("hls/live/index.m3u8"), playlist).unwrap_err();
@@ -379,12 +406,21 @@ fn implicit_ranges_require_the_immediately_preceding_same_resource() {
 }
 
 #[test]
-fn implicit_map_ranges_cannot_inherit_a_different_or_unranged_map() {
+fn implicit_map_ranges_always_start_at_zero_per_rfc8216() {
     let base = base_url("hls/index.m3u8");
     let changed = "#EXTM3U\n#EXT-X-MAP:URI=\"a.mp4\",BYTERANGE=\"4@0\"\n#EXT-X-MAP:URI=\"b.mp4\",BYTERANGE=\"4\"\nsegment.m4s\n";
     let unranged = "#EXTM3U\n#EXT-X-MAP:URI=\"a.mp4\",BYTERANGE=\"4@0\"\n#EXT-X-MAP:URI=\"a.mp4\"\n#EXT-X-MAP:URI=\"a.mp4\",BYTERANGE=\"4\"\nsegment.m4s\n";
-    assert!(parse_media_playlist(&base, changed).is_err());
-    assert!(parse_media_playlist(&base, unranged).is_err());
+    let same_uri = "#EXTM3U\n#EXT-X-MAP:URI=\"a.mp4\",BYTERANGE=\"4@0\"\n#EXT-X-MAP:URI=\"a.mp4\",BYTERANGE=\"4\"\nsegment.m4s\n";
+    for playlist in [changed, unranged, same_uri] {
+        let parsed = parse_media_playlist(&base, playlist).unwrap();
+        assert_eq!(
+            parsed.segments[0].byte_range,
+            Some(HlsByteRange {
+                offset: 0,
+                length: 4,
+            })
+        );
+    }
 }
 
 #[test]

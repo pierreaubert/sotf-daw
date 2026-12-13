@@ -2,6 +2,7 @@ use super::consts::DEFAULT_TARGET_DURATION;
 use super::consts::MAX_SEGMENTS;
 use super::hls_segment::HlsSegment;
 use super::resolve::resolve_byte_range;
+use super::resolve::resolve_map_byte_range;
 use super::types::PendingByteRange;
 use super::types::ResolvedPlaylist;
 use std::collections::HashSet;
@@ -117,7 +118,6 @@ pub(super) fn parse_media_playlist(base_url: &Url, playlist: &str) -> io::Result
     let mut emitted_maps = HashSet::new();
     let mut pending_byte_range: Option<PendingByteRange> = None;
     let mut last_byte_range = None;
-    let mut last_map_byte_range = None;
     let mut encrypted_segments = false;
 
     for raw_line in playlist.lines() {
@@ -149,11 +149,8 @@ pub(super) fn parse_media_playlist(base_url: &Url, playlist: &str) -> io::Result
             let byte_range = parse_attribute(line, "BYTERANGE")
                 .map(parse_byte_range)
                 .transpose()?
-                .map(|range| resolve_byte_range(range, &url, &mut last_map_byte_range))
+                .map(resolve_map_byte_range)
                 .transpose()?;
-            if byte_range.is_none() {
-                last_map_byte_range = None;
-            }
             current_map = Some(HlsSegment::new(url, byte_range));
             continue;
         }
