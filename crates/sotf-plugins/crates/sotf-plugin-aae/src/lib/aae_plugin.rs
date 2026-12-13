@@ -959,6 +959,11 @@ impl Plugin for AaePlugin {
         self.dialogue_window_peak = 0.0;
         self.dialogue_voiced_center = false;
         self.final_limiter_gain = 1.0;
+        self.bypass_mix = if self.params.bypass { 1.0 } else { 0.0 };
+        self.dry_smoother.reset(self.params.dry_level);
+        self.er_smoother.reset(self.params.er_level);
+        self.late_smoother.reset(self.params.late_level);
+        self.lfe_smoother.reset(self.params.lfe_level);
         if let Some(auto_gain) = &mut self.auto_gain {
             auto_gain.reset();
         }

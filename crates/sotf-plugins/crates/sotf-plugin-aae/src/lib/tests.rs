@@ -415,3 +415,82 @@ fn test_routing_rows_are_sparse_and_exclude_lfe() {
             .all(|row| !row.channels().contains(&lfe))
     );
 }
+
+#[test]
+fn test_reset_snaps_bypass_mix_and_level_smoothers() {
+    let params = AaePluginParams {
+        dry_level: 0.0,
+        er_level: 0.0,
+        late_level: 0.0,
+        lfe_level: 0.0,
+        bypass: false,
+        content_aware: false,
+        ..AaePluginParams::default()
+    };
+    let mut plugin = AaePlugin::from_params(params).unwrap();
+    plugin.initialize(48_000.0).unwrap();
+
+    // Retarget bypass and all four level smoothers away from their initial values.
+    plugin
+        .set_parameter(ParameterId::from("bypass"), ParameterValue::Bool(true))
+        .unwrap();
+    plugin
+        .set_parameter(ParameterId::from("dry_level"), ParameterValue::Float(1.0))
+        .unwrap();
+    plugin
+        .set_parameter(ParameterId::from("er_level"), ParameterValue::Float(0.8))
+        .unwrap();
+    plugin
+        .set_parameter(ParameterId::from("late_level"), ParameterValue::Float(0.7))
+        .unwrap();
+    plugin
+        .set_parameter(ParameterId::from("lfe_level"), ParameterValue::Float(0.6))
+        .unwrap();
+
+    // Advance only 10 frames so bypass_mix and all four smoothers are mid-ramp.
+    let input = vec![0.5_f32; 10 * 2];
+    let mut output = vec![0.0_f32; 10 * plugin.output_channels()];
+    plugin
+        .process(&input, &mut output, &ProcessContext::new(48_000, 10))
+        .unwrap();
+
+    plugin.reset();
+
+    assert!(
+        (plugin.bypass_mix - 1.0).abs() < 1e-6,
+        "reset() must snap bypass_mix to target 1.0, got {}",
+        plugin.bypass_mix
+    );
+    assert!(
+        (plugin.dry_smoother.current() - 1.0).abs() < 1e-6,
+        "reset() must snap dry_smoother to 1.0, got {}",
+        plugin.dry_smoother.current()
+    );
+    assert!(
+        (plugin.er_smoother.current() - 0.8).abs() < 1e-6,
+        "reset() must snap er_smoother to 0.8, got {}",
+        plugin.er_smoother.current()
+    );
+    assert!(
+        (plugin.late_smoother.current() - 0.7).abs() < 1e-6,
+        "reset() must snap late_smoother to 0.7, got {}",
+        plugin.late_smoother.current()
+    );
+    assert!(
+        (plugin.lfe_smoother.current() - 0.6).abs() < 1e-6,
+        "reset() must snap lfe_smoother to 0.6, got {}",
+        plugin.lfe_smoother.current()
+    );
+
+    // Frame 0 after reset with bypass=true must be exact dry passthrough on FL/FR.
+    let one_in = [0.5_f32, -0.25];
+    let mut one_out = vec![0.0_f32; plugin.output_channels()];
+    plugin
+        .process(&one_in, &mut one_out, &ProcessContext::new(48_000, 1))
+        .unwrap();
+    assert!(
+        (one_out[plugin.bypass_left_channel] - 0.5).abs() < 1e-6
+            && (one_out[plugin.bypass_right_channel] - (-0.25)).abs() < 1e-6,
+        "bypassed frame 0 after reset leaked wet signal: {one_out:?}"
+    );
+}
