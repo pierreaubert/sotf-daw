@@ -2859,3 +2859,88 @@ fn audit_optimized_extreme_sections_have_minimum_phase_poles_and_zeros() {
         serde_json::json!({"case":"actual_optimized_poles_and_zeros","cases":cases,"sections":sections,"minimum_jury_margin":minimum})
     );
 }
+
+#[test]
+fn heterogeneous_channel_orders_preserve_per_channel_gain_and_reject_non_numeric_band_order() {
+    let peak_cfg = |order: usize| BiquadFilterConfig {
+        filter_type: "peak".to_string(),
+        freq: 1000.0,
+        q: 1.0,
+        db_gain: 4.0,
+        order,
+        topology: EqFilterTopology::Biquad,
+        placement: None,
+        lambda: None,
+        kautz_sections: Vec::new(),
+    };
+
+    // Case A: channel 0 has order 2 (1 stage), channel 1 has order 4 (2 stages).
+    let params_a = EqPluginParams {
+        channel_filters: Some(vec![vec![peak_cfg(2)], vec![peak_cfg(4)]]),
+        ..Default::default()
+    };
+    let mut eq_a = EqPlugin::from_params(2, 48_000, params_a).unwrap();
+    eq_a.plugin_initialize(48_000.0).unwrap();
+
+    eq_a.parametric_set_parameter(ParameterId::from("band_0_gain"), ParameterValue::Float(6.0))
+        .unwrap();
+
+    let ch0_gain: f64 = eq_a.filters[0][0].iter().map(|s| s.db_gain).sum();
+    let ch1_gain: f64 = eq_a.filters[1][0].iter().map(|s| s.db_gain).sum();
+    assert!(
+        (ch0_gain - 6.0).abs() < 1e-6,
+        "ch0 total gain should be 6.0 dB, got {ch0_gain}"
+    );
+    assert!(
+        (ch1_gain - 6.0).abs() < 1e-6,
+        "ch1 (order 4) total gain should be 6.0 dB, got {ch1_gain}"
+    );
+    assert!(
+        (eq_a.filters[1][0][0].db_gain - 3.0).abs() < 1e-6
+            && (eq_a.filters[1][0][1].db_gain - 3.0).abs() < 1e-6,
+        "ch1 order-4 stages should each have 3.0 dB, got [{}, {}]",
+        eq_a.filters[1][0][0].db_gain,
+        eq_a.filters[1][0][1].db_gain
+    );
+
+    // Case B: channel 0 has order 4 (2 stages), channel 1 has order 2 (1 stage).
+    let params_b = EqPluginParams {
+        channel_filters: Some(vec![vec![peak_cfg(4)], vec![peak_cfg(2)]]),
+        ..Default::default()
+    };
+    let mut eq_b = EqPlugin::from_params(2, 48_000, params_b).unwrap();
+    eq_b.plugin_initialize(48_000.0).unwrap();
+
+    eq_b.parametric_set_parameter(ParameterId::from("band_0_gain"), ParameterValue::Float(6.0))
+        .unwrap();
+
+    let ch1_gain_b: f64 = eq_b.filters[1][0].iter().map(|s| s.db_gain).sum();
+    assert!(
+        (ch1_gain_b - 6.0).abs() < 1e-6,
+        "ch1 (order 2) total gain should be 6.0 dB when ch0 is order 4, got {ch1_gain_b}"
+    );
+
+    // Non-numeric band index in band_<non-num>_order must return Err and must NOT mutate band 0.
+    let res = eq_a.parametric_set_parameter(
+        ParameterId::from("band_abc_order"),
+        ParameterValue::Int(6),
+    );
+    assert!(
+        res.is_err(),
+        "band_abc_order must return Err instead of silently mutating band 0"
+    );
+    assert_eq!(
+        eq_a.band_orders[0], 2,
+        "invalid band_abc_order must not mutate band 0 order"
+    );
+    assert_eq!(
+        eq_a.filters[0][0].len(),
+        1,
+        "invalid band_abc_order must not rebuild band 0 stages"
+    );
+    assert_eq!(
+        eq_a.parametric_get_parameter(&ParameterId::from("band_abc_order")),
+        None,
+        "get_parameter(band_abc_order) must return None"
+    );
+}

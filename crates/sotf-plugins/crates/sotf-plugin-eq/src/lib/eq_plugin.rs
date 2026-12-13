@@ -1854,7 +1854,13 @@ impl EqPlugin {
             } else {
                 0
             };
-            if new_topo == 1 && self.band_orders.iter().any(|&order| order > 2) {
+            if new_topo == 1
+                && (self.band_orders.iter().any(|&order| order > 2)
+                    || self
+                        .filters
+                        .iter()
+                        .any(|ch| ch.iter().any(|stages| stages.len() > 1)))
+            {
                 return Err(
                     "SVF topology only supports second-order bands; switch high-order bands to order 2 first"
                         .to_string(),
@@ -1996,200 +2002,202 @@ impl EqPlugin {
         } else if let Some(rest) = name.strip_prefix("band_") {
             // Parse "band_N_field" without heap allocation.
             // Find the next '_' to split index from field.
-            if let Some(sep) = rest.find('_') {
-                let b_idx = rest[..sep].parse::<usize>().unwrap_or(0);
-                let field = &rest[sep + 1..];
+            let Some(sep) = rest.find('_') else {
+                return Err(format!("Unknown parameter: {id}"));
+            };
+            let b_idx = rest[..sep]
+                .parse::<usize>()
+                .map_err(|_| format!("Invalid band index in parameter: {id}"))?;
+            let field = &rest[sep + 1..];
 
-                if field == "order" {
-                    // Change filter order: rebuild all stages for this band
-                    let new_order = value.as_int().unwrap_or(2).clamp(2, 8) as usize;
-                    if !new_order.is_multiple_of(2) {
-                        return Err(format!(
-                            "Filter order must be even (2, 4, 6, 8); got {new_order}"
-                        ));
-                    }
-                    if self.topology == 1 && new_order > 2 {
-                        return Err("SVF topology only supports second-order bands".to_string());
-                    }
-                    if let Some(stages) = self.filters[0].get(b_idx)
-                        && let Some(primary) = stages.first()
-                    {
-                        let _ = primary;
-                        let old_order = self.band_orders.get(b_idx).copied().unwrap_or(2);
-                        while self.band_orders.len() <= b_idx {
-                            self.band_orders.push(2);
-                        }
-                        self.band_orders[b_idx] = new_order;
-                        for ch in 0..self.num_channels {
-                            if let Some(band) = self.filters[ch].get_mut(b_idx) {
-                                let Some(channel_primary) = band.first() else {
-                                    continue;
-                                };
-                                let channel_type = channel_primary.filter_type;
-                                let channel_freq = channel_primary.freq;
-                                let channel_srate = channel_primary.srate;
-                                let channel_q = band_user_q(band, old_order);
-                                let channel_gain: f64 = band.iter().map(|s| s.db_gain).sum();
-                                *band = create_band_stages(
-                                    channel_type,
-                                    channel_freq,
-                                    channel_srate,
-                                    channel_q,
-                                    channel_gain,
-                                    new_order,
-                                );
-                                for stage in band {
-                                    stage.use_tdf2 = self.use_tdf2;
-                                }
-                            }
-                        }
-                    }
-                    if self.topology == 1 {
-                        self.rebuild_svf_filters();
-                    }
-                    self.rebuild_cached_parameters();
-                    return Ok(());
+            if field == "order" {
+                // Change filter order: rebuild all stages for this band
+                let new_order = value.as_int().unwrap_or(2).clamp(2, 8) as usize;
+                if !new_order.is_multiple_of(2) {
+                    return Err(format!(
+                        "Filter order must be even (2, 4, 6, 8); got {new_order}"
+                    ));
                 }
-
-                if !matches!(field, "freq" | "q" | "gain" | "filter_type") {
-                    return Err(format!("Unknown field: {field}"));
+                if self.topology == 1 && new_order > 2 {
+                    return Err("SVF topology only supports second-order bands".to_string());
                 }
-                // Preserve the existing no-op behavior for a removed band.
-                if b_idx >= self.transitions.len() {
-                    return Ok(());
-                }
-                let parameter = self
-                    .cached_parameters
-                    .iter()
-                    .find(|parameter| parameter.id == id)
-                    .ok_or_else(|| format!("Unknown parameter: {id}"))?;
-                parameter.validate(&value)?;
-
-                if let Some(v) = value
-                    .as_float()
-                    .or_else(|| value.as_int().map(|v| v as f32))
+                if let Some(stages) = self.filters[0].get(b_idx)
+                    && let Some(primary) = stages.first()
                 {
-                    if !v.is_finite() {
-                        return Err("Value is not finite".into());
+                    let _ = primary;
+                    while self.band_orders.len() <= b_idx {
+                        self.band_orders.push(2);
                     }
-                    // Capture old per-stage coefficients before updating.
-                    // If a transition is already in progress, interpolate to the current
-                    // mid-point so the new transition starts from the actual running state.
-                    let mut transition = if let Some(mut active) = self.transitions[b_idx].take() {
-                        let t = 1.0 - active.samples_remaining as f64 / active.total_samples as f64;
-                        for (old_channel, new_channel) in active
-                            .old_coeffs_per_channel
-                            .iter_mut()
-                            .zip(&active.new_coeffs_per_channel)
-                        {
-                            for (old, new) in old_channel.iter_mut().zip(new_channel) {
-                                *old = if active.samples_remaining == 0 {
-                                    *new
-                                } else {
-                                    old.lerp(new, t)
-                                };
-                            }
-                        }
-                        active
-                    } else {
-                        let mut spare = self.transition_spares[b_idx]
-                            .take()
-                            .expect("each band owns preallocated transition storage");
-                        for (channel, old_channel) in
-                            self.filters.iter().zip(&mut spare.old_coeffs_per_channel)
-                        {
-                            if let Some(stages) = channel.get(b_idx) {
-                                for (stage, old) in stages.iter().zip(old_channel) {
-                                    *old = stage.coefficients();
-                                }
-                            }
-                        }
-                        spare
-                    };
-
-                    let order = self.band_orders.get(b_idx).copied().unwrap_or(2);
-                    let num_stages = order / 2;
-
+                    self.band_orders[b_idx] = new_order;
                     for ch in 0..self.num_channels {
-                        if let Some(stages) = self.filters[ch].get_mut(b_idx)
-                            && let Some(primary) = stages.first()
-                        {
-                            let mut freq = primary.freq;
-                            let mut q = band_user_q(stages, order);
-                            let total_gain: f64 = stages.iter().map(|s| s.db_gain).sum();
-                            let mut new_total_gain = total_gain;
-                            let mut ft = primary.filter_type;
-                            match field {
-                                "freq" => freq = f64::from(v),
-                                "q" => q = f64::from(v),
-                                "gain" => new_total_gain = f64::from(v),
-                                "filter_type" => {
-                                    if let Some(filter_type) = filter_type_from_index(v as i32) {
-                                        ft = filter_type;
-                                        // Keep Q within the new type's accepted range.
-                                        q = q.clamp(Q_MIN, f64::from(q_max_for(ft)));
-                                    }
-                                }
-                                _ => {}
-                            }
-                            let gain_per_stage = new_total_gain / num_stages as f64;
-                            let srate = primary.srate;
-
-                            if num_stages == 1 {
-                                stages[0].update_params(ft, freq, srate, q, new_total_gain);
-                            } else {
-                                for (index, s) in stages.iter_mut().enumerate() {
-                                    let bw_q = butterworth_q(order, index);
-                                    let effective_q = if scales_prototype_q(ft) {
-                                        q * bw_q
-                                    } else {
-                                        bw_q
-                                    };
-                                    s.update_params(ft, freq, srate, effective_q, gain_per_stage);
-                                }
+                        if let Some(band) = self.filters[ch].get_mut(b_idx) {
+                            let Some(channel_primary) = band.first() else {
+                                continue;
+                            };
+                            let channel_old_order = band.len() * 2;
+                            let channel_type = channel_primary.filter_type;
+                            let channel_freq = channel_primary.freq;
+                            let channel_srate = channel_primary.srate;
+                            let channel_q = band_user_q(band, channel_old_order);
+                            let channel_gain: f64 = band.iter().map(|s| s.db_gain).sum();
+                            *band = create_band_stages(
+                                channel_type,
+                                channel_freq,
+                                channel_srate,
+                                channel_q,
+                                channel_gain,
+                                new_order,
+                            );
+                            for stage in band {
+                                stage.use_tdf2 = self.use_tdf2;
                             }
                         }
                     }
-                    for (channel, new_channel) in self
-                        .filters
-                        .iter()
-                        .zip(&mut transition.new_coeffs_per_channel)
+                }
+                if self.topology == 1 {
+                    self.rebuild_svf_filters();
+                }
+                self.rebuild_cached_parameters();
+                return Ok(());
+            }
+
+            if !matches!(field, "freq" | "q" | "gain" | "filter_type") {
+                return Err(format!("Unknown field: {field}"));
+            }
+            // Preserve the existing no-op behavior for a removed band.
+            if b_idx >= self.transitions.len() {
+                return Ok(());
+            }
+            let parameter = self
+                .cached_parameters
+                .iter()
+                .find(|parameter| parameter.id == id)
+                .ok_or_else(|| format!("Unknown parameter: {id}"))?;
+            parameter.validate(&value)?;
+
+            if let Some(v) = value
+                .as_float()
+                .or_else(|| value.as_int().map(|v| v as f32))
+            {
+                if !v.is_finite() {
+                    return Err("Value is not finite".into());
+                }
+                // Capture old per-stage coefficients before updating.
+                // If a transition is already in progress, interpolate to the current
+                // mid-point so the new transition starts from the actual running state.
+                let mut transition = if let Some(mut active) = self.transitions[b_idx].take() {
+                    let t = 1.0 - active.samples_remaining as f64 / active.total_samples as f64;
+                    for (old_channel, new_channel) in active
+                        .old_coeffs_per_channel
+                        .iter_mut()
+                        .zip(&active.new_coeffs_per_channel)
+                    {
+                        for (old, new) in old_channel.iter_mut().zip(new_channel) {
+                            *old = if active.samples_remaining == 0 {
+                                *new
+                            } else {
+                                old.lerp(new, t)
+                            };
+                        }
+                    }
+                    active
+                } else {
+                    let mut spare = self.transition_spares[b_idx]
+                        .take()
+                        .expect("each band owns preallocated transition storage");
+                    for (channel, old_channel) in
+                        self.filters.iter().zip(&mut spare.old_coeffs_per_channel)
                     {
                         if let Some(stages) = channel.get(b_idx) {
-                            for (stage, new) in stages.iter().zip(new_channel) {
-                                *new = stage.coefficients();
+                            for (stage, old) in stages.iter().zip(old_channel) {
+                                *old = stage.coefficients();
                             }
                         }
                     }
-                    transition.total_samples = self.transition_samples();
-                    transition.samples_remaining = transition.total_samples;
-                    if self.topology == 1 || transition.total_samples == 0 {
-                        self.transition_spares[b_idx] = Some(transition);
-                    } else {
-                        self.transitions[b_idx] = Some(transition);
-                    }
-                    // Preserve SVF integrators when automating coefficients.
-                    if self.topology == 1 {
-                        for (channel, svfs) in self.filters.iter().zip(&mut self.svf_filters) {
-                            if let (Some(stages), Some(svf)) =
-                                (channel.get(b_idx), svfs.get_mut(b_idx))
-                                && let Some(primary) = stages.first()
-                            {
-                                svf.update_params(
-                                    svf_type_for(primary.filter_type),
-                                    primary.freq,
-                                    primary.srate,
-                                    primary.q,
-                                    primary.db_gain,
-                                );
+                    spare
+                };
+
+                for ch in 0..self.num_channels {
+                    if let Some(stages) = self.filters[ch].get_mut(b_idx)
+                        && let Some(primary) = stages.first()
+                    {
+                        let ch_num_stages = stages.len();
+                        let ch_order = ch_num_stages * 2;
+                        let mut freq = primary.freq;
+                        let mut q = band_user_q(stages, ch_order);
+                        let total_gain: f64 = stages.iter().map(|s| s.db_gain).sum();
+                        let mut new_total_gain = total_gain;
+                        let mut ft = primary.filter_type;
+                        match field {
+                            "freq" => freq = f64::from(v),
+                            "q" => q = f64::from(v),
+                            "gain" => new_total_gain = f64::from(v),
+                            "filter_type" => {
+                                if let Some(filter_type) = filter_type_from_index(v as i32) {
+                                    ft = filter_type;
+                                    // Keep Q within the new type's accepted range.
+                                    q = q.clamp(Q_MIN, f64::from(q_max_for(ft)));
+                                }
+                            }
+                            _ => {}
+                        }
+                        let gain_per_stage = new_total_gain / ch_num_stages as f64;
+                        let srate = primary.srate;
+
+                        if ch_num_stages == 1 {
+                            stages[0].update_params(ft, freq, srate, q, new_total_gain);
+                        } else {
+                            for (index, s) in stages.iter_mut().enumerate() {
+                                let bw_q = butterworth_q(ch_order, index);
+                                let effective_q = if scales_prototype_q(ft) {
+                                    q * bw_q
+                                } else {
+                                    bw_q
+                                };
+                                s.update_params(ft, freq, srate, effective_q, gain_per_stage);
                             }
                         }
                     }
-                    if let Some(automation) = &mut self.oversampled_automation {
-                        automation.enqueue(&self.filters, b_idx);
-                    }
-                    self.refresh_cached_values();
                 }
+                for (channel, new_channel) in self
+                    .filters
+                    .iter()
+                    .zip(&mut transition.new_coeffs_per_channel)
+                {
+                    if let Some(stages) = channel.get(b_idx) {
+                        for (stage, new) in stages.iter().zip(new_channel) {
+                            *new = stage.coefficients();
+                        }
+                    }
+                }
+                transition.total_samples = self.transition_samples();
+                transition.samples_remaining = transition.total_samples;
+                if self.topology == 1 || transition.total_samples == 0 {
+                    self.transition_spares[b_idx] = Some(transition);
+                } else {
+                    self.transitions[b_idx] = Some(transition);
+                }
+                // Preserve SVF integrators when automating coefficients.
+                if self.topology == 1 {
+                    for (channel, svfs) in self.filters.iter().zip(&mut self.svf_filters) {
+                        if let (Some(stages), Some(svf)) =
+                            (channel.get(b_idx), svfs.get_mut(b_idx))
+                            && let Some(primary) = stages.first()
+                        {
+                            svf.update_params(
+                                svf_type_for(primary.filter_type),
+                                primary.freq,
+                                primary.srate,
+                                primary.q,
+                                primary.db_gain,
+                            );
+                        }
+                    }
+                }
+                if let Some(automation) = &mut self.oversampled_automation {
+                    automation.enqueue(&self.filters, b_idx);
+                }
+                self.refresh_cached_values();
             }
         } else {
             return Err(format!("Unknown parameter: {id}"));
@@ -2223,7 +2231,7 @@ impl EqPlugin {
             // Parse "band_N_field" without heap allocation.
             // Find the next '_' to split index from field.
             if let Some(sep) = rest.find('_') {
-                let b_idx = rest[..sep].parse::<usize>().unwrap_or(0);
+                let b_idx = rest[..sep].parse::<usize>().ok()?;
                 let field = &rest[sep + 1..];
                 if let Some(stages) = self.filters[0].get(b_idx)
                     && let Some(primary) = stages.first()
