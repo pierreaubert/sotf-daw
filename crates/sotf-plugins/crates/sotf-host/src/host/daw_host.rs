@@ -1230,7 +1230,9 @@ TerminalSinkLifecycle::ResetRequired) => {
 
     fn reanchor_node_positions(&mut self, sample_position: u64) -> Result<(), String> {
         let source = ExactRate::new(self.config.sample_rate)?;
-        let clock = if let Some(clock) = self.exact_clock {
+        let clock = if self.built
+            && let Some(clock) = self.exact_clock
+        {
             clock
         } else {
             let rates = self
@@ -1249,6 +1251,11 @@ TerminalSinkLifecycle::ResetRequired) => {
                 source,
                 ExactRate::new(self.node_input_sample_rates[id])?,
             )?;
+        }
+        if let Some(max_id) = self.nodes.keys().copied().max()
+            && self.node_input_positions.len() <= max_id
+        {
+            self.node_input_positions.resize(max_id + 1, 0);
         }
         for &id in self.nodes.keys() {
             self.node_input_positions[id] = clock.convert_position(
@@ -1381,8 +1388,11 @@ TerminalSinkLifecycle::ResetRequired) => {
         self.node_input_sample_rates
             .resize(self.plugins.len(), self.config.sample_rate);
         self.node_input_sample_rates[id] = input_sample_rate;
+        self.node_input_positions.resize(self.plugins.len(), 0);
+        self.node_input_positions[id] = 0;
         self.plugins[id] = Some(plugin);
         self.built = false;
+        self.exact_clock = None;
         self.cached_latency = None;
         self.drain_state = DrainState::default();
         self.graph_drain_state.reset_dynamic();

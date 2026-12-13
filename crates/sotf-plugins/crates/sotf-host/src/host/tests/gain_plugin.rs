@@ -311,3 +311,43 @@ fn pending_parameter_event_snapshot_tracks_enqueue_and_callback_consumption() {
     host.process(&[1.0; 8], &mut [0.0; 8]).unwrap();
     assert_eq!(host.pending_parameter_events(), 0);
 }
+
+#[test]
+fn reanchor_before_build_and_after_add_node_at_rate_does_not_panic_or_use_stale_clock() {
+    let mut host = DawHost::new(2, 48_000);
+    let n0 = host
+        .add_node("first".into(), Box::new(GainPlugin::new(2, 1.0)))
+        .unwrap();
+
+    // Calling reset / transport reanchoring before build() must not panic OOB.
+    host.reset();
+    host.set_playback_position(48).unwrap();
+    assert_eq!(host.node_input_positions[n0], 48);
+    host.reset_playback_position().unwrap();
+    assert_eq!(host.node_input_positions[n0], 0);
+
+    // Build at 48 kHz so `exact_clock` is cached for 48 kHz only.
+    host.build().unwrap();
+
+    // Adding a node at a new rate invalidates the cached clock and extends
+    // `node_input_positions` before rebuild.
+    let n1 = host
+        .add_node_at_rate(
+            "upsampled".into(),
+            Box::new(GainPlugin::new(2, 1.0)),
+            96_000.0,
+        )
+        .unwrap();
+
+    host.set_playback_position(100).unwrap();
+    assert_eq!(host.node_input_positions[n0], 100);
+    assert_eq!(host.node_input_positions[n1], 200);
+
+    host.reset();
+    assert_eq!(host.node_input_positions[n0], 100);
+    assert_eq!(host.node_input_positions[n1], 200);
+
+    host.reset_playback_position().unwrap();
+    assert_eq!(host.node_input_positions[n0], 0);
+    assert_eq!(host.node_input_positions[n1], 0);
+}
