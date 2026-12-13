@@ -37,3 +37,4 @@ qa-engine-96:
 [group('fuzzer')]
 qa-engine-fuzzer:
 	{{cargo}} run -p sotf-engine --features playback-runtime-harness --bin playback-runtime-fuzzer --release
+	{{cargo}} run -p sotf-engine --no-default-features --bin engine-fuzzer --release -- --cases 250

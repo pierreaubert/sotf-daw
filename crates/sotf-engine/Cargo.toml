@@ -1,7 +1,7 @@
 [package]
 name = "sotf-engine"
 description = "an audio player and recorder that support audio plugins"
-version = "1.1.2"
+version = "1.1.3"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -126,6 +126,10 @@ required-features = ["playback-runtime-harness"]
 name = "playback-runtime-fuzzer"
 path = "src/bin/playback-runtime-fuzzer.rs"
 required-features = ["playback-runtime-harness"]
+
+[[bin]]
+name = "engine-fuzzer"
+path = "src/bin/engine-fuzzer.rs"
 
 [lints]
 workspace = true
