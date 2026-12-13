@@ -182,7 +182,7 @@ impl MonoToStereoPlugin {
             return Err("decor_low_hz must be below decor_high_hz".to_string());
         }
         let mut plugin = Self::new();
-        plugin.stereo_width.set_target(params.stereo_width);
+        plugin.stereo_width.reset(params.stereo_width);
         plugin.freq_dependent = params.freq_dependent;
         plugin.haas_delay_ms = params.haas_delay_ms;
         plugin.decor_low_hz = params.decor_low_hz;
@@ -207,6 +207,11 @@ impl MonoToStereoPlugin {
         plugin.stereo_width.set_time(PARAM_SMOOTH_MS, sample_rate);
         plugin.prepare_decorrelator();
         plugin.update_haas_delay_samples();
+        plugin.haas_delay_smoother = LinearSmoother::new(
+            plugin.haas_delay_samples as f32,
+            PARAM_SMOOTH_MS,
+            sample_rate,
+        );
         Ok(plugin)
     }
 

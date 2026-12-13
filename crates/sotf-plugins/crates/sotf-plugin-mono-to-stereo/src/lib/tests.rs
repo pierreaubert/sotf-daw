@@ -1163,3 +1163,81 @@ fn hostile_final_duplicate_sample_is_sanitized_before_width_automation() {
         }
     }
 }
+
+#[test]
+fn test_try_from_params_snaps_width_and_configures_haas_smoother_sample_rate() {
+    // Part A: try_from_params must snap stereo_width immediately instead of
+    // leaving it ramping from the default 0.5.
+    let params = MonoToStereoPluginParams {
+        stereo_width: 0.0,
+        haas_delay_ms: 0.0,
+        ..Default::default()
+    };
+    let mut plugin = MonoToStereoPlugin::try_from_params(1, params.clone()).unwrap();
+    assert!(
+        (plugin.stereo_width.current() - 0.0).abs() < 1e-6,
+        "try_from_params left stereo_width unsnapped at {}",
+        plugin.stereo_width.current()
+    );
+    let input: Vec<f32> = (0..256).map(|i| (i as f32 * 0.07).sin() * 0.5).collect();
+    let mut output = vec![0.0_f32; input.len() * 2];
+    plugin
+        .process(&input, &mut output, &ProcessContext::new(44_100, input.len()))
+        .unwrap();
+    assert_eq!(
+        plugin.smoothed_width_frames, 0,
+        "try_from_params should start settled without smoothing stereo_width"
+    );
+    for (i, &sample) in input.iter().enumerate() {
+        assert_eq!(output[i * 2], sample);
+        assert_eq!(output[i * 2 + 1], sample);
+    }
+
+    // Part B: try_from_params_at_sample_rate(192_000) must configure
+    // haas_delay_smoother at 192 kHz (matching initialize(192_000.0)), not 44.1 kHz.
+    let sr = 192_000_u32;
+    let mut from_rate =
+        MonoToStereoPlugin::try_from_params_at_sample_rate(1, params.clone(), f64::from(sr))
+            .unwrap();
+    let mut via_init = MonoToStereoPlugin::try_from_params(1, params).unwrap();
+    via_init.initialize(f64::from(sr)).unwrap();
+
+    // Process 1 frame so subsequent haas_delay_ms change uses the smoother ramp.
+    let mut init_out = [0.0_f32; 2];
+    from_rate
+        .process(&[0.1], &mut init_out, &ProcessContext::new(sr, 1))
+        .unwrap();
+    via_init
+        .process(&[0.1], &mut init_out, &ProcessContext::new(sr, 1))
+        .unwrap();
+
+    from_rate
+        .set_parameter(ParameterId::from("haas_delay_ms"), ParameterValue::Float(2.0))
+        .unwrap();
+    via_init
+        .set_parameter(ParameterId::from("haas_delay_ms"), ParameterValue::Float(2.0))
+        .unwrap();
+
+    let ramp_frames = 2048;
+    let ramp_in: Vec<f32> = (0..ramp_frames)
+        .map(|i| (std::f32::consts::TAU * 1000.0 * i as f32 / sr as f32).sin() * 0.5)
+        .collect();
+    let mut out_from_rate = vec![0.0_f32; ramp_frames * 2];
+    let mut out_via_init = vec![0.0_f32; ramp_frames * 2];
+    from_rate
+        .process(&ramp_in, &mut out_from_rate, &ProcessContext::new(sr, ramp_frames))
+        .unwrap();
+    via_init
+        .process(&ramp_in, &mut out_via_init, &ProcessContext::new(sr, ramp_frames))
+        .unwrap();
+
+    let max_diff = out_from_rate
+        .iter()
+        .zip(&out_via_init)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(
+        max_diff < 1e-6,
+        "try_from_params_at_sample_rate haas_delay_smoother diverged from initialize() at 192 kHz: max_diff={max_diff}"
+    );
+}
