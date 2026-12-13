@@ -97,8 +97,8 @@ impl ParamBridge {
                     } else {
                         0
                     };
-                    // Frequency parameters are typically logarithmic
-                    let is_log = spec.unit.eq_ignore_ascii_case("Hz");
+                    // Frequency parameters with strictly positive minimum use logarithmic scaling
+                    let is_log = spec.unit.eq_ignore_ascii_case("Hz") && min > 0.0;
                     (min, max, default, steps, is_log)
                 }
                 ParamType::Int {
@@ -362,11 +362,12 @@ fn denormalize_value(spec: &ParamSpec, normalized: f64) -> f64 {
             } else {
                 min + n * (max - min)
             };
-            if step > 0.0 {
+            let snapped = if step > 0.0 {
                 (raw / step).round() * step
             } else {
                 raw
-            }
+            };
+            snapped.clamp(min, max)
         }
         ParamType::Int { min, max, step, .. } => {
             let raw = min as f64 + n * (max - min) as f64;
@@ -673,6 +674,42 @@ mod tests {
         assert!(
             (back_upper - 1000.0).abs() / 1000.0 < 1e-6,
             "denormalize HZ failed: {back_upper}"
+        );
+    }
+
+    #[test]
+    fn denormalize_clamps_stepped_floats_and_marks_nonpositive_hz_linear() {
+        // Real plugin: AnalogCompressor attack has min=0.1, max=100.0, step=0.5.
+        // Without clamping after step snapping, normalized 0.0 snaps to 0.0 < 0.1
+        // and set_normalized(..., 0.0) fails validation.
+        let mut plugin = crate::create_plugin("AnalogCompressor", 2, 48_000.0, "{}").unwrap();
+        let bridge = ParamBridge::new(sotf_plugin_analog_compressor::params::PARAMS);
+        let attack_idx = bridge.find_index("attack").unwrap();
+        let min_raw = bridge.denormalize(attack_idx, 0.0).unwrap();
+        assert!(
+            (0.1..=100.0).contains(&min_raw),
+            "denormalize(0.0) must stay within [0.1, 100.0], got {min_raw}"
+        );
+        bridge
+            .set_normalized(&mut *plugin, attack_idx, 0.0)
+            .expect("set_normalized(0.0) on AnalogCompressor attack must succeed");
+
+        // Upper boundary snapping must also stay clamped to max.
+        let upper_spec = ParamSpec::float("Gain", "gain", 0.5, 0.0, 0.9, 0.5, "dB", "General");
+        let upper_bridge = ParamBridge::new(&[upper_spec]);
+        let max_raw = upper_bridge.denormalize(0, 1.0).unwrap();
+        assert!(
+            (0.0..=0.9).contains(&max_raw),
+            "denormalize(1.0) must stay within [0.0, 0.9], got {max_raw}"
+        );
+
+        // Hz parameters with min <= 0.0 use linear scaling in normalize/denormalize,
+        // so info().logarithmic must be false to stay consistent.
+        let lfo_spec = ParamSpec::float("LFO Rate", "lfo_rate", 1.0, 0.0, 20.0, 0.0, "Hz", "Mod");
+        let lfo_bridge = ParamBridge::new(&[lfo_spec]);
+        assert!(
+            !lfo_bridge.info(0).unwrap().logarithmic,
+            "Hz parameter with min == 0.0 must not report logarithmic = true"
         );
     }
 }
