@@ -482,6 +482,32 @@ fn test_reconfigure_quiesced_sets_and_clears_configuring_flag() {
 }
 
 #[test]
+fn reconfigure_quiesced_and_set_sample_rate_reject_zero_sample_rate() {
+    let temp_file = NamedTempFile::new().expect("Failed to create temp file");
+    let mut buffer =
+        SharedAudioBuffer::create_or_open(temp_file.path(), 48_000, 512, 2)
+            .expect("Failed to create shared memory");
+
+    buffer.set_sample_rate(0);
+    assert_eq!(
+        buffer.sample_rate(),
+        48_000,
+        "set_sample_rate(0) must not store sample_rate = 0"
+    );
+
+    buffer.reconfigure_quiesced(Some(0), Some(512), Some(2));
+    assert_eq!(
+        buffer.sample_rate(),
+        48_000,
+        "reconfigure_quiesced(Some(0), ..) must not store sample_rate = 0"
+    );
+
+    let reopened = SharedAudioBuffer::open(temp_file.path())
+        .expect("header must remain valid and reopenable after rejected zero sample rate");
+    assert_eq!(reopened.sample_rate(), 48_000);
+}
+
+#[test]
 fn reconfigure_timeout_does_not_mutate_geometry_or_ring_state() {
     let temp_file = NamedTempFile::new().expect("Failed to create temp file");
     let mut buffer =

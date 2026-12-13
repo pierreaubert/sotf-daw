@@ -141,8 +141,8 @@ fn prepare_file_state(dir: &Path, path: &Path, state: FileState) {
         }
         FileState::ZeroRate => {
             create_valid(path, GEOMETRY_48K);
-            let mut buffer = SharedAudioBuffer::open(path).expect("open fixture");
-            buffer.set_sample_rate(0);
+            let buffer = SharedAudioBuffer::open(path).expect("open fixture");
+            buffer.header().sample_rate.store(0, Ordering::Release);
         }
         FileState::ZeroChannels => {
             create_valid(path, GEOMETRY_48K);

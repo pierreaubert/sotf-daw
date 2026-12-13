@@ -1085,9 +1085,14 @@ impl SharedAudioBuffer {
             );
             return;
         };
-        if next_frames == 0 || next_channels == 0 || next_capacity > self.max_audio_capacity {
+        if next_rate == 0
+            || next_frames == 0
+            || next_channels == 0
+            || next_capacity > self.max_audio_capacity
+        {
             log::warn!(
-                "Rejecting shared-memory reconfiguration outside the mapped capacity: {} frames, {} channels (max {} samples)",
+                "Rejecting shared-memory reconfiguration with invalid or out-of-capacity geometry: {} Hz, {} frames, {} channels (max {} samples)",
+                next_rate,
                 next_frames,
                 next_channels,
                 self.max_audio_capacity
