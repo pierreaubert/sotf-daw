@@ -8,6 +8,7 @@ use super::types::ClientRegistration;
 use super::types::StreamKind;
 use super::write::write_f32_chunk;
 use super::write::write_http_chunk;
+use super::write::write_http_chunk_terminator;
 use super::write::write_stream_headers;
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
@@ -113,10 +114,11 @@ pub(super) fn serve_stream(
 
     let (tx, rx) = mpsc::sync_channel(client_queue_capacity);
     if client_tx.send(ClientRegistration { tx }).is_err() {
-        let _ = write_http_chunk(&mut stream, &[]);
+        let _ = write_http_chunk_terminator(&mut stream);
         return;
     }
 
+    let mut write_failed = false;
     while let Ok(message) = rx.recv() {
         match message {
             ClientMessage::Chunk(chunk) => {
@@ -124,6 +126,7 @@ pub(super) fn serve_stream(
                     break;
                 }
                 if write_f32_chunk(&mut stream, &chunk.samples).is_err() {
+                    write_failed = true;
                     break;
                 }
             }
@@ -131,5 +134,7 @@ pub(super) fn serve_stream(
         }
     }
 
-    let _ = write_http_chunk(&mut stream, &[]);
+    if !write_failed {
+        let _ = write_http_chunk_terminator(&mut stream);
+    }
 }

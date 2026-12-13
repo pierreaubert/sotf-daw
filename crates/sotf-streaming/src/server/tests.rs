@@ -291,6 +291,42 @@ fn wav_stream_receives_header_and_published_audio() {
 }
 
 #[test]
+fn chunked_stream_writes_terminating_zero_chunk_on_shutdown() {
+    let Some(mut server) = start_test_server() else {
+        return;
+    };
+    let handle = server.handle();
+
+    let (mut stream, mut bytes) = open_registered_stream(
+        &server,
+        &handle,
+        b"GET /stream.wav HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        |bytes| contains_bytes(bytes, b"RIFF") && contains_bytes(bytes, b"WAVE"),
+    );
+
+    let samples = [0.25, -0.25, 0.5, -0.5];
+    assert!(handle.publish(&samples, 2, 2, 48_000));
+    let sample_bytes: Vec<u8> = samples
+        .iter()
+        .flat_map(|sample| f32::to_le_bytes(*sample))
+        .collect();
+    bytes.extend(read_until(&mut stream, Duration::from_secs(2), |bytes| {
+        contains_bytes(bytes, &sample_bytes)
+    }));
+    assert!(contains_bytes(&bytes, &sample_bytes));
+
+    server.shutdown();
+
+    // Drain until the server closes the connection cleanly.
+    bytes.extend(read_until(&mut stream, Duration::from_secs(2), |_| false));
+    assert!(
+        bytes.ends_with(b"0\r\n\r\n"),
+        "expected HTTP/1.1 chunked terminator `0\\r\\n\\r\\n` at end of stream, tail was: {:?}",
+        &bytes[bytes.len().saturating_sub(16)..]
+    );
+}
+
+#[test]
 fn publish_rejects_invalid_shape() {
     let Some(server) = start_test_server() else {
         return;

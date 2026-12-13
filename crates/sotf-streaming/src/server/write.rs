@@ -42,6 +42,11 @@ pub(super) fn write_http_chunk(stream: &mut TcpStream, data: &[u8]) -> io::Resul
     stream.flush()
 }
 
+pub(super) fn write_http_chunk_terminator(stream: &mut TcpStream) -> io::Result<()> {
+    stream.write_all(b"0\r\n\r\n")?;
+    stream.flush()
+}
+
 pub(super) fn write_f32_chunk(stream: &mut TcpStream, samples: &[f32]) -> io::Result<()> {
     let mut bytes = Vec::with_capacity(std::mem::size_of_val(samples));
     for sample in samples {
