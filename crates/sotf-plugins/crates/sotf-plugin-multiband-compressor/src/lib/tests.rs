@@ -2843,3 +2843,62 @@ fn cascaded_lr4_reconstruction_sweep_has_bounded_transfer_and_deep_fitted_null()
         }
     }
 }
+
+#[test]
+fn reset_snaps_xover_smoothers_to_target_frequencies() {
+    let params = MultibandCompressorPluginParams {
+        num_bands: 2,
+        crossover_frequencies: vec![200.0, 2000.0, 8000.0, 12000.0],
+        ..Default::default()
+    };
+    let mut plugin = MultibandCompressorPlugin::try_from_params(1, params, 48_000).unwrap();
+    plugin.initialize(48_000.0).unwrap();
+
+    // Retune crossover_freq_1 to 450 Hz (within crossover_freq_1 range), then reset before processing.
+    plugin
+        .set_parameter(
+            ParameterId::from("crossover_freq_1"),
+            ParameterValue::Float(450.0),
+        )
+        .unwrap();
+    plugin.reset();
+
+    assert!(
+        (plugin.xover_smoothers[0].current() - 450.0).abs() < 1e-3,
+        "reset() must snap xover_smoothers[0] to its target 450.0 Hz, got {}",
+        plugin.xover_smoothers[0].current()
+    );
+
+    // Output immediately after reset() must match a fresh plugin initialized at 450 Hz.
+    let mut fresh = MultibandCompressorPlugin::try_from_params(
+        1,
+        MultibandCompressorPluginParams {
+            num_bands: 2,
+            crossover_frequencies: vec![450.0, 2000.0, 8000.0, 12000.0],
+            ..Default::default()
+        },
+        48_000,
+    )
+    .unwrap();
+    fresh.initialize(48_000.0).unwrap();
+
+    let input: Vec<f32> = (0..256)
+        .map(|i| (2.0 * std::f32::consts::PI * 1000.0 * i as f32 / 48_000.0).sin() * 0.5)
+        .collect();
+    let mut out_reset = input.clone();
+    let mut out_fresh = input;
+    let ctx = ProcessContext::new(48_000, 256);
+    plugin.process_in_place(&mut out_reset, &ctx).unwrap();
+    fresh.process_in_place(&mut out_fresh, &ctx).unwrap();
+
+    let max_diff = out_reset
+        .iter()
+        .zip(&out_fresh)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(
+        max_diff < 1e-6,
+        "output after reset() should match fresh plugin at target crossover (max diff {max_diff})"
+    );
+}
+

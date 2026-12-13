@@ -2270,6 +2270,21 @@ impl ParametricInPlacePlugin for MultibandCompressorPlugin {
         self.mix_smoother.reset(self.mix);
         self.link_smoother.reset(self.link_amount);
         self.tilt_smoother.reset(self.sidechain_tilt_db);
+        for (i, smoother) in self.xover_smoothers.iter_mut().enumerate() {
+            let target = self
+                .crossover_frequencies
+                .get(i)
+                .copied()
+                .unwrap_or_else(|| smoother.target());
+            smoother.reset(target);
+            if i < self.crossover_points.len() {
+                let freq = f64::from(target);
+                self.crossover_points[i].set_frequency(freq);
+                for b in 0..i {
+                    self.allpass_compensators[b][i - b - 1].set_frequency(freq);
+                }
+            }
+        }
         for (band, smoother) in self.band_params.iter().zip(&mut self.band_smoothers) {
             smoother
                 .threshold
