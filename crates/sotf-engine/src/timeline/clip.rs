@@ -127,13 +127,20 @@ impl Clip {
         };
 
         // Fade-out
-        let fade_out_gain = if self.fade_out_samples > 0
-            && effective_dur > self.fade_out_samples
-            && position_in_clip >= effective_dur - self.fade_out_samples
-        {
-            let remaining = effective_dur - position_in_clip;
-            let t = remaining as f32 / self.fade_out_samples as f32;
-            self.fade_curve.eval(t)
+        let fade_out_gain = if self.fade_out_samples > 0 {
+            if effective_dur == 0 || position_in_clip >= effective_dur {
+                0.0
+            } else {
+                let effective_fade_out = self.fade_out_samples.min(effective_dur);
+                let fade_out_start = effective_dur - effective_fade_out;
+                if position_in_clip >= fade_out_start {
+                    let remaining = effective_dur - position_in_clip;
+                    let t = remaining as f32 / effective_fade_out as f32;
+                    self.fade_curve.eval(t)
+                } else {
+                    1.0
+                }
+            }
         } else {
             1.0
         };
@@ -255,5 +262,39 @@ mod tests {
         let mut clip = Clip::new(AudioSource::Driver, 48000);
         clip.time_stretch_ratio = 2.0; // Double speed = half duration
         assert_eq!(clip.effective_duration_samples(), 24000);
+    }
+
+    #[test]
+    fn test_clip_fade_out_full_shortened_past_end_and_zero_duration() {
+        // 1. Full-clip fade-out (fade_out_samples == effective_duration_samples)
+        let mut full = Clip::new(AudioSource::Driver, 1000);
+        full.fade_out_samples = 1000;
+        assert!((full.fade_gain_at(0) - 1.0).abs() < 1e-6);
+        assert!(
+            (full.fade_gain_at(500) - 0.5).abs() < 1e-6,
+            "full-clip fade-out midpoint should be 0.5, got {}",
+            full.fade_gain_at(500)
+        );
+        assert!(full.fade_gain_at(1000).abs() < 1e-6);
+
+        // 2. Shortened / time-stretched clip (fade_out_samples > effective_duration_samples)
+        let mut shortened = Clip::new(AudioSource::Driver, 2000);
+        shortened.time_stretch_ratio = 2.0; // effective_dur = 1000
+        shortened.fade_out_samples = 1500;
+        assert!((shortened.fade_gain_at(0) - 1.0).abs() < 1e-6);
+        assert!((shortened.fade_gain_at(500) - 0.5).abs() < 1e-6);
+        assert!(shortened.fade_gain_at(1000).abs() < 1e-6);
+
+        // 3. Past clip end must not panic on underflow and must return 0.0
+        let mut normal = Clip::new(AudioSource::Driver, 1000);
+        normal.fade_out_samples = 200;
+        assert!(normal.fade_gain_at(1500).abs() < 1e-6);
+        assert!(full.fade_gain_at(1500).abs() < 1e-6);
+
+        // 4. Zero-duration clip must not produce NaN or panic
+        let mut zero = Clip::new(AudioSource::Driver, 0);
+        zero.fade_out_samples = 200;
+        let g = zero.fade_gain_at(0);
+        assert!(g.is_finite() && g.abs() < 1e-6, "expected 0.0, got {g}");
     }
 }
