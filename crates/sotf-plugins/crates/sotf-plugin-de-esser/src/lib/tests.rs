@@ -3580,3 +3580,95 @@ fn reset_replay_matches_fresh_with_populated_detector_and_key() {
         );
     }
 }
+
+#[test]
+fn apply_values_validates_atomically_and_parametric_set_enforces_post_drain_freeze() {
+    let mut plugin = DeEsserPlugin::try_from_params_at_sample_rate(
+        1,
+        DeEsserPluginParams {
+            lookahead_ms: 2.0,
+            ..Default::default()
+        },
+        48_000,
+    )
+    .unwrap();
+    plugin.initialize(48_000.0).unwrap();
+    let before = plugin.current_values();
+
+    // 1. Negative range_db via apply_values must be rejected atomically (otherwise turns attenuation into boost)
+    let mut bad_range = sotf_host::parametric_plugin::ParameterSet::new();
+    bad_range.insert(ParameterId::from("threshold"), ParameterValue::Float(-30.0));
+    bad_range.insert(ParameterId::from("range_db"), ParameterValue::Float(-12.0));
+    assert!(
+        plugin.apply_values(bad_range).is_err(),
+        "apply_values must reject negative range_db"
+    );
+    assert_eq!(
+        plugin.current_values(),
+        before,
+        "failed apply_values must not partially mutate threshold"
+    );
+
+    // 2. NaN via apply_values must be rejected atomically
+    let mut bad_nan = sotf_host::parametric_plugin::ParameterSet::new();
+    bad_nan.insert(ParameterId::from("mix"), ParameterValue::Float(0.25));
+    bad_nan.insert(
+        ParameterId::from("threshold"),
+        ParameterValue::Float(f32::NAN),
+    );
+    assert!(
+        plugin.apply_values(bad_nan).is_err(),
+        "apply_values must reject NaN threshold"
+    );
+    assert_eq!(
+        plugin.current_values(),
+        before,
+        "failed apply_values must not partially mutate mix"
+    );
+
+    // 3. Structural change mixed with valid change must fail atomically
+    let mut bad_structural = sotf_host::parametric_plugin::ParameterSet::new();
+    bad_structural.insert(ParameterId::from("mix"), ParameterValue::Float(0.25));
+    bad_structural.insert(
+        ParameterId::from("frequency"),
+        ParameterValue::Float(9000.0),
+    );
+    assert!(
+        plugin.apply_values(bad_structural).is_err(),
+        "apply_values must reject structural frequency change"
+    );
+    assert_eq!(
+        plugin.current_values(),
+        before,
+        "failed structural apply_values must not partially mutate mix"
+    );
+
+    // 4. After drain starts/completes, parametric_set_parameter must enforce post-drain freeze
+    let mut audio = vec![0.25_f32; 256];
+    plugin
+        .process_in_place(&mut audio, &ProcessContext::new(48_000, 256))
+        .unwrap();
+    let mut out = vec![0.0_f32; 256];
+    plugin
+        .drain(&mut out, &ProcessContext::new(48_000, 256))
+        .unwrap();
+
+    assert!(
+        plugin
+            .parametric_set_parameter(ParameterId::from("threshold"), ParameterValue::Float(-30.0))
+            .is_err(),
+        "parametric_set_parameter must reject parameter changes after drain"
+    );
+    assert_eq!(
+        plugin.parametric_get_parameter(&ParameterId::from("threshold")),
+        before.get(&ParameterId::from("threshold")).cloned(),
+        "rejected post-drain parametric_set_parameter must not mutate threshold"
+    );
+    // Identical value remains a valid no-op after drain
+    plugin
+        .parametric_set_parameter(
+            ParameterId::from("threshold"),
+            before.get(&ParameterId::from("threshold")).unwrap().clone(),
+        )
+        .unwrap();
+}

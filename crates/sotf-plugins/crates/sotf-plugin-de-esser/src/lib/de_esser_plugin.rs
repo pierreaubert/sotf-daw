@@ -602,6 +602,70 @@ impl DeEsserPlugin {
         ];
     }
 
+    fn validate_parameter_for_apply(
+        &self,
+        id: &ParameterId,
+        value: &ParameterValue,
+    ) -> PluginResult<()> {
+        self.parametric_validate_parameter(id, value)?;
+        if *id == self.param_frequency {
+            let frequency = value
+                .as_float()
+                .ok_or_else(|| "frequency must be a float".to_string())?;
+            if frequency != self.frequency {
+                return Err("frequency is structural and requires a host rebuild".into());
+            }
+        } else if *id == self.param_q {
+            let q = value
+                .as_float()
+                .ok_or_else(|| "q must be a float".to_string())?;
+            if q != self.q {
+                return Err("q is structural and requires a host rebuild".into());
+            }
+        } else if *id == self.param_mode {
+            let new_index = match value
+                .as_string()
+                .ok_or_else(|| "mode must be a string".to_string())?
+            {
+                "Wideband" | "wideband" => 0,
+                "Split-Band" | "split-band" => 1,
+                other => return Err(format!("Unknown De-Esser mode: {other}")),
+            };
+            if new_index != self.mode_index {
+                return Err("mode is structural and requires a host rebuild".into());
+            }
+        } else if *id == self.param_lookahead_ms {
+            let lookahead_ms = value
+                .as_float()
+                .ok_or_else(|| "lookahead_ms must be a float".to_string())?;
+            if lookahead_ms != self.lookahead_ms {
+                return Err("lookahead_ms is structural and requires a host rebuild".into());
+            }
+        } else if *id == self.param_split_topology {
+            let new_index = match value
+                .as_string()
+                .ok_or_else(|| "split_topology must be a string".to_string())?
+            {
+                "Minimum-Phase" | "minimum-phase" => 0,
+                "Linear-Phase" | "linear-phase" => 1,
+                other => {
+                    return Err(format!("Unknown De-Esser split topology: {other}"));
+                }
+            };
+            if new_index != self.split_topology_index {
+                return Err("split_topology is structural and requires a host rebuild".into());
+            }
+        } else if *id == self.param_sidechain_external {
+            let sidechain_external = value
+                .as_bool()
+                .ok_or_else(|| "sidechain_external must be a bool".to_string())?;
+            if sidechain_external != self.sidechain_external {
+                return Err("sidechain_external is structural and requires a host rebuild".into());
+            }
+        }
+        Ok(())
+    }
+
     fn apply_parameter(&mut self, id: ParameterId, value: ParameterValue) -> PluginResult<()> {
         if id == self.param_frequency {
             let frequency = value
@@ -1121,6 +1185,9 @@ impl ParametricInPlacePlugin for DeEsserPlugin {
                 Err("De-Esser requires reset before changing parameters after drain".into())
             };
         }
+        for (id, value) in &values {
+            self.validate_parameter_for_apply(id, value)?;
+        }
         for (id, value) in values {
             self.apply_parameter(id, value)?;
         }
@@ -1145,6 +1212,13 @@ impl ParametricInPlacePlugin for DeEsserPlugin {
         id: ParameterId,
         value: ParameterValue,
     ) -> PluginResult<()> {
+        if self.drain_remaining.is_some() {
+            return if self.parametric_get_parameter(&id).as_ref() == Some(&value) {
+                Ok(())
+            } else {
+                Err("De-Esser requires reset before changing parameters after drain".into())
+            };
+        }
         self.parametric_validate_parameter(&id, &value)?;
         self.apply_parameter(id, value)
     }
