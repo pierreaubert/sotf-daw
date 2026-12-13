@@ -2902,3 +2902,99 @@ fn reset_snaps_xover_smoothers_to_target_frequencies() {
     );
 }
 
+#[test]
+fn set_parameter_and_apply_values_reject_invalid_makeup_and_band_params_atomically() {
+    let mut plugin = MultibandCompressorPlugin::new(2);
+    plugin.initialize(48_000.0).unwrap();
+
+    // 1. makeup_gain must reject NaN, Inf, and out-of-range values
+    assert!(
+        plugin
+            .set_parameter(
+                ParameterId::from("makeup_gain"),
+                ParameterValue::Float(f32::NAN),
+            )
+            .is_err(),
+        "set_parameter(makeup_gain, NaN) must be rejected"
+    );
+    assert!(
+        plugin
+            .set_parameter(
+                ParameterId::from("makeup_gain"),
+                ParameterValue::Float(f32::INFINITY),
+            )
+            .is_err(),
+        "set_parameter(makeup_gain, Inf) must be rejected"
+    );
+    assert!(
+        plugin
+            .set_parameter(
+                ParameterId::from("makeup_gain"),
+                ParameterValue::Float(1000.0),
+            )
+            .is_err(),
+        "set_parameter(makeup_gain, 1000.0) must be rejected"
+    );
+
+    // 2. Per-band dynamics fields must reject Inf and out-of-range values
+    for (key, bad) in [
+        ("band_0_threshold", 50.0_f32),
+        ("band_0_ratio", 0.0_f32),
+        ("band_0_attack", -1.0_f32),
+        ("band_0_release", 0.0_f32),
+        ("band_0_makeup", 1000.0_f32),
+        ("band_0_knee", -5.0_f32),
+        ("band_0_makeup", f32::INFINITY),
+    ] {
+        assert!(
+            plugin
+                .set_parameter(ParameterId::from(key), ParameterValue::Float(bad))
+                .is_err(),
+            "set_parameter({key}, {bad}) must be rejected"
+        );
+    }
+
+    // 3. apply_values must validate all parameters up front and be atomic on error
+    let before = plugin.current_values();
+    let mut bad_batch = sotf_host::parametric_plugin::ParameterSet::new();
+    bad_batch.insert(ParameterId::from("threshold"), ParameterValue::Float(-35.0));
+    bad_batch.insert(
+        ParameterId::from("band_0_threshold"),
+        ParameterValue::Float(f32::NAN),
+    );
+    assert!(
+        plugin.apply_values(bad_batch).is_err(),
+        "apply_values with NaN band_0_threshold must return Err"
+    );
+    assert_eq!(
+        plugin.current_values(),
+        before,
+        "failed apply_values must not partially mutate threshold"
+    );
+
+    let mut bad_makeup_batch = sotf_host::parametric_plugin::ParameterSet::new();
+    bad_makeup_batch.insert(ParameterId::from("mix"), ParameterValue::Float(0.25));
+    bad_makeup_batch.insert(
+        ParameterId::from("makeup_gain"),
+        ParameterValue::Float(f32::NAN),
+    );
+    assert!(
+        plugin.apply_values(bad_makeup_batch).is_err(),
+        "apply_values with NaN makeup_gain must return Err"
+    );
+    assert_eq!(
+        plugin.current_values(),
+        before,
+        "failed apply_values must not partially mutate mix"
+    );
+
+    // Audio must remain completely finite after rejected mutations
+    let mut audio = vec![0.25_f32; 256 * 2];
+    plugin
+        .process_in_place(&mut audio, &ProcessContext::new(48_000, 256))
+        .unwrap();
+    assert!(
+        audio.iter().all(|s| s.is_finite()),
+        "rejected parameter writes must never poison audio"
+    );
+}

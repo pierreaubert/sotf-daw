@@ -1336,6 +1336,10 @@ impl MultibandCompressorPlugin {
                 let v = value
                     .as_float()
                     .ok_or_else(|| "makeup_gain must be a float".to_string())?;
+                let spec = pk(SC, "makeup_gain");
+                if !v.is_finite() || v < spec.min_f64() as f32 || v > spec.max_f64() as f32 {
+                    return Err("makeup_gain is outside its finite parameter range".to_string());
+                }
                 if let Some(bp) = self.band_params.first_mut() {
                     bp.makeup_gain_db = v;
                 }
@@ -1379,6 +1383,9 @@ impl MultibandCompressorPlugin {
                 let v = value
                     .as_float()
                     .ok_or_else(|| "lookahead_ms must be a float".to_string())?;
+                if !v.is_finite() {
+                    return Err("lookahead_ms must be finite".to_string());
+                }
                 self.per_band_lookahead_ms = v.clamp(0.0, 20.0);
                 for buf in &mut self.lookahead_buffers {
                     if self.per_band_lookahead_ms > 0.0 {
@@ -1428,7 +1435,16 @@ impl MultibandCompressorPlugin {
                             let v = value
                                 .as_float()
                                 .ok_or_else(|| format!("{name} must be a float"))?;
-                            if v.is_finite() {
+                            if !v.is_nan() {
+                                let spec = pk(MCB, "threshold");
+                                if !v.is_finite()
+                                    || v < spec.min_f64() as f32
+                                    || v > spec.max_f64() as f32
+                                {
+                                    return Err(format!(
+                                        "{name} is outside its finite parameter range"
+                                    ));
+                                }
                                 bp.threshold_db = Some(v);
                                 smoothers.threshold.set_target(v);
                             }
@@ -1437,7 +1453,16 @@ impl MultibandCompressorPlugin {
                             let v = value
                                 .as_float()
                                 .ok_or_else(|| format!("{name} must be a float"))?;
-                            if v.is_finite() {
+                            if !v.is_nan() {
+                                let spec = pk(MCB, "ratio");
+                                if !v.is_finite()
+                                    || v < spec.min_f64() as f32
+                                    || v > spec.max_f64() as f32
+                                {
+                                    return Err(format!(
+                                        "{name} is outside its finite parameter range"
+                                    ));
+                                }
                                 bp.ratio = Some(v);
                                 smoothers.ratio.set_target(v);
                             }
@@ -1446,7 +1471,16 @@ impl MultibandCompressorPlugin {
                             let v = value
                                 .as_float()
                                 .ok_or_else(|| format!("{name} must be a float"))?;
-                            if v.is_finite() {
+                            if !v.is_nan() {
+                                let spec = pk(MCB, "attack");
+                                if !v.is_finite()
+                                    || v < spec.min_f64() as f32
+                                    || v > spec.max_f64() as f32
+                                {
+                                    return Err(format!(
+                                        "{name} is outside its finite parameter range"
+                                    ));
+                                }
                                 bp.attack_ms = Some(v);
                                 smoothers
                                     .attack_coeff
@@ -1457,7 +1491,16 @@ impl MultibandCompressorPlugin {
                             let v = value
                                 .as_float()
                                 .ok_or_else(|| format!("{name} must be a float"))?;
-                            if v.is_finite() {
+                            if !v.is_nan() {
+                                let spec = pk(MCB, "release");
+                                if !v.is_finite()
+                                    || v < spec.min_f64() as f32
+                                    || v > spec.max_f64() as f32
+                                {
+                                    return Err(format!(
+                                        "{name} is outside its finite parameter range"
+                                    ));
+                                }
                                 bp.release_ms = Some(v);
                                 smoothers
                                     .release_coeff
@@ -1468,7 +1511,16 @@ impl MultibandCompressorPlugin {
                             let v = value
                                 .as_float()
                                 .ok_or_else(|| format!("{name} must be a float"))?;
-                            if v.is_finite() {
+                            if !v.is_nan() {
+                                let spec = pk(MCB, "makeup_gain");
+                                if !v.is_finite()
+                                    || v < spec.min_f64() as f32
+                                    || v > spec.max_f64() as f32
+                                {
+                                    return Err(format!(
+                                        "{name} is outside its finite parameter range"
+                                    ));
+                                }
                                 bp.makeup_gain_db = v;
                                 smoothers.makeup_db.set_target(v);
                             }
@@ -1502,7 +1554,16 @@ impl MultibandCompressorPlugin {
                             let v = value
                                 .as_float()
                                 .ok_or_else(|| format!("{name} must be a float"))?;
-                            if v.is_finite() {
+                            if !v.is_nan() {
+                                let spec = pk(MCB, "knee");
+                                if !v.is_finite()
+                                    || v < spec.min_f64() as f32
+                                    || v > spec.max_f64() as f32
+                                {
+                                    return Err(format!(
+                                        "{name} is outside its finite parameter range"
+                                    ));
+                                }
                                 bp.knee_db = Some(v);
                                 smoothers.knee.set_target(v);
                             }
@@ -2130,7 +2191,31 @@ impl ParametricInPlacePlugin for MultibandCompressorPlugin {
                 Err("reset the multiband compressor before changing controls after drain".into())
             };
         }
+        for (id, value) in &values {
+            self.parametric_validate_parameter(id, value)?;
+            if self.initialized
+                && matches!(
+                    id.as_str(),
+                    "num_bands" | "per_band_lookahead_ms" | "lookahead_ms"
+                )
+                && self.get_parameter(id).as_ref() != Some(value)
+            {
+                return Err(format!(
+                    "{} is structural; rebuild the plugin so host latency metadata stays valid",
+                    id.as_str()
+                ));
+            }
+        }
         for (id, value) in values {
+            if self.initialized
+                && matches!(
+                    id.as_str(),
+                    "num_bands" | "per_band_lookahead_ms" | "lookahead_ms"
+                )
+                && self.get_parameter(&id).as_ref() == Some(&value)
+            {
+                continue;
+            }
             self.set_parameter(id, value)?;
         }
         Ok(())
