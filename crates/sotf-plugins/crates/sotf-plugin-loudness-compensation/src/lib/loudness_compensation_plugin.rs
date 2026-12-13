@@ -796,12 +796,35 @@ impl ParametricInPlacePlugin for LoudnessCompensationPlugin {
         })
     }
     fn apply_values(&mut self, values: ParameterSet) -> PluginResult<()> {
+        let mut low_gain = self.low_gain;
+        let mut high_gain = self.high_gain;
+        let mut low_freq = self.low_freq;
+        let mut high_freq = self.high_freq;
+        let mut mid_enabled = self.mid_enabled;
+        let mut mid_freq = self.mid_freq;
+        let mut mid_gain = self.mid_gain;
+        let mut mid_q = self.mid_q;
+        let mut auto_gain_max_db = self.auto_gain_max_db;
+        let mut auto_gain_smoothing_ms = self.auto_gain_smoothing_ms;
+        let mut playback_volume_db = self.playback_volume_db;
+        let mut playback_level_db = self.playback_level_db;
+        let mut reference_level_db = self.reference_level_db;
+        let mut headroom_normalized = self.headroom_normalized;
+
+        let mut requested_auto_gain_enabled: Option<bool> = None;
+        let mut requested_auto_gain_position: Option<AutoGainPosition> = None;
+        let mut requested_mode: Option<usize> = None;
+        let mut requested_auto_calibrated: Option<bool> = None;
+
         let mut rebuild_manual = false;
-        let mut rebuild_iso = false;
-        let mut rebuild_auto = false;
+        let mut volume_changed = false;
+        let mut level_changed = false;
         let mut update_headroom = false;
-        let mut calibration_confirmed = false;
-        for (id, value) in values {
+        let mut max_db_changed = false;
+        let mut smoothing_changed = false;
+
+        // Phase 1: parse and validate every entry without mutating `self`.
+        for (id, value) in &values {
             let key = id.as_str();
             if matches!(
                 key,
@@ -813,51 +836,37 @@ impl ParametricInPlacePlugin for LoudnessCompensationPlugin {
                     | "mid_gain"
                     | "mid_q"
             ) {
-                let v = Self::checked_float(key, &value)?;
+                let v = Self::checked_float(key, value)?;
                 match key {
-                    "low_gain" => self.low_gain = v,
-                    "high_gain" => self.high_gain = v,
-                    "low_freq" => self.low_freq = v,
-                    "high_freq" => self.high_freq = v,
-                    "mid_freq" => self.mid_freq = v,
-                    "mid_gain" => self.mid_gain = v,
-                    "mid_q" => self.mid_q = v,
+                    "low_gain" => low_gain = v,
+                    "high_gain" => high_gain = v,
+                    "low_freq" => low_freq = v,
+                    "high_freq" => high_freq = v,
+                    "mid_freq" => mid_freq = v,
+                    "mid_gain" => mid_gain = v,
+                    "mid_q" => mid_q = v,
                     _ => unreachable!(),
                 }
                 rebuild_manual = true;
             } else if key == "mid_enabled" {
-                self.mid_enabled = value
+                mid_enabled = value
                     .as_bool()
                     .ok_or_else(|| "mid_enabled must be a boolean".to_string())?;
                 rebuild_manual = true;
             } else if key == "auto_gain_enabled" {
-                let v = value
-                    .as_bool()
-                    .ok_or_else(|| "auto_gain_enabled must be a boolean".to_string())?;
-                let position = if v {
-                    if self.auto_gain_position == AutoGainPosition::Disabled {
-                        AutoGainPosition::Post
-                    } else {
-                        self.auto_gain_position
-                    }
-                } else {
-                    AutoGainPosition::Disabled
-                };
-                self.set_auto_gain_position(position)?;
+                requested_auto_gain_enabled = Some(
+                    value
+                        .as_bool()
+                        .ok_or_else(|| "auto_gain_enabled must be a boolean".to_string())?,
+                );
             } else if key == "auto_gain_max_db" {
-                let v = Self::checked_float(key, &value)?;
-                self.auto_gain_max_db = v;
-                if let Some(ag) = &mut self.auto_gain {
-                    ag.set_max_gain_db(v);
-                }
+                auto_gain_max_db = Self::checked_float(key, value)?;
+                max_db_changed = true;
             } else if key == "auto_gain_smoothing_ms" {
-                let v = Self::checked_float(key, &value)?;
-                self.auto_gain_smoothing_ms = v;
-                if let Some(ag) = &mut self.auto_gain {
-                    ag.set_smoothing_ms(v);
-                }
+                auto_gain_smoothing_ms = Self::checked_float(key, value)?;
+                smoothing_changed = true;
             } else if key == "auto_gain_position" {
-                let position = match &value {
+                let position = match value {
                     ParameterValue::String(s) => AutoGainPosition::parse(s)?,
                     ParameterValue::Int(0) => AutoGainPosition::Disabled,
                     ParameterValue::Int(1) => AutoGainPosition::Pre,
@@ -868,9 +877,9 @@ impl ParametricInPlacePlugin for LoudnessCompensationPlugin {
                         );
                     }
                 };
-                self.set_auto_gain_position(position)?;
+                requested_auto_gain_position = Some(position);
             } else if key == "mode" {
-                let v = match value {
+                let v = match *value {
                     ParameterValue::Int(i) if (0..=2).contains(&i) => i as usize,
                     ParameterValue::Float(f)
                         if f.is_finite() && f.fract() == 0.0 && (0.0..=2.0).contains(&f) =>
@@ -879,45 +888,146 @@ impl ParametricInPlacePlugin for LoudnessCompensationPlugin {
                     }
                     _ => return Err(format!("mode must be numeric, got {value:?}")),
                 };
-                if v == 2 && !self.auto_calibrated {
-                    return Err("Auto mode requires an explicit measured SPL calibration".into());
-                }
-                if v != self.mode_index {
-                    self.begin_transition(self.mode_index);
-                    self.mode_index = v;
-                    rebuild_auto |= v == 2;
-                    rebuild_iso |= v == 1;
-                    update_headroom = true;
-                }
+                requested_mode = Some(v);
             } else if key == "playback_volume_db" {
-                self.playback_volume_db = Self::checked_float(key, &value)?;
-                rebuild_auto = self.mode_index == 2;
+                playback_volume_db = Self::checked_float(key, value)?;
+                volume_changed = true;
             } else if key == "playback_level_db" {
-                self.playback_level_db = Self::checked_float(key, &value)?;
-                rebuild_auto |= self.mode_index == 2;
-                rebuild_iso |= self.mode_index == 1;
+                playback_level_db = Self::checked_float(key, value)?;
+                level_changed = true;
             } else if key == "reference_level_db" {
-                self.reference_level_db = Self::checked_float(key, &value)?;
-                rebuild_auto |= self.mode_index == 2;
-                rebuild_iso |= self.mode_index == 1;
+                reference_level_db = Self::checked_float(key, value)?;
+                level_changed = true;
             } else if key == "headroom_normalized" {
-                self.headroom_normalized = value
+                headroom_normalized = value
                     .as_bool()
                     .ok_or_else(|| "headroom_normalized must be a boolean".to_string())?;
                 update_headroom = true;
             } else if key == "auto_calibrated" {
-                let calibrated = value
-                    .as_bool()
-                    .ok_or_else(|| "auto_calibrated must be a boolean".to_string())?;
-                if !calibrated && self.mode_index == 2 {
-                    return Err("cannot remove SPL calibration while Auto mode is active".into());
-                }
-                self.auto_calibrated = calibrated;
-                calibration_confirmed = calibrated;
+                requested_auto_calibrated = Some(
+                    value
+                        .as_bool()
+                        .ok_or_else(|| "auto_calibrated must be a boolean".to_string())?,
+                );
             } else {
                 return Err(format!("Unknown parameter: {id}"));
             }
         }
+
+        // Phase 2: validate cross-field invariants on the combined target state.
+        let target_mode = requested_mode.unwrap_or(self.mode_index);
+        let target_auto_calibrated = requested_auto_calibrated.unwrap_or(self.auto_calibrated);
+        if target_mode == 2 && !target_auto_calibrated {
+            if requested_auto_calibrated == Some(false) && requested_mode.is_none() {
+                return Err("cannot remove SPL calibration while Auto mode is active".into());
+            }
+            return Err("Auto mode requires an explicit measured SPL calibration".into());
+        }
+
+        let target_auto_gain_position = if let Some(position) = requested_auto_gain_position {
+            position
+        } else if let Some(enabled) = requested_auto_gain_enabled {
+            if enabled {
+                if self.auto_gain_position == AutoGainPosition::Disabled {
+                    AutoGainPosition::Post
+                } else {
+                    self.auto_gain_position
+                }
+            } else {
+                AutoGainPosition::Disabled
+            }
+        } else {
+            self.auto_gain_position
+        };
+
+        // Prepare fallible auto-gain allocations before mutating any state.
+        let prepared_auto_gain = if target_auto_gain_position != AutoGainPosition::Disabled
+            && self.auto_gain.is_none()
+        {
+            let auto_gain = AutoGain::new(
+                self.num_channels,
+                self.sample_rate,
+                AutoGainParams {
+                    enabled: true,
+                    loudness_type: AutoGainLoudnessType::Momentary,
+                    max_gain_db: auto_gain_max_db,
+                    smoothing_ms: auto_gain_smoothing_ms,
+                },
+            )?;
+            let display = AutoGainDisplay::new(self.num_channels, self.sample_rate)?;
+            Some((auto_gain, display))
+        } else {
+            None
+        };
+
+        let prepared_display_reset = if target_auto_gain_position != AutoGainPosition::Disabled
+            && target_auto_gain_position != self.auto_gain_position
+            && self.auto_gain.is_some()
+        {
+            Some(AutoGainDisplay::new(self.num_channels, self.sample_rate)?)
+        } else {
+            None
+        };
+
+        // Phase 3: commit validated state atomically.
+        self.low_gain = low_gain;
+        self.high_gain = high_gain;
+        self.low_freq = low_freq;
+        self.high_freq = high_freq;
+        self.mid_enabled = mid_enabled;
+        self.mid_freq = mid_freq;
+        self.mid_gain = mid_gain;
+        self.mid_q = mid_q;
+        self.auto_gain_max_db = auto_gain_max_db;
+        self.auto_gain_smoothing_ms = auto_gain_smoothing_ms;
+        self.playback_volume_db = playback_volume_db;
+        self.playback_level_db = playback_level_db;
+        self.reference_level_db = reference_level_db;
+        self.headroom_normalized = headroom_normalized;
+        self.auto_calibrated = target_auto_calibrated;
+
+        if target_auto_gain_position == AutoGainPosition::Disabled {
+            self.auto_gain = None;
+            self.auto_gain_display = None;
+        } else if let Some((auto_gain, display)) = prepared_auto_gain {
+            self.auto_gain = Some(auto_gain);
+            self.auto_gain_display = Some(display);
+        } else if let Some(display) = prepared_display_reset {
+            if let Some(ag) = &mut self.auto_gain {
+                ag.reset();
+            }
+            self.auto_gain_display = Some(display);
+        }
+        if target_auto_gain_position != self.auto_gain_position {
+            self.auto_gain_frames = 0;
+        }
+        self.auto_gain_position = target_auto_gain_position;
+        if let Some(ag) = &mut self.auto_gain {
+            if max_db_changed {
+                ag.set_max_gain_db(self.auto_gain_max_db);
+            }
+            if smoothing_changed {
+                ag.set_smoothing_ms(self.auto_gain_smoothing_ms);
+            }
+        }
+
+        let mut rebuild_auto = false;
+        let mut rebuild_iso = false;
+        if target_mode != self.mode_index {
+            self.begin_transition(self.mode_index);
+            self.mode_index = target_mode;
+            rebuild_auto |= target_mode == 2;
+            rebuild_iso |= target_mode == 1;
+            update_headroom = true;
+        }
+        if volume_changed {
+            rebuild_auto |= self.mode_index == 2;
+        }
+        if level_changed {
+            rebuild_auto |= self.mode_index == 2;
+            rebuild_iso |= self.mode_index == 1;
+        }
+
         if rebuild_manual {
             self.rebuild_filters();
         }
@@ -930,7 +1040,7 @@ impl ParametricInPlacePlugin for LoudnessCompensationPlugin {
             self.update_comp_gain_smoother();
         }
         self.rebuild_cached_parameters();
-        if calibration_confirmed {
+        if requested_auto_calibrated == Some(true) {
             self.calibration_is_assumed = false;
         }
         self.cache.update(|data| {

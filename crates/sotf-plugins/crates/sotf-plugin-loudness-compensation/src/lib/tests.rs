@@ -1932,3 +1932,81 @@ fn playback_volume_telemetry_tracks_processor_without_auto_gain() {
         }
     }
 }
+
+#[test]
+fn apply_values_is_order_independent_for_mode_calibration_snapshots_and_atomic_on_error() {
+    let mut manual_ref = LoudnessCompensationPlugin::from_params(
+        2,
+        LoudnessCompensationPluginParams {
+            mode: 0,
+            auto_calibrated: false,
+            low_gain: 5.0,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    ParametricInPlacePlugin::initialize(&mut manual_ref, 48_000.0).unwrap();
+    let manual_snapshot = manual_ref.current_values();
+
+    let mut auto_ref = LoudnessCompensationPlugin::from_params(
+        2,
+        LoudnessCompensationPluginParams {
+            mode: 2,
+            auto_calibrated: true,
+            playback_volume_db: -20.0,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    ParametricInPlacePlugin::initialize(&mut auto_ref, 48_000.0).unwrap();
+    let auto_snapshot = auto_ref.current_values();
+
+    // 1. Applying a valid Manual snapshot (mode=0, auto_calibrated=false) onto an Auto-mode plugin
+    //    must succeed regardless of key iteration order.
+    let mut plugin = auto_ref;
+    plugin
+        .apply_values(manual_snapshot.clone())
+        .expect("applying valid Manual snapshot onto Auto-mode plugin must succeed");
+    assert_eq!(plugin.current_values(), manual_snapshot);
+
+    // 2. Applying a valid Auto snapshot (mode=2, auto_calibrated=true) onto a Manual-mode plugin
+    //    must also succeed regardless of key iteration order.
+    plugin
+        .apply_values(auto_snapshot.clone())
+        .expect("applying valid Auto snapshot onto Manual-mode plugin must succeed");
+    assert_eq!(plugin.current_values(), auto_snapshot);
+
+    // 3. Failing apply_values must be atomic and leave no fields partially mutated.
+    let before = plugin.current_values();
+    let mut bad_batch = sotf_host::parametric_plugin::ParameterSet::new();
+    bad_batch.insert(ParameterId::from("low_gain"), ParameterValue::Float(12.0));
+    bad_batch.insert(
+        ParameterId::from("auto_calibrated"),
+        ParameterValue::Bool(false),
+    );
+    assert!(
+        plugin.apply_values(bad_batch).is_err(),
+        "removing auto_calibrated while staying in Auto mode must fail"
+    );
+    assert_eq!(
+        plugin.current_values(),
+        before,
+        "failed apply_values must not partially mutate low_gain"
+    );
+
+    let mut bad_unknown = sotf_host::parametric_plugin::ParameterSet::new();
+    bad_unknown.insert(ParameterId::from("low_gain"), ParameterValue::Float(12.0));
+    bad_unknown.insert(
+        ParameterId::from("nonexistent_param"),
+        ParameterValue::Float(1.0),
+    );
+    assert!(
+        plugin.apply_values(bad_unknown).is_err(),
+        "unknown parameter must fail apply_values"
+    );
+    assert_eq!(
+        plugin.current_values(),
+        before,
+        "failed apply_values with unknown key must not partially mutate low_gain"
+    );
+}
