@@ -288,6 +288,7 @@ impl AecPlugin {
         self.post_filter_time_buf.fill(0.0);
         self.post_filter_ifft_buf.fill(Complex::new(0.0, 0.0));
         self.fft_scratch.fill(Complex::new(0.0, 0.0));
+        self.post_filter_mix = self.post_filter_mix_target;
     }
 }
 

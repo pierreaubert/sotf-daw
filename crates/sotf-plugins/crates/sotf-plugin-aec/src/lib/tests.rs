@@ -636,3 +636,62 @@ fn test_aec_echo_reduction() {
 
 #[path = "tests/drain.rs"]
 mod drain;
+
+#[test]
+fn test_reset_and_initialize_snap_post_filter_mix_to_target() {
+    let mut plugin = AecPlugin::from_params(
+        48_000,
+        AecPluginParams {
+            residual_suppression: None,
+            post_filter_enabled: true,
+            ..AecPluginParams::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(plugin.post_filter_mix(), 1.0);
+
+    // Toggle post-filter off and immediately reset: mix must snap to target 0.0.
+    plugin
+        .set_parameter(
+            ParameterId::from("post_filter_enabled"),
+            ParameterValue::Bool(false),
+        )
+        .unwrap();
+    plugin.reset();
+    assert_eq!(
+        plugin.post_filter_mix(),
+        0.0,
+        "reset() must snap post_filter_mix to post_filter_mix_target (0.0), got {}",
+        plugin.post_filter_mix()
+    );
+
+    // Toggle post-filter back on, advance 1 block so mix is mid-ramp, then initialize().
+    plugin
+        .set_parameter(
+            ParameterId::from("post_filter_enabled"),
+            ParameterValue::Bool(true),
+        )
+        .unwrap();
+    let input = vec![0.1_f32; DEFAULT_BLOCK_SIZE * 2];
+    let mut output = vec![0.0_f32; DEFAULT_BLOCK_SIZE];
+    plugin
+        .process(
+            &input,
+            &mut output,
+            &ProcessContext::new(48_000, DEFAULT_BLOCK_SIZE),
+        )
+        .unwrap();
+    assert!(
+        plugin.post_filter_mix() > 0.0 && plugin.post_filter_mix() < 1.0,
+        "expected mid-ramp post_filter_mix before initialize(), got {}",
+        plugin.post_filter_mix()
+    );
+
+    plugin.initialize(44_100.0).unwrap();
+    assert_eq!(
+        plugin.post_filter_mix(),
+        1.0,
+        "initialize() must snap post_filter_mix to post_filter_mix_target (1.0), got {}",
+        plugin.post_filter_mix()
+    );
+}
