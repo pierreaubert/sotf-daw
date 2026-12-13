@@ -89,12 +89,14 @@ fn prototype(band: &EqBand, frequency: f64, rate: f64) -> C {
             C::new(square, 0.0) / (C::new(1.0 + square, 0.0) + p / band.q)
         }
         BiquadFilterType::Lowshelf => {
-            a * (C::new(a + square, 0.0) + p * (2.0 * a).sqrt())
-                / (C::new(1.0 + a * square, 0.0) + p * (2.0 * a).sqrt())
+            let shelf_damping = a.sqrt() / band.q;
+            a * (C::new(a + square, 0.0) + p * shelf_damping)
+                / (C::new(1.0 + a * square, 0.0) + p * shelf_damping)
         }
         BiquadFilterType::Highshelf => {
-            a * (C::new(1.0 + a * square, 0.0) + p * (2.0 * a).sqrt())
-                / (C::new(a + square, 0.0) + p * (2.0 * a).sqrt())
+            let shelf_damping = a.sqrt() / band.q;
+            a * (C::new(1.0 + a * square, 0.0) + p * shelf_damping)
+                / (C::new(a + square, 0.0) + p * shelf_damping)
         }
         _ => ONE,
     }
