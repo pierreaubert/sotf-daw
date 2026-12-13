@@ -1,7 +1,7 @@
 use super::infer::infer_plugin_output_channels;
 use super::linear::{linear_room_eq_initial_channels, linear_room_eq_output_order};
 use super::misc::single_channel_matrix_parameters;
-use super::types::{append_channel_dsp_graph_branch, plugin_stage};
+use super::types::{append_channel_dsp_graph_branch, lower_linear_plugin, plugin_stage};
 use roomeq_model::DspChainOutput;
 
 /// Build native playback from `AutoEQ`'s resolved physical routing contract.
@@ -84,8 +84,7 @@ fn build_linear_room_eq_graph(
                         && plugin
                             .parameters
                             .get("invert")
-                            .and_then(serde_json::Value::as_bool)
-                            .unwrap_or(false))
+                            .is_some_and(|v| !v.is_null() && v.as_bool() != Some(false)))
             })
     });
     if needs_branches {
@@ -119,11 +118,8 @@ fn build_linear_room_eq_graph(
 
     let mut global_tail = None;
     for plugin in &output.global_plugins {
-        let node = add_node(
-            plugin.plugin_type.clone(),
-            plugin.parameters.clone(),
-            current_channels,
-        );
+        let (plugin_type, parameters) = lower_linear_plugin(plugin, current_channels)?;
+        let node = add_node(plugin_type, parameters, current_channels);
         if let Some(prev) = global_tail {
             edges.push(PluginGraphEdgeConfig::new(prev, node));
         }
@@ -283,11 +279,8 @@ fn build_linear_room_eq_graph_legacy(
 
     let mut global_tail = None;
     for plugin in &output.global_plugins {
-        let node = add_node(
-            plugin.plugin_type.clone(),
-            plugin.parameters.clone(),
-            current_channels,
-        );
+        let (plugin_type, parameters) = lower_linear_plugin(plugin, current_channels)?;
+        let node = add_node(plugin_type, parameters, current_channels);
         if let Some(prev) = global_tail {
             edges.push(PluginGraphEdgeConfig::new(prev, node));
         }
@@ -320,7 +313,7 @@ fn build_linear_room_eq_graph_legacy(
                 chain.plugins.iter(),
                 current_channels,
                 channel_name,
-            );
+            )?;
             let output_isolate = add_node(
                 "matrix".to_string(),
                 single_channel_matrix_parameters(
