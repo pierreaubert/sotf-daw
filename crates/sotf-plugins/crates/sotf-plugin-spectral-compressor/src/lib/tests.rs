@@ -574,3 +574,57 @@ fn targeted_processing_has_no_cross_channel_control_leakage_at_twelve_channels()
 
     assert_eq!(render(false), render(true));
 }
+
+#[test]
+fn test_apply_values_validates_and_is_atomic() {
+    use sotf_host::parametric_plugin::ParameterSet;
+
+    let mut plugin =
+        SpectralCompressorPlugin::from_params(2, SpectralCompressorPluginParams::default());
+    plugin.initialize(48_000.0).unwrap();
+
+    let initial_attack = plugin.attack_ms;
+    let initial_mix = plugin.mix;
+
+    // BTreeMap orders "attack" before "mix"; an invalid "mix" (NaN) must be
+    // rejected BEFORE "attack" is mutated, and must never poison audio output.
+    let mut bad_values = ParameterSet::new();
+    bad_values.insert(ParameterId::from("attack"), ParameterValue::Float(5.0));
+    bad_values.insert(ParameterId::from("mix"), ParameterValue::Float(f32::NAN));
+    let err = plugin
+        .apply_values(bad_values)
+        .expect_err("apply_values must reject NaN mix");
+    assert!(err.contains("mix"), "unexpected error: {err}");
+    assert_eq!(
+        plugin.attack_ms, initial_attack,
+        "apply_values mutated attack_ms before rejecting invalid mix"
+    );
+    assert_eq!(plugin.mix, initial_mix);
+
+    // Also test structural rejection atomicity ("attack" sorts before "fft_size_index").
+    let mut bad_structural = ParameterSet::new();
+    bad_structural.insert(ParameterId::from("attack"), ParameterValue::Float(5.0));
+    bad_structural.insert(
+        ParameterId::from("fft_size_index"),
+        ParameterValue::Int(0),
+    );
+    let err = plugin
+        .apply_values(bad_structural)
+        .expect_err("apply_values must reject structural fft_size_index change");
+    assert!(err.contains("structural"), "unexpected error: {err}");
+    assert_eq!(
+        plugin.attack_ms, initial_attack,
+        "apply_values mutated attack_ms before rejecting structural fft_size_index"
+    );
+
+    // Confirm audio output remains completely finite after rejected apply_values calls.
+    let frames = 2048;
+    let mut audio = vec![0.25_f32; frames * 2];
+    plugin
+        .process_in_place(&mut audio, &ProcessContext::new(48_000, frames))
+        .unwrap();
+    assert!(
+        audio.iter().all(|s| s.is_finite()),
+        "audio output was poisoned with non-finite samples"
+    );
+}

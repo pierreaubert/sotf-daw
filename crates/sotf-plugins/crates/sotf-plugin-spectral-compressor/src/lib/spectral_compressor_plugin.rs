@@ -992,6 +992,19 @@ impl ParametricInPlacePlugin for SpectralCompressorPlugin {
                 "Reset spectral compressor before changing parameters after drain starts".into(),
             );
         }
+        // Validate every entry (including structural immutability) before
+        // mutating any state so rejected sets leave the plugin untouched.
+        for (id, value) in &values {
+            self.parametric_validate_parameter(id, value)?;
+            if id.as_str() == "fft_size_index" {
+                let idx = value
+                    .as_int()
+                    .ok_or_else(|| "FFT size must be an integer".to_string())?;
+                if idx as usize != self.fft_size_index {
+                    return Err("fft_size is structural and requires a host rebuild".into());
+                }
+            }
+        }
         for (id, value) in values {
             self.apply_parameter(&id, value)?;
         }
