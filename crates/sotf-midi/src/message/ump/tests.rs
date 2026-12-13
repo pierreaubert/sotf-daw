@@ -47,3 +47,27 @@ fn reserved_ump_types_0x8_through_0xe_return_none_without_panicking() {
     );
 }
 
+#[test]
+fn voice1_preserves_note_on_velocity_zero_on_all_channels() {
+    for channel in 0..16u8 {
+        let status = 0x90 | channel;
+        let word = 0x2000_0000 | (u32::from(status) << 16) | (64 << 8);
+        assert_eq!(
+            UmpMessage::decode(&[word]),
+            Some((
+                UmpMessage::Midi1Voice {
+                    group: 0,
+                    message: Box::new(MidiMessage::NoteOn {
+                        channel,
+                        note: 64,
+                        velocity: 0,
+                    }),
+                },
+                1
+            )),
+            "channel {channel} NoteOn velocity 0 was not preserved"
+        );
+    }
+}
+
+

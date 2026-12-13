@@ -60,7 +60,7 @@ pub(super) fn decode_voice1(group: u8, word: u32) -> Option<UmpMessage> {
     }
     // A note-on with velocity 0 is preserved as received, not folded to
     // note-off (`MidiMessage::from_bytes` would normalize it).
-    if status == 0x90 && d2 == 0 {
+    if status & 0xF0 == 0x90 && d2 == 0 {
         return Some(UmpMessage::Midi1Voice {
             group,
             message: Box::new(MidiMessage::NoteOn {
