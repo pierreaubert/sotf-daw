@@ -3021,17 +3021,41 @@ TerminalSinkLifecycle::ResetRequired) => {
     }
 
     pub fn input_channels(&self) -> usize {
-        if self.chain_nodes.is_empty() {
-            self.config.initial_input_channels
+        if self.nodes.is_empty() {
+            return self.config.initial_input_channels;
+        }
+        if self.built {
+            self.input_nodes
+                .iter()
+                .map(|id| self.nodes[id].input_channels())
+                .max()
+                .unwrap_or(self.config.initial_input_channels)
         } else {
-            self.nodes[&self.chain_nodes[0]].input_channels()
+            self.nodes
+                .iter()
+                .filter(|&(&id, _)| !self.edges.iter().any(|e| e.to_node == id))
+                .map(|(_, node)| node.input_channels())
+                .max()
+                .unwrap_or(self.config.initial_input_channels)
         }
     }
     pub fn output_channels(&self) -> usize {
-        if self.chain_nodes.is_empty() {
-            self.config.initial_input_channels
+        if self.nodes.is_empty() {
+            return self.config.initial_input_channels;
+        }
+        if self.built {
+            self.output_nodes
+                .iter()
+                .map(|id| self.nodes[id].output_channels())
+                .max()
+                .unwrap_or(self.config.initial_input_channels)
         } else {
-            self.nodes[self.chain_nodes.last().unwrap()].output_channels()
+            self.nodes
+                .iter()
+                .filter(|&(&id, _)| !self.edges.iter().any(|e| e.from_node == id))
+                .map(|(_, node)| node.output_channels())
+                .max()
+                .unwrap_or(self.config.initial_input_channels)
         }
     }
 
