@@ -389,12 +389,10 @@ impl ChannelRenderer {
             IamfError::ParseError("Scalable render without scalable state".into())
         })?;
 
-        // 1. Assign mixed buffers per group, applying the Gain module
-        // (output_gain on flagged mixed channels, §7.2.1).
+        // 1. Demultiplex delivered substreams into role buffers.
         let mut buffers: HashMap<Role, Vec<f32>> = HashMap::new();
         let mut ss_base = 0;
         for group in &state.groups {
-            let gain_lin = 10.0f32.powf(group.gain_db / 20.0);
             for s in 0..group.substream_count {
                 let pcm = substream_pcm.get(ss_base + s).ok_or_else(|| {
                     IamfError::ParseError("Missing substream for scalable group".into())
@@ -413,20 +411,16 @@ impl ChannelRenderer {
                         let idx = frame * nch + ch;
                         buf.push(pcm.get(idx).copied().unwrap_or(0.0));
                     }
-                    // IAMF §3.6.2 output_gain_flags is a 6-bit MSB-first field:
-                    // bit 5 (0x20) = L/M (gain_role 0) .. bit 0 (0x01) = Rtf (gain_role 5).
-                    if group.gain_flags != 0
-                        && let Some(bit) = gain_bit_for_role(group.layout, role)
-                        && group.gain_flags & (1 << (5 - bit)) != 0
-                    {
-                        for sample in &mut buf {
-                            *sample *= gain_lin;
-                        }
-                    }
                     buffers.insert(role, buf);
                 }
             }
             ss_base += group.substream_count;
+        }
+
+        // Apply base layer (layer 0) output_gain (§7.2.1) before layer 1 demixing.
+        let mut output_gained: HashSet<Role> = HashSet::new();
+        if let Some(base_group) = state.groups.first() {
+            apply_layer_output_gain(base_group, &mut buffers, &mut output_gained);
         }
 
         // 2. Resolve this frame's de-mixer scalars.
@@ -480,6 +474,14 @@ impl ChannelRenderer {
                     smoother.apply(buf, gain);
                 }
             }
+            // Apply this layer's output_gain (§7.2.1) after its channels have
+            // been reconstructed (e.g. Sl5/Sr5 in Stereo -> 5.1 -> 7.1, R2 in
+            // Mono -> Stereo -> 5.1, L3/R3 in Stereo -> 3.1.2 -> 5.1.2, Hl/Hr
+            // in 3.1.2 -> 5.1.2 -> 5.1.4) and before the next layer demixes
+            // from them.
+            if let Some(group) = state.groups.get(i) {
+                apply_layer_output_gain(group, &mut buffers, &mut output_gained);
+            }
         }
         // Advance any active smoother whose bit was absent this frame toward
         // unity (1.0) so smoothers never freeze at a stale gain.
@@ -517,10 +519,29 @@ impl ChannelRenderer {
     }
 }
 
-/// Map a mixed-channel role back to its output-gain flag bit for a layer
-/// layout (inverse of [`gain_role`]).
-fn gain_bit_for_role(layout: IamfChannelLayout, role: Role) -> Option<u32> {
-    (0..6).find(|&bit| gain_role(layout, bit) == Some(role))
+/// Apply a scalable layer's §7.2.1 `output_gain` to every role flagged in its
+/// 6-bit MSB-first `output_gain_flags` (bit 5 = `gain_role` 0 .. bit 0 = `gain_role` 5),
+/// tracking applied roles so no channel is gained twice.
+fn apply_layer_output_gain(
+    group: &ScalableGroup,
+    buffers: &mut HashMap<Role, Vec<f32>>,
+    applied: &mut HashSet<Role>,
+) {
+    if group.gain_flags == 0 {
+        return;
+    }
+    let gain_lin = 10.0f32.powf(group.gain_db / 20.0);
+    for bit in 0..6u32 {
+        if group.gain_flags & (1 << (5 - bit)) != 0
+            && let Some(role) = gain_role(group.layout, bit)
+            && applied.insert(role)
+            && let Some(buf) = buffers.get_mut(&role)
+        {
+            for sample in buf.iter_mut() {
+                *sample *= gain_lin;
+            }
+        }
+    }
 }
 
 impl ElementRenderer for ChannelRenderer {
@@ -896,6 +917,164 @@ mod tests {
         assert!(
             matches!(err, IamfError::ParseError(_)),
             "short output buffer must be a ParseError, got {err:?}"
+        );
+    }
+
+    #[test]
+    fn scalable_output_gain_applies_to_demixed_intermediate_layer_channels() {
+        // 1. Stereo -> 5.1 -> 7.1 with output_gain on Layer 0 (L2/R2) and Layer 1 (Sl5/Sr5).
+        // Mode 0: alpha = 1.0, beta = 1.0, delta = 0.866.
+        let params = DmixParams::for_mode(0).unwrap();
+        let g0_db = 3.0_f32;
+        let g1_db = 6.0_f32;
+        let g0 = 10.0_f32.powf(g0_db / 20.0);
+        let g1 = 10.0_f32.powf(g1_db / 20.0);
+
+        let (l5, r5, c, lfe) = (0.4_f32, -0.2_f32, 0.2_f32, 0.05_f32);
+        let (sl7, sr7, bl7, br7) = (0.2_f32, 0.1_f32, 0.3_f32, -0.15_f32);
+
+        // Encoder 7.1 -> 5.1 downmix + Layer 1 attenuation (inverted by Layer 1 output_gain).
+        let sl5_raw = params.alpha * sl7 + params.beta * bl7;
+        let sr5_raw = params.alpha * sr7 + params.beta * br7;
+        let sl5_coded = sl5_raw / g1;
+        let sr5_coded = sr5_raw / g1;
+
+        // Encoder 5.1 -> Stereo downmix + Layer 0 attenuation (inverted by Layer 0 output_gain).
+        let l3 = l5 + params.delta * sl5_coded;
+        let r3 = r5 + params.delta * sr5_coded;
+        let l2_coded = (l3 + 0.707 * c) / g0;
+        let r2_coded = (r3 + 0.707 * c) / g0;
+
+        let config = ScalableChannelConfig {
+            num_layers: 3,
+            layers: vec![
+                ChannelLayer {
+                    loudspeaker_layout: IamfChannelLayout::Stereo,
+                    output_gain_is_present: true,
+                    recon_gain_is_present: false,
+                    substream_count: 1,
+                    coupled_substream_count: 1,
+                    output_gain_flags: 0x30, // L2 (bit 0 -> 0x20) | R2 (bit 1 -> 0x10)
+                    output_gain_db: g0_db,
+                },
+                ChannelLayer {
+                    loudspeaker_layout: IamfChannelLayout::Layout5_1,
+                    output_gain_is_present: true,
+                    recon_gain_is_present: false,
+                    substream_count: 3,
+                    coupled_substream_count: 1,
+                    output_gain_flags: 0x0C, // Sl5 (bit 2 -> 0x08) | Sr5 (bit 3 -> 0x04)
+                    output_gain_db: g1_db,
+                },
+                ChannelLayer {
+                    loudspeaker_layout: IamfChannelLayout::Layout7_1,
+                    output_gain_is_present: false,
+                    recon_gain_is_present: false,
+                    substream_count: 1,
+                    coupled_substream_count: 1,
+                    output_gain_flags: 0,
+                    output_gain_db: 0.0,
+                },
+            ],
+        };
+
+        let target = get_speaker_config("7.1").unwrap();
+        let mut renderer = ChannelRenderer::new(&config, target).unwrap();
+        renderer.set_default_demixing(0, None).unwrap();
+
+        let substreams = vec![
+            vec![l2_coded, r2_coded], // Layer 0: Stereo (coupled)
+            vec![l5, r5],             // Layer 1: L5/R5 (coupled)
+            vec![c],                  // Layer 1: C
+            vec![lfe],                // Layer 1: LFE
+            vec![sl7, sr7],           // Layer 2: Sl7/Sr7 (coupled)
+        ];
+        // SotF 7.1 order: FL=0, FR=1, C=2, LFE=3, SL=4, SR=5, BL=6, BR=7
+        let mut output = vec![0.0_f32; 8];
+        renderer.render(&substreams, &mut output, 1).unwrap();
+
+        assert!((output[0] - l5).abs() < 1e-4, "FL: got {}", output[0]);
+        assert!((output[1] - r5).abs() < 1e-4, "FR: got {}", output[1]);
+        assert!((output[2] - c).abs() < 1e-4, "C: got {}", output[2]);
+        assert!((output[3] - lfe).abs() < 1e-4, "LFE: got {}", output[3]);
+        assert!((output[4] - sl7).abs() < 1e-4, "SL: got {}", output[4]);
+        assert!((output[5] - sr7).abs() < 1e-4, "SR: got {}", output[5]);
+        assert!(
+            (output[6] - bl7).abs() < 1e-4,
+            "BL7 must reflect Layer 1 output_gain on demixed Sl5: expected {bl7}, got {}",
+            output[6]
+        );
+        assert!(
+            (output[7] - br7).abs() < 1e-4,
+            "BR7 must reflect Layer 1 output_gain on demixed Sr5: expected {br7}, got {}",
+            output[7]
+        );
+
+        // 2. Mono -> Stereo -> 5.1 with output_gain on Layer 1 (L2/R2):
+        //    L2 is delivered directly while R2 is demixed via S1to2; L2 must not be
+        //    gained before S1to2 (nor double-gained), and R2 must be gained after S1to2.
+        let (sl5, sr5) = (0.25_f32, -0.35_f32);
+        let l2_raw = l5 + params.delta * sl5 + 0.707 * c;
+        let r2_raw = r5 + params.delta * sr5 + 0.707 * c;
+        let l2_att = l2_raw / g1;
+        let r2_att = r2_raw / g1;
+        let mono_raw = f32::midpoint(l2_att, r2_att);
+
+        let mono_config = ScalableChannelConfig {
+            num_layers: 3,
+            layers: vec![
+                ChannelLayer {
+                    loudspeaker_layout: IamfChannelLayout::Mono,
+                    output_gain_is_present: false,
+                    recon_gain_is_present: false,
+                    substream_count: 1,
+                    coupled_substream_count: 0,
+                    output_gain_flags: 0,
+                    output_gain_db: 0.0,
+                },
+                ChannelLayer {
+                    loudspeaker_layout: IamfChannelLayout::Stereo,
+                    output_gain_is_present: true,
+                    recon_gain_is_present: false,
+                    substream_count: 1,
+                    coupled_substream_count: 0,
+                    output_gain_flags: 0x30, // L2 | R2
+                    output_gain_db: g1_db,
+                },
+                ChannelLayer {
+                    loudspeaker_layout: IamfChannelLayout::Layout5_1,
+                    output_gain_is_present: false,
+                    recon_gain_is_present: false,
+                    substream_count: 3,
+                    coupled_substream_count: 1,
+                    output_gain_flags: 0,
+                    output_gain_db: 0.0,
+                },
+            ],
+        };
+        let target_51 = get_speaker_config("5.1").unwrap();
+        let mut renderer_51 = ChannelRenderer::new(&mono_config, target_51).unwrap();
+        renderer_51.set_default_demixing(0, None).unwrap();
+
+        let mono_substreams = vec![
+            vec![mono_raw], // Layer 0: M
+            vec![l2_att],   // Layer 1: L2
+            vec![l5, r5],   // Layer 2: L5/R5
+            vec![c],        // Layer 2: C
+            vec![lfe],      // Layer 2: LFE
+        ];
+        // SotF 5.1 order: FL=0, FR=1, C=2, LFE=3, SL=4, SR=5
+        let mut out_51 = vec![0.0_f32; 6];
+        renderer_51.render(&mono_substreams, &mut out_51, 1).unwrap();
+        assert!(
+            (out_51[4] - sl5).abs() < 1e-4,
+            "SL5: expected {sl5}, got {}",
+            out_51[4]
+        );
+        assert!(
+            (out_51[5] - sr5).abs() < 1e-4,
+            "SR5: expected {sr5}, got {}",
+            out_51[5]
         );
     }
 }
