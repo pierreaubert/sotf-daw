@@ -2473,3 +2473,99 @@ fn test_head_yaw_background_update_changes_state() {
         "background HRTF update should have produced non-identity filters"
     );
 }
+
+#[test]
+fn test_reflection_delay_line_preserves_causality_and_large_fft_history() {
+    // Part A: A large room whose reflections get clamped must never wrap into
+    // the unread future window [read_pos + 1 .. write_pos - 1] and emit
+    // non-causal reflections before the impulse arrives at the direct path.
+    let fft_size = 1024;
+    let mut plugin = BinauralDecoderPlugin::new(
+        2,
+        fft_size,
+        None,
+        1.0,
+        0.0,
+        false,
+        120.0,
+        2.0,
+        0.0,
+        RoomModel {
+            dimensions: [1000.0, 1000.0, 1000.0],
+            listener_position: [500.0, 500.0, 500.0],
+            max_order: 1,
+            ..Default::default()
+        },
+    );
+    plugin.initialize(48_000.0).unwrap();
+
+    let impulse_frame = 1025;
+    let total_frames = 2560;
+    let mut input = vec![0.0_f32; total_frames * 2];
+    input[impulse_frame * 2] = 1.0;
+
+    let mut output = vec![0.0_f32; total_frames * 2];
+    let block = 256;
+    for start in (0..total_frames).step_by(block) {
+        let len = block.min(total_frames - start);
+        plugin
+            .process(
+                &input[start * 2..(start + len) * 2],
+                &mut output[start * 2..(start + len) * 2],
+                &ProcessContext::new(48_000, len),
+            )
+            .unwrap();
+    }
+
+    let causal_onset = fft_size + impulse_frame;
+    for frame in 0..causal_onset {
+        let l = output[frame * 2];
+        let r = output[frame * 2 + 1];
+        assert!(
+            l.abs() < 1e-6 && r.abs() < 1e-6,
+            "non-causal output before impulse onset (frame {frame} < {causal_onset}): L={l}, R={r}"
+        );
+    }
+
+    // Part B: With fft_size = 16384 (hop_size = 4096), fft_size + hop_size = 20480
+    // exceeds the old fixed 16384 delay line, causing write_pos to lap read_pos
+    // and leak future input into earlier reflection reads.
+    let large_fft = 16_384;
+    let mut large_plugin = BinauralDecoderPlugin::new(
+        2,
+        large_fft,
+        None,
+        1.0,
+        0.0,
+        false,
+        120.0,
+        2.0,
+        0.0,
+        RoomModel::default(),
+    );
+    large_plugin.initialize(48_000.0).unwrap();
+
+    let large_impulse = large_fft;
+    let large_total = large_fft + 4096;
+    let mut large_input = vec![0.0_f32; large_total * 2];
+    large_input[large_impulse * 2] = 1.0;
+    let mut large_output = vec![0.0_f32; large_total * 2];
+    large_plugin
+        .process(
+            &large_input,
+            &mut large_output,
+            &ProcessContext::new(48_000, large_total),
+        )
+        .unwrap();
+
+    // Every output frame in 0..large_total corresponds to source frames before
+    // `large_impulse`, so all output must be strictly zero.
+    for frame in 0..large_total {
+        let l = large_output[frame * 2];
+        let r = large_output[frame * 2 + 1];
+        assert!(
+            l.abs() < 1e-6 && r.abs() < 1e-6,
+            "large-FFT non-causal wrap at frame {frame}: L={l}, R={r}"
+        );
+    }
+}

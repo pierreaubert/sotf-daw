@@ -339,7 +339,12 @@ impl BinauralDecoderPlugin {
             input_channels,
         );
 
-        let delay_size = 16384;
+        const MIN_REFLECTION_DELAY_SAMPLES: usize = 16384;
+        let delay_size = fft_size
+            .checked_add(hop_size)
+            .and_then(|lead| lead.checked_add(MIN_REFLECTION_DELAY_SAMPLES))
+            .and_then(usize::checked_next_power_of_two)
+            .expect("reflection delay line size overflow");
 
         let initial_state = Arc::new(BinauralState {
             hrtf_filters_freq,
@@ -1216,13 +1221,20 @@ impl BinauralDecoderPlugin {
         }
     }
 
+    pub(super) fn max_reflection_delay_samples(&self) -> usize {
+        let delay_size = self.room.reflection_delay_mask + 1;
+        delay_size.saturating_sub(self.config.fft_size + self.config.hop_size)
+    }
+
     pub(super) fn rebuild_reflection_groups(&mut self) {
         self.shutdown_hrtf_update_thread();
         use std::collections::BTreeMap;
 
+        let max_delay = self.max_reflection_delay_samples();
         let mut merged = BTreeMap::<(usize, usize), (f32, f32)>::new();
         for (channel, reflections) in self.room.cached_reflections.iter().enumerate() {
             for reflection in reflections {
+                let delay_samples = reflection.delay_samples.min(max_delay);
                 let (left, right) = reflection
                     .hrtf_filter
                     .as_ref()
@@ -1230,7 +1242,7 @@ impl BinauralDecoderPlugin {
                         (hrtf.left_gain_broadband, hrtf.right_gain_broadband)
                     });
                 let gains = merged
-                    .entry((reflection.delay_samples, channel))
+                    .entry((delay_samples, channel))
                     .or_insert((0.0, 0.0));
                 gains.0 += reflection.gain * left;
                 gains.1 += reflection.gain * right;
@@ -2054,11 +2066,12 @@ impl Plugin for BinauralDecoderPlugin {
             }
         }
 
-        // AL2: Clamp reflection delay_samples to the delay-line capacity.
-        // The delay line is 16384 samples (≈341 ms at 48 kHz). Reflections from
-        // large rooms or SRIRs can exceed this. Without clamping the bitmask wraps
-        // and the reflection appears at the wrong (possibly negative-relative) time.
-        let max_delay = self.room.reflection_delay_mask; // == delay_size - 1
+        // AL2: Clamp reflection delay_samples to the safe causal history of the
+        // delay line. Because `reflection_write_pos` runs up to `fft_size +
+        // hop_size` samples ahead of `reflection_read_pos`, delays beyond
+        // `delay_size - (fft_size + hop_size)` would wrap into unread future
+        // input and emit non-causal reflections.
+        let max_delay = self.max_reflection_delay_samples();
         for refl in self.room.cached_reflections.iter_mut().flatten() {
             if refl.delay_samples > max_delay {
                 log::warn!(
