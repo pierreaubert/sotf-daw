@@ -822,6 +822,7 @@ mod tests {
         let err = crate::engine::manager_thread::validate::validate_gapless_source_compatible(
             &service_source,
             2,
+            DsdOutputMode::Disabled,
         )
         .unwrap_err();
         assert!(
@@ -842,7 +843,8 @@ mod tests {
         assert!(
             crate::engine::manager_thread::validate::validate_gapless_source_compatible(
                 &service_source,
-                2
+                2,
+                DsdOutputMode::Disabled,
             )
             .is_ok()
         );

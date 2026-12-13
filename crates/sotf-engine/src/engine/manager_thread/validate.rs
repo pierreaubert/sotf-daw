@@ -250,6 +250,7 @@ mod tests {
 pub(crate) fn validate_gapless_source_compatible(
     source: &crate::decoder::AudioSource,
     expected_channels: usize,
+    dsd_output: crate::DsdOutputMode,
 ) -> Result<(), String> {
     use crate::decoder::AudioSource;
     use crate::decoder::service_resolver::check_service_pcm_conformance;
@@ -272,13 +273,14 @@ pub(crate) fn validate_gapless_source_compatible(
     // decoder thread resolves *again* at the actual transition. That
     // double-resolution cost is accepted so a channel mismatch fails fast
     // here instead of feeding N-channel frames into the built plugin chain.
-    let decoder = crate::decoder::create_decoder_from_source(source).map_err(|e| {
-        format!(
-            "Failed to inspect queued source '{}': {:?}",
-            source.display_name(),
-            e
-        )
-    })?;
+    let decoder = crate::decoder::create_decoder_from_source_with_dsd_mode(source, dsd_output)
+        .map_err(|e| {
+            format!(
+                "Failed to inspect queued source '{}': {:?}",
+                source.display_name(),
+                e
+            )
+        })?;
     let channels = decoder.spec().channels;
 
     if matches!(source, AudioSource::ServiceStream { .. }) {

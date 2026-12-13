@@ -13,6 +13,7 @@ impl ManagerCommandHandler for QueueNextCommand {
         if let Err(e) = super::super::validate::validate_gapless_source_compatible(
             &source,
             ctx.config.input_channels,
+            ctx.config.dsd_output,
         ) {
             return ManagerResponse::Error(e);
         }

@@ -128,7 +128,9 @@ fn validate_gapless_source_does_not_open_urls_on_manager_thread() {
         seekable: true,
     };
 
-    assert!(validate_gapless_source_compatible(&source, 2).is_ok());
+    assert!(
+        validate_gapless_source_compatible(&source, 2, crate::DsdOutputMode::Disabled).is_ok()
+    );
 }
 
 #[test]
