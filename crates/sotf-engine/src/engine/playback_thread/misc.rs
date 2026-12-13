@@ -88,12 +88,17 @@ pub(super) fn is_virtual_output_device_name(name: &str) -> bool {
         || crate::devices::is_null_device(name)
 }
 
-/// Push `samples` zeros into the producer to give the cpal callback a cushion
-/// before real audio arrives. Silently truncates if the ring has less free
-/// space (newly-created ring is fully empty so this only happens after a
-/// rebuild that races with cpal startup).
-pub(super) fn prefill_silence(producer: &mut Producer<f32>, samples: usize) {
+/// Push up to `samples` zeros into the producer to give the cpal callback a
+/// cushion before real audio arrives, rounded down to a whole number of
+/// `channels`-wide interleaved frames so channel alignment can never drift.
+/// Silently truncates if the ring has less free space (newly-created ring is
+/// fully empty so this only happens after a rebuild that races with cpal startup).
+pub(super) fn prefill_silence(producer: &mut Producer<f32>, samples: usize, channels: usize) {
+    if channels == 0 {
+        return;
+    }
     let to_write = samples.min(producer.slots());
+    let to_write = to_write - (to_write % channels);
     if to_write == 0 {
         return;
     }

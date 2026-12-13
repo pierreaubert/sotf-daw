@@ -163,7 +163,7 @@ pub(super) fn rebuild_playback_stream(
         Arc::clone(&params.old_state.clipped_sample_count),
     ));
     copy_playback_controls(params.old_state, &state);
-    prefill_silence(&mut producer, buffer_capacity / 2);
+    prefill_silence(&mut producer, buffer_capacity / 2, channels);
 
     let stream = build_output_stream(
         &device,

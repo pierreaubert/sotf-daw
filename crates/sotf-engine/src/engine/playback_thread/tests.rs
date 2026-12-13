@@ -496,8 +496,11 @@ fn playback_buffer_capacity_scales_with_latency_budget() {
 }
 
 #[test]
-fn playback_buffer_capacity_rounds_up_after_channel_scaling() {
-    assert_eq!(playback_buffer_capacity(44_100, 6, 1), 265);
+fn playback_buffer_capacity_rounds_up_to_whole_frames() {
+    // 44.1 kHz * 1 ms = 44.1 frames -> rounds up to 45 whole frames * 6 ch = 270 samples.
+    assert_eq!(playback_buffer_capacity(44_100, 6, 1), 270);
+    assert_eq!(playback_buffer_capacity(44_100, 6, 1) % 6, 0);
+    assert_eq!(playback_buffer_capacity(48_000, 0, 200), 0);
 }
 
 #[test]

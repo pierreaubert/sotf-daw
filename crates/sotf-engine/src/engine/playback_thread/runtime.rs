@@ -518,6 +518,89 @@ mod lab_tests {
     }
 
     #[test]
+    fn prefill_silence_preserves_interleaved_channel_alignment() {
+        let (_message_tx, message_rx) = crossbeam::channel::unbounded();
+        let (_command_tx, command_rx) = crossbeam::channel::unbounded();
+        let (event_tx, _event_rx) = crossbeam::channel::bounded(64);
+        // 44.1 kHz * 10 ms = 441 frames (odd!), 2 ch -> 882 samples; half is 441 (unaligned!)
+        let mut runtime = PlaybackRuntime::new(PlaybackRuntimeParams {
+            message_rx,
+            command_rx,
+            event_tx: event_tx.into(),
+            sample_rate: 44_100,
+            buffer_ms: 10,
+            initial_channels: 2,
+            frame_size: 64,
+            output_device: None,
+            recycle_tx: sync_channel(64).0,
+            allow_virtual_output: false,
+            output_access: OutputAccessMode::Shared,
+            sink_type: SinkType::LabNull,
+            shared_output_peak_bits: Arc::new(AtomicU32::new(0)),
+            shared_clipped_sample_count: Arc::new(AtomicU64::new(0)),
+            #[cfg(feature = "test-util")]
+            lab_pcm_probe: None,
+        })
+        .expect("lab runtime");
+
+        assert_eq!(
+            runtime.buffer_capacity % 2,
+            0,
+            "buffer capacity {} must be frame-aligned for 2ch",
+            runtime.buffer_capacity
+        );
+        let prefilled = runtime.lab_output.as_ref().unwrap().consumer.slots();
+        assert_eq!(
+            prefilled % 2,
+            0,
+            "prefilled silence ({prefilled} samples) must be frame-aligned for 2ch"
+        );
+
+        // Push stereo audio [L=1.0, R=-1.0] and confirm channels are never swapped.
+        let chunk = runtime.producer.write_chunk_uninit(4).unwrap();
+        super::super::misc::write_chunk_bulk(chunk, &[1.0, -1.0, 1.0, -1.0]);
+        let consumer = &mut runtime.lab_output.as_mut().unwrap().consumer;
+        let total = consumer.slots();
+        let mut drained = vec![0.0f32; total];
+        read_ring_buffer(
+            consumer,
+            &mut drained,
+            total,
+            &runtime.state,
+            runtime.buffer_capacity,
+        );
+        let first_nonzero_frame = drained
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .find(|frame| frame[0] != 0.0 || frame[1] != 0.0)
+            .expect("expected non-zero stereo frame after prefill");
+        assert_eq!(
+            first_nonzero_frame,
+            &[1.0, -1.0],
+            "interleaved L/R channels must not be rotated by silence prefill"
+        );
+
+        // Also check 6ch with 1 ms buffer (44.1 frames -> must round up to whole frames = 45 * 6 = 270)
+        // and rebuild_lab_output prefill alignment.
+        runtime.buffer_ms = 1;
+        runtime.rebuild_lab_output(44_100, 6, None).unwrap();
+        assert_eq!(
+            runtime.buffer_capacity % 6,
+            0,
+            "rebuilt buffer capacity {} must be frame-aligned for 6ch",
+            runtime.buffer_capacity
+        );
+        assert_eq!(runtime.buffer_capacity, 270);
+        let prefilled_6ch = runtime.lab_output.as_ref().unwrap().consumer.slots();
+        assert_eq!(
+            prefilled_6ch % 6,
+            0,
+            "rebuilt prefilled silence ({prefilled_6ch} samples) must be frame-aligned for 6ch"
+        );
+    }
+
+    #[test]
     fn resumed_stream_resolution_requires_new_callbacks_without_additional_errors() {
         let mut runtime = runtime();
         runtime.state.callback_count.store(42, Ordering::Relaxed);
@@ -786,7 +869,7 @@ impl PlaybackRuntime {
             shared_output_peak_bits,
             shared_clipped_sample_count,
         ));
-        prefill_silence(&mut producer, buffer_capacity / 2);
+        prefill_silence(&mut producer, buffer_capacity / 2, channels);
         let conversion_buffer = conversion_buffer_for_ring(buffer_capacity);
 
         let stream = build_output_stream(
@@ -956,7 +1039,7 @@ impl PlaybackRuntime {
         }
         let buffer_capacity = playback_buffer_capacity(sample_rate, initial_channels, buffer_ms);
         let (mut producer, consumer) = RingBuffer::<f32>::new(buffer_capacity);
-        prefill_silence(&mut producer, buffer_capacity / 2);
+        prefill_silence(&mut producer, buffer_capacity / 2, initial_channels);
         let state = Arc::new(PlaybackState::new_sharing_meters(
             buffer_capacity,
             shared_output_peak_bits,
@@ -1110,7 +1193,7 @@ impl PlaybackRuntime {
         }
         let buffer_capacity = playback_buffer_capacity(sample_rate, channels, self.buffer_ms);
         let (mut producer, consumer) = RingBuffer::<f32>::new(buffer_capacity);
-        prefill_silence(&mut producer, buffer_capacity / 2);
+        prefill_silence(&mut producer, buffer_capacity / 2, channels);
         let state = Arc::new(PlaybackState::new_sharing_meters(
             buffer_capacity,
             Arc::clone(&self.state.output_peak_bits),

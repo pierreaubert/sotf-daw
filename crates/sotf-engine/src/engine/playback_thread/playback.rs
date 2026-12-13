@@ -1,8 +1,12 @@
 use crate::PlaybackIncidentKind;
 
 pub(super) fn playback_buffer_capacity(sample_rate: u32, channels: usize, buffer_ms: u32) -> usize {
-    let samples = u128::from(sample_rate) * u128::from(buffer_ms) * channels as u128;
-    samples.div_ceil(1000).min(usize::MAX as u128) as usize
+    if channels == 0 {
+        return 0;
+    }
+    let frames = (u128::from(sample_rate) * u128::from(buffer_ms)).div_ceil(1000);
+    let max_frames = (usize::MAX / channels) as u128;
+    (frames.min(max_frames) as usize) * channels
 }
 
 #[allow(
