@@ -170,3 +170,95 @@ fn test_process_f64_uses_native_dag_when_supported() {
     assert_eq!(frames, 4);
     assert_eq!(output, vec![16.0, 32.0, 48.0, 64.0]);
 }
+
+struct F64WidthPlugin {
+    in_ch: usize,
+    out_ch: usize,
+}
+
+impl Plugin for F64WidthPlugin {
+    fn info(&self) -> crate::plugin::PluginInfo {
+        crate::plugin::PluginInfo::new("F64Width", "0.1", "test")
+    }
+    fn input_channels(&self) -> usize {
+        self.in_ch
+    }
+    fn output_channels(&self) -> usize {
+        self.out_ch
+    }
+    fn parameters(&self) -> Vec<crate::parameters::Parameter> {
+        vec![]
+    }
+    fn set_parameter(
+        &mut self,
+        _: crate::parameters::ParameterId,
+        _: crate::parameters::ParameterValue,
+    ) -> Result<(), String> {
+        Err("none".into())
+    }
+    fn get_parameter(
+        &self,
+        _: &crate::parameters::ParameterId,
+    ) -> Option<crate::parameters::ParameterValue> {
+        None
+    }
+    fn process(
+        &mut self,
+        _: &[f32],
+        _: &mut [f32],
+        _: &crate::plugin::ProcessContext,
+    ) -> Result<usize, String> {
+        Err("f32 path should not be used".into())
+    }
+    fn process_f64(
+        &mut self,
+        input: &[f64],
+        output: &mut [f64],
+        ctx: &crate::plugin::ProcessContext,
+    ) -> Result<usize, String> {
+        assert_eq!(
+            input.len(),
+            ctx.num_frames * self.in_ch,
+            "input slice length must match declared input channels"
+        );
+        assert_eq!(
+            output.len(),
+            ctx.num_frames * self.out_ch,
+            "output slice length must match declared output channels"
+        );
+        output.fill(0.0);
+        for frame in 0..ctx.num_frames {
+            for ch in 0..self.in_ch.min(self.out_ch) {
+                output[frame * self.out_ch + ch] = input[frame * self.in_ch + ch];
+            }
+        }
+        Ok(ctx.num_frames)
+    }
+    fn supports_f64(&self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn test_can_process_f64_chain_native_rejects_mismatched_adjacent_channel_widths() {
+    let mut g = DawHost::new(2, 48_000);
+    let expand = g
+        .add_node("expand".into(), Box::new(F64WidthPlugin { in_ch: 2, out_ch: 4 }))
+        .unwrap();
+    let stereo = g
+        .add_node("stereo".into(), Box::new(F64WidthPlugin { in_ch: 2, out_ch: 2 }))
+        .unwrap();
+    g.add_edge(GraphEdge::new(expand, stereo)).unwrap();
+    g.build().unwrap();
+
+    assert!(
+        !g.can_process_f64_chain_native(),
+        "adjacent nodes with mismatched channel widths (4 -> 2) must not use native f64 chain"
+    );
+
+    let input = vec![0.25_f64, -0.5, 0.75, -1.0];
+    let mut output = vec![0.0_f64; input.len()];
+    let frames = g.process_f64(&input, &mut output).unwrap();
+    assert_eq!(frames, 2);
+    assert_eq!(output, input);
+}

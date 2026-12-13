@@ -9048,6 +9048,13 @@ TerminalSinkLifecycle::ResetRequired) => {
         for pair in self.chain_nodes.windows(2) {
             let from = pair[0];
             let to = pair[1];
+            let (Some(from_node), Some(to_node)) = (self.nodes.get(&from), self.nodes.get(&to))
+            else {
+                return false;
+            };
+            if from_node.output_channels() != to_node.input_channels() {
+                return false;
+            }
             let Some(edge) = self
                 .edges
                 .iter()
