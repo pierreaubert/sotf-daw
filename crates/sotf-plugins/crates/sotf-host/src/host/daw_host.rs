@@ -9223,6 +9223,9 @@ TerminalSinkLifecycle::ResetRequired) => {
         output: &mut [f64],
         block_start_sample: u64,
     ) -> Result<usize, String> {
+        let input_frames = input.len() / self.input_channels();
+        self.apply_automation_for_block(input_frames);
+
         let mut scratch_a = std::mem::take(&mut self.config.f64_chain_scratch);
         let mut scratch_b = std::mem::take(&mut self.config.f64_chain_scratch_alt);
 
@@ -9231,7 +9234,7 @@ TerminalSinkLifecycle::ResetRequired) => {
 
         let mut current_in_a = true;
         let mut current_len = input.len();
-        let mut current_frames = input.len() / self.input_channels();
+        let mut current_frames = input_frames;
         let mut current_rate = self.config.sample_rate;
 
         for idx in 0..self.chain_nodes.len() {
@@ -9371,7 +9374,7 @@ TerminalSinkLifecycle::ResetRequired) => {
         self.automation_state.playback_position = self
             .automation_state
             .playback_position
-            .checked_add(input.len() / self.input_channels())
+            .checked_add(input_frames)
             .ok_or("Graph playback position exceeds addressable frames")?;
         Ok(current_frames)
     }

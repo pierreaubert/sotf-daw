@@ -171,6 +171,48 @@ fn test_process_f64_uses_native_dag_when_supported() {
     assert_eq!(output, vec![16.0, 32.0, 48.0, 64.0]);
 }
 
+#[test]
+fn test_process_f64_chain_native_applies_parameter_automation() {
+    let mut g = DawHost::new(2, 48_000);
+    let node_id = g
+        .add_node(
+            "scale".into(),
+            Box::new(F64ScalePlugin {
+                channels: 2,
+                factor: 1.0,
+            }),
+        )
+        .unwrap();
+    g.build().unwrap();
+    assert!(g.can_process_f64_chain_native());
+
+    let param_id = crate::parameters::ParameterId::from("factor");
+    let curve = crate::automation::AutomationCurve::Step {
+        values: vec![0.25, 0.75],
+        samples_per_step: 4,
+    };
+    g.set_automation(node_id, param_id, curve).unwrap();
+
+    let input = vec![1.0_f64; 8]; // 4 stereo frames
+    let mut output = vec![0.0_f64; 8];
+
+    let frames = g.process_f64(&input, &mut output).unwrap();
+    assert_eq!(frames, 4);
+    assert_eq!(
+        output,
+        vec![0.25; 8],
+        "first f64 native-chain block should apply automation step 0 (0.25)"
+    );
+
+    let frames = g.process_f64(&input, &mut output).unwrap();
+    assert_eq!(frames, 4);
+    assert_eq!(
+        output,
+        vec![0.75; 8],
+        "second f64 native-chain block should apply automation step 1 (0.75)"
+    );
+}
+
 struct F64WidthPlugin {
     in_ch: usize,
     out_ch: usize,
