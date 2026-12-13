@@ -454,16 +454,22 @@ impl HuiFaderStream {
         let zone = zone as usize;
         match half {
             Half::Hi(hi) => {
-                self.pending_hi[zone] = Some(hi);
-                self.pending_lo[zone]
-                    .take()
-                    .map(|lo| (zone as u8, ((u16::from(hi) << 7) | u16::from(lo)) & 0x3FFF))
+                if let Some(lo) = self.pending_lo[zone].take() {
+                    self.pending_hi[zone] = None;
+                    Some((zone as u8, ((u16::from(hi) << 7) | u16::from(lo)) & 0x3FFF))
+                } else {
+                    self.pending_hi[zone] = Some(hi);
+                    None
+                }
             }
             Half::Lo(lo) => {
-                self.pending_lo[zone] = Some(lo);
-                self.pending_hi[zone]
-                    .take()
-                    .map(|hi| (zone as u8, ((u16::from(hi) << 7) | u16::from(lo)) & 0x3FFF))
+                if let Some(hi) = self.pending_hi[zone].take() {
+                    self.pending_lo[zone] = None;
+                    Some((zone as u8, ((u16::from(hi) << 7) | u16::from(lo)) & 0x3FFF))
+                } else {
+                    self.pending_lo[zone] = Some(lo);
+                    None
+                }
             }
         }
     }
@@ -561,6 +567,25 @@ mod tests {
         }));
     }
 
+    #[test]
+    fn fader_stream_does_not_leak_completed_half_into_next_move() {
+        let [hi1, lo1] = fader_position(3, 0x1234).unwrap();
+        let [hi2, lo2] = fader_position(3, 0x2A55).unwrap();
+
+        // MSB-first consecutive moves must not emit a torn value on hi2.
+        let mut stream = HuiFaderStream::new();
+        assert_eq!(stream.push(&hi1), None);
+        assert_eq!(stream.push(&lo1), Some((3, 0x1234)));
+        assert_eq!(stream.push(&hi2), None);
+        assert_eq!(stream.push(&lo2), Some((3, 0x2A55)));
+
+        // LSB-first consecutive moves must also clear both halves on completion.
+        let mut stream = HuiFaderStream::new();
+        assert_eq!(stream.push(&lo1), None);
+        assert_eq!(stream.push(&hi1), Some((3, 0x1234)));
+        assert_eq!(stream.push(&lo2), None);
+        assert_eq!(stream.push(&hi2), Some((3, 0x2A55)));
+    }
 
     #[test]
     fn scribble_frames_four_chars() {
