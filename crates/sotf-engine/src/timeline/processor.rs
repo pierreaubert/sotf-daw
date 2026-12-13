@@ -54,17 +54,8 @@ impl TimelineProcessor {
     /// end. Reusing the same `AudioFrame` across calls keeps its data allocation
     /// hot for offline rendering or direct engine integration.
     pub fn next_frame_into(&mut self, frame: &mut AudioFrame) -> Result<bool, String> {
-        if !self.timeline.transport.playing {
+        if !self.timeline.transport.playing || self.is_finished() {
             return Ok(false);
-        }
-
-        // Check if we've passed the end of all content
-        let duration = self.timeline.duration_samples();
-        if duration > 0 && self.timeline.transport.position_samples >= duration {
-            // Check if looping — if not, we're done
-            if self.timeline.transport.loop_range.is_none() {
-                return Ok(false);
-            }
         }
 
         let nf = self.timeline.frame_size;
@@ -94,7 +85,7 @@ impl TimelineProcessor {
     /// Process the entire timeline and collect all frames.
     /// Useful for offline bounce.
     pub fn render_all(&mut self) -> Result<Vec<f32>, String> {
-        self.timeline.transport.seek(0);
+        self.timeline.seek(0);
         self.timeline.transport.play();
 
         let capacity = self
@@ -283,5 +274,102 @@ mod tests {
         // Not playing → returns None
         let frame = proc.next_frame().unwrap();
         assert!(frame.is_none());
+    }
+
+    #[test]
+    fn test_empty_timeline_terminates_and_render_all_resets_state() {
+        // 1. Empty timeline (duration == 0) must terminate immediately instead of infinite-looping.
+        let mut empty_tl = Timeline::new(2, 48_000, 256);
+        empty_tl.transport.play();
+        let mut proc = TimelineProcessor::new(empty_tl);
+        assert!(proc.is_finished());
+
+        let mut frame = AudioFrame {
+            data: Vec::with_capacity(256 * 2),
+            num_frames: 0,
+            num_channels: 2,
+            sample_rate: 48_000,
+        };
+        assert!(
+            !proc.next_frame_into(&mut frame).unwrap(),
+            "empty timeline (duration == 0) must return Ok(false) from next_frame_into"
+        );
+        // Safe to call render_all() once next_frame_into terminates on empty timelines.
+        let rendered = proc.render_all().unwrap();
+        assert!(rendered.is_empty());
+
+        // 2. render_all() must call timeline.seek(0) (not just transport.seek(0)) so path
+        //    delays / decoders / plugin state from prior playback do not leak into the bounce.
+        let dir = std::env::temp_dir().join("sotf_test_tl_render_all_reset");
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("dc.wav");
+        create_dc_wav(&src, 48_000, 1, 256, 0.8);
+
+        let mut tl = Timeline::new(1, 48_000, 64);
+        let mut t1 = Track::new("T1", 1, 48_000);
+        t1.add_region(Region::new(Clip::from_file(&src, 256), 0));
+        tl.add_track(t1);
+        // Add a second track with 4-frame latency so T1 gets a 4-frame PathDelay.
+        struct LatencyOnly(usize);
+        impl sotf_plugins::Plugin for LatencyOnly {
+            fn info(&self) -> sotf_plugins::PluginInfo {
+                sotf_plugins::PluginInfo::new("LatencyOnly", "1", "Test")
+            }
+            fn input_channels(&self) -> usize {
+                1
+            }
+            fn output_channels(&self) -> usize {
+                1
+            }
+            fn parameters(&self) -> Vec<sotf_plugins::Parameter> {
+                Vec::new()
+            }
+            fn set_parameter(
+                &mut self,
+                _: sotf_plugins::ParameterId,
+                _: sotf_plugins::ParameterValue,
+            ) -> Result<(), String> {
+                Err("none".to_owned())
+            }
+            fn get_parameter(
+                &self,
+                _: &sotf_plugins::ParameterId,
+            ) -> Option<sotf_plugins::ParameterValue> {
+                None
+            }
+            fn latency_samples(&self) -> usize {
+                self.0
+            }
+            fn process(
+                &mut self,
+                _: &[f32],
+                output: &mut [f32],
+                ctx: &sotf_plugins::ProcessContext,
+            ) -> Result<usize, String> {
+                output[..ctx.num_frames].fill(0.0);
+                Ok(ctx.num_frames)
+            }
+        }
+        let mut t2 = Track::new("T2", 1, 48_000);
+        t2.chain.add_plugin(Box::new(LatencyOnly(4))).unwrap();
+        tl.add_track(t2);
+        tl.build().unwrap();
+
+        let mut proc = TimelineProcessor::new(tl);
+        let first_bounce = proc.render_all().unwrap();
+        let second_bounce = proc.render_all().unwrap();
+        assert_eq!(
+            &first_bounce[..4],
+            &[0.0, 0.0, 0.0, 0.0],
+            "first bounce starts with 4 frames of delay silence"
+        );
+        assert_eq!(
+            &second_bounce[..4],
+            &[0.0, 0.0, 0.0, 0.0],
+            "second render_all must reset path delays via timeline.seek(0)"
+        );
+        assert_eq!(first_bounce, second_bounce);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
