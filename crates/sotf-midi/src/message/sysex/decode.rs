@@ -40,8 +40,8 @@ pub fn decode_identity_reply(bytes: &[u8]) -> Option<(u8, IdentityReply)> {
                     *device,
                     IdentityReply {
                         manufacturer,
-                        family: u16::from(*fam_lo) | (u16::from(*fam_hi) << 8),
-                        model: u16::from(*mod_lo) | (u16::from(*mod_hi) << 8),
+                        family: u16::from(*fam_lo) | (u16::from(*fam_hi) << 7),
+                        model: u16::from(*mod_lo) | (u16::from(*mod_hi) << 7),
                         version: [*v0, *v1, *v2, *v3],
                     },
                 )),

@@ -25,10 +25,10 @@ pub fn encode_identity_reply(device: u8, reply: &IdentityReply) -> Vec<u8> {
     let mut bytes = vec![0xF0, 0x7E, device & 0x7F, 0x06, 0x02];
     bytes.extend_from_slice(&reply.manufacturer.encode());
     bytes.extend_from_slice(&[
-        (reply.family & 0xFF) as u8,
-        ((reply.family >> 8) & 0xFF) as u8,
-        (reply.model & 0xFF) as u8,
-        ((reply.model >> 8) & 0xFF) as u8,
+        (reply.family & 0x7F) as u8,
+        ((reply.family >> 7) & 0x7F) as u8,
+        (reply.model & 0x7F) as u8,
+        ((reply.model >> 7) & 0x7F) as u8,
     ]);
     bytes.extend_from_slice(&reply.version.map(|byte| byte & 0x7F));
     bytes.push(0xF7);
