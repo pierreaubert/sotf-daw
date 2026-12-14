@@ -64,5 +64,12 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
 
+[dev-dependencies]
+proptest = { workspace = true }
+
+[[bin]]
+name = "bridge-fuzzer"
+path = "src/bin/bridge-fuzzer.rs"
+
 [lints]
 workspace = true

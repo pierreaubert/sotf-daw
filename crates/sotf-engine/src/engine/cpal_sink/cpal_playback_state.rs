@@ -25,6 +25,8 @@ pub(crate) struct CpalPlaybackState {
     pub stream_error_consumed: Arc<AtomicU64>,
     /// Errors overwritten before the owner thread drained them.
     pub stream_error_dropped: Arc<AtomicU64>,
+    /// Advisory flag set when the audio backend refuses real-time scheduling.
+    pub realtime_denied: Arc<AtomicBool>,
 }
 
 impl CpalPlaybackState {
@@ -50,6 +52,7 @@ impl CpalPlaybackState {
             stream_error_code: Arc::new(AtomicU32::new(0)),
             stream_error_consumed: Arc::new(AtomicU64::new(0)),
             stream_error_dropped: Arc::new(AtomicU64::new(0)),
+            realtime_denied: Arc::new(AtomicBool::new(false)),
         }
     }
 }

@@ -11,3 +11,4 @@ mod tests;
 mod types;
 
 pub use hls_source::*;
+pub(crate) use parse::parse_media_playlist_segment_count;

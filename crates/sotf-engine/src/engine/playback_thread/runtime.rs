@@ -1908,6 +1908,11 @@ impl PlaybackRuntime {
     /// callback. Runs on the runtime thread, never on the driver thread.
     fn drain_stream_errors(&mut self) {
         static EVENT_GATE: AtomicU64 = AtomicU64::new(0);
+        if self.state.realtime_denied.swap(false, Ordering::AcqRel) {
+            log::warn!(
+                "[Playback Thread] Audio backend refused real-time scheduling; playback continues with default priority"
+            );
+        }
         let Some(snapshot) = take_stream_error(&self.state) else {
             return;
         };
@@ -1938,10 +1943,15 @@ impl PlaybackRuntime {
         }
         let current_stream_errors = self.state.stream_error_count.load(Ordering::Relaxed);
         let current_callbacks = self.state.callback_count.load(Ordering::Relaxed);
-        let coreaudio_identity_reason = if self.drain.paused {
-            None
-        } else {
+        let coreaudio_identity_reason = if should_probe_coreaudio_identity(
+            self.drain.paused,
+            current_callbacks,
+            self.recovery.last_callback_count,
+            self.recovery.last_callback_check.elapsed(),
+        ) {
             self.coreaudio_identity_recovery_reason()
+        } else {
+            None
         };
         let recovery_reason = playback_recovery_reason(
             self.drain.paused,
@@ -2705,6 +2715,23 @@ fn sanitize_output_device(output_device: Option<String>) -> Option<String> {
 
 fn conversion_buffer_for_ring(buffer_capacity: usize) -> Vec<f32> {
     Vec::with_capacity(buffer_capacity)
+}
+
+/// Minimum idle duration without advancing hardware callbacks before probing
+/// `CoreAudio` device identity. Probing enumerates `CoreAudio` devices (which
+/// heap-allocates), so we skip it while callbacks are actively advancing on the
+/// steady-state hot path and only probe once callbacks appear stalled.
+pub(super) const COREAUDIO_IDENTITY_PROBE_IDLE_THRESHOLD: Duration = Duration::from_millis(500);
+
+pub(super) fn should_probe_coreaudio_identity(
+    paused: bool,
+    current_callbacks: u64,
+    last_callback_count: u64,
+    since_last_callback: Duration,
+) -> bool {
+    !paused
+        && current_callbacks == last_callback_count
+        && since_last_callback >= COREAUDIO_IDENTITY_PROBE_IDLE_THRESHOLD
 }
 
 pub(super) fn required_frame_ring_space(

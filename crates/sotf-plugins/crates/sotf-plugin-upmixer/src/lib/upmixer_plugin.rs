@@ -1945,7 +1945,7 @@ impl UpmixerPlugin {
         plugin
             .gains
             .center_spread
-            .set_target(params.gains.center_spread.clamp(0.0, 1.0));
+            .reset(params.gains.center_spread.clamp(0.0, 1.0));
         plugin.params.enable_hr_direct = params.core.enable_hr_direct;
         plugin.hr_state.hr_direct_envelope = if params.core.enable_hr_direct {
             1.0
@@ -1955,7 +1955,7 @@ impl UpmixerPlugin {
         plugin
             .gains
             .hr_sharpen
-            .set_target(params.gains.hr_sharpen.clamp(0.0, 1.0));
+            .reset(params.gains.hr_sharpen.clamp(0.0, 1.0));
         plugin.safety.safety_cap_db = params.core.safety_cap_db.max(0.0);
         plugin
             .param_smoothers
@@ -1994,41 +1994,41 @@ impl UpmixerPlugin {
         plugin
             .param_smoothers
             .height_hf_cap_hz_smoother
-            .set_target(params.height.height_hf_cap_hz.clamp(8000.0, 20000.0));
+            .reset(params.height.height_hf_cap_hz.clamp(8000.0, 20000.0));
         plugin
             .height
             .height_transient_reduction
-            .set_target(params.height.height_transient_reduction.clamp(0.0, 1.0));
+            .reset(params.height.height_transient_reduction.clamp(0.0, 1.0));
         plugin
             .height
             .height_direct_leak
-            .set_target(params.height.height_direct_leak.clamp(0.0, 0.5));
+            .reset(params.height.height_direct_leak.clamp(0.0, 0.5));
 
         // Surround routing parameters
         plugin
             .surround
             .surround_direct_bleed
-            .set_target(params.surround.surround_direct_bleed.clamp(0.0, 1.0));
+            .reset(params.surround.surround_direct_bleed.clamp(0.0, 1.0));
         plugin
             .surround
             .rear_ambient_boost
-            .set_target(params.surround.rear_ambient_boost.clamp(1.0, 3.0));
+            .reset(params.surround.rear_ambient_boost.clamp(1.0, 3.0));
         plugin
             .surround
             .rear_late_reflection
-            .set_target(params.surround.rear_late_reflection.clamp(0.0, 0.5));
+            .reset(params.surround.rear_late_reflection.clamp(0.0, 0.5));
 
         // Ambient/coherence parameters
         plugin
             .surround
             .ambient_boost
-            .set_target(params.surround.ambient_boost.clamp(0.5, 2.0));
+            .reset(params.surround.ambient_boost.clamp(0.5, 2.0));
 
         // Dialogue detection parameters
         plugin
             .dialogue
             .dialogue_weight
-            .set_target(params.dialogue.dialogue_weight.clamp(0.0, 1.0));
+            .reset(params.dialogue.dialogue_weight.clamp(0.0, 1.0));
         plugin.dialogue.voice_freq_min_hz = params.dialogue.voice_freq_min_hz.clamp(200.0, 800.0);
         plugin.dialogue.voice_freq_max_hz = params.dialogue.voice_freq_max_hz.clamp(2000.0, 5000.0);
 

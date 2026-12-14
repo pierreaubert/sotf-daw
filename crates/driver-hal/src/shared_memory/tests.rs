@@ -15,6 +15,7 @@ use std::io::Write;
 use tempfile::{NamedTempFile, tempdir};
 
 mod misc;
+mod property_tests;
 mod startup_matrix;
 
 #[test]

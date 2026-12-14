@@ -110,6 +110,10 @@ pub(super) fn parse_master_playlist(base_url: &Url, playlist: &str) -> io::Resul
     Ok(best.map(|(_, url)| url))
 }
 
+pub(crate) fn parse_media_playlist_segment_count(base_url: &Url, playlist: &str) -> io::Result<usize> {
+    parse_media_playlist(base_url, playlist).map(|resolved| resolved.segments.len())
+}
+
 pub(super) fn parse_media_playlist(base_url: &Url, playlist: &str) -> io::Result<ResolvedPlaylist> {
     let mut segments = Vec::new();
     let mut end_list = false;

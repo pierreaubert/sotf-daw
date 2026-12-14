@@ -1417,9 +1417,6 @@ impl BinauralDecoderPlugin {
             )
         });
         self.head_requests.start();
-        self.smoothing.last_hrtf_yaw = f32::INFINITY;
-        self.smoothing.last_hrtf_pitch = f32::INFINITY;
-        self.smoothing.last_hrtf_roll = f32::INFINITY;
         let requests = Arc::clone(&self.head_requests);
         let (tx, rx) = sync_channel(1);
         let handle = std::thread::spawn(move || {
@@ -1535,10 +1532,11 @@ impl BinauralDecoderPlugin {
     }
 
     pub(super) fn reset_state(&mut self) {
-        self.head_requests.invalidate();
-        self.smoothing.last_hrtf_yaw = f32::INFINITY;
-        self.smoothing.last_hrtf_pitch = f32::INFINITY;
-        self.smoothing.last_hrtf_roll = f32::INFINITY;
+        if self.head_requests.invalidate() {
+            self.smoothing.last_hrtf_yaw = f32::INFINITY;
+            self.smoothing.last_hrtf_pitch = f32::INFINITY;
+            self.smoothing.last_hrtf_roll = f32::INFINITY;
+        }
         self.drain.has_input = false;
         self.drain.remaining = None;
         self.input.input_fill = 0;
@@ -1726,14 +1724,17 @@ impl Plugin for BinauralDecoderPlugin {
                 self.config.hrtf_path = new_path;
                 self.state.store(new_state);
                 self.sofa_delay_rebase_seconds = Some(delay_rebase_seconds);
-                self.smoothing.last_hrtf_yaw = f32::INFINITY;
-                self.smoothing.last_hrtf_pitch = f32::INFINITY;
-                self.smoothing.last_hrtf_roll = f32::INFINITY;
+                self.smoothing.last_hrtf_yaw = self.smoothing.head_yaw_deg.current();
+                self.smoothing.last_hrtf_pitch = self.smoothing.head_pitch_deg.current();
+                self.smoothing.last_hrtf_roll = self.smoothing.head_roll_deg.current();
                 self.spawn_hrtf_update_thread();
             } else {
                 self.shutdown_hrtf_update_thread();
                 self.config.hrtf_path = new_path;
                 self.state.store(self.default_hrtf_state());
+                self.smoothing.last_hrtf_yaw = 0.0;
+                self.smoothing.last_hrtf_pitch = 0.0;
+                self.smoothing.last_hrtf_roll = 0.0;
                 self.spawn_hrtf_update_thread();
                 self.sofa_delay_rebase_seconds = None;
             }
@@ -2199,8 +2200,11 @@ impl Plugin for BinauralDecoderPlugin {
         self.rebuild_reflection_groups();
 
         // Start the background HRTF rotation worker now that the SOFA (if any)
-        // is loaded and the shared state is initialized.
+        // is loaded and the shared state is initialized for `head`.
         self.spawn_hrtf_update_thread();
+        self.smoothing.last_hrtf_yaw = head.0;
+        self.smoothing.last_hrtf_pitch = head.1;
+        self.smoothing.last_hrtf_roll = head.2;
 
         self.reset_state();
         self.publish_resource_data(true);

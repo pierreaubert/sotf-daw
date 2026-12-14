@@ -49,6 +49,9 @@ pub(in crate::engine) struct PlaybackState {
     pub(super) stream_error_consumed: Arc<AtomicU64>,
     /// Errors overwritten before the runtime thread drained them.
     pub(super) stream_error_dropped: Arc<AtomicU64>,
+    /// Advisory flag set when the audio backend refuses real-time scheduling.
+    /// Audio continues playing, so this is logged without triggering recovery.
+    pub(super) realtime_denied: Arc<AtomicBool>,
     /// Maximum finite post-volume sample magnitude since the last meter report.
     pub(super) output_peak_bits: Arc<AtomicU32>,
     /// Number of post-volume samples above 0 dBFS or non-finite since the last report.
@@ -75,6 +78,7 @@ impl PlaybackState {
             stream_error_code: Arc::new(AtomicU32::new(0)),
             stream_error_consumed: Arc::new(AtomicU64::new(0)),
             stream_error_dropped: Arc::new(AtomicU64::new(0)),
+            realtime_denied: Arc::new(AtomicBool::new(false)),
             output_peak_bits: Arc::new(AtomicU32::new(0.0f32.to_bits())),
             clipped_sample_count: Arc::new(AtomicU64::new(0)),
         }

@@ -58,11 +58,12 @@ impl HeadRequests {
         self.finish_write()
     }
 
-    pub(super) fn invalidate(&self) {
+    pub(super) fn invalidate(&self) -> bool {
         self.generation.fetch_add(1, SeqCst);
-        self.valid.store(false, SeqCst);
+        let had_request = self.valid.swap(false, SeqCst);
         self.epoch.fetch_add(1, SeqCst);
         self.finish_write();
+        had_request
     }
 
     pub(super) fn start(&self) {

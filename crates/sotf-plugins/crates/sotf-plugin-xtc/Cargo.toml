@@ -40,6 +40,7 @@ symphonia-codec-pcm = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }
+proptest = { workspace = true }
 sofa-reader = { workspace = true }
 tempfile = { workspace = true }
 

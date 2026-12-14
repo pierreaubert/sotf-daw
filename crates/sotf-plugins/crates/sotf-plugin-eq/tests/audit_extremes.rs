@@ -85,6 +85,7 @@ fn coefficients(d: Design, rate: u32) -> Vec<[f64; 5]> {
             } else {
                 prototype
             };
+            let shelf = a.sqrt() / q;
             let (num, den) = match d.kind {
                 "lowpass" => ([1.0, 0.0, 0.0], [1.0, 1.0 / q, 1.0]),
                 "highpass" => ([0.0, 0.0, 1.0], [1.0, 1.0 / q, 1.0]),
@@ -92,8 +93,10 @@ fn coefficients(d: Design, rate: u32) -> Vec<[f64; 5]> {
                 "notch" => ([1.0, 0.0, 1.0], [1.0, 1.0 / q, 1.0]),
                 "allpass" => ([1.0, -1.0 / q, 1.0], [1.0, 1.0 / q, 1.0]),
                 "peak" => ([1.0, a / q, 1.0], [1.0, 1.0 / (a * q), 1.0]),
-                "lowshelf" => ([a * a, a * (2.0 * a).sqrt(), a], [1.0, (2.0 * a).sqrt(), a]),
-                "highshelf" => ([a, a * (2.0 * a).sqrt(), a * a], [a, (2.0 * a).sqrt(), 1.0]),
+                "lowshelf" => ([a * a, a * shelf, a], [1.0, shelf, a]),
+                "highshelf" => ([a, a * shelf, a * a], [a, shelf, 1.0]),
+                "lowshelf_orf" => ([a * a, a * (2.0 * a).sqrt(), a], [1.0, (2.0 * a).sqrt(), a]),
+                "highshelf_orf" => ([a, a * (2.0 * a).sqrt(), a * a], [a, (2.0 * a).sqrt(), 1.0]),
                 _ => unreachable!(),
             };
             let b = bilinear(num, k);
@@ -689,17 +692,7 @@ fn retained_svf_rate_changes_through_host_reset_integrators_and_preserve_selecte
 // the positive-gain transfer for cuts. No production coefficient helper is used.
 fn optimized_coefficients(d: Design, rate: u32) -> Vec<[f64; 5]> {
     if d.kind != "peak_matched" {
-        return coefficients(
-            Design {
-                kind: if d.kind == "lowshelf_orf" {
-                    "lowshelf"
-                } else {
-                    "highshelf"
-                },
-                ..d
-            },
-            rate,
-        );
+        return coefficients(d, rate);
     }
     let w = 2.0 * PI * d.freq / f64::from(rate);
     let count = d.order / 2;

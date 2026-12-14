@@ -123,9 +123,25 @@ pub(super) struct StreamErrorSnapshot {
 }
 
 /// Record a stream error for the sink owner thread. Lock-free and
-/// allocation-free; safe to call from the cpal error callback. An error
-/// recorded before the previous one drained overwrites it and counts as dropped.
+/// allocation-free; safe to call from the cpal error callback.
+///
+/// Non-fatal conditions (`Xrun`, `RealtimeDenied`) are routed to their own
+/// lock-free state rather than `stream_error_count` so they do not emit fatal
+/// `ProcessingError` events or overwrite pending fatal error codes.
+/// Fatal errors recorded before the previous one drained overwrite it and
+/// count as dropped.
 pub(super) fn record_stream_error(state: &CpalPlaybackState, code: StreamErrorCode) {
+    match code {
+        StreamErrorCode::Xrun => {
+            state.underrun_count.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
+        StreamErrorCode::RealtimeDenied => {
+            state.realtime_denied.store(true, Ordering::Release);
+            return;
+        }
+        _ => {}
+    }
     let total = state.stream_error_count.load(Ordering::Relaxed);
     let consumed = state.stream_error_consumed.load(Ordering::Relaxed);
     if total > consumed {

@@ -55,6 +55,7 @@ sha2 = { workspace = true }
 [dev-dependencies]
 criterion = { workspace = true }
 hound = { workspace = true }
+proptest = { workspace = true }
 
 [[bench]]
 name = "aae-benchmark"

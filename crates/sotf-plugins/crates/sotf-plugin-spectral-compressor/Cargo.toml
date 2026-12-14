@@ -34,6 +34,7 @@ path = "bin/qa_spectral_restoration_render.rs"
 required-features = ["qa"]
 
 [dev-dependencies]
+proptest = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 

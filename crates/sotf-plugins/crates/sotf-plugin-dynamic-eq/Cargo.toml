@@ -33,5 +33,8 @@ name = "qa-dynamic-eq-render"
 path = "bin/qa_dynamic_eq_render.rs"
 required-features = ["qa"]
 
+[dev-dependencies]
+proptest = { workspace = true }
+
 [lints]
 workspace = true

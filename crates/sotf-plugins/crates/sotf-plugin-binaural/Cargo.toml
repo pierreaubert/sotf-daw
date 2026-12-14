@@ -36,6 +36,7 @@ required-features = ["qa"]
 
 [dev-dependencies]
 criterion = { workspace = true }
+proptest = { workspace = true }
 sofa-reader = { workspace = true }
 
 [[bench]]

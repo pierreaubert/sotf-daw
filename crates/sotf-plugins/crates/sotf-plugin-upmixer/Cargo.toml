@@ -51,6 +51,7 @@ clap = { workspace = true }
 [dev-dependencies]
 criterion = { workspace = true }
 libc = { workspace = true }
+proptest = { workspace = true }
 sotf-plugin-gain = { workspace = true }
 sotf-plugin-matrix = { workspace = true }
 tempfile = { workspace = true }

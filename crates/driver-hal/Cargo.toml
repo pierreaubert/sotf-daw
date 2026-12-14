@@ -23,6 +23,10 @@ name = "hal-capture-stress"
 path = "src/bin/hal_capture_stress.rs"
 required-features = ["swift-stress-worker"]
 
+[[bin]]
+name = "driver-hal-fuzzer"
+path = "src/bin/driver-hal-fuzzer.rs"
+
 [features]
 default = []
 # Enable per-call trace logs on the audio path. Disabled by default because

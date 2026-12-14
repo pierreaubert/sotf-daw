@@ -36,9 +36,10 @@ fn polynom(p: [f64; 3], s: C) -> C {
 }
 fn prototypes(kind: usize, gain: f64, q: f64) -> ([f64; 3], [f64; 3]) {
     let a = 10.0_f64.powf(gain / 40.0);
+    let shelf = a.sqrt() / q;
     match kind {
-        0 => ([a * a, a * (2.0 * a).sqrt(), a], [1.0, (2.0 * a).sqrt(), a]),
-        3 => ([a, a * (2.0 * a).sqrt(), a * a], [a, (2.0 * a).sqrt(), 1.0]),
+        0 => ([a * a, a * shelf, a], [1.0, shelf, a]),
+        3 => ([a, a * shelf, a * a], [a, shelf, 1.0]),
         _ => ([1.0, a / q, 1.0], [1.0, 1.0 / (a * q), 1.0]),
     }
 }

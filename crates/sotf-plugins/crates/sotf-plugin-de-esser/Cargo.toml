@@ -33,5 +33,8 @@ name = "qa-de-esser-render"
 path = "bin/qa_de_esser_render.rs"
 required-features = ["qa"]
 
+[dev-dependencies]
+proptest = { workspace = true }
+
 [lints]
 workspace = true

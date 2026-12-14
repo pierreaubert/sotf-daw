@@ -33,10 +33,10 @@ proptest! {
     }
 
     // ------------------------------------------------------------------------
-    // NaN propagation
+    // NaN sanitization (non-finite inputs do not poison filter state)
     // ------------------------------------------------------------------------
     #[test]
-    fn nan_propagates(nan_offset in 0usize..64) {
+    fn nan_input_is_sanitized_to_finite_output(nan_offset in 0usize..64) {
         let num_frames = 64;
         let mut plugin = BandSplitPlugin::new(1, 1000.0, "LR24").unwrap();
         plugin.initialize(48000.0).unwrap();
@@ -49,12 +49,8 @@ proptest! {
             .unwrap();
 
         prop_assert!(
-            output.iter().any(|s| s.is_nan()),
-            "NaN input must produce at least one NaN output sample"
-        );
-        prop_assert!(
-            !output.iter().any(|s| s.is_infinite()),
-            "NaN input must not produce Inf output"
+            output.iter().all(|s| s.is_finite()),
+            "NaN input must be sanitized so all output samples remain finite"
         );
     }
 

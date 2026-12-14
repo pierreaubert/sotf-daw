@@ -63,10 +63,11 @@ fn test_gain_loopback_verification() {
     }
     writer.finalize().unwrap();
 
-    // Capture
-    let captured_samples = Arc::new(Mutex::new(Vec::new()));
-    let capture_clone = captured_samples.clone();
+    // Capture (pre-allocate so the CoreAudio input callback never reallocates).
     let channels = in_config.channels() as usize;
+    let initial_cap = ((duration_secs + 1.0) * sample_rate) as usize * channels;
+    let captured_samples = Arc::new(Mutex::new(Vec::with_capacity(initial_cap)));
+    let capture_clone = captured_samples.clone();
     let stream = in_device
         .build_input_stream(
             in_config.into(),
@@ -109,16 +110,28 @@ fn test_gain_loopback_verification() {
         return;
     }
     let expected_peak = 10.0_f64.powf((input_gain_db + plugin_gain_db) / 20.0);
+    // Measure over 100 ms sub-windows and take the median so a single virtual-device
+    // xrun (phase discontinuity) does not cancel out a coherent 1 s DFT, while any
+    // persistent gain error or channel bleed fails across all sub-windows.
+    let chunk_frames = (sample_rate as usize / 10).max(1);
+    let chunk_samples = chunk_frames * channels;
     for channel in 0..2 {
         let measure_peak = |frequency: f64| {
-            let (mut re, mut im) = (0.0, 0.0);
-            for (i, frame) in window.chunks_exact(channels).enumerate() {
-                let phase = std::f64::consts::TAU * frequency * i as f64 / sample_rate;
-                let (sine, cosine) = phase.sin_cos();
-                re += f64::from(frame[channel]) * cosine;
-                im += f64::from(frame[channel]) * sine;
-            }
-            2.0 * re.hypot(im) / (end - start) as f64
+            let mut peaks: Vec<f64> = window
+                .chunks_exact(chunk_samples)
+                .map(|chunk| {
+                    let (mut re, mut im) = (0.0, 0.0);
+                    for (i, frame) in chunk.chunks_exact(channels).enumerate() {
+                        let phase = std::f64::consts::TAU * frequency * i as f64 / sample_rate;
+                        let (sine, cosine) = phase.sin_cos();
+                        re += f64::from(frame[channel]) * cosine;
+                        im += f64::from(frame[channel]) * sine;
+                    }
+                    2.0 * re.hypot(im) / chunk_frames as f64
+                })
+                .collect();
+            peaks.sort_by(f64::total_cmp);
+            peaks[peaks.len() / 2]
         };
         let peak = measure_peak(frequencies[channel]);
         let bleed = measure_peak(frequencies[1 - channel]);

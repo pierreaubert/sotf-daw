@@ -45,6 +45,10 @@ path = "bin/macos_sandbox_helper.rs"
 name = "sotf-windows-sandbox-launcher"
 path = "bin/windows_sandbox_launcher.rs"
 
+[[bin]]
+name = "host-fuzzer"
+path = "bin/host-fuzzer.rs"
+
 [features]
 default = []
 qa = ["dep:criterion"]

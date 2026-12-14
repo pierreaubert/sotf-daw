@@ -105,7 +105,7 @@ fn stream_error_record_collapses_to_latest_and_counts_drops() {
 
     let state = CpalPlaybackState::new(16);
     record_stream_error(&state, StreamErrorCode::DeviceBusy);
-    record_stream_error(&state, StreamErrorCode::Xrun);
+    record_stream_error(&state, StreamErrorCode::StreamInvalidated);
     record_stream_error(&state, StreamErrorCode::DeviceNotAvailable);
 
     let snapshot = take_stream_error(&state).expect("recorded error must drain");
@@ -119,6 +119,27 @@ fn stream_error_record_collapses_to_latest_and_counts_drops() {
     assert_eq!(snapshot.code, StreamErrorCode::BackendError);
     assert_eq!(snapshot.total, 4);
     assert_eq!(snapshot.dropped, 2);
+}
+
+#[test]
+fn non_fatal_xrun_and_realtime_denied_bypass_fatal_error_slot() {
+    use super::build::{StreamErrorCode, record_stream_error, take_stream_error};
+
+    let state = CpalPlaybackState::new(16);
+    record_stream_error(&state, StreamErrorCode::Xrun);
+    record_stream_error(&state, StreamErrorCode::RealtimeDenied);
+
+    assert_eq!(state.underrun_count.load(Ordering::Relaxed), 1);
+    assert!(state.realtime_denied.load(Ordering::Acquire));
+    assert_eq!(state.stream_error_count.load(Ordering::Acquire), 0);
+    assert!(take_stream_error(&state).is_none());
+
+    record_stream_error(&state, StreamErrorCode::DeviceNotAvailable);
+    record_stream_error(&state, StreamErrorCode::Xrun);
+    let snapshot = take_stream_error(&state).expect("fatal error must remain pending");
+    assert_eq!(snapshot.code, StreamErrorCode::DeviceNotAvailable);
+    assert_eq!(snapshot.total, 1);
+    assert_eq!(snapshot.dropped, 0);
 }
 
 #[test]

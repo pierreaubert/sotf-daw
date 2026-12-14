@@ -24,10 +24,12 @@ fn magnitude(band: &BandConfig, frequency: f64, sample_rate: f64) -> f64 {
         "Lowpass" => 1.0 / (common + (ratio / band.q).powi(2)).sqrt(),
         "Highpass" => r2 / (common + (ratio / band.q).powi(2)).sqrt(),
         "Lowshelf" => {
-            a * (((a - r2).powi(2) + 2.0 * a * r2) / ((1.0 - a * r2).powi(2) + 2.0 * a * r2)).sqrt()
+            let shelf_term = (a.sqrt() * ratio / band.q).powi(2);
+            a * (((a - r2).powi(2) + shelf_term) / ((1.0 - a * r2).powi(2) + shelf_term)).sqrt()
         }
         "Highshelf" => {
-            a * (((1.0 - a * r2).powi(2) + 2.0 * a * r2) / ((a - r2).powi(2) + 2.0 * a * r2)).sqrt()
+            let shelf_term = (a.sqrt() * ratio / band.q).powi(2);
+            a * (((1.0 - a * r2).powi(2) + shelf_term) / ((a - r2).powi(2) + shelf_term)).sqrt()
         }
         _ => panic!("unsupported reference filter"),
     }

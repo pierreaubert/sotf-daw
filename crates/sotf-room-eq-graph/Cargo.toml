@@ -12,7 +12,12 @@ serde_json = { workspace = true }
 sotf-engine = { workspace = true }
 
 [dev-dependencies]
+proptest = { workspace = true }
 sotf-plugins = { workspace = true }
+
+[[bin]]
+name = "room-eq-graph-fuzzer"
+path = "src/bin/room-eq-graph-fuzzer.rs"
 
 [lints]
 workspace = true

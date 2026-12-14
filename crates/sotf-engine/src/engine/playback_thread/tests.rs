@@ -14,8 +14,10 @@ use super::playback_state::copy_playback_controls;
 use super::playback_state::flush_completed;
 use super::playback_state::read_ring_buffer;
 use super::playback_state::request_flush;
+use super::runtime::COREAUDIO_IDENTITY_PROBE_IDLE_THRESHOLD;
 use super::runtime::required_frame_ring_space;
 use super::runtime::should_emit_underrun_milestone;
+use super::runtime::should_probe_coreaudio_identity;
 use crate::{OutputAccessMode, OutputAccessStatus};
 use arc_swap::ArcSwap;
 use cpal::SampleFormat;
@@ -154,7 +156,7 @@ fn stream_error_record_collapses_to_latest_and_counts_drops() {
 
     let state = PlaybackState::new(16);
     record_stream_error(&state, StreamErrorCode::DeviceBusy);
-    record_stream_error(&state, StreamErrorCode::Xrun);
+    record_stream_error(&state, StreamErrorCode::StreamInvalidated);
     record_stream_error(&state, StreamErrorCode::DeviceNotAvailable);
 
     let snapshot = take_stream_error(&state).expect("recorded error must drain");
@@ -168,6 +170,68 @@ fn stream_error_record_collapses_to_latest_and_counts_drops() {
     assert_eq!(snapshot.code, StreamErrorCode::BackendError);
     assert_eq!(snapshot.total, 4);
     assert_eq!(snapshot.dropped, 2);
+}
+
+#[test]
+fn non_fatal_xrun_and_realtime_denied_do_not_trigger_stream_recovery() {
+    use super::build::{StreamErrorCode, record_stream_error, take_stream_error};
+
+    let state = PlaybackState::new(16);
+    record_stream_error(&state, StreamErrorCode::Xrun);
+    record_stream_error(&state, StreamErrorCode::Xrun);
+    record_stream_error(&state, StreamErrorCode::RealtimeDenied);
+
+    assert_eq!(state.underrun_count.load(Ordering::Relaxed), 2);
+    assert!(state.realtime_denied.load(Ordering::Acquire));
+    assert_eq!(state.stream_error_count.load(Ordering::Acquire), 0);
+    assert!(take_stream_error(&state).is_none());
+
+    // Non-fatal notifications must also not clobber a pending fatal error.
+    record_stream_error(&state, StreamErrorCode::DeviceNotAvailable);
+    record_stream_error(&state, StreamErrorCode::Xrun);
+    record_stream_error(&state, StreamErrorCode::RealtimeDenied);
+
+    let snapshot = take_stream_error(&state).expect("fatal error must remain pending");
+    assert_eq!(snapshot.code, StreamErrorCode::DeviceNotAvailable);
+    assert_eq!(snapshot.total, 1);
+    assert_eq!(snapshot.dropped, 0);
+    assert_eq!(state.underrun_count.load(Ordering::Relaxed), 3);
+}
+
+#[test]
+fn coreaudio_identity_probe_skips_healthy_callbacks_and_runs_when_stalled() {
+    let below_threshold = COREAUDIO_IDENTITY_PROBE_IDLE_THRESHOLD
+        .checked_sub(Duration::from_millis(1))
+        .unwrap();
+
+    // Advancing callbacks: never probe.
+    assert!(!should_probe_coreaudio_identity(
+        false,
+        42,
+        41,
+        Duration::from_secs(10),
+    ));
+    // Paused: never probe.
+    assert!(!should_probe_coreaudio_identity(
+        true,
+        42,
+        42,
+        Duration::from_secs(10),
+    ));
+    // Brief gap between consecutive hardware callbacks: do not probe.
+    assert!(!should_probe_coreaudio_identity(
+        false,
+        42,
+        42,
+        below_threshold,
+    ));
+    // Callbacks stalled past the idle threshold: probe device identity.
+    assert!(should_probe_coreaudio_identity(
+        false,
+        42,
+        42,
+        COREAUDIO_IDENTITY_PROBE_IDLE_THRESHOLD,
+    ));
 }
 
 #[test]

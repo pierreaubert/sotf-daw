@@ -26,5 +26,8 @@ rubato = { workspace = true }
 audioadapter-buffers = { workspace = true }
 log = { workspace = true }
 
+[dev-dependencies]
+proptest = { workspace = true }
+
 [lints]
 workspace = true

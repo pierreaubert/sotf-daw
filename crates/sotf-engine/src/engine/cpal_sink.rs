@@ -108,6 +108,11 @@ impl CpalSink {
         let Some(state) = &self.state else {
             return;
         };
+        if state.realtime_denied.swap(false, Ordering::AcqRel) {
+            log::warn!(
+                "[CpalSink] Audio backend refused real-time scheduling; playback continues with default priority"
+            );
+        }
         let Some(snapshot) = take_stream_error(state) else {
             return;
         };

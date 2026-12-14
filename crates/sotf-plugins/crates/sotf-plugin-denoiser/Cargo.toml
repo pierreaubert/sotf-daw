@@ -37,6 +37,7 @@ required-features = ["qa"]
 
 [dev-dependencies]
 hound = { workspace = true }
+proptest = { workspace = true }
 
 [lints]
 workspace = true

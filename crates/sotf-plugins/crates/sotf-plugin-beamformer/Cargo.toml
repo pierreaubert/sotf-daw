@@ -37,5 +37,8 @@ serde_json = { workspace = true }
 math-dsp = { workspace = true }
 sha2 = { workspace = true, optional = true }
 
+[dev-dependencies]
+proptest = { workspace = true }
+
 [lints]
 workspace = true

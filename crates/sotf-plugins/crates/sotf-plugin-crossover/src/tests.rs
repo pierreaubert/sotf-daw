@@ -1163,10 +1163,9 @@ fn test_process_nan_input_does_not_panic() {
     let mut output = vec![0.0; 64];
     p.process(&input, &mut output, &ProcessContext::new(48000, 64))
         .unwrap();
-    // NaN propagates rather than being silently replaced; the important
-    // property is that the filter does not panic or produce Inf.
-    assert!(output.iter().any(|s| s.is_nan()));
-    assert!(!output.iter().any(|s| s.is_infinite()));
+    // Biquad sanitizes non-finite input samples to 0.0 so a single bad sample
+    // cannot poison the feedback delay line; output stays finite without panicking.
+    assert!(output.iter().all(|s| s.is_finite()));
 }
 
 #[test]

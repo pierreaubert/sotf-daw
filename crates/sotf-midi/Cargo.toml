@@ -37,5 +37,9 @@ sotf-plugin-multiband-compressor = { workspace = true }
 sotf-host = { workspace = true }
 proptest = { workspace = true }
 
+[[bin]]
+name = "midi-fuzzer"
+path = "src/bin/midi-fuzzer.rs"
+
 [lints]
 workspace = true
