@@ -1,9 +1,17 @@
-use super::super::{AudioEngineState, PlaybackThread, PreparedHostUpdate, ProcessingThread};
+#[cfg(test)]
+use super::super::{PlaybackThread, PreparedHostUpdate, ProcessingThread};
+use super::super::AudioEngineState;
+#[cfg(test)]
 use super::config_update_queue::ConfigUpdateQueue;
+#[cfg(test)]
 use super::error::ConfigError;
+#[cfg(test)]
 use super::estimate::estimate_graph_update_timeout;
+#[cfg(test)]
 use super::estimate::estimate_update_timeout;
+#[cfg(test)]
 use super::wait::wait_for_plugin_chain_update;
+use crate::engine::fsm::{BuiltHostArtifact, HostBuildSpec};
 use crate::engine::processing_thread::{
     build_plugin_graph_host_with_policy, build_plugin_host_with_policy,
 };
@@ -12,14 +20,17 @@ use arc_swap::ArcSwap;
 use sotf_plugins::PluginHost;
 use std::sync::Arc;
 
+#[cfg(test)]
 const HOST_BUILD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 // The processing thread validates the host snapshot at the block boundary.
 // A host update from another manager-side source can win between the state
 // snapshot and that commit; rebuild against the new snapshot a small number
 // of times instead of surfacing this recoverable race to the caller.
+#[cfg(test)]
 const MAX_STALE_HOST_UPDATE_RETRIES: usize = 2;
 
+#[cfg(test)]
 fn is_required_plugin_update_failure(diagnostic: &PluginBuildDiagnostic) -> bool {
     matches!(
         &diagnostic.target,
@@ -27,12 +38,81 @@ fn is_required_plugin_update_failure(diagnostic: &PluginBuildDiagnostic) -> bool
     )
 }
 
+#[cfg(test)]
 fn is_stale_host_update(error: &ConfigError) -> bool {
     matches!(
         error,
         ConfigError::ProcessingError { reason }
             if reason == "stale prepared host update: active host changed before commit"
     )
+}
+
+pub(in crate::engine::manager_thread) type AsyncHostBuildMessage = (
+    u64,
+    Result<(BuiltHostArtifact, Vec<PluginBuildDiagnostic>), PluginBuildDiagnostic>,
+);
+
+/// Spawn an asynchronous host or graph build on a dedicated named worker thread,
+/// reporting the finished result to the manager's reactive `crossbeam::channel::select!` loop.
+pub(in crate::engine::manager_thread) fn spawn_host_build_worker(
+    build_id: u64,
+    spec: HostBuildSpec,
+    sample_rate: u32,
+    input_channels: usize,
+    oversampling_policy: EngineOversamplingPolicy,
+    max_block_frames: Option<usize>,
+    result_tx: crossbeam::channel::Sender<AsyncHostBuildMessage>,
+) {
+    let (thread_name, kind_label) = match &spec {
+        HostBuildSpec::Chain(_) => ("sotf-plugin-host-builder", "host"),
+        HostBuildSpec::Graph(_) => ("sotf-plugin-graph-builder", "graph"),
+    };
+    let worker_tx = result_tx.clone();
+    let spawn_res = std::thread::Builder::new()
+        .name(thread_name.to_string())
+        .spawn(move || {
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let raw = match &spec {
+                    HostBuildSpec::Chain(plugins) => build_plugin_host_with_policy(
+                        plugins,
+                        sample_rate,
+                        input_channels,
+                        oversampling_policy,
+                    ),
+                    HostBuildSpec::Graph(graph_config) => build_plugin_graph_host_with_policy(
+                        graph_config,
+                        sample_rate,
+                        input_channels,
+                        oversampling_policy,
+                    ),
+                };
+                raw.and_then(|result| prepare_host_callback_capacity(result, max_block_frames))
+                    .map(|(host, diagnostics)| {
+                        (BuiltHostArtifact::Real(Box::new(host)), diagnostics)
+                    })
+            }));
+            match outcome {
+                Ok(result) => {
+                    let _ = worker_tx.send((build_id, result));
+                }
+                Err(_) => {
+                    let _ = worker_tx.send((
+                        build_id,
+                        Err(PluginBuildDiagnostic::host(format!(
+                            "plugin {kind_label} builder panicked"
+                        ))),
+                    ));
+                }
+            }
+        });
+    if let Err(e) = spawn_res {
+        let _ = result_tx.send((
+            build_id,
+            Err(PluginBuildDiagnostic::host(format!(
+                "failed to spawn plugin {kind_label} builder: {e}"
+            ))),
+        ));
+    }
 }
 
 /// Finish callback storage preparation before a host is handed to processing.
@@ -49,6 +129,7 @@ pub(super) fn prepare_host_callback_capacity(
     Ok((host, diagnostics))
 }
 
+#[cfg(test)]
 fn build_plugin_update_host_on_worker(
     plugins: Vec<super::super::PluginConfig>,
     sample_rate: u32,
@@ -87,6 +168,7 @@ fn build_plugin_update_host_on_worker(
         })?
 }
 
+#[cfg(test)]
 fn build_plugin_graph_host_on_worker(
     graph_config: super::super::types::PluginGraphConfig,
     sample_rate: u32,
@@ -137,6 +219,7 @@ pub(in crate::engine::manager_thread) fn store_plugin_build_diagnostics(
 /// Apply a plugin update with proper synchronization.
 /// A failed candidate is never committed, so the active host remains unchanged.
 /// Waits for confirmation from processing thread and updates playback thread if needed.
+#[cfg(test)]
 #[allow(
     clippy::too_many_arguments,
     reason = "manager command handler: one argument per engine subsystem involved"
@@ -264,6 +347,7 @@ fn apply_plugin_update_once(
     Ok(())
 }
 
+#[cfg(test)]
 #[allow(
     clippy::too_many_arguments,
     reason = "reconciles playback format and shared state after a committed host/graph swap"
@@ -347,6 +431,7 @@ fn reconcile_playback_after_host_commit(
 
 /// Retry a host replacement when its control-thread snapshot becomes stale
 /// before the processing thread reaches its commit boundary.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(in crate::engine::manager_thread) fn apply_plugin_update(
     processing: &mut ProcessingThread,
@@ -388,6 +473,7 @@ pub(in crate::engine::manager_thread) fn apply_plugin_update(
 /// Build a `DawHost` from a graph config and convert to a linear `Vec<PluginConfig>` isn't
 /// possible for graph topologies. Instead, build the host directly and send it to the
 /// processing thread. This reuses the same host-swap mechanism as `apply_plugin_update`.
+#[cfg(test)]
 #[allow(
     clippy::too_many_arguments,
     reason = "graph update coordinates the manager-owned processing and playback subsystems"

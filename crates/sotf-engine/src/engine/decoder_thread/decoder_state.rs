@@ -1,13 +1,12 @@
 use super::super::{
-    AudioFrame, DecodeAttempt, DecoderCommand, DecoderMessage, DecoderResponse, ThreadEvent,
+    AudioFrame, DecoderCommand, DecoderMessage, DecoderResponse, ThreadEvent,
 };
-#[cfg(all(target_os = "macos", feature = "hal"))]
-use super::consts::HAL_RECONNECT_INTERVAL;
 use super::consts::send_or_interrupt;
 use super::consts::{
     DECODER_LOCAL_FRAME_CAPACITY, DECODER_LOCAL_FRAME_POOL_SIZE, MAX_ENGINE_SAMPLE_CAPACITY,
     MAX_RESAMPLE_OUTPUT_SAMPLES, MAX_RESAMPLE_STAGING_SAMPLES,
 };
+use super::decoder_kernel::{DecoderAction, DecoderInput, DecoderKernel};
 use super::hal_input_guard_trip::guard_hal_input_block;
 use super::misc::frames_to_sample_count;
 use super::misc::take_frame_buffer;
@@ -20,13 +19,12 @@ use crate::decoder::{
     AudioDecoder, AudioSource, AudioSpec, DecodedAudio,
     create_decoder_from_source_with_dsd_mode_and_metadata,
 };
+use crate::engine::kernel::EngineClock;
 #[cfg(all(target_os = "macos", feature = "hal"))]
 use driver_hal::HalInputReader;
 use sotf_plugins::{Plugin, ProcessContext, ResamplerPlugin};
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
-
-const POSITION_UPDATE_INTERVAL: Duration = Duration::from_millis(100);
 
 pub(super) struct DriverSourceState {
     pub(super) active: bool,
@@ -92,10 +90,11 @@ impl DriverInputReader<'_> {
 
 /// Decoder state
 pub(super) struct DecoderState {
+    pub(super) clock: EngineClock,
+    pub(super) kernel: DecoderKernel,
     pub(super) decoder: Option<Box<dyn AudioDecoder>>,
     pub(super) resampler: Option<ResamplerPlugin>,
     pub(super) resampler_buffer: SampleQueue,
-    pub(super) paused: bool,
     pub(super) current_source: Option<AudioSource>,
     pub(super) spec: Option<AudioSpec>,
     pub(super) driver_source: DriverSourceState,
@@ -118,17 +117,6 @@ pub(super) struct DecoderState {
     /// Queued next source for gapless playback. When set and the current source ends,
     /// the decoder seamlessly transitions to this source without sending EndOfStream/Flush.
     pub(super) queued_next: Option<AudioSource>,
-    /// Adopted decode-attempt tag, identifying async failures.
-    ///
-    /// Adopted from the carried tag at every Play/PlayAt arm start
-    /// (all six sites), before the fallible open, so NACK paths stay
-    /// converged with the manager too. Gapless transitions, silent
-    /// source, pause/resume, seeks-within-source, and stops keep it
-    /// (same session). NEVER reset — not even by `stop()`: only a
-    /// newer Play/PlayAt replaces it.
-    pub(super) current_attempt: DecodeAttempt,
-    /// Throttles unbounded manager events and their per-send node allocations.
-    pub(super) last_position_update: Instant,
     pub(super) dsd_output: DsdOutputMode,
     #[cfg(feature = "streaming")]
     pub(super) stream_metadata_rx: Option<crate::decoder::SourceMetadataReceiver>,
@@ -138,10 +126,6 @@ pub(super) struct DecoderState {
     pub(super) hal_input_buffer: Vec<f32>,
     #[cfg(all(target_os = "macos", feature = "hal"))]
     pub(super) hal_reader: Option<HalInputReader>,
-    #[cfg(all(target_os = "macos", feature = "hal"))]
-    pub(super) last_hal_reconnect_attempt: Option<Instant>,
-    #[cfg(all(target_os = "macos", feature = "hal"))]
-    pub(super) last_hal_cipher_reload_attempt: Option<Instant>,
     pub(super) last_hal_sample_rate: Option<u32>,
     pub(super) last_hal_channels: Option<usize>,
     /// HAL device workgroup membership for the decoder thread, held from
@@ -157,14 +141,17 @@ impl DecoderState {
         for _ in 0..DECODER_LOCAL_FRAME_POOL_SIZE {
             frame_buffer_pool.push(Vec::with_capacity(DECODER_LOCAL_FRAME_CAPACITY));
         }
+        let clock = EngineClock::new();
+        let kernel = DecoderKernel::new(clock.now());
 
         Self {
+            clock,
+            kernel,
             decoder: None,
             resampler: None,
             // Accumulates decoded samples; sized for several max-size blocks so
             // the resampling loop rarely needs to grow it.
             resampler_buffer: SampleQueue::with_capacity(MAX_ENGINE_SAMPLE_CAPACITY * 2),
-            paused: false,
             current_source: None,
             spec: None,
             driver_source: DriverSourceState::default(),
@@ -180,10 +167,6 @@ impl DecoderState {
             frame_buffer_pool,
             recycle_rx,
             queued_next: None,
-            current_attempt: 0,
-            last_position_update: Instant::now()
-                .checked_sub(POSITION_UPDATE_INTERVAL)
-                .unwrap_or_else(Instant::now),
             dsd_output,
             #[cfg(feature = "streaming")]
             stream_metadata_rx: None,
@@ -192,10 +175,6 @@ impl DecoderState {
             hal_input_buffer: Vec::with_capacity(MAX_ENGINE_SAMPLE_CAPACITY),
             #[cfg(all(target_os = "macos", feature = "hal"))]
             hal_reader: None,
-            #[cfg(all(target_os = "macos", feature = "hal"))]
-            last_hal_reconnect_attempt: None,
-            #[cfg(all(target_os = "macos", feature = "hal"))]
-            last_hal_cipher_reload_attempt: None,
             last_hal_sample_rate: None,
             last_hal_channels: None,
             #[cfg(all(target_os = "macos", feature = "hal"))]
@@ -263,9 +242,6 @@ impl DecoderState {
         target_sample_rate: u32,
         frame_size: usize,
     ) -> Result<(), String> {
-        self.last_position_update = Instant::now()
-            .checked_sub(POSITION_UPDATE_INTERVAL)
-            .unwrap_or_else(Instant::now);
         let (decoder, metadata_rx) =
             create_decoder_from_source_with_dsd_mode_and_metadata(&source, self.dsd_output)
                 .map_err(|e| format!("Failed to create decoder: {e:?}"))?;
@@ -299,7 +275,6 @@ impl DecoderState {
         self.resampler = resampler;
         self.resampler_buffer.clear();
         self.resample_staging.clear();
-        self.paused = false;
         self.current_source = Some(source);
         self.spec = Some(spec);
         #[cfg(feature = "streaming")]
@@ -355,7 +330,6 @@ impl DecoderState {
         #[cfg(not(feature = "streaming"))]
         let _ = metadata_rx;
         self.decode_buffer = None;
-        self.paused = false;
         self.driver_source = DriverSourceState::default();
 
         Ok(Some(next_source))
@@ -371,7 +345,7 @@ impl DecoderState {
             event_tx
                 .try_send(
                     ThreadEvent::StreamMetadataChanged(None)
-                        .with_decode_attempt(self.current_attempt),
+                        .with_decode_attempt(self.kernel.current_attempt),
                 )
                 .ok();
         }
@@ -419,7 +393,7 @@ impl DecoderState {
             event_tx
                 .try_send(
                     ThreadEvent::StreamMetadataChanged(self.stream_metadata.clone())
-                        .with_decode_attempt(self.current_attempt),
+                        .with_decode_attempt(self.kernel.current_attempt),
                 )
                 .ok();
         }
@@ -429,7 +403,7 @@ impl DecoderState {
         &mut self,
         message_tx: &crossbeam::channel::Sender<DecoderMessage>,
         command_rx: &crossbeam::channel::Receiver<DecoderCommand>,
-        response_tx: &Sender<DecoderResponse>,
+        response_tx: &crossbeam::channel::Sender<DecoderResponse>,
         message: DecoderMessage,
     ) -> Result<Option<DecoderCommand>, String> {
         let mut pending = message;
@@ -473,7 +447,7 @@ impl DecoderState {
         &mut self,
         message_tx: &crossbeam::channel::Sender<DecoderMessage>,
         command_rx: &crossbeam::channel::Receiver<DecoderCommand>,
-        response_tx: &Sender<DecoderResponse>,
+        response_tx: &crossbeam::channel::Sender<DecoderResponse>,
         sample_len: usize,
         num_frames: usize,
         channels: usize,
@@ -503,7 +477,7 @@ impl DecoderState {
         &mut self,
         message_tx: &crossbeam::channel::Sender<DecoderMessage>,
         command_rx: &crossbeam::channel::Receiver<DecoderCommand>,
-        response_tx: &Sender<DecoderResponse>,
+        response_tx: &crossbeam::channel::Sender<DecoderResponse>,
         frame_size: usize,
         channels: usize,
         sample_rate: u32,
@@ -568,7 +542,7 @@ impl DecoderState {
         &mut self,
         message_tx: &crossbeam::channel::Sender<DecoderMessage>,
         command_rx: &crossbeam::channel::Receiver<DecoderCommand>,
-        response_tx: &Sender<DecoderResponse>,
+        response_tx: &crossbeam::channel::Sender<DecoderResponse>,
         event_tx: &super::super::EventSender,
         frame_size: usize,
         target_sample_rate: u32,
@@ -732,14 +706,18 @@ impl DecoderState {
                     .decoder
                     .as_ref()
                     .map_or(0.0, |decoder| decoder.position() as f64 / f64::from(source_sample_rate));
-                if position_update_due(self.last_position_update.elapsed()) {
+                let now = self.clock.now();
+                if self
+                    .kernel
+                    .step(DecoderInput::PollPositionUpdate, now)
+                    .contains(&DecoderAction::EmitPositionUpdate)
+                {
                     event_tx
                         .try_send(
                             ThreadEvent::PositionUpdate(position_sec)
-                                .with_decode_attempt(self.current_attempt),
+                                .with_decode_attempt(self.kernel.current_attempt),
                         )
                         .ok();
-                    self.last_position_update = Instant::now();
                 }
 
                 Ok(DecoderLoopAction::Continue)
@@ -757,7 +735,7 @@ impl DecoderState {
                         event_tx
                             .try_send(
                                 ThreadEvent::DecoderGaplessTransition(next_source)
-                                    .with_decode_attempt(self.current_attempt),
+                                    .with_decode_attempt(self.kernel.current_attempt),
                             )
                             .ok();
                         return Ok(DecoderLoopAction::Continue);
@@ -769,7 +747,7 @@ impl DecoderState {
                         event_tx
                             .try_send(
                                 ThreadEvent::DecoderError(msg)
-                                    .with_decode_attempt(self.current_attempt),
+                                    .with_decode_attempt(self.kernel.current_attempt),
                             )
                             .ok();
                     }
@@ -887,7 +865,7 @@ impl DecoderState {
                             event_tx
                                 .try_send(
                                     ThreadEvent::DecoderGaplessTransition(next_source)
-                                        .with_decode_attempt(self.current_attempt),
+                                        .with_decode_attempt(self.kernel.current_attempt),
                                 )
                                 .ok();
                             return Ok(DecoderLoopAction::Continue);
@@ -902,7 +880,7 @@ impl DecoderState {
                             event_tx
                                 .try_send(
                                     ThreadEvent::DecoderError(msg)
-                                        .with_decode_attempt(self.current_attempt),
+                                        .with_decode_attempt(self.kernel.current_attempt),
                                 )
                                 .ok();
                             // Fall through to normal end-of-stream below
@@ -929,14 +907,14 @@ impl DecoderState {
                 event_tx
                     .try_send(
                         ThreadEvent::PositionUpdate(final_position_sec)
-                            .with_decode_attempt(self.current_attempt),
+                            .with_decode_attempt(self.kernel.current_attempt),
                     )
                     .ok();
-                self.last_position_update = Instant::now();
+                let attempt = self.kernel.current_attempt;
+                let now = self.clock.now();
+                let _ = self.kernel.step(DecoderInput::StreamEndOfStream, now);
                 event_tx
-                    .try_send(
-                        ThreadEvent::DecoderEndOfStream.with_decode_attempt(self.current_attempt),
-                    )
+                    .try_send(ThreadEvent::DecoderEndOfStream.with_decode_attempt(attempt))
                     .ok();
                 Ok(DecoderLoopAction::Stop)
             }
@@ -956,7 +934,7 @@ impl DecoderState {
                 event_tx
                     .try_send(
                         ThreadEvent::DecoderError(err_msg.clone())
-                            .with_decode_attempt(self.current_attempt),
+                            .with_decode_attempt(self.kernel.current_attempt),
                     )
                     .ok();
                 Err(err_msg)
@@ -1004,34 +982,26 @@ impl DecoderState {
         #[cfg(all(target_os = "macos", feature = "hal"))]
         {
             self.hal_reader = None;
-            self.last_hal_reconnect_attempt = None;
-            self.last_hal_cipher_reload_attempt = None;
         }
     }
 
     #[cfg(all(target_os = "macos", feature = "hal"))]
     pub(super) fn try_reconnect_hal_reader(&mut self, force: bool) {
-        let now = Instant::now();
-        if !force
-            && self
-                .last_hal_reconnect_attempt
-                .is_some_and(|last| now.duration_since(last) < HAL_RECONNECT_INTERVAL)
-        {
-            return;
-        }
-        // Check both in-memory driver_ready and on-disk backing identity so an
-        // orphaned/replaced audio.shm mapping reconnects instead of reading
-        // silence forever.
-        if self
+        let is_connected = self
             .hal_reader
             .as_ref()
-            .is_some_and(|r| r.is_connected() && r.backing_file_is_current())
-        {
-            self.last_hal_reconnect_attempt = Some(now);
+            .is_some_and(|r| r.is_connected() && r.backing_file_is_current());
+        let now = self.clock.now();
+        let eff = self.kernel.step(
+            DecoderInput::CheckHalReconnect {
+                force,
+                is_connected,
+            },
+            now,
+        );
+        if !eff.contains(&DecoderAction::AttemptHalReconnect) {
             return;
         }
-
-        self.last_hal_reconnect_attempt = Some(now);
         match HalInputReader::new() {
             Some(reader) => {
                 log::info!("[Decoder Thread] Connected HAL input reader");
@@ -1061,14 +1031,14 @@ impl DecoderState {
             return true;
         }
 
-        let now = Instant::now();
-        if self
-            .last_hal_cipher_reload_attempt
-            .is_some_and(|last| now.duration_since(last) < HAL_RECONNECT_INTERVAL)
+        let now = self.clock.now();
+        if !self
+            .kernel
+            .step(DecoderInput::CheckHalCipherReload { needs_reload: true }, now)
+            .contains(&DecoderAction::AttemptHalCipherReload)
         {
             return false;
         }
-        self.last_hal_cipher_reload_attempt = Some(now);
 
         match reader.reload_cipher() {
             Ok(()) => {
@@ -1126,7 +1096,7 @@ impl DecoderState {
             not(all(target_os = "macos", feature = "hal")),
             allow(unused_variables)
         )]
-        response_tx: &Sender<DecoderResponse>,
+        response_tx: &crossbeam::channel::Sender<DecoderResponse>,
         frame_size: usize,
         target_sample_rate: u32,
     ) -> Result<(bool, Option<DecoderCommand>), String> {
@@ -1344,22 +1314,5 @@ impl DecoderState {
         }
 
         Ok((true, None))
-    }
-}
-
-fn position_update_due(elapsed: Duration) -> bool {
-    elapsed >= POSITION_UPDATE_INTERVAL
-}
-
-#[cfg(test)]
-mod position_update_tests {
-    use super::{POSITION_UPDATE_INTERVAL, position_update_due};
-    use std::time::Duration;
-
-    #[test]
-    fn position_updates_are_limited_to_ten_hz() {
-        assert!(!position_update_due(Duration::from_millis(99)));
-        assert!(position_update_due(POSITION_UPDATE_INTERVAL));
-        assert!(position_update_due(Duration::from_millis(150)));
     }
 }

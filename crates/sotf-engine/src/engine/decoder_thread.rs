@@ -7,6 +7,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 
 mod consts;
+pub mod decoder_kernel;
 mod decoder_state;
 mod hal_input_guard_trip;
 mod misc;
@@ -15,6 +16,8 @@ mod sample_queue;
 mod tests;
 mod types;
 
+#[allow(unused_imports)]
+pub(in crate::engine) use decoder_kernel::{DecoderAction, DecoderInput, DecoderKernel, DecoderSession};
 use types::run_decoder_thread;
 
 const DECODER_SHUTDOWN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -44,12 +47,12 @@ pub struct DecoderThread {
     next_request_id: AtomicU64,
     cancelled_attempt_through: Arc<AtomicU64>,
     thread_handle: Option<std::thread::JoinHandle<()>>,
-    async_error_rx: Receiver<DecoderAsyncError>,
+    async_error_rx: crossbeam::channel::Receiver<DecoderAsyncError>,
     exit_status: WorkerExitStatus,
 }
 
 struct DecoderResponseInbox {
-    rx: Receiver<DecoderResponse>,
+    rx: crossbeam::channel::Receiver<DecoderResponse>,
     pending: VecDeque<u64>,
     buffered: HashMap<u64, DecoderResponse>,
     abandoned: HashSet<u64>,
@@ -60,8 +63,8 @@ impl DecoderThread {
     pub(in crate::engine) fn command_probe()
     -> (Self, crossbeam::channel::Receiver<DecoderCommand>) {
         let (command_tx, command_rx) = crossbeam::channel::bounded(DECODER_COMMAND_CAPACITY);
-        let (_response_tx, response_rx) = std::sync::mpsc::channel();
-        let (_async_error_tx, async_error_rx) = std::sync::mpsc::channel();
+        let (_response_tx, response_rx) = crossbeam::channel::unbounded();
+        let (_async_error_tx, async_error_rx) = crossbeam::channel::unbounded();
         (
             Self {
                 command_tx,
@@ -96,13 +99,13 @@ impl DecoderThread {
     ) -> Result<Self, String> {
         let event_tx = event_tx.into();
         let (command_tx, command_rx) = crossbeam::channel::bounded(DECODER_COMMAND_CAPACITY);
-        let (response_tx, response_rx) = std::sync::mpsc::channel();
+        let (response_tx, response_rx) = crossbeam::channel::unbounded();
         // Reliable async-error channel (unbounded: send never blocks;
         // production is bounded — one error stops its phase, and
         // resumption needs a new attempt). The worker loop owns the
         // sender; the manager tick drains the receiver. Worker
         // thread only — never an audio callback.
-        let (async_error_tx, async_error_rx) = std::sync::mpsc::channel();
+        let (async_error_tx, async_error_rx) = crossbeam::channel::unbounded();
         let exit_status = WorkerExitStatus::new();
         let worker_exit_status = exit_status.clone();
         let cancelled_attempt_through = Arc::new(AtomicU64::new(0));
@@ -167,6 +170,39 @@ impl DecoderThread {
     /// wiring by design (no `ManagerContext` double exists).
     pub(in crate::engine) fn drain_async_errors(&self) -> Vec<DecoderAsyncError> {
         self.async_error_rx.try_iter().collect()
+    }
+
+    /// Selectable receiver for reliable async decoder failures.
+    pub(in crate::engine) fn async_error_receiver(
+        &self,
+    ) -> &crossbeam::channel::Receiver<DecoderAsyncError> {
+        &self.async_error_rx
+    }
+
+    /// Clone the raw reply receiver for reactive `crossbeam::channel::select!` loops.
+    pub(in crate::engine) fn reply_receiver(&self) -> crossbeam::channel::Receiver<DecoderResponse> {
+        self.response_inbox
+            .lock()
+            .expect("decoder response inbox lock")
+            .rx
+            .clone()
+    }
+
+    /// Pair a raw response pulled via `reply_receiver()` with its FIFO request ID,
+    /// discarding responses whose request was already abandoned.
+    pub(in crate::engine) fn accept_raw_response(
+        &self,
+        response: DecoderResponse,
+    ) -> Option<(u64, DecoderResponse)> {
+        let mut inbox = self.response_inbox.lock().ok()?;
+        let Some(response_id) = inbox.pending.pop_front() else {
+            log::warn!("[Decoder Thread] Received an acknowledgement with no pending request");
+            return None;
+        };
+        if inbox.abandoned.remove(&response_id) {
+            return None;
+        }
+        Some((response_id, response))
     }
 
     /// Send a command to the decoder thread
@@ -238,15 +274,22 @@ impl DecoderThread {
             let response = if remaining.is_zero() {
                 match inbox.rx.try_recv() {
                     Ok(r) => r,
-                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    Err(crossbeam::channel::TryRecvError::Empty) => {
                         return Err(std::sync::mpsc::RecvTimeoutError::Timeout);
                     }
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    Err(crossbeam::channel::TryRecvError::Disconnected) => {
                         return Err(std::sync::mpsc::RecvTimeoutError::Disconnected);
                     }
                 }
             } else {
-                inbox.rx.recv_timeout(remaining)?
+                inbox.rx.recv_timeout(remaining).map_err(|err| match err {
+                    crossbeam::channel::RecvTimeoutError::Timeout => {
+                        std::sync::mpsc::RecvTimeoutError::Timeout
+                    }
+                    crossbeam::channel::RecvTimeoutError::Disconnected => {
+                        std::sync::mpsc::RecvTimeoutError::Disconnected
+                    }
+                })?
             };
             let Some(response_id) = inbox.pending.pop_front() else {
                 log::warn!("[Decoder Thread] Received an acknowledgement with no pending request");

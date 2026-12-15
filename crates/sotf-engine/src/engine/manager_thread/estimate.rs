@@ -1,6 +1,6 @@
 /// Estimate timeout duration based on plugin complexity
 /// Complex plugins (SOFA loading, large convolutions) need more time
-pub(super) fn estimate_update_timeout(
+pub(crate) fn estimate_update_timeout(
     plugins: &[super::super::PluginConfig],
 ) -> std::time::Duration {
     let mut timeout_ms: u64 = 200; // Base timeout for crossfade
@@ -46,7 +46,7 @@ pub(super) fn estimate_update_timeout(
     std::time::Duration::from_millis(timeout_ms.min(10000))
 }
 
-pub(super) fn estimate_graph_update_timeout(
+pub(crate) fn estimate_graph_update_timeout(
     graph_config: &super::super::types::PluginGraphConfig,
 ) -> std::time::Duration {
     let plugins: Vec<_> = graph_config

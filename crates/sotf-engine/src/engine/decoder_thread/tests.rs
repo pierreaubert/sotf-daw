@@ -16,10 +16,10 @@ use std::time::Duration;
 fn cancelled_play_attempt_flushes_without_opening_source() {
     let (message_tx, message_rx) = crossbeam::channel::bounded(4);
     let (event_tx, _event_rx) = crossbeam::channel::bounded(4);
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (_recycle_tx, recycle_rx) = std::sync::mpsc::channel();
     let (command_tx, command_rx) = crossbeam::channel::unbounded();
-    let (async_error_tx, _async_error_rx) = std::sync::mpsc::channel();
+    let (async_error_tx, _async_error_rx) = crossbeam::channel::unbounded();
     let cancelled_through = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(1));
     command_tx
         .send(DecoderCommand::Play(
@@ -114,9 +114,9 @@ fn decoder_scratch_and_frame_pool_prepare_sixty_four_channels() {
 #[test]
 fn decoder_shutdown_does_not_block_on_a_stuck_worker() {
     let (command_tx, _command_rx) = crossbeam::channel::unbounded();
-    let (_response_tx, response_rx) = std::sync::mpsc::channel();
+    let (_response_tx, response_rx) = crossbeam::channel::unbounded();
     let handle = std::thread::spawn(|| std::thread::sleep(Duration::from_secs(1)));
-    let (_async_error_tx, async_error_rx) = std::sync::mpsc::channel();
+    let (_async_error_tx, async_error_rx) = crossbeam::channel::unbounded();
     let mut decoder = super::DecoderThread {
         command_tx,
         response_inbox: std::sync::Mutex::new(super::DecoderResponseInbox {
@@ -142,8 +142,8 @@ fn decoder_shutdown_does_not_block_on_a_stuck_worker() {
 #[test]
 fn decoder_late_reply_cannot_acknowledge_a_newer_request() {
     let (command_tx, command_rx) = crossbeam::channel::unbounded();
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
-    let (_async_error_tx, async_error_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
+    let (_async_error_tx, async_error_rx) = crossbeam::channel::unbounded();
     let mut decoder = super::DecoderThread {
         command_tx,
         response_inbox: std::sync::Mutex::new(super::DecoderResponseInbox {
@@ -215,7 +215,7 @@ fn silent_source_fallback_send_is_interruptible_when_queue_full() {
     let (message_tx, message_rx) = crossbeam::channel::bounded(1);
     message_tx.send(DecoderMessage::Flush).unwrap();
     let (command_tx, command_rx) = crossbeam::channel::unbounded();
-    let (response_tx, _response_rx) = std::sync::mpsc::channel();
+    let (response_tx, _response_rx) = crossbeam::channel::unbounded();
     command_tx.send(DecoderCommand::Stop).unwrap();
 
     let (_recycle_tx, recycle_rx) = std::sync::mpsc::channel();
@@ -379,7 +379,7 @@ fn silent_source_fallback_uses_configured_channel_count() {
 
     let (message_tx, message_rx) = crossbeam::channel::bounded(1);
     let (_command_tx, command_rx) = crossbeam::channel::unbounded();
-    let (response_tx, _response_rx) = std::sync::mpsc::channel();
+    let (response_tx, _response_rx) = crossbeam::channel::unbounded();
 
     let (processed, pending) = state
         .process_hal_input(&message_tx, &command_rx, &response_tx, 128, 48_000)
@@ -404,7 +404,7 @@ fn silent_source_fallback_uses_configured_channel_count() {
 fn paused_decoder_thread_exits_on_disconnected_sender() {
     let (message_tx, _message_rx) = crossbeam::channel::bounded(4);
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (recycle_tx, recycle_rx) = std::sync::mpsc::channel();
 
     // Keep the recycle sender alive so the decoder thread does not exit for
@@ -412,7 +412,7 @@ fn paused_decoder_thread_exits_on_disconnected_sender() {
     let _recycle_guard = recycle_tx;
 
     let (command_tx, command_rx) = crossbeam::channel::unbounded();
-    let (async_error_tx, _async_error_rx) = std::sync::mpsc::channel();
+    let (async_error_tx, _async_error_rx) = crossbeam::channel::unbounded();
 
     let handle = std::thread::Builder::new()
         .name("decoder-disconnect-test".into())
@@ -459,11 +459,11 @@ fn play_sends_flush_before_ack() {
     let (temp, _mono) = sotf_testkit::audio::temp_sine_wav(0.5, 48_000, 2, 440.0).unwrap();
     let (message_tx, message_rx) = crossbeam::channel::bounded(4);
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (recycle_tx, recycle_rx) = std::sync::mpsc::channel();
     let _recycle_guard = recycle_tx;
     let (command_tx, command_rx) = crossbeam::channel::unbounded();
-    let (async_error_tx, _async_error_rx) = std::sync::mpsc::channel();
+    let (async_error_tx, _async_error_rx) = crossbeam::channel::unbounded();
 
     let handle = std::thread::Builder::new()
         .name("decoder-flush-order-test".into())
@@ -567,11 +567,11 @@ fn playat_seek_failure_reverts_to_silence() {
 
     let (message_tx, message_rx) = crossbeam::channel::bounded(4);
     let (event_tx, event_rx) = crossbeam::channel::bounded(32);
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (recycle_tx, recycle_rx) = std::sync::mpsc::channel();
     let _recycle_guard = recycle_tx;
     let (command_tx, command_rx) = crossbeam::channel::unbounded();
-    let (async_error_tx, _async_error_rx) = std::sync::mpsc::channel();
+    let (async_error_tx, _async_error_rx) = crossbeam::channel::unbounded();
 
     let handle = std::thread::Builder::new()
         .name("decoder-b5-revert-test".into())
@@ -740,11 +740,11 @@ fn mixed_stream_commands_emit_exactly_one_flush_each() {
     let (temp, _mono) = sotf_testkit::audio::temp_sine_wav(0.5, 48_000, 2, 440.0).unwrap();
     let (message_tx, message_rx) = crossbeam::channel::bounded(4);
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (recycle_tx, recycle_rx) = std::sync::mpsc::channel();
     let _recycle_guard = recycle_tx;
     let (command_tx, command_rx) = crossbeam::channel::unbounded();
-    let (async_error_tx, _async_error_rx) = std::sync::mpsc::channel();
+    let (async_error_tx, _async_error_rx) = crossbeam::channel::unbounded();
 
     let handle = std::thread::Builder::new()
         .name("decoder-flush-count-test".into())
@@ -848,11 +848,11 @@ fn async_decode_error_reports_adopted_tag_and_replay_recovers() {
     let (temp, _mono) = sotf_testkit::audio::temp_sine_wav(2.0, 48_000, 2, 440.0).unwrap();
     let (message_tx, message_rx) = crossbeam::channel::bounded(4);
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (recycle_tx, recycle_rx) = std::sync::mpsc::channel();
     let _recycle_guard = recycle_tx;
     let (command_tx, command_rx) = crossbeam::channel::unbounded();
-    let (async_error_tx, async_error_rx) = std::sync::mpsc::channel();
+    let (async_error_tx, async_error_rx) = crossbeam::channel::unbounded();
 
     let handle = std::thread::Builder::new()
         .name("decoder-async-error-test".into())
@@ -1053,10 +1053,10 @@ fn idle_service_pcm_responds_to_pause_stop_and_shutdown() {
     }));
     let (message_tx, message_rx) = crossbeam::channel::bounded(8);
     let (event_tx, event_rx) = crossbeam::channel::bounded(32);
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (_recycle_tx, recycle_rx) = std::sync::mpsc::channel();
     let (command_tx, command_rx) = crossbeam::channel::unbounded();
-    let (async_error_tx, async_error_rx) = std::sync::mpsc::channel();
+    let (async_error_tx, async_error_rx) = crossbeam::channel::unbounded();
     let handle = std::thread::spawn(move || {
         run_decoder_thread(
             message_tx,

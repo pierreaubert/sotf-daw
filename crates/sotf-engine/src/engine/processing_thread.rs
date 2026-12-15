@@ -11,11 +11,16 @@ use std::sync::mpsc::{Receiver, SyncSender};
 mod build;
 mod isolated;
 mod misc;
+pub mod processing_kernel;
 mod processing_state;
 #[cfg(test)]
 mod tests;
 
 pub use build::*;
+#[allow(unused_imports)]
+pub(in crate::engine) use processing_kernel::{
+    BlockPlan, HostTransitionState, ProcessingAction, ProcessingInput, ProcessingKernel,
+};
 
 use processing_state::run_processing_thread;
 
@@ -88,7 +93,7 @@ impl ProcessingCommandTicket {
 }
 
 struct ProcessingResponseInbox {
-    rx: Receiver<ProcessingReply>,
+    rx: crossbeam::channel::Receiver<ProcessingReply>,
     buffered: HashMap<u64, ProcessingResponse>,
     abandoned: HashSet<u64>,
 }
@@ -116,10 +121,10 @@ impl ProcessingThread {
     pub(in crate::engine) fn response_probe() -> (
         Self,
         crossbeam::channel::Receiver<ProcessingRequest>,
-        std::sync::mpsc::Sender<ProcessingReply>,
+        crossbeam::channel::Sender<ProcessingReply>,
     ) {
         let (command_tx, command_rx) = crossbeam::channel::bounded(PROCESSING_COMMAND_CAPACITY);
-        let (response_tx, response_rx) = std::sync::mpsc::channel();
+        let (response_tx, response_rx) = crossbeam::channel::unbounded();
         (
             Self {
                 command_tx,
@@ -156,7 +161,7 @@ impl ProcessingThread {
     ) -> Result<Self, String> {
         let event_tx = event_tx.into();
         let (command_tx, command_rx) = crossbeam::channel::bounded(PROCESSING_COMMAND_CAPACITY);
-        let (response_tx, response_rx) = std::sync::mpsc::channel();
+        let (response_tx, response_rx) = crossbeam::channel::unbounded();
         let host_generation = Arc::new(AtomicU64::new(0));
         let processing_host_generation = Arc::clone(&host_generation);
         // Settle the initial empty host here, on the caller's control
@@ -324,15 +329,22 @@ impl ProcessingThread {
             let reply = if remaining.is_zero() {
                 match inbox.rx.try_recv() {
                     Ok(r) => r,
-                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    Err(crossbeam::channel::TryRecvError::Empty) => {
                         return Err(std::sync::mpsc::RecvTimeoutError::Timeout);
                     }
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    Err(crossbeam::channel::TryRecvError::Disconnected) => {
                         return Err(std::sync::mpsc::RecvTimeoutError::Disconnected);
                     }
                 }
             } else {
-                inbox.rx.recv_timeout(remaining)?
+                inbox.rx.recv_timeout(remaining).map_err(|err| match err {
+                    crossbeam::channel::RecvTimeoutError::Timeout => {
+                        std::sync::mpsc::RecvTimeoutError::Timeout
+                    }
+                    crossbeam::channel::RecvTimeoutError::Disconnected => {
+                        std::sync::mpsc::RecvTimeoutError::Disconnected
+                    }
+                })?
             };
             if let Ok(mut tickets) = self.request_tickets.lock() {
                 tickets.remove(&reply.id);
@@ -345,6 +357,31 @@ impl ProcessingThread {
             }
             inbox.buffered.insert(reply.id, reply.response);
         }
+    }
+
+    /// Clone the raw reply receiver for reactive `crossbeam::channel::select!` loops.
+    pub(in crate::engine) fn reply_receiver(&self) -> crossbeam::channel::Receiver<ProcessingReply> {
+        self.response_inbox
+            .lock()
+            .expect("processing response inbox lock")
+            .rx
+            .clone()
+    }
+
+    /// Filter a raw reply pulled via `reply_receiver()`, retiring its ticket and
+    /// dropping replies whose request was already cancelled or abandoned.
+    pub(in crate::engine) fn accept_raw_reply(
+        &self,
+        reply: ProcessingReply,
+    ) -> Option<(u64, ProcessingResponse)> {
+        if let Ok(mut tickets) = self.request_tickets.lock() {
+            tickets.remove(&reply.id);
+        }
+        let mut inbox = self.response_inbox.lock().ok()?;
+        if inbox.abandoned.remove(&reply.id) {
+            return None;
+        }
+        Some((reply.id, reply.response))
     }
 
     pub fn try_recv_response_for(&self, request_id: u64) -> Option<ProcessingResponse> {

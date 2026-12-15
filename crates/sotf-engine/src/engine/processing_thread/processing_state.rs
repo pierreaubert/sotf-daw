@@ -5,11 +5,14 @@ use super::super::{
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 use super::isolated::isolated_external_plugin_status;
 use super::misc::send_or_interrupt;
+use super::processing_kernel::{
+    MAX_PENDING_RETIREMENTS, ProcessingAction, ProcessingInput, ProcessingKernel,
+};
 use super::{ProcessingReply, ProcessingRequest};
 use sotf_plugins::{Host, PluginHost};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, Sender, SyncSender};
+use std::sync::mpsc::{Receiver, SyncSender};
 
 /// Maximum engine block size (frames) used to pre-size processing scratch buffers.
 const MAX_ENGINE_BLOCK_FRAMES: usize = 8192;
@@ -23,24 +26,17 @@ const MAX_ENGINE_SAMPLE_CAPACITY: usize = MAX_ENGINE_BLOCK_FRAMES * MAX_ENGINE_C
 const MAX_PROCESSING_SAMPLE_CAPACITY: usize = MAX_ENGINE_SAMPLE_CAPACITY * 2;
 /// Number of spare buffers kept on the processing thread for recycle-queue misses.
 const RECYCLE_FALLBACK_POOL_SIZE: usize = 4;
-/// The manager serializes host swaps, so reaching this limit means the GC is
-/// persistently unhealthy rather than merely one item behind.
-const MAX_PENDING_RETIREMENTS: usize = 64;
-/// Host replacements fade for 50 ms on the emitted audio timeline.
-const CROSSFADE_DURATION_MS: u64 = 50;
 
 /// Processing state
 pub(super) struct ProcessingState {
     /// Current plugin host
     pub(super) host: Box<PluginHost>,
-    /// Sink attenuation retained across prepared host replacements.
-    playback_volume_db: f32,
+    /// Authoritative Sans-I/O processing kernel.
+    pub(super) kernel: ProcessingKernel,
     /// Previous host for crossfading
     pub(super) prev_host: Option<Box<PluginHost>>,
     /// Crossfade progress (0.0 to 1.0, 1.0 = current host only)
     pub(super) crossfade_progress: f32,
-    /// Output-rate frames emitted since this transition began.
-    crossfade_frames: usize,
     /// When host timing differs, transition old→silence→new instead of
     /// blending time-misaligned samples.
     pub(super) crossfade_through_silence: bool,
@@ -51,10 +47,7 @@ pub(super) struct ProcessingState {
     pub(super) gc_tx: Option<super::super::GcSender>,
     /// Retained only if the bounded GC queue is momentarily full.
     pub(super) pending_retirements: Vec<GcItem>,
-    retirement_overflowed: bool,
     pub(super) host_generation: Arc<AtomicU64>,
-    /// Local identity of the committed host, independent of request generations.
-    committed_host_epoch: u64,
     /// Number of channels
     pub(super) channels: usize,
     pub(super) bypassed: bool,
@@ -115,18 +108,15 @@ impl ProcessingState {
 
         Self {
             host: Box::new(PluginHost::new(channels, sample_rate)),
-            playback_volume_db: 0.0,
+            kernel: ProcessingKernel::new(channels, sample_rate),
             prev_host: None,
             crossfade_progress: 1.0,
-            crossfade_frames: 0,
             crossfade_through_silence: false,
             old_path_delay: PreparedTransitionDelay::default(),
             new_path_delay: PreparedTransitionDelay::default(),
             gc_tx: None,
             pending_retirements: Vec::with_capacity(MAX_PENDING_RETIREMENTS + 1),
-            retirement_overflowed: false,
             host_generation: Arc::new(AtomicU64::new(0)),
-            committed_host_epoch: 0,
             channels,
             bypassed: false,
             // Pre-sized for the worst-case processing block so the hot path only reuses memory.
@@ -187,10 +177,10 @@ impl ProcessingState {
     /// The fade clock, duration, delay compensation, and retirement logic
     /// are unchanged; only the gain law is bounded. No output clamp is
     /// applied: non-mastering audio keeps its transient shape, mixed.
+    #[cfg(test)]
     #[inline]
     pub(super) fn convex_crossfade_gains(alpha: f32) -> (f32, f32) {
-        let alpha = alpha.clamp(0.0, 1.0);
-        (1.0 - alpha, alpha)
+        ProcessingKernel::convex_crossfade_gains(alpha)
     }
 
     fn reset(&mut self) {
@@ -199,7 +189,7 @@ impl ProcessingState {
             previous.reset();
             self.crossfade_progress = 0.0;
         }
-        self.crossfade_frames = 0;
+        let _ = self.kernel.step(ProcessingInput::Reset);
         self.old_path_delay.reset();
         self.new_path_delay.reset();
     }
@@ -230,30 +220,29 @@ impl ProcessingState {
                 break;
             }
         }
+        let _ = self.kernel.step(ProcessingInput::NoteRetirementFlushed {
+            remaining_pending: self.pending_retirements.len(),
+        });
     }
 
     fn retire(&mut self, item: GcItem) {
         self.flush_pending_retirement();
         let Some(gc_tx) = self.gc_tx.as_ref() else {
-            if self.pending_retirements.len() < MAX_PENDING_RETIREMENTS {
-                self.pending_retirements.push(item);
-            } else {
-                self.retirement_overflowed = true;
-                self.pending_retirements.push(item);
-            }
+            self.pending_retirements.push(item);
+            let _ = self.kernel.step(ProcessingInput::NoteRetirementQueued {
+                total_pending: self.pending_retirements.len(),
+            });
             return;
         };
         if let Err(error) = gc_tx.try_send(item) {
             let item = error.into_inner();
-            if self.pending_retirements.len() < MAX_PENDING_RETIREMENTS {
-                self.pending_retirements.push(item);
-            } else {
-                self.retirement_overflowed = true;
-                // Capacity includes one emergency slot. Preserve ownership;
-                // the loop fails at its next boundary and transfers all items
-                // to GC after it has left active realtime processing.
-                self.pending_retirements.push(item);
-            }
+            // Capacity includes one emergency slot. Preserve ownership;
+            // the loop fails at its next boundary and transfers all items
+            // to GC after it has left active realtime processing.
+            self.pending_retirements.push(item);
+            let _ = self.kernel.step(ProcessingInput::NoteRetirementQueued {
+                total_pending: self.pending_retirements.len(),
+            });
         }
     }
 
@@ -333,8 +322,12 @@ impl ProcessingState {
         let current_latency = self.host.total_latency_samples();
         if (update.generation != 0
             && update.generation != self.host_generation.load(Ordering::Acquire))
-            || current_channels != update.expected_output_channels
-            || current_latency != update.expected_latency_samples
+            || !ProcessingKernel::matches_expected_snapshot(
+                current_channels,
+                current_latency,
+                update.expected_output_channels,
+                update.expected_latency_samples,
+            )
         {
             self.retire(GcItem::HostTransition {
                 host: update.host,
@@ -355,7 +348,7 @@ impl ProcessingState {
             new_path_delay,
             ..
         } = update;
-        if let Err(error) = new_host.set_playback_volume_db(self.playback_volume_db) {
+        if let Err(error) = new_host.set_playback_volume_db(self.kernel.playback_volume_db) {
             self.retire(GcItem::HostTransition {
                 host: new_host,
                 old_path_delay,
@@ -410,6 +403,7 @@ impl ProcessingState {
         }
 
         let can_transition = current_channels == output_channels && self.host.plugin_count() > 0;
+        let new_plugin_count = new_host.plugin_count();
         if let Some(previous) = self.prev_host.take() {
             let old_path_delay = std::mem::take(&mut self.old_path_delay);
             let new_path_delay = std::mem::take(&mut self.new_path_delay);
@@ -422,23 +416,26 @@ impl ProcessingState {
 
         if can_transition {
             self.prev_host = Some(std::mem::replace(&mut self.host, new_host));
-            self.crossfade_progress = 0.0;
-            self.crossfade_frames = 0;
-            self.crossfade_through_silence = old_output_rate != output_sample_rate;
             self.old_path_delay = old_path_delay;
             self.new_path_delay = new_path_delay;
         } else {
             let previous = std::mem::replace(&mut self.host, new_host);
             self.retire(GcItem::PluginHost(previous));
-            self.crossfade_progress = 1.0;
-            self.crossfade_frames = 0;
-            self.crossfade_through_silence = false;
             self.old_path_delay = PreparedTransitionDelay::default();
             self.new_path_delay = PreparedTransitionDelay::default();
         }
+        let _ = self.kernel.step(ProcessingInput::CommitHostTransition {
+            new_channels: output_channels,
+            old_output_rate,
+            new_output_rate: output_sample_rate,
+            new_latency_samples: latency_samples,
+            new_plugin_count,
+            can_transition,
+        });
+        self.crossfade_progress = self.kernel.crossfade_progress(output_sample_rate);
+        self.crossfade_through_silence = self.kernel.transition.is_through_silence();
         self.channels = output_channels;
         self.spare_cache_arc = Some(analyzer_cache);
-        self.committed_host_epoch = self.committed_host_epoch.wrapping_add(1);
         Ok((
             generation,
             output_channels,
@@ -457,7 +454,7 @@ impl ProcessingState {
         input_frames: usize,
     ) -> Result<usize, String> {
         self.flush_pending_retirement();
-        if self.retirement_overflowed {
+        if self.kernel.retirement_overflowed {
             return Err(format!(
                 "plugin retirement backlog exceeded {MAX_PENDING_RETIREMENTS} items"
             ));
@@ -510,14 +507,21 @@ impl ProcessingState {
             // Count emitted frames rather than callbacks or accepted input.
             // Buffered/rate-changing chains can emit zero or multiple chunks;
             // only output samples advance the audible transition timeline.
+            if !self.kernel.transition.is_active() {
+                self.kernel.transition = if self.crossfade_through_silence {
+                    super::processing_kernel::HostTransitionState::SilenceTransition {
+                        emitted_frames: 0,
+                    }
+                } else {
+                    super::processing_kernel::HostTransitionState::EqualRateCrossfade {
+                        emitted_frames: 0,
+                    }
+                };
+            }
             let output_rate = self.host.output_sample_rate_native(self.sample_rate)?;
-            let fade_frames = (u64::from(output_rate) * CROSSFADE_DURATION_MS)
-                .div_ceil(1_000)
-                .max(1) as usize;
+            let plan = self.kernel.plan_block(actual_frames, output_rate);
             for frame in 0..actual_frames {
-                let alpha = (self.crossfade_frames.saturating_add(frame) as f64
-                    / fade_frames as f64)
-                    .min(1.0) as f32;
+                let (old_gain, new_gain) = plan.frame_gains(frame);
                 for channel in 0..self.channels {
                     let index = frame * self.channels + channel;
                     let previous = if prev_actual == 0 {
@@ -543,25 +547,12 @@ impl ProcessingState {
                             self.prev_process_buffer[next_old_frame * self.channels + channel];
                         old + (next - old) * fraction
                     };
-                    // Fade through silence: each half scales a single source by a
-                    // gain in [0,1], so |out| <= max(|previous|, |output|).
-                    if self.crossfade_through_silence {
-                        output[index] = if alpha < 0.5 {
-                            previous * (1.0 - 2.0 * alpha)
-                        } else {
-                            output[index] * (2.0 * alpha - 1.0)
-                        };
-                    } else {
-                        let (old_gain, new_gain) = Self::convex_crossfade_gains(alpha);
-                        output[index] = previous * old_gain + output[index] * new_gain;
-                    }
+                    output[index] = previous * old_gain + output[index] * new_gain;
                 }
             }
 
-            self.crossfade_frames = self.crossfade_frames.saturating_add(actual_frames);
-            self.crossfade_progress =
-                (self.crossfade_frames as f64 / fade_frames as f64).min(1.0) as f32;
-            if self.crossfade_frames >= fade_frames {
+            self.crossfade_progress = self.kernel.crossfade_progress(output_rate);
+            if plan.retire_prev_host {
                 let previous = self.prev_host.take().expect("crossfade host exists");
                 let old_path_delay = std::mem::take(&mut self.old_path_delay);
                 let new_path_delay = std::mem::take(&mut self.new_path_delay);
@@ -600,7 +591,7 @@ impl CommandOutcome {
 pub(super) fn handle_processing_command(
     request: ProcessingRequest,
     state: &mut ProcessingState,
-    response_tx: &Sender<ProcessingReply>,
+    response_tx: &crossbeam::channel::Sender<ProcessingReply>,
     event_tx: &impl super::super::EventSend,
 ) -> CommandOutcome {
     let _ = event_tx;
@@ -655,23 +646,23 @@ pub(super) fn handle_processing_command(
                 .ok();
         }
         ProcessingCommand::SetPlaybackVolume(volume) => {
-            let result = if volume.is_finite() && (0.0..=1.0).contains(&volume) {
-                // Silence uses the canonical compensation input floor, not -infinity.
-                let db = if volume > 0.0 {
-                    (20.0 * volume.log10()).max(-80.0)
-                } else {
-                    -80.0
-                };
-                state.host.set_playback_volume_db(db).and_then(|()| {
-                    if let Some(previous) = &mut state.prev_host {
-                        previous.set_playback_volume_db(db)?;
+            let mut result = Ok(());
+            for action in state.kernel.step(ProcessingInput::SetPlaybackVolume(volume)) {
+                match action {
+                    ProcessingAction::ApplyPlaybackVolumeDb(db) => {
+                        result = state.host.set_playback_volume_db(db).and_then(|()| {
+                            if let Some(previous) = &mut state.prev_host {
+                                previous.set_playback_volume_db(db)?;
+                            }
+                            Ok(())
+                        });
                     }
-                    state.playback_volume_db = db;
-                    Ok(())
-                })
-            } else {
-                Err("playback volume must be finite and between 0 and 1".into())
-            };
+                    ProcessingAction::InvalidPlaybackVolume => {
+                        result = Err("playback volume must be finite and between 0 and 1".into());
+                    }
+                    _ => {}
+                }
+            }
             response_tx
                 .send(match result {
                     Ok(()) => ProcessingResponse::Ok,
@@ -716,23 +707,6 @@ pub(super) fn handle_processing_command(
                         "[Processing Thread] Parameter set successfully on plugin {plugin_index}"
                     );
                     let output_channels = state.host.output_channels();
-                    if output_channels != state.channels && state.prev_host.is_some() {
-                        // A channel-count change invalidates an active crossfade's
-                        // `prev_process_buffer` geometry; retire `prev_host` immediately.
-                        if let Some(host) = state.prev_host.take() {
-                            let old_path_delay = std::mem::take(&mut state.old_path_delay);
-                            let new_path_delay = std::mem::take(&mut state.new_path_delay);
-                            state.retire(GcItem::HostTransition {
-                                host,
-                                old_path_delay,
-                                new_path_delay,
-                            });
-                        }
-                        state.crossfade_progress = 1.0;
-                        state.crossfade_frames = 0;
-                        state.crossfade_through_silence = false;
-                    }
-                    state.channels = output_channels;
                     let output_sample_rate =
                         match state.host.output_sample_rate_native(state.sample_rate) {
                             Ok(rate) => rate,
@@ -745,11 +719,33 @@ pub(super) fn handle_processing_command(
                                 return CommandOutcome::Continue;
                             }
                         };
+                    let latency_samples = state.host.total_latency_samples();
+                    let eff = state.kernel.step(ProcessingInput::ParameterUpdated {
+                        new_channels: output_channels,
+                        new_output_rate: output_sample_rate,
+                        new_latency_samples: latency_samples,
+                    });
+                    if eff.contains(&ProcessingAction::RetirePrevHost) {
+                        // A channel-count change invalidates an active crossfade's
+                        // `prev_process_buffer` geometry; retire `prev_host` immediately.
+                        if let Some(host) = state.prev_host.take() {
+                            let old_path_delay = std::mem::take(&mut state.old_path_delay);
+                            let new_path_delay = std::mem::take(&mut state.new_path_delay);
+                            state.retire(GcItem::HostTransition {
+                                host,
+                                old_path_delay,
+                                new_path_delay,
+                            });
+                        }
+                        state.crossfade_progress = 1.0;
+                        state.crossfade_through_silence = false;
+                    }
+                    state.channels = output_channels;
                     response_tx
                         .send(ProcessingResponse::ParameterUpdated {
                             output_channels,
                             output_sample_rate,
-                            latency_samples: state.host.total_latency_samples(),
+                            latency_samples,
                         })
                         .ok();
                 }
@@ -766,7 +762,10 @@ pub(super) fn handle_processing_command(
             }
         }
         ProcessingCommand::Bypass(bypass) => {
-            if bypass && let Some(previous) = state.prev_host.take() {
+            let eff = state.kernel.step(ProcessingInput::SetBypass(bypass));
+            if eff.contains(&ProcessingAction::RetirePrevHost)
+                && let Some(previous) = state.prev_host.take()
+            {
                 let old_path_delay = std::mem::take(&mut state.old_path_delay);
                 let new_path_delay = std::mem::take(&mut state.new_path_delay);
                 state.retire(GcItem::HostTransition {
@@ -777,7 +776,7 @@ pub(super) fn handle_processing_command(
                 state.crossfade_progress = 1.0;
                 state.crossfade_through_silence = false;
             }
-            state.bypassed = bypass;
+            state.bypassed = state.kernel.bypassed;
             log::debug!("[Processing Thread] Bypass: {bypass}");
             response_tx.send(ProcessingResponse::Ok).ok();
         }
@@ -828,14 +827,14 @@ pub(super) fn handle_processing_command(
 
 struct CorrelatedResponseSender<'a> {
     request_id: u64,
-    inner: &'a Sender<ProcessingReply>,
+    inner: &'a crossbeam::channel::Sender<ProcessingReply>,
 }
 
 impl CorrelatedResponseSender<'_> {
     fn send(
         &self,
         response: ProcessingResponse,
-    ) -> Result<(), std::sync::mpsc::SendError<ProcessingReply>> {
+    ) -> Result<(), crossbeam::channel::SendError<ProcessingReply>> {
         self.inner.send(ProcessingReply {
             id: self.request_id,
             response,
@@ -896,7 +895,7 @@ pub(super) fn run_processing_thread(
     decoder_rx: crossbeam::channel::Receiver<DecoderMessage>,
     message_tx: crossbeam::channel::Sender<ProcessingMessage>,
     command_rx: crossbeam::channel::Receiver<ProcessingRequest>,
-    response_tx: Sender<ProcessingReply>,
+    response_tx: crossbeam::channel::Sender<ProcessingReply>,
     event_tx: impl Into<super::super::EventSender>,
     sample_rate: u32,
     channels: usize,
@@ -1189,7 +1188,7 @@ pub(super) fn run_processing_thread(
                     }
                     // DawHost enforces each active plugin's prepared work bound.
                     // A global call cap would truncate legitimate long finite tails.
-                    let draining_host_epoch = state.committed_host_epoch;
+                    let draining_host_epoch = state.kernel.committed_host_epoch;
                     let output_channels = state.output_channels();
                     let output_sample_rate = checked_processing_rate!(
                         'processing,
@@ -1284,7 +1283,7 @@ pub(super) fn run_processing_thread(
                             }
                         }
                     }
-                    if drain.complete && state.committed_host_epoch == draining_host_epoch {
+                    if drain.complete && state.kernel.committed_host_epoch == draining_host_epoch {
                         break;
                     }
                 }
@@ -1298,7 +1297,7 @@ pub(super) fn run_processing_thread(
                 while let Some(msg) = pending_msg.take() {
                     match send_or_interrupt(&message_tx, &command_rx, msg) {
                         Ok(Some((cmd, unsent))) => {
-                            let old_host_epoch = state.committed_host_epoch;
+                            let old_host_epoch = state.kernel.committed_host_epoch;
                             let old_format = (
                                 state.output_channels(),
                                 checked_processing_rate!(
@@ -1331,7 +1330,7 @@ pub(super) fn run_processing_thread(
                             {
                                 pending_msg = None;
                             } else if pending_msg.is_some()
-                                && state.committed_host_epoch != old_host_epoch
+                                && state.kernel.committed_host_epoch != old_host_epoch
                             {
                                 // The unsent EOS belongs to the replaced host.
                                 continue 'eos;

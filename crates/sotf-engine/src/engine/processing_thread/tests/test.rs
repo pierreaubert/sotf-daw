@@ -69,7 +69,7 @@ fn test_processing_state_with_invalid_isolated_plugin() -> (ProcessingState, tem
 fn test_handle_processing_command_polls_isolated_external_plugin_statuses_without_launching() {
     let (mut state, _tempdir) = test_processing_state_with_invalid_isolated_plugin();
 
-    let (response_tx, _response_rx) = std::sync::mpsc::channel::<ProcessingReply>();
+    let (response_tx, _response_rx) = crossbeam::channel::unbounded::<ProcessingReply>();
     let (event_tx, event_rx) = crossbeam::channel::bounded::<ThreadEvent>(32);
 
     let shutdown = handle_processing_command(

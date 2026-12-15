@@ -18,23 +18,23 @@ pub(super) struct ManagerReply {
     pub(super) response: ManagerResponse,
 }
 
-mod apply;
-mod commands;
-mod config_error;
-mod config_update_metrics;
-mod config_update_queue;
-mod consts;
-mod error;
-mod estimate;
+pub(crate) mod apply;
+pub(crate) mod config_error;
+pub(crate) mod config_update_metrics;
+pub(crate) mod config_update_queue;
+pub(crate) mod consts;
+pub(crate) mod error;
+pub(crate) mod estimate;
 #[cfg(test)]
 mod graph_sidechain_tests;
+#[cfg(test)]
 mod handle;
-mod misc;
-mod state_helpers;
+pub(crate) mod misc;
+pub(crate) mod state_helpers;
 #[cfg(test)]
 mod tests;
 pub(crate) mod thread_event_visitor;
-mod types;
+pub(crate) mod types;
 pub(crate) mod validate;
 mod wait;
 

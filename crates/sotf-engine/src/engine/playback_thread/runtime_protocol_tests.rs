@@ -1,33 +1,22 @@
 //! Exercise the exact desktop state transitions without constructing CPAL.
 
 use super::{
-    DrainState, FlushMode, FrameWriteOutcome, PlaybackState, flush_completed, request_flush,
-    snapshot_output_meter, write_frame_to_ring,
+    FlushMode, FrameWriteOutcome, PlaybackState, adopt_playback_epoch_on_state, flush_completed,
+    request_flush, snapshot_output_meter, take_stop_terminal_on_state, write_frame_to_ring,
 };
+use crate::engine::kernel::EngineTime;
+use crate::engine::playback_kernel::PlaybackKernel;
 use crate::engine::{AudioFrame, ThreadEvent};
 use rtrb::RingBuffer;
 use std::sync::atomic::Ordering;
-use std::time::{Duration, Instant};
 
-fn fresh_drain() -> DrainState {
-    DrainState {
-        end_of_stream: false,
-        drain_start: None,
-        drain_timeout: Duration::from_secs(2),
-        flush_mode: FlushMode::Normal,
-        stream_flush_pending: false,
-        prepared_pause_flushes: 0,
-        paused: false,
-        meter_epoch: 0,
-        epoch_peak_max: 0.0,
-        flushes_processed: 0,
-        pending_stop_ack: None,
-    }
+fn fresh_drain() -> PlaybackKernel {
+    PlaybackKernel::desktop(EngineTime::ZERO)
 }
 
 /// Mirror of the production per-window order: swap the snapshot, fold its
 /// peak into the epoch cumulative, then return the event for sending.
-fn snapshot_and_fold(meter: &PlaybackState, drain: &mut DrainState) -> ThreadEvent {
+fn snapshot_and_fold(meter: &PlaybackState, drain: &mut PlaybackKernel) -> ThreadEvent {
     let event = snapshot_output_meter(meter, drain.meter_epoch);
     let peak = match &event {
         ThreadEvent::PlaybackOutputMeter { peak_linear, .. } => *peak_linear,
@@ -54,7 +43,7 @@ fn stop_resume_before_stream_flush(callback_finishes_first: bool, pause_between:
     state
         .output_callback_active
         .store(!callback_finishes_first, Ordering::Release);
-    drain.resume(flush_completed(&state, &producer, 8));
+    drain.resume_transport(flush_completed(&state, &producer, 8));
     if !callback_finishes_first {
         state.output_callback_active.store(false, Ordering::Release);
         assert!(flush_completed(&state, &producer, 8));
@@ -128,12 +117,12 @@ fn pause_resume_waits_for_callback_without_requiring_stream_flush() {
     let mut drain = fresh_drain();
     drain.begin_drop(FlushMode::DroppingUntilResume);
     assert!(!drain.drops_frames());
-    drain.resume(false);
+    drain.resume_transport(false);
     assert_eq!(drain.flush_mode, FlushMode::WaitingForDrain);
     drain.callback_flushed();
     assert_eq!(drain.flush_mode, FlushMode::Normal);
     drain.begin_drop(FlushMode::DroppingUntilResume);
-    drain.resume(true);
+    drain.resume_transport(true);
     assert_eq!(drain.flush_mode, FlushMode::Normal);
 }
 
@@ -146,7 +135,7 @@ fn stream_flush_does_not_implicitly_resume_paused_playback() {
     assert_eq!(drain.flush_mode, FlushMode::DroppingUntilResume);
     drain.callback_flushed();
     assert!(!drain.drops_frames());
-    drain.resume(true);
+    drain.resume_transport(true);
     assert_eq!(drain.flush_mode, FlushMode::Normal);
 }
 
@@ -159,7 +148,7 @@ fn callback_or_device_recovery_completion_preserves_transport_holds() {
     drain.begin_drop(FlushMode::DroppingUntilResume);
     drain.callback_flushed();
     assert!(drain.drops_frames());
-    drain.resume(true);
+    drain.resume_transport(true);
     assert_eq!(drain.flush_mode, FlushMode::DroppingUntilFlush);
 }
 
@@ -174,7 +163,7 @@ fn adopt_playback_epoch_same_epoch_preserves_residual_and_flags() {
     state
         .output_peak_bits
         .fetch_max(0.75f32.to_bits(), Ordering::Relaxed);
-    drain.adopt_playback_epoch(&state, 3, false);
+    adopt_playback_epoch_on_state(&mut drain, &state, 3, false);
     assert_eq!(drain.meter_epoch, 3);
     assert!(drain.end_of_stream);
     assert_eq!(drain.epoch_peak_max, 0.80);
@@ -189,7 +178,7 @@ fn adopt_playback_epoch_new_epoch_without_finalize_resets_residual() {
     let mut drain = fresh_drain();
     drain.meter_epoch = 3;
     drain.end_of_stream = true;
-    drain.drain_start = Some(Instant::now());
+    drain.drain_start = Some(EngineTime::from_millis(10));
     drain.epoch_peak_max = 0.90;
     let state = PlaybackState::new(8);
     state
@@ -197,7 +186,7 @@ fn adopt_playback_epoch_new_epoch_without_finalize_resets_residual() {
         .fetch_max(0.90f32.to_bits(), Ordering::Relaxed);
     state.clipped_sample_count.store(7, Ordering::Relaxed);
     // No terminal swap ran (nothing pending): the fence still resets.
-    drain.adopt_playback_epoch(&state, 4, false);
+    adopt_playback_epoch_on_state(&mut drain, &state, 4, false);
     assert_eq!(drain.meter_epoch, 4);
     assert!(!drain.end_of_stream);
     assert!(drain.drain_start.is_none());
@@ -350,7 +339,7 @@ fn stream_flushed_advances_consumed_generation_exactly_once() {
     // Drop, resume, and callback-completion paths never advance the
     // count: only a consumed Flush does.
     drain.begin_drop(FlushMode::DroppingUntilFlush);
-    drain.resume(true);
+    drain.resume_transport(true);
     drain.callback_flushed();
     assert_eq!(drain.flushes_processed, 0);
     drain.stream_flushed(true);
@@ -386,7 +375,7 @@ fn swallowed_flush_invalidates_armed_drain_but_counts() {
     // stream). Counting still advances: the manager counted the send.
     let mut drain = fresh_drain();
     drain.end_of_stream = true;
-    drain.drain_start = Some(Instant::now());
+    drain.drain_start = Some(EngineTime::from_millis(10));
     drain.note_swallowed_flush();
     assert!(!drain.end_of_stream);
     assert!(drain.drain_start.is_none());
@@ -401,7 +390,7 @@ fn swallowed_eos_arms_drain_so_finished_stream_completes() {
     // marker belongs to a finished stream; a following Flush (same
     // guarantee) invalidates the arm if the stream was abandoned.
     let mut drain = fresh_drain();
-    drain.note_swallowed_eos();
+    drain.note_swallowed_eos(EngineTime::from_millis(20));
     assert!(drain.end_of_stream);
     assert!(drain.drain_start.is_some());
     // Arming is pure marker state: no generation consumed.
@@ -414,7 +403,7 @@ fn swallowed_batch_eos_then_flush_nets_cleared() {
     // batch: the boundary invalidates the stale terminal, matching
     // normal order (EOS arms, later Flush clears).
     let mut drain = fresh_drain();
-    drain.note_swallowed_eos();
+    drain.note_swallowed_eos(EngineTime::from_millis(20));
     drain.note_swallowed_flush();
     assert!(!drain.end_of_stream);
     assert!(drain.drain_start.is_none());
@@ -428,7 +417,7 @@ fn swallowed_batch_flush_then_eos_nets_armed() {
     // its terminal is legitimate.
     let mut drain = fresh_drain();
     drain.note_swallowed_flush();
-    drain.note_swallowed_eos();
+    drain.note_swallowed_eos(EngineTime::from_millis(20));
     assert!(drain.end_of_stream);
     assert!(drain.drain_start.is_some());
     assert_eq!(drain.flushes_processed, 1);
@@ -444,7 +433,7 @@ fn stop_terminal_reports_then_clears_before_fence_supersede() {
         .output_peak_bits
         .fetch_max(0.70f32.to_bits(), Ordering::Relaxed);
     // Supersede order: finalize the pending record BEFORE the fence.
-    let ack = drain.take_stop_terminal(&meter);
+    let ack = take_stop_terminal_on_state(&mut drain, &meter);
     assert_eq!(ack.epoch, 5);
     assert_eq!(ack.epoch_peak_max, 0.70);
     assert_eq!(drain.epoch_peak_max, 0.70);
@@ -454,7 +443,7 @@ fn stop_terminal_reports_then_clears_before_fence_supersede() {
     );
     // The swap ran, so the fence skips the residual reset (D1); the
     // swapped residual is already empty here, so nothing changes.
-    drain.adopt_playback_epoch(&meter, 6, true);
+    adopt_playback_epoch_on_state(&mut drain, &meter, 6, true);
     assert_eq!(drain.meter_epoch, 6);
     assert_eq!(drain.epoch_peak_max, 0.0);
     // The answered record survives the fence that superseded it.
@@ -475,14 +464,14 @@ fn adopt_after_finalize_keeps_racing_window_in_new_record() {
         .output_peak_bits
         .fetch_max(0.70f32.to_bits(), Ordering::Relaxed);
     // Supersede order: finalize the pending record BEFORE the fence.
-    let ack = drain.take_stop_terminal(&meter);
+    let ack = take_stop_terminal_on_state(&mut drain, &meter);
     assert_eq!(ack.epoch, 5);
     assert_eq!(ack.epoch_peak_max, 0.70);
     // The racing callback window: observed after the swap, fenced after.
     meter
         .output_peak_bits
         .fetch_max(0.42f32.to_bits(), Ordering::Relaxed);
-    drain.adopt_playback_epoch(&meter, 6, true);
+    adopt_playback_epoch_on_state(&mut drain, &meter, 6, true);
     assert_eq!(drain.meter_epoch, 6);
     // The cumulative still resets: only the unclaimed window transfers,
     // never the old epoch's whole record.

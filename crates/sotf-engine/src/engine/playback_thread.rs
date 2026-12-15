@@ -1,13 +1,16 @@
 use super::worker_death::{WorkerExit, WorkerExitStatus, record_worker_exit};
+#[cfg(test)]
 use super::{
-    AudioEngineState, HostUpdateTicket, PendingStopAcks, PlaybackCommand, PlaybackConfiguration,
-    PlaybackReconfigureRequest, PlaybackStopAck, ProcessingMessage, ThreadEvent,
+    AudioEngineState, HostUpdateTicket, PlaybackConfiguration, PlaybackReconfigureRequest,
+    PlaybackStopAck,
 };
+use super::{PendingStopAcks, PlaybackCommand, ProcessingMessage, ThreadEvent};
 use crate::{OutputAccessMode, SinkType};
+#[cfg(test)]
 use arc_swap::ArcSwap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU32;
-use std::sync::mpsc::{Receiver, SyncSender};
+use std::sync::mpsc::SyncSender;
 
 mod apply;
 mod build;
@@ -37,6 +40,7 @@ pub(in crate::engine) use misc::write_chunk_bulk;
 pub(in crate::engine) use playback_state::{PlaybackState, read_ring_buffer};
 use runtime::run_playback_thread;
 
+#[cfg(test)]
 const PLAYBACK_RECONFIGURE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Capacity of the playback command queue.
@@ -61,6 +65,7 @@ const PLAYBACK_SHUTDOWN_SEND_TIMEOUT: std::time::Duration = std::time::Duration:
 pub struct PlaybackThread {
     command_tx: crossbeam::channel::Sender<PlaybackCommand>,
     thread_handle: Option<std::thread::JoinHandle<()>>,
+    #[cfg_attr(not(test), allow(dead_code))]
     pending_stop_acks: PendingStopAcks,
     exit_status: WorkerExitStatus,
     /// Wrapper-held clone of the runtime's shared output-peak atomic.
@@ -275,9 +280,10 @@ impl PlaybackThread {
     }
 
     /// Stash a Stop acknowledgment receiver for late collection.
+    #[cfg(test)]
     pub(in crate::engine) fn stash_pending_stop_ack(
         &mut self,
-        receiver: Receiver<PlaybackStopAck>,
+        receiver: crossbeam::channel::Receiver<PlaybackStopAck>,
     ) {
         self.pending_stop_acks.push(receiver);
     }
@@ -286,6 +292,7 @@ impl PlaybackThread {
     ///
     /// Called on Stop and on every manager tick; non-blocking.
     /// Stores only when a record actually folded.
+    #[cfg(test)]
     pub(in crate::engine) fn collect_ready_stop_acks(
         &mut self,
         state: &Arc<ArcSwap<AudioEngineState>>,
@@ -299,48 +306,46 @@ impl PlaybackThread {
         }
     }
 
+    #[cfg(test)]
     pub(in crate::engine) fn reconfigure(
         &self,
         sample_rate: u32,
         channels: usize,
     ) -> Result<PlaybackConfiguration, String> {
-        let (reply_tx, reply_rx) = std::sync::mpsc::sync_channel(1);
         let ticket = HostUpdateTicket::new();
-        self.send_command(PlaybackCommand::Reconfigure(PlaybackReconfigureRequest {
-            requested: PlaybackConfiguration {
+        let (request, reply_rx) = PlaybackReconfigureRequest::one_shot(
+            PlaybackConfiguration {
                 output_generation: 0,
                 sample_rate,
                 channels,
             },
-            ticket: ticket.clone(),
-            reply_tx,
-        }))?;
+            ticket.clone(),
+        );
+        self.send_command(PlaybackCommand::Reconfigure(request))?;
 
         match reply_rx.recv_timeout(PLAYBACK_RECONFIGURE_TIMEOUT) {
             Ok(result) => result,
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            Err(crossbeam::channel::RecvTimeoutError::Disconnected) => {
                 Err("Playback reconfiguration reply channel disconnected".to_string())
             }
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) if ticket.cancel() => Err(format!(
+            Err(crossbeam::channel::RecvTimeoutError::Timeout) if ticket.cancel() => Err(format!(
                 "Playback reconfiguration timed out and was cancelled before installation after {}ms",
                 PLAYBACK_RECONFIGURE_TIMEOUT.as_millis()
             )),
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                loop {
-                    match reply_rx.recv_timeout(std::time::Duration::from_millis(50)) {
-                        Ok(result) => break result,
-                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                            break Err("Playback reconfiguration worker exited before replying"
-                                .to_string());
-                        }
-                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) if self.is_finished() => {
-                            break Err("Playback reconfiguration worker stopped before replying"
-                                .to_string());
-                        }
-                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(crossbeam::channel::RecvTimeoutError::Timeout) => loop {
+                match reply_rx.recv_timeout(std::time::Duration::from_millis(50)) {
+                    Ok(result) => break result,
+                    Err(crossbeam::channel::RecvTimeoutError::Disconnected) => {
+                        break Err("Playback reconfiguration worker exited before replying"
+                            .to_string());
                     }
+                    Err(crossbeam::channel::RecvTimeoutError::Timeout) if self.is_finished() => {
+                        break Err("Playback reconfiguration worker stopped before replying"
+                            .to_string());
+                    }
+                    Err(crossbeam::channel::RecvTimeoutError::Timeout) => {}
                 }
-            }
+            },
         }
     }
 

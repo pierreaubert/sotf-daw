@@ -1,39 +1,38 @@
-#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-use super::super::ProcessingCommand;
 use super::super::{
-    AudioEngineState, ConfigWatcher, DecoderThread, EngineConfig, GcThread, ManagerResponse,
-    PlaybackCommand, PlaybackThread, PluginDataCache, ProcessingThread,
-    plan_engine_features,
+    AudioEngineState, ConfigEvent, ConfigWatcher, DecoderCommand, DecoderThread, EngineConfig,
+    GcThread, HostUpdateTicket, PlaybackCommand, PlaybackConfiguration, PlaybackReconfigureRequest,
+    PlaybackStopAck, PlaybackStopRequest, PlaybackThread, PluginDataCache, ProcessingCommand,
+    ProcessingThread, ThreadEvent, plan_engine_features,
 };
-use super::apply::{apply_plugin_update, store_plugin_build_diagnostics};
-use super::config_error::ensure_output_channel_capacity;
+use super::apply::{
+    AsyncHostBuildMessage, prepare_host_callback_capacity, spawn_host_build_worker,
+    store_plugin_build_diagnostics,
+};
+use super::config_error::{ensure_output_channel_capacity, load_config_file};
+#[cfg(test)]
 use super::config_update_metrics::ConfigUpdateMetrics;
-#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-use super::consts::EXTERNAL_PLUGIN_MAINTENANCE_INTERVAL_MS;
-use super::consts::MAX_CONFIG_QUEUE_SIZE;
-use super::consts::MAX_THREAD_EVENTS_PER_TICK;
-use super::consts::PLUGIN_INIT_TIMEOUT_MS;
-use super::consts::SPIN_MS_CHECK_MANAGER;
-use super::handle::handle_command;
-use super::handle::handle_config_event;
+use super::consts::{MAX_THREAD_EVENTS_PER_TICK, PLUGIN_INIT_TIMEOUT_MS, SPIN_MS_CHECK_MANAGER};
 use super::misc::initial_engine_state_from_config;
 #[cfg(feature = "streaming")]
 use super::misc::start_network_stream_server;
-use super::thread_event_visitor::expire_seeking_display;
 use super::types::ConfigUpdatePriority;
-use super::types::PendingConfigUpdate;
+use super::validate::validate_gapless_source_compatible;
 use super::{ManagerReply, ManagerRequest};
+use crate::engine::fsm::{ManagerEffect, ManagerInput, ManagerKernel, ManagerStaticConfig};
+use crate::engine::kernel::EngineClock;
 use crate::engine::processing_thread::{
     build_plugin_graph_host_with_policy, build_plugin_host_with_policy,
 };
-use crate::engine::worker_death::{record_worker_death, worker_death_disposition};
+use crate::engine::worker_death::worker_death_disposition;
 use crate::{DsdOutputStatus, OutputAccessStatus};
 use arc_swap::ArcSwap;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Sender, sync_channel};
+use std::time::Duration;
 
+#[cfg(test)]
 fn drain_thread_events(
     event_rx: &super::super::EventReceiver,
     state: &Arc<ArcSwap<AudioEngineState>>,
@@ -49,141 +48,432 @@ fn drain_thread_events(
     )
 }
 
-/// Config update queue manager
+/// Legacy config update queue wrapper retained for `apply.rs` synchronous unit tests.
+#[cfg(test)]
 pub(in crate::engine::manager_thread) struct ConfigUpdateQueue {
-    pub(in crate::engine::manager_thread) queue: VecDeque<PendingConfigUpdate>,
-    pub(in crate::engine::manager_thread) update_in_progress: bool,
     pub(in crate::engine::manager_thread) metrics: ConfigUpdateMetrics,
     pub(super) max_block_frames: Option<usize>,
 }
 
+#[cfg(test)]
 impl ConfigUpdateQueue {
     pub(in crate::engine::manager_thread) fn new() -> Self {
         Self {
-            queue: VecDeque::new(),
-            update_in_progress: false,
             metrics: ConfigUpdateMetrics::new(),
             max_block_frames: None,
         }
     }
+}
 
-    /// Add a config update to the queue with priority-based management
-    /// Returns true if added, false if rejected
-    pub(in crate::engine::manager_thread) fn enqueue(
-        &mut self,
-        plugins: Vec<super::super::PluginConfig>,
-        priority: ConfigUpdatePriority,
-    ) -> bool {
-        let update = PendingConfigUpdate {
-            plugins,
-            timestamp: std::time::Instant::now(),
-            priority,
-        };
+fn sync_initial_playback_volume(processing: &ProcessingThread, volume: f32) -> Result<(), String> {
+    let request_id = processing.send_command(ProcessingCommand::SetPlaybackVolume(volume))?;
+    super::wait::wait_for_processing_ack(
+        processing,
+        request_id,
+        Duration::from_millis(super::consts::PROCESSING_COMMAND_TIMEOUT_MS),
+    )
+}
 
-        if self.queue.len() >= MAX_CONFIG_QUEUE_SIZE {
-            // Find lowest priority item in queue
-            let min_priority_idx = self
-                .queue
-                .iter()
-                .enumerate()
-                .min_by_key(|(_, u)| u.priority)
-                .map(|(i, _)| i);
+fn collect_event_burst(
+    first_lifecycle: Option<ThreadEvent>,
+    first_telemetry: Option<ThreadEvent>,
+    event_rx: &super::super::EventReceiver,
+) -> Vec<ThreadEvent> {
+    let mut batch = Vec::new();
+    if let Some(ev) = first_lifecycle {
+        batch.push(ev);
+    }
+    batch.extend(event_rx.lifecycle().try_iter());
+    let mut telemetry_budget = MAX_THREAD_EVENTS_PER_TICK;
+    if let Some(ev) = first_telemetry {
+        batch.push(ev);
+        telemetry_budget = telemetry_budget.saturating_sub(1);
+    }
+    batch.extend(event_rx.telemetry().try_iter().take(telemetry_budget));
+    batch
+}
 
-            if let Some(idx) = min_priority_idx {
-                let min_priority = self.queue[idx].priority;
-
-                if priority > min_priority {
-                    // New update has higher priority - drop lower priority item
-                    let dropped = self.queue.remove(idx).unwrap();
-                    log::warn!(
-                        "[Manager Thread] Config queue full, dropping {:?} update to make room for {:?} update",
-                        dropped.priority,
-                        priority
-                    );
-                } else {
-                    // New update has equal or lower priority - reject it
-                    log::warn!(
-                        "[Manager Thread] Config queue full with higher priority items, rejecting {priority:?} update"
-                    );
-                    self.metrics.record_rejection();
-                    return false;
+fn translate_watcher_event(event: ConfigEvent, config: &EngineConfig) -> ManagerInput {
+    match event {
+        ConfigEvent::ConfigChanged(_) | ConfigEvent::Reload => {
+            let priority = match event {
+                ConfigEvent::Reload => ConfigUpdatePriority::SignalReload,
+                _ => ConfigUpdatePriority::FileWatcher,
+            };
+            let Some(config_path) = config.config_path.as_ref() else {
+                return ManagerInput::Tick;
+            };
+            let retry_torn_write = matches!(&event, ConfigEvent::ConfigChanged(_));
+            let mut load_result = load_config_file(config_path);
+            for _ in 1..3 {
+                if load_result.is_ok() || !retry_torn_write {
+                    break;
                 }
+                std::thread::sleep(Duration::from_millis(50));
+                load_result = load_config_file(config_path);
+            }
+            ManagerInput::WatcherConfigLoaded {
+                priority,
+                result: load_result.map(|c| c.plugins).map_err(|e| e.to_string()),
+            }
+        }
+        ConfigEvent::Shutdown => ManagerInput::WatcherShutdownSignal,
+    }
+}
+
+/// Imperative shell binding [`ManagerKernel`] to worker channels without mid-command blocking.
+struct ManagerShell<'a> {
+    config: &'a EngineConfig,
+    clock: &'a EngineClock,
+    decoder: &'a mut DecoderThread,
+    processing: &'a mut ProcessingThread,
+    playback: &'a mut PlaybackThread,
+    response_tx: &'a Sender<ManagerReply>,
+    state: &'a Arc<ArcSwap<AudioEngineState>>,
+    stop_ack_tx: &'a crossbeam::channel::Sender<(u64, PlaybackStopAck)>,
+    reconf_tx: &'a crossbeam::channel::Sender<(u64, Result<PlaybackConfiguration, String>)>,
+    host_build_tx: &'a crossbeam::channel::Sender<AsyncHostBuildMessage>,
+
+    decoder_op_by_req: HashMap<u64, u64>,
+    decoder_req_by_op: HashMap<u64, u64>,
+    processing_op_by_req: HashMap<u64, u64>,
+    processing_req_by_op: HashMap<u64, u64>,
+    host_tickets_by_op: HashMap<u64, (u64, HostUpdateTicket)>,
+    reconf_tickets_by_id: HashMap<u64, HostUpdateTicket>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DriveOutcome {
+    Continue,
+    Shutdown { reply_id: Option<u64> },
+}
+
+impl ManagerShell<'_> {
+    /// Pump `initial_input` and any synchronous non-blocking follow-up outcomes through
+    /// `kernel`, publishing at most one `AudioEngineState` snapshot if state mutated.
+    fn drive(&mut self, kernel: &mut ManagerKernel, initial_input: ManagerInput) -> DriveOutcome {
+        let mut queue = VecDeque::with_capacity(4);
+        queue.push_back(initial_input);
+        let mut outcome = DriveOutcome::Continue;
+
+        while let Some(input) = queue.pop_front() {
+            let effects = kernel.step(input, self.clock.now());
+            for effect in effects {
+                self.execute_effect(effect, &mut queue, &mut outcome);
             }
         }
 
-        self.queue.push_back(update);
-        self.metrics.update_queue_depth(self.queue.len());
-        log::debug!(
-            "[Manager Thread] Config update queued with priority {:?} (queue size: {}, max: {})",
-            priority,
-            self.queue.len(),
-            self.metrics.max_queue_depth
-        );
-        true
+        if kernel.take_state_dirty() {
+            self.state.store(Arc::new(kernel.project_engine_state()));
+        }
+
+        outcome
     }
 
-    /// Discard any queued file-watcher/signal config reloads after a direct
-    /// user chain or graph update supersedes them.
-    pub(super) fn clear_pending(&mut self) {
-        if !self.queue.is_empty() {
-            log::debug!(
-                "[Manager Thread] Clearing {} superseded queued config update(s)",
-                self.queue.len()
-            );
-            self.queue.clear();
+    fn execute_effect(
+        &mut self,
+        effect: ManagerEffect,
+        follow_ups: &mut VecDeque<ManagerInput>,
+        outcome: &mut DriveOutcome,
+    ) {
+        match effect {
+            ManagerEffect::Reply { id, response } => {
+                if let Err(e) = self.response_tx.send(ManagerReply { id, response }) {
+                    log::trace!("[Manager Thread] Response receiver dropped: {e}");
+                }
+            }
+            ManagerEffect::DispatchDecoder {
+                op_id,
+                command,
+                counted_flush,
+                prepare_pause_flush,
+            } => {
+                debug_assert_eq!(counted_flush, crate::engine::emits_stream_flush(&command));
+                if prepare_pause_flush
+                    && let Err(e) = self
+                        .playback
+                        .send_command(PlaybackCommand::PrepareStreamFlush)
+                {
+                    follow_ups.push_back(ManagerInput::DispatchOutcome {
+                        op_id,
+                        result: Err(e),
+                    });
+                    return;
+                }
+                match self.decoder.send_command(command) {
+                    Ok(req_id) => {
+                        self.decoder_op_by_req.insert(req_id, op_id);
+                        self.decoder_req_by_op.insert(op_id, req_id);
+                        follow_ups.push_back(ManagerInput::DispatchOutcome {
+                            op_id,
+                            result: Ok(()),
+                        });
+                    }
+                    Err(e) => {
+                        follow_ups.push_back(ManagerInput::DispatchOutcome {
+                            op_id,
+                            result: Err(e),
+                        });
+                    }
+                }
+            }
+            ManagerEffect::ValidateAndDispatchQueueNext { op_id, source } => {
+                if let Err(e) = validate_gapless_source_compatible(
+                    &source,
+                    self.config.input_channels,
+                    self.config.dsd_output,
+                ) {
+                    follow_ups.push_back(ManagerInput::DispatchOutcome {
+                        op_id,
+                        result: Err(e),
+                    });
+                    return;
+                }
+                match self.decoder.send_command(DecoderCommand::QueueNext(source)) {
+                    Ok(req_id) => {
+                        self.decoder_op_by_req.insert(req_id, op_id);
+                        self.decoder_req_by_op.insert(op_id, req_id);
+                        follow_ups.push_back(ManagerInput::DispatchOutcome {
+                            op_id,
+                            result: Ok(()),
+                        });
+                    }
+                    Err(e) => {
+                        follow_ups.push_back(ManagerInput::DispatchOutcome {
+                            op_id,
+                            result: Err(e),
+                        });
+                    }
+                }
+            }
+            ManagerEffect::SendDecoderBestEffort(cmd) => {
+                let _ = self.decoder.send_command(cmd);
+            }
+            ManagerEffect::AbandonDecoderOp { op_id } => {
+                if let Some(req_id) = self.decoder_req_by_op.remove(&op_id) {
+                    self.decoder_op_by_req.remove(&req_id);
+                    self.decoder.abandon_request(req_id);
+                }
+            }
+            ManagerEffect::CancelDecodeAttempt(attempt) => {
+                self.decoder.cancel_decode_attempt(attempt);
+            }
+            ManagerEffect::DispatchProcessing { op_id, command } => {
+                let expects_reply = matches!(
+                    command,
+                    ProcessingCommand::CommitHostUpdate(_)
+                        | ProcessingCommand::SetPlaybackVolume(_)
+                        | ProcessingCommand::SetParameter { .. }
+                        | ProcessingCommand::Bypass(_)
+                        | ProcessingCommand::GetPluginData(_)
+                );
+                match self.processing.send_command(command) {
+                    Ok(req_id) => {
+                        if expects_reply {
+                            self.processing_op_by_req.insert(req_id, op_id);
+                            self.processing_req_by_op.insert(op_id, req_id);
+                        }
+                        follow_ups.push_back(ManagerInput::DispatchOutcome {
+                            op_id,
+                            result: Ok(()),
+                        });
+                    }
+                    Err(e) => {
+                        follow_ups.push_back(ManagerInput::DispatchOutcome {
+                            op_id,
+                            result: Err(e),
+                        });
+                    }
+                }
+            }
+            ManagerEffect::SendProcessingBestEffort(cmd) => {
+                let _ = self.processing.send_command(cmd);
+            }
+            ManagerEffect::DispatchHostCommit { op_id, update } => {
+                match self.processing.send_host_update(*update) {
+                    Ok((generation, req_id, ticket)) => {
+                        self.processing_op_by_req.insert(req_id, op_id);
+                        self.processing_req_by_op.insert(op_id, req_id);
+                        self.host_tickets_by_op.insert(op_id, (req_id, ticket));
+                        follow_ups.push_back(ManagerInput::HostCommitDispatched {
+                            op_id,
+                            result: Ok(generation),
+                        });
+                    }
+                    Err(e) => {
+                        follow_ups.push_back(ManagerInput::HostCommitDispatched {
+                            op_id,
+                            result: Err(e),
+                        });
+                    }
+                }
+            }
+            ManagerEffect::DispatchSimulatedHostCommit { .. } => {
+                unreachable!("simulated host commits are only emitted in EngineSim/unit tests");
+            }
+            ManagerEffect::TryCancelProcessingOp { op_id } => {
+                let cancelled = self
+                    .processing_req_by_op
+                    .get(&op_id)
+                    .copied()
+                    .is_none_or(|req_id| self.processing.cancel_request(req_id));
+                if cancelled && let Some(req_id) = self.processing_req_by_op.remove(&op_id) {
+                    self.processing_op_by_req.remove(&req_id);
+                    self.processing.abandon_request(req_id);
+                }
+                follow_ups.push_back(ManagerInput::CancelOutcome { op_id, cancelled });
+            }
+            ManagerEffect::CancelAndAbandonProcessingOp { op_id } => {
+                if let Some(req_id) = self.processing_req_by_op.remove(&op_id) {
+                    self.processing_op_by_req.remove(&req_id);
+                    self.processing.cancel_request(req_id);
+                    self.processing.abandon_request(req_id);
+                }
+            }
+            ManagerEffect::TryCancelHostCommit {
+                op_id,
+                generation: _,
+            } => {
+                let cancelled = self
+                    .host_tickets_by_op
+                    .get(&op_id)
+                    .is_none_or(|(_, ticket)| ticket.cancel());
+                if cancelled && let Some((req_id, _)) = self.host_tickets_by_op.remove(&op_id) {
+                    self.processing_op_by_req.remove(&req_id);
+                    self.processing_req_by_op.remove(&op_id);
+                    self.processing.abandon_request(req_id);
+                }
+                follow_ups.push_back(ManagerInput::CancelOutcome { op_id, cancelled });
+            }
+            ManagerEffect::InvalidateHostUpdate { generation } => {
+                self.processing.invalidate_host_update(generation);
+            }
+            ManagerEffect::QuarantineProcessing {
+                abandon_op_id,
+                invalidate_generation,
+            } => {
+                self.processing.quarantine();
+                if let Some(generation) = invalidate_generation {
+                    self.processing.invalidate_host_update(generation);
+                }
+                self.host_tickets_by_op.remove(&abandon_op_id);
+                if let Some(req_id) = self.processing_req_by_op.remove(&abandon_op_id) {
+                    self.processing_op_by_req.remove(&req_id);
+                    self.processing.abandon_request(req_id);
+                }
+            }
+            ManagerEffect::DispatchPlayback { op_id, command } => {
+                let result = self.playback.send_command(command);
+                follow_ups.push_back(ManagerInput::DispatchOutcome { op_id, result });
+            }
+            ManagerEffect::SendPlaybackBestEffort(command) => {
+                let _ = self.playback.send_command(command);
+            }
+            ManagerEffect::DispatchPlaybackStop { stop_id } => {
+                let request = PlaybackStopRequest::tagged(stop_id, self.stop_ack_tx.clone());
+                let result = self.playback.send_command(PlaybackCommand::Stop(request));
+                follow_ups.push_back(ManagerInput::DispatchOutcome {
+                    op_id: stop_id,
+                    result,
+                });
+            }
+            ManagerEffect::DispatchPlaybackReconfigure {
+                reconf_id,
+                sample_rate,
+                channels,
+            } => {
+                let ticket = HostUpdateTicket::new();
+                let request = PlaybackReconfigureRequest::tagged(
+                    reconf_id,
+                    PlaybackConfiguration {
+                        sample_rate,
+                        channels,
+                        output_generation: 0,
+                    },
+                    ticket.clone(),
+                    self.reconf_tx.clone(),
+                );
+                match self
+                    .playback
+                    .send_command(PlaybackCommand::Reconfigure(request))
+                {
+                    Ok(()) => {
+                        self.reconf_tickets_by_id.insert(reconf_id, ticket);
+                        follow_ups.push_back(ManagerInput::DispatchOutcome {
+                            op_id: reconf_id,
+                            result: Ok(()),
+                        });
+                    }
+                    Err(e) => {
+                        follow_ups.push_back(ManagerInput::DispatchOutcome {
+                            op_id: reconf_id,
+                            result: Err(e),
+                        });
+                    }
+                }
+            }
+            ManagerEffect::TryCancelPlaybackReconfigure { reconf_id } => {
+                let cancelled = self
+                    .reconf_tickets_by_id
+                    .get(&reconf_id)
+                    .is_none_or(HostUpdateTicket::cancel);
+                if cancelled {
+                    self.reconf_tickets_by_id.remove(&reconf_id);
+                }
+                follow_ups.push_back(ManagerInput::CancelOutcome {
+                    op_id: reconf_id,
+                    cancelled,
+                });
+            }
+            ManagerEffect::SpawnHostBuild {
+                build_id,
+                spec,
+                sample_rate,
+                input_channels,
+                oversampling_policy,
+                max_block_frames,
+            } => {
+                spawn_host_build_worker(
+                    build_id,
+                    spec,
+                    sample_rate,
+                    input_channels,
+                    oversampling_policy,
+                    max_block_frames,
+                    self.host_build_tx.clone(),
+                );
+            }
+            ManagerEffect::LoadConfigFile { op_id } => {
+                let result = match self.config.config_path.as_ref() {
+                    Some(path) => load_config_file(path)
+                        .map(|cfg| cfg.plugins)
+                        .map_err(|e| e.to_string()),
+                    None => Err("No config path configured".to_string()),
+                };
+                follow_ups.push_back(ManagerInput::ConfigFileLoaded { op_id, result });
+            }
+            ManagerEffect::ShutdownWorkers { reply_id } => {
+                *outcome = DriveOutcome::Shutdown { reply_id };
+            }
         }
     }
 
-    /// Check if we can start processing the next update
-    pub(super) fn can_process_next(&self) -> bool {
-        !self.update_in_progress && !self.queue.is_empty()
+    fn map_decoder_response(&mut self, raw: super::super::DecoderResponse) -> Option<ManagerInput> {
+        let (req_id, response) = self.decoder.accept_raw_response(raw)?;
+        let op_id = self.decoder_op_by_req.remove(&req_id)?;
+        self.decoder_req_by_op.remove(&op_id);
+        Some(ManagerInput::DecoderReply { op_id, response })
     }
 
-    /// Start processing the next update in queue
-    pub(super) fn start_processing(&mut self) -> Option<Vec<super::super::PluginConfig>> {
-        if self.update_in_progress {
-            return None;
-        }
-
-        if let Some(update) = self.queue.pop_front() {
-            self.update_in_progress = true;
-            log::debug!(
-                "[Manager Thread] Starting config update (queued for {:?}, {} remaining in queue)",
-                update.timestamp.elapsed(),
-                self.queue.len()
-            );
-            Some(update.plugins)
-        } else {
-            None
-        }
-    }
-
-    /// Mark current update as completed
-    pub(super) fn complete_processing(&mut self) {
-        if self.update_in_progress {
-            self.update_in_progress = false;
-            log::debug!("[Manager Thread] Config update completed");
-        }
-    }
-
-    /// Get current metrics
-    #[allow(dead_code)]
-    pub(super) fn get_metrics(&self) -> &ConfigUpdateMetrics {
-        &self.metrics
-    }
-
-    /// Log metrics summary
-    pub(super) fn log_metrics_summary(&self) {
-        log::info!(
-            "[Manager Thread] Config Update Metrics: {} total, {} success ({:.1}%), {} failed, {} rejected, avg {:.0}ms, max queue depth: {}",
-            self.metrics.total_updates,
-            self.metrics.successful_updates,
-            self.metrics.success_rate() * 100.0,
-            self.metrics.failed_updates,
-            self.metrics.rejected_updates,
-            self.metrics.avg_update_time_ms(),
-            self.metrics.max_queue_depth
-        );
+    fn map_processing_reply(
+        &mut self,
+        raw: crate::engine::processing_thread::ProcessingReply,
+    ) -> Option<ManagerInput> {
+        let (req_id, response) = self.processing.accept_raw_reply(raw)?;
+        let op_id = self.processing_op_by_req.remove(&req_id)?;
+        self.processing_req_by_op.remove(&op_id);
+        self.host_tickets_by_op.remove(&op_id);
+        Some(ManagerInput::ProcessingReply { op_id, response })
     }
 }
 
@@ -221,23 +511,14 @@ pub(super) fn run_manager_thread(
         }));
     }
 
-    // Create config update queue for serializing plugin updates
-    let mut config_update_queue = ConfigUpdateQueue::new();
-    config_update_queue.max_block_frames = Some(config.frame_size);
-
     // Create bounded queues for backpressure
-    // Queue capacity based on buffer_ms to provide proper flow control
     let queue_capacity = config.queue_capacity_frames();
     log::debug!("[Manager Thread] Queue capacity: {queue_capacity} frames");
 
     let (decoder_tx, decoder_rx) = crossbeam::channel::bounded(queue_capacity);
     let (processing_tx, processing_rx) = crossbeam::channel::bounded(queue_capacity);
-    // Split reliable lifecycle events (unbounded, never dropped) from
-    // high-frequency telemetry (bounded, non-blocking try_send).
     let (event_tx, event_rx) = super::super::event_channel(256);
 
-    // Use bounded channels for recycling to avoid growth allocations.
-    // Double capacity to ensure plenty of buffers are available for the entire pipeline.
     let (recycle_tx, recycle_rx) = sync_channel(queue_capacity * 2);
     let (decoder_recycle_tx, decoder_recycle_rx) = sync_channel(queue_capacity * 2);
 
@@ -267,7 +548,7 @@ pub(super) fn run_manager_thread(
         processing_tx,
         event_tx.clone(),
         config.output_sample_rate,
-        config.input_channels, // Use input channels, not output
+        config.input_channels,
         plugin_data_cache,
         gc_tx,
         recycle_rx,
@@ -277,9 +558,6 @@ pub(super) fn run_manager_thread(
     )?;
 
     // Pre-fill recycle queues to avoid initial allocations in the hot path.
-    // This must happen after the decoder/processing threads are started so the
-    // receivers exist, and it must be non-blocking because the threads may not
-    // be consuming the queues yet.
     let prefill_samples = config.frame_size * 64;
     for _ in 0..queue_capacity * 4 {
         let _ = recycle_tx.try_send(vec![0.0; prefill_samples]);
@@ -295,7 +573,6 @@ pub(super) fn run_manager_thread(
             config.plugins.len()
         );
 
-        // Build host locally to avoid blocking audio thread later
         let host_result = if let Some(graph) = &config.initial_graph {
             build_plugin_graph_host_with_policy(
                 graph,
@@ -313,7 +590,7 @@ pub(super) fn run_manager_thread(
         };
 
         let host_result = host_result.and_then(|result| {
-            super::apply::prepare_host_callback_capacity(result, Some(config.frame_size))
+            prepare_host_callback_capacity(result, Some(config.frame_size))
         });
         match host_result {
             Ok((host, build_diagnostics)) => {
@@ -326,7 +603,6 @@ pub(super) fn run_manager_thread(
                     config.output_channels,
                     config.output_device.as_deref(),
                 );
-                // Send host to processing thread
                 let prepared = super::super::PreparedHostUpdate::prepare(
                     host,
                     config.output_sample_rate,
@@ -341,20 +617,18 @@ pub(super) fn run_manager_thread(
                         }
                     };
 
-                // Start the commit deadline only after the potentially slow build.
                 match super::wait::wait_for_plugin_chain_update(
                     &processing_thread,
                     request_id,
                     generation,
                     &ticket,
-                    std::time::Duration::from_millis(PLUGIN_INIT_TIMEOUT_MS),
+                    Duration::from_millis(PLUGIN_INIT_TIMEOUT_MS),
                 ) {
                     Ok((ch, output_sample_rate, latency_samples)) => {
                         actual_output_sample_rate = output_sample_rate;
                         log::info!(
                             "[Manager Thread] Initial plugin chain loaded, output channels: {ch}, latency: {latency_samples} samples"
                         );
-                        // Update state with actual channel count
                         {
                             let mut new_state = (**state.load()).clone();
                             new_state.num_channels = ch;
@@ -380,9 +654,6 @@ pub(super) fn run_manager_thread(
         config.output_channels
     };
 
-    // Cap playback channels to config.output_channels (validated against device max by the app).
-    // The playback thread has robust N→2 downmix code that handles the mismatch when the
-    // processing chain outputs more channels than the hardware stream supports.
     if actual_output_channels > config.output_channels && config.output_channels > 0 {
         log::info!(
             "[Manager Thread] Clamping playback from {} to {} channels (config limit)",
@@ -402,7 +673,6 @@ pub(super) fn run_manager_thread(
         "[Manager Thread] CREATING playback thread with {actual_output_channels} channels"
     );
 
-    // Now create playback thread with the correct channel count
     let mut playback_thread = PlaybackThread::new_with_sink(
         processing_rx,
         event_tx.clone(),
@@ -425,24 +695,22 @@ pub(super) fn run_manager_thread(
     }
 
     // Set initial volume and mute
-    super::commands::sync_playback_volume(&processing_thread, config.volume)?;
+    sync_initial_playback_volume(&processing_thread, config.volume)?;
     playback_thread.send_command(PlaybackCommand::SetVolume(config.volume))?;
     playback_thread.send_command(PlaybackCommand::Mute(config.muted))?;
 
-    // Start silent source mode (driver playback: audio from driver, not file)
+    // Start silent/capture source mode for driver playback
     if config.driver_mode {
         log::info!("[Manager Thread] Starting silent source mode for driver input");
         let command = match config.capture_source.clone() {
-            Some(source) => super::super::DecoderCommand::StartCaptureSource(
-                source,
-                config.input_channels.max(1),
-            ),
-            None => super::super::DecoderCommand::StartSilentSource(config.input_channels.max(1)),
+            Some(source) => {
+                DecoderCommand::StartCaptureSource(source, config.input_channels.max(1))
+            }
+            None => DecoderCommand::StartSilentSource(config.input_channels.max(1)),
         };
         decoder_thread.send_command(command)?;
     }
 
-    // Setup config watcher if enabled
     let config_watcher = if config_watcher_enabled(&config) {
         match ConfigWatcher::new(config.config_path.clone(), config.watch_signals) {
             Ok(watcher) => {
@@ -458,9 +726,26 @@ pub(super) fn run_manager_thread(
         None
     };
 
+    // Instantiate the authoritative Sans-I/O ManagerKernel from the initialized engine state.
+    let clock_origin = std::time::Instant::now();
+    let clock = EngineClock::with_origin(clock_origin);
+    let mut static_cfg = ManagerStaticConfig::from_engine_config(&config);
+    static_cfg.clock_origin = Some(clock_origin);
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-    let mut next_external_worker_maintenance = std::time::Instant::now()
-        + std::time::Duration::from_millis(EXTERNAL_PLUGIN_MAINTENANCE_INTERVAL_MS);
+    {
+        static_cfg.external_worker_maintenance = true;
+    }
+    let mut kernel =
+        ManagerKernel::from_initial_state((**state.load()).clone(), static_cfg, clock.now());
+
+    // Selectable reply & async-work channels (Option A non-blocking select! loop).
+    let mut decoder_reply_rx = decoder_thread.reply_receiver();
+    let mut decoder_async_err_rx = decoder_thread.async_error_receiver().clone();
+    let mut processing_reply_rx = processing_thread.reply_receiver();
+    let (stop_ack_tx, stop_ack_rx) = crossbeam::channel::unbounded::<(u64, PlaybackStopAck)>();
+    let (reconf_tx, reconf_rx) =
+        crossbeam::channel::unbounded::<(u64, Result<PlaybackConfiguration, String>)>();
+    let (host_build_tx, host_build_rx) = crossbeam::channel::unbounded::<AsyncHostBuildMessage>();
 
     log::debug!("[Manager Thread] All threads started");
     if let Some(tx) = startup_tx.take() {
@@ -470,237 +755,232 @@ pub(super) fn run_manager_thread(
     let mut decoder_exit_reported = false;
     let mut processing_exit_reported = false;
     let mut playback_exit_reported = false;
-    let mut processing_quarantine_reported = false;
+    let mut shutdown_reply_id: Option<u64> = None;
 
-    let mut shutdown_reply_id = None;
+    {
+        let mut shell = ManagerShell {
+            config: &config,
+            clock: &clock,
+            decoder: &mut decoder_thread,
+            processing: &mut processing_thread,
+            playback: &mut playback_thread,
+            response_tx: &response_tx,
+            state: &state,
+            stop_ack_tx: &stop_ack_tx,
+            reconf_tx: &reconf_tx,
+            host_build_tx: &host_build_tx,
+            decoder_op_by_req: HashMap::new(),
+            decoder_req_by_op: HashMap::new(),
+            processing_op_by_req: HashMap::new(),
+            processing_req_by_op: HashMap::new(),
+            host_tickets_by_op: HashMap::new(),
+            reconf_tickets_by_id: HashMap::new(),
+        };
 
-    // Main loop
-    loop {
-        if processing_thread.is_quarantined() && !processing_quarantine_reported {
-            processing_quarantine_reported = true;
-            // A claimed update may still finish on its own thread. Cut off
-            // output and reject new transport work until engine recreation.
-            playback_thread.send_command(PlaybackCommand::Pause).ok();
-            decoder_thread
-                .send_command(crate::engine::DecoderCommand::Pause)
-                .ok();
-            let mut new_state = (**state.load()).clone();
-            new_state.worker_death_poisoned = true;
-            new_state.peak_record_complete = false;
-            new_state.playback_state = crate::PlaybackState::Stopped;
-            new_state.seeking = false;
-            new_state.seeking_since = None;
-            super::thread_event_visitor::reset_output_meter(&mut new_state);
-            new_state.last_error = Some(
-                "Processing worker quarantined after a stalled update; recreate the engine".into(),
-            );
-            state.store(Arc::new(new_state));
-        }
-        // Worker-death poll: merge each wrapper's exit slot with the
-        // is_finished fallback and record at most one death per worker.
-        // Runs before the event drain each tick, so the generic death
-        // record lands first and a drained exit event refines it with
-        // its specific text.
-        for (worker, slot, finished, reported) in [
-            (
-                "decoder",
-                decoder_thread.exit_status(),
-                decoder_thread.is_finished(),
-                &mut decoder_exit_reported,
-            ),
-            (
-                "processing",
-                processing_thread.exit_status(),
-                processing_thread.is_finished(),
-                &mut processing_exit_reported,
-            ),
-            (
-                "playback",
-                playback_thread.exit_status(),
-                playback_thread.is_finished(),
-                &mut playback_exit_reported,
-            ),
-        ] {
-            if !*reported && let Some(death) = worker_death_disposition(slot, finished) {
-                *reported = true;
-                // Fold the retained peak on ANY death: both wrappers
-                // retain their shared peak atomic past thread exit
-                // (desktop runtime, iOS feeder). On playback death it
-                // is the post-exit residual; on decoder/processing
-                // death it is the live unreported window (real
-                // per-epoch audio, otherwise recovered only via a
-                // later Stop or lost into partial). Max-composition
-                // with later Stop acks and reports is idempotent — no
-                // double count by construction — and the atomic load
-                // is lock-free safe against a live callback.
-                let retained_peak = Some(f32::from_bits(
-                    playback_thread
-                        .retained_output_peak_bits()
-                        .load(Ordering::Acquire),
-                ));
-                log::error!("[Manager Thread] worker dead ({worker}): {}", death.label());
-                let mut new_state = (**state.load()).clone();
-                record_worker_death(&mut new_state, worker, death, retained_peak);
-                state.store(Arc::new(new_state));
-            }
-        }
-        #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-        {
-            let now = std::time::Instant::now();
-            if now >= next_external_worker_maintenance {
-                if let Err(e) = processing_thread
-                    .send_command(ProcessingCommand::PollIsolatedExternalPluginWorkers)
-                {
-                    log::trace!(
-                        "[Manager Thread] Failed to enqueue external plugin maintenance command: {e}"
-                    );
-                }
-                next_external_worker_maintenance =
-                    now + std::time::Duration::from_millis(EXTERNAL_PLUGIN_MAINTENANCE_INTERVAL_MS);
-            }
-        }
-
-        // Drain bounded bursts. Audio threads publish position/stats faster
-        // than the manager's 50 ms command wait, so handling only one event
-        // per loop can indefinitely delay lifecycle events such as SeekComplete.
-        drain_thread_events(&event_rx, &state);
-        // Fold late Stop acknowledgments and bound the seek indicator.
-        // Both are non-blocking and transport-safe by construction.
-        playback_thread.collect_ready_stop_acks(&state);
-        expire_seeking_display(&state);
-        // Drain reliable async decoder failures (non-blocking).
-        // Applied iff the tag is still current; stale tags drop
-        // loudly. Lives on the periodic tick (same pass as events) —
-        // no sub-tick consumer exists for errors, so tick latency is
-        // immaterial. Store only when something applied.
-        {
-            let errors = decoder_thread.drain_async_errors();
-            if !errors.is_empty() {
-                let mut new_state = (**state.load()).clone();
-                let causes = super::thread_event_visitor::select_current_decoder_errors(
-                    errors,
-                    new_state.decoder_attempt,
-                );
-                if super::thread_event_visitor::apply_decoder_async_errors(&mut new_state, &causes)
-                {
-                    state.store(Arc::new(new_state));
-                }
-            }
-        }
-
-        // Check for config watcher events (non-blocking)
-        if let Some(ref watcher) = config_watcher
-            && let Some(config_event) = watcher.try_recv()
-            && handle_config_event(config_event, &config, &mut config_update_queue, &state)
-        {
-            log::debug!("[Manager Thread] Shutdown requested via signal");
-            break;
-        }
-
-        // Process pending config updates (one at a time)
-        if !processing_thread.is_quarantined()
-            && config_update_queue.can_process_next()
-            && let Some(plugins) = config_update_queue.start_processing()
-        {
-            log::debug!("[Manager Thread] Processing queued config update");
-            if let Err(e) = apply_plugin_update(
-                &mut processing_thread,
-                &mut playback_thread,
-                &state,
-                &mut config_update_queue,
-                plugins,
-                config.output_sample_rate,
-                config.input_channels,
-                config.output_channels,
-                config.oversampling_policy,
+        loop {
+            // 1. Poll worker quarantine and durable exit slots before event draining.
+            if let DriveOutcome::Shutdown { reply_id } = shell.drive(
+                &mut kernel,
+                ManagerInput::WorkerHealthSnapshot {
+                    decoder_finished: shell.decoder.is_finished(),
+                    processing_finished: shell.processing.is_finished(),
+                    processing_quarantined: shell.processing.is_quarantined(),
+                    playback_finished: shell.playback.is_finished(),
+                },
             ) {
-                log::error!("[Manager Thread] Failed to apply config update: {e}");
-                if !e.is_plugin_build_error() {
-                    // Avoid cloning the whole state when the same error is reported
-                    // repeatedly. Only perform the in-place update when the error
-                    // actually changes.
-                    let error_string = e.to_string();
-                    let current = state.load();
-                    // Death-text preservation: a queued config failure
-                    // applied post-death must not clobber the death
-                    // record (still error-logged above).
-                    if current.last_error.as_deref() != Some(error_string.as_str())
-                        && !current.worker_death_poisoned
-                    {
-                        drop(current);
-                        super::state_helpers::update_engine_state(&state, |new_state| {
-                            new_state.last_error = Some(error_string);
-                        });
-                    }
+                shutdown_reply_id = reply_id;
+                break;
+            }
+
+            for (worker, slot, finished, reported) in [
+                (
+                    "decoder",
+                    shell.decoder.exit_status(),
+                    shell.decoder.is_finished(),
+                    &mut decoder_exit_reported,
+                ),
+                (
+                    "processing",
+                    shell.processing.exit_status(),
+                    shell.processing.is_finished(),
+                    &mut processing_exit_reported,
+                ),
+                (
+                    "playback",
+                    shell.playback.exit_status(),
+                    shell.playback.is_finished(),
+                    &mut playback_exit_reported,
+                ),
+            ] {
+                if !*reported && let Some(death) = worker_death_disposition(slot, finished) {
+                    *reported = true;
+                    let retained_peak = Some(f32::from_bits(
+                        shell
+                            .playback
+                            .retained_output_peak_bits()
+                            .load(Ordering::Acquire),
+                    ));
+                    log::error!("[Manager Thread] worker dead ({worker}): {}", death.label());
+                    shell.drive(
+                        &mut kernel,
+                        ManagerInput::WorkerDied {
+                            worker,
+                            kind: death,
+                            retained_peak,
+                        },
+                    );
                 }
             }
-            config_update_queue.complete_processing();
-        }
 
-        // Wait reactively for commands, lifecycle events, or telemetry bursts.
-        crossbeam::channel::select! {
-            recv(command_rx) -> result => {
-                if let Ok(request) = result {
-                    let response = handle_command(
-                        request.command,
-                        &mut decoder_thread,
-                        &mut processing_thread,
-                        &mut playback_thread,
-                        &state,
-                        &config,
-                        &mut config_update_queue,
-                    );
+            // 2. Drain bounded event bursts and reliable async decoder errors.
+            let events = collect_event_burst(None, None, &event_rx);
+            if !events.is_empty() {
+                shell.drive(&mut kernel, ManagerInput::ThreadEventBatch(events));
+            }
 
-                    let should_exit = matches!(response, ManagerResponse::Shutdown);
-                    if should_exit {
-                        shutdown_reply_id = Some(request.id);
-                        log::debug!("[Manager Thread] Shutdown requested; cleaning up workers");
-                        break;
-                    }
-                    if let Err(e) = response_tx.send(ManagerReply {
-                        id: request.id,
-                        response,
-                    }) {
-                        log::trace!("[Manager Thread] Response receiver dropped: {e}");
-                    }
-                } else {
-                    log::debug!("[Manager Thread] Command channel disconnected");
+            let async_errors = shell.decoder.drain_async_errors();
+            if !async_errors.is_empty() {
+                shell.drive(&mut kernel, ManagerInput::DecoderAsyncErrors(async_errors));
+            }
+
+            // 3. Drain config watcher events (non-blocking).
+            if let Some(ref watcher) = config_watcher
+                && let Some(config_event) = watcher.try_recv()
+            {
+                let input = translate_watcher_event(config_event, &config);
+                if let DriveOutcome::Shutdown { reply_id } = shell.drive(&mut kernel, input) {
+                    shutdown_reply_id = reply_id;
                     break;
                 }
             }
-            recv(event_rx.lifecycle()) -> result => {
-                if let Ok(event) = result {
-                    super::thread_event_visitor::update_state_with_events(
-                        std::iter::once(event)
-                            .chain(event_rx.lifecycle().try_iter())
-                            .chain(event_rx.telemetry().try_iter().take(MAX_THREAD_EVENTS_PER_TICK)),
-                        &state,
-                    );
-                }
+
+            // 4. Advance deadlines and start queued background work if idle.
+            if let DriveOutcome::Shutdown { reply_id } = shell.drive(&mut kernel, ManagerInput::Tick)
+            {
+                shutdown_reply_id = reply_id;
+                break;
             }
-            recv(event_rx.telemetry()) -> result => {
-                if let Ok(event) = result {
-                    super::thread_event_visitor::update_state_with_events(
-                        event_rx
-                            .lifecycle()
-                            .try_iter()
-                            .chain(std::iter::once(event))
-                            .chain(event_rx.telemetry().try_iter().take(MAX_THREAD_EVENTS_PER_TICK)),
-                        &state,
-                    );
+
+            let spin_budget = Duration::from_millis(SPIN_MS_CHECK_MANAGER);
+            let wait_timeout = match kernel.next_deadline() {
+                Some(deadline) => clock.remaining_until(deadline).min(spin_budget),
+                None => spin_budget,
+            };
+
+            // 5. Reactive non-blocking wait over all command, event, and worker reply channels.
+            crossbeam::channel::select! {
+                recv(command_rx) -> result => {
+                    if let Ok(request) = result {
+                        if let DriveOutcome::Shutdown { reply_id } = shell.drive(
+                            &mut kernel,
+                            ManagerInput::Command {
+                                id: request.id,
+                                command: request.command,
+                            },
+                        ) {
+                            shutdown_reply_id = reply_id;
+                            break;
+                        }
+                    } else {
+                        log::debug!("[Manager Thread] Command channel disconnected");
+                        let _ = shell.drive(&mut kernel, ManagerInput::CommandChannelDisconnected);
+                        break;
+                    }
                 }
-            }
-            default(std::time::Duration::from_millis(SPIN_MS_CHECK_MANAGER)) => {
-                // Periodic housekeeping tick (worker death, config watcher, maintenance).
+                recv(event_rx.lifecycle()) -> result => {
+                    if let Ok(event) = result {
+                        let batch = collect_event_burst(Some(event), None, &event_rx);
+                        shell.drive(&mut kernel, ManagerInput::ThreadEventBatch(batch));
+                    }
+                }
+                recv(event_rx.telemetry()) -> result => {
+                    if let Ok(event) = result {
+                        let batch = collect_event_burst(None, Some(event), &event_rx);
+                        shell.drive(&mut kernel, ManagerInput::ThreadEventBatch(batch));
+                    }
+                }
+                recv(decoder_reply_rx) -> result => {
+                    if let Ok(raw_resp) = result {
+                        // Drain any causally preceding async decoder error before processing the reply
+                        // so sync failures (`PlayAt`, `Seek("No decoder")`) chain root causes faithfully.
+                        let async_errors = shell.decoder.drain_async_errors();
+                        if !async_errors.is_empty() {
+                            shell.drive(&mut kernel, ManagerInput::DecoderAsyncErrors(async_errors));
+                        }
+                        if let Some(input) = shell.map_decoder_response(raw_resp) {
+                            shell.drive(&mut kernel, input);
+                        }
+                    } else {
+                        decoder_reply_rx = crossbeam::channel::never();
+                        shell.drive(&mut kernel, ManagerInput::DecoderReplyDisconnected);
+                    }
+                }
+                recv(decoder_async_err_rx) -> result => {
+                    if let Ok(first_err) = result {
+                        let mut errs = vec![first_err];
+                        errs.extend(shell.decoder.drain_async_errors());
+                        shell.drive(&mut kernel, ManagerInput::DecoderAsyncErrors(errs));
+                    } else {
+                        decoder_async_err_rx = crossbeam::channel::never();
+                    }
+                }
+                recv(processing_reply_rx) -> result => {
+                    if let Ok(raw_reply) = result {
+                        if let Some(input) = shell.map_processing_reply(raw_reply) {
+                            shell.drive(&mut kernel, input);
+                        }
+                    } else {
+                        processing_reply_rx = crossbeam::channel::never();
+                        shell.drive(&mut kernel, ManagerInput::ProcessingReplyDisconnected);
+                    }
+                }
+                recv(stop_ack_rx) -> result => {
+                    if let Ok((stop_id, ack)) = result {
+                        shell.drive(&mut kernel, ManagerInput::PlaybackStopAck { stop_id, ack });
+                    }
+                }
+                recv(reconf_rx) -> result => {
+                    if let Ok((reconf_id, reconf_result)) = result {
+                        shell.reconf_tickets_by_id.remove(&reconf_id);
+                        shell.drive(
+                            &mut kernel,
+                            ManagerInput::PlaybackReconfigureReply {
+                                reconf_id,
+                                result: reconf_result,
+                            },
+                        );
+                    }
+                }
+                recv(host_build_rx) -> result => {
+                    if let Ok((build_id, build_result)) = result {
+                        shell.drive(
+                            &mut kernel,
+                            ManagerInput::HostBuildCompleted {
+                                build_id,
+                                result: build_result,
+                            },
+                        );
+                    }
+                }
+                default(wait_timeout) => {
+                    // Periodic housekeeping / exact deadline wakeup.
+                }
             }
         }
     }
 
     // Cleanup
     log::debug!("[Manager Thread] Shutting down threads");
-
-    // Log final metrics before shutdown
-    config_update_queue.log_metrics_summary();
+    log::info!(
+        "[Manager Thread] Config Update Metrics: {} total, {} success ({:.1}%), {} failed, {} rejected, avg {:.0}ms, max queue depth: {}",
+        kernel.config_queue.metrics.total_updates,
+        kernel.config_queue.metrics.successful_updates,
+        kernel.config_queue.metrics.success_rate() * 100.0,
+        kernel.config_queue.metrics.failed_updates,
+        kernel.config_queue.metrics.rejected_updates,
+        kernel.config_queue.metrics.avg_update_time_ms(),
+        kernel.config_queue.metrics.max_queue_depth
+    );
 
     decoder_thread.shutdown();
     processing_thread.shutdown();
@@ -709,12 +989,14 @@ pub(super) fn run_manager_thread(
     if let Some((server, _)) = network_stream_server.as_mut() {
         server.shutdown();
     }
-    gc_thread.shutdown(); // Last — other threads may still send garbage during shutdown
+    gc_thread.shutdown();
+
+    let _ = kernel.step(ManagerInput::ShutdownComplete, clock.now());
 
     if let Some(id) = shutdown_reply_id {
         let _ = response_tx.send(ManagerReply {
             id,
-            response: ManagerResponse::Shutdown,
+            response: super::super::ManagerResponse::Shutdown,
         });
     }
 
@@ -737,7 +1019,8 @@ mod event_drain_tests {
             seeking: true,
             ..AudioEngineState::default()
         }));
-        let (event_tx, event_rx) = super::super::super::event_channel(MAX_THREAD_EVENTS_PER_TICK + 16);
+        let (event_tx, event_rx) =
+            super::super::super::event_channel(MAX_THREAD_EVENTS_PER_TICK + 16);
 
         for position in 0..(MAX_THREAD_EVENTS_PER_TICK + 10) {
             event_tx
@@ -746,8 +1029,6 @@ mod event_drain_tests {
         }
         event_tx.try_send(ThreadEvent::SeekComplete).unwrap();
 
-        // Lifecycle events (SeekComplete) are prioritized and drained on the first tick,
-        // along with up to MAX_THREAD_EVENTS_PER_TICK telemetry events.
         assert_eq!(
             drain_thread_events(&event_rx, &state),
             MAX_THREAD_EVENTS_PER_TICK + 1

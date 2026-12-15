@@ -72,7 +72,7 @@ fn start_transition(state: &mut ProcessingState, new_host: PluginHost) {
         state.host.total_latency_samples(),
     )
     .unwrap();
-    let (response_tx, _response_rx) = std::sync::mpsc::channel();
+    let (response_tx, _response_rx) = crossbeam::channel::unbounded();
     let (event_tx, _event_rx) = crossbeam::channel::bounded(4);
     assert!(
         !handle_processing_command(

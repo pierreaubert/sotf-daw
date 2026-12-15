@@ -1,20 +1,20 @@
-pub(super) const SPIN_MS_CHECK_MANAGER: u64 = 50;
+pub(crate) const SPIN_MS_CHECK_MANAGER: u64 = 50;
 
 /// Bound per-loop event work while still draining faster than audio threads can
 /// publish position/stats updates. Processing only one event before the 50 ms
 /// command wait lets the unbounded event queue grow during normal playback.
-pub(super) const MAX_THREAD_EVENTS_PER_TICK: usize = 256;
+pub(crate) const MAX_THREAD_EVENTS_PER_TICK: usize = 256;
 
-pub(super) const PLUGIN_INIT_TIMEOUT_MS: u64 = 10000; // 10 seconds for plugin initialization (SOFA loading can be slow)
+pub(crate) const PLUGIN_INIT_TIMEOUT_MS: u64 = 10000; // 10 seconds for plugin initialization (SOFA loading can be slow)
 
-pub(super) const MAX_CONFIG_QUEUE_SIZE: usize = 5; // Maximum pending config updates
+pub(crate) const MAX_CONFIG_QUEUE_SIZE: usize = 5; // Maximum pending config updates
 
 // The processing worker can legitimately spend one full expensive plugin
 // block before observing a control command. Keep this aligned with the decoder
 // command budget and rely on typed responses rather than accepting late ACKs.
-pub(super) const PROCESSING_COMMAND_TIMEOUT_MS: u64 = 1000;
+pub(crate) const PROCESSING_COMMAND_TIMEOUT_MS: u64 = 1000;
 
-pub(super) const DECODER_COMMAND_TIMEOUT_MS: u64 = 1000;
+pub(crate) const DECODER_COMMAND_TIMEOUT_MS: u64 = 1000;
 
 // Stop waits for callback quiesce (ring discard plus callback idle),
 // the same observation class as the playback ring-drain budgets
@@ -23,13 +23,10 @@ pub(super) const DECODER_COMMAND_TIMEOUT_MS: u64 = 1000;
 // stalled device reaches this timeout, and the receiver is stashed
 // for late collection so the timeout degrades timeliness, never
 // correctness.
-pub(super) const PLAYBACK_STOP_ACK_TIMEOUT_MS: u64 = 2000;
+pub(crate) const PLAYBACK_STOP_ACK_TIMEOUT_MS: u64 = 2000;
 
 // Display-only bound for the seeking indicator: drain safety never
 // reads it, so a dropped SeekComplete must not freeze position
 // display. Same order as the ring-drain budgets; expiry only clears
 // the indicator.
-pub(super) const SEEKING_DISPLAY_TIMEOUT_MS: u64 = 2000;
-
-#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-pub(super) const EXTERNAL_PLUGIN_MAINTENANCE_INTERVAL_MS: u64 = 1000;
+pub(crate) const SEEKING_DISPLAY_TIMEOUT_MS: u64 = 2000;

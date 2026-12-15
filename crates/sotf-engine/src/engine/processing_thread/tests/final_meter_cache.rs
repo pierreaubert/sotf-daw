@@ -19,7 +19,7 @@ fn eos_publishes_final_true_peak_to_shared_ui_cache() {
     let (decoder_tx, decoder_rx) = crossbeam::channel::unbounded();
     let (output_tx, output_rx) = crossbeam::channel::bounded(2);
     let (command_tx, command_rx) = crossbeam::channel::unbounded();
-    let (response_tx, response_rx) = mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
     let (gc_tx, _gc_rx) = crossbeam::channel::bounded(32);
     let (_recycle_tx, recycle_rx) = mpsc::channel();

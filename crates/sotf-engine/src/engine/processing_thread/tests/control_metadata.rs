@@ -80,7 +80,7 @@ fn get_plugin_data_command_refreshes_dirty_control_snapshot_after_reset() {
     state.spare_cache_arc = Some(Arc::new(vec![None]));
     update_plugin_data_cache(&mut state, &cache);
     assert_eq!(refreshes.load(Ordering::Relaxed), 0);
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (event_tx, _) = crossbeam::channel::bounded(32);
     handle_processing_command(
         request(ProcessingCommand::GetPluginData(0)),

@@ -1,3 +1,5 @@
+#![cfg_attr(not(test), allow(dead_code))]
+
 //! Visitor dispatch for [`ThreadEvent`]s arriving on the manager thread.
 //!
 //! This replaces the repetitive `let mut new_state = (**state.load()).clone(); ... state.store(...)`

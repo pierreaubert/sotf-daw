@@ -1,8 +1,8 @@
 use crate::PluginBuildDiagnostic;
 
 /// Structured config error types
-#[derive(Debug, Clone)]
-pub(super) enum ConfigError {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ConfigError {
     /// Failed to parse config file
     ParseError {
         path: std::path::PathBuf,
@@ -51,7 +51,7 @@ impl std::fmt::Display for ConfigError {
 impl std::error::Error for ConfigError {}
 
 impl ConfigError {
-    pub(super) fn is_plugin_build_error(&self) -> bool {
+    pub(crate) fn is_plugin_build_error(&self) -> bool {
         matches!(self, Self::PluginBuild { .. })
     }
 }

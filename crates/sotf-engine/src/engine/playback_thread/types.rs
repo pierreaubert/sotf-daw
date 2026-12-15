@@ -27,10 +27,4 @@ pub(super) struct RebuildPlaybackParams<'a> {
     pub(super) old_state: &'a PlaybackState,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum FlushMode {
-    Normal,
-    DroppingUntilFlush,
-    DroppingUntilResume,
-    WaitingForDrain,
-}
+pub(super) use crate::engine::playback_kernel::FlushMode;

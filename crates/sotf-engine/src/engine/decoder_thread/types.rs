@@ -1,11 +1,12 @@
 use super::super::{
     DecoderAsyncError, DecoderCommand, DecoderMessage, DecoderResponse, ThreadEvent,
 };
+use super::decoder_kernel::{DecoderAction, DecoderInput};
 use super::decoder_state::DecoderState;
 use crate::DsdOutputMode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -29,15 +30,11 @@ pub(super) enum DecoderLoopAction {
     clippy::too_many_arguments,
     reason = "shared decoder command dispatcher across all loop entry points"
 )]
-#[expect(
-    clippy::same_functions_in_if_condition,
-    reason = "cancellation watermark is deliberately re-read after load and seek; it can advance during either"
-)]
 fn handle_decoder_command(
     cmd: DecoderCommand,
     state: &mut DecoderState,
     message_tx: &crossbeam::channel::Sender<DecoderMessage>,
-    response_tx: &Sender<DecoderResponse>,
+    response_tx: &crossbeam::channel::Sender<DecoderResponse>,
     event_tx: &super::super::EventSender,
     target_sample_rate: u32,
     frame_size: usize,
@@ -45,25 +42,33 @@ fn handle_decoder_command(
 ) -> bool {
     match cmd {
         DecoderCommand::Play(source, attempt) => {
-            // Flush-before-ack: emit Flush even if cancelled so the manager's
-            // flushes_sent / prepared_pause_flushes counters stay in lockstep.
-            message_tx.send(DecoderMessage::Flush).ok();
-            if attempt <= cancelled_attempt_through.load(Ordering::Acquire) {
+            let now = state.clock.now();
+            let eff = state.kernel.step(
+                DecoderInput::BeginPlay {
+                    attempt,
+                    cancelled_through: cancelled_attempt_through.load(Ordering::Acquire),
+                },
+                now,
+            );
+            if eff.contains(&DecoderAction::EmitFlush) {
+                message_tx.send(DecoderMessage::Flush).ok();
+            }
+            if eff.contains(&DecoderAction::ReplyCancelled) {
                 response_tx
                     .send(DecoderResponse::Error("Play request cancelled".into()))
                     .ok();
                 return false;
             }
-            // Adopt-first: the tag identifies this phase even when the open below NACKs.
-            state.current_attempt = attempt;
             state.stop();
             #[cfg(feature = "streaming")]
             state.clear_stream_metadata(event_tx);
             if let Err(e) = state.play(source, target_sample_rate, frame_size) {
                 log::warn!("[Decoder Thread] Play failed: {e}");
+                let _ = state.kernel.step(DecoderInput::OpenFailed, state.clock.now());
                 event_tx
                     .try_send(
-                        ThreadEvent::DecoderError(e).with_decode_attempt(state.current_attempt),
+                        ThreadEvent::DecoderError(e)
+                            .with_decode_attempt(state.kernel.current_attempt),
                     )
                     .ok();
                 response_tx
@@ -71,35 +76,52 @@ fn handle_decoder_command(
                         "Failed to start playback".to_string(),
                     ))
                     .ok();
-            } else if attempt <= cancelled_attempt_through.load(Ordering::Acquire) {
-                state.stop();
-                response_tx
-                    .send(DecoderResponse::Error("Play request cancelled".into()))
-                    .ok();
             } else {
-                response_tx.send(DecoderResponse::Ok).ok();
+                let eff = state.kernel.step(
+                    DecoderInput::OpenSucceeded {
+                        attempt,
+                        cancelled_through: cancelled_attempt_through.load(Ordering::Acquire),
+                    },
+                    state.clock.now(),
+                );
+                if eff.contains(&DecoderAction::ReplyCancelled) {
+                    state.stop();
+                    response_tx
+                        .send(DecoderResponse::Error("Play request cancelled".into()))
+                        .ok();
+                } else {
+                    response_tx.send(DecoderResponse::Ok).ok();
+                }
             }
         }
         DecoderCommand::PlayAt(source, position, attempt) => {
-            // Flush-before-ack: emit Flush even if cancelled so the manager's
-            // flushes_sent / prepared_pause_flushes counters stay in lockstep.
-            message_tx.send(DecoderMessage::Flush).ok();
-            if attempt <= cancelled_attempt_through.load(Ordering::Acquire) {
+            let now = state.clock.now();
+            let eff = state.kernel.step(
+                DecoderInput::BeginPlay {
+                    attempt,
+                    cancelled_through: cancelled_attempt_through.load(Ordering::Acquire),
+                },
+                now,
+            );
+            if eff.contains(&DecoderAction::EmitFlush) {
+                message_tx.send(DecoderMessage::Flush).ok();
+            }
+            if eff.contains(&DecoderAction::ReplyCancelled) {
                 response_tx
                     .send(DecoderResponse::Error("Play request cancelled".into()))
                     .ok();
                 return false;
             }
-            // Adopt-first: see the Play arm.
-            state.current_attempt = attempt;
             state.stop();
             #[cfg(feature = "streaming")]
             state.clear_stream_metadata(event_tx);
             if let Err(e) = state.play(source, target_sample_rate, frame_size) {
                 log::warn!("[Decoder Thread] PlayAt (load) failed: {e}");
+                let _ = state.kernel.step(DecoderInput::OpenFailed, state.clock.now());
                 event_tx
                     .try_send(
-                        ThreadEvent::DecoderError(e).with_decode_attempt(state.current_attempt),
+                        ThreadEvent::DecoderError(e)
+                            .with_decode_attempt(state.kernel.current_attempt),
                     )
                     .ok();
                 response_tx
@@ -108,6 +130,7 @@ fn handle_decoder_command(
                     ))
                     .ok();
             } else if attempt <= cancelled_attempt_through.load(Ordering::Acquire) {
+                let _ = state.kernel.step(DecoderInput::OpenFailed, state.clock.now());
                 state.stop();
                 response_tx
                     .send(DecoderResponse::Error("Play request cancelled".into()))
@@ -115,10 +138,12 @@ fn handle_decoder_command(
             } else if let Err(e) = state.seek(position) {
                 log::warn!("[Decoder Thread] PlayAt (seek) failed: {e}");
                 // Revert the wrong-position load so it never emits from the wrong position.
+                let _ = state.kernel.step(DecoderInput::OpenFailed, state.clock.now());
                 state.stop();
                 event_tx
                     .try_send(
-                        ThreadEvent::DecoderError(e).with_decode_attempt(state.current_attempt),
+                        ThreadEvent::DecoderError(e)
+                            .with_decode_attempt(state.kernel.current_attempt),
                     )
                     .ok();
                 response_tx
@@ -126,33 +151,53 @@ fn handle_decoder_command(
                         "Failed to seek during play_at".to_string(),
                     ))
                     .ok();
-            } else if attempt <= cancelled_attempt_through.load(Ordering::Acquire) {
-                state.stop();
-                response_tx
-                    .send(DecoderResponse::Error("Play request cancelled".into()))
-                    .ok();
             } else {
-                event_tx
-                    .try_send(
-                        ThreadEvent::SeekComplete.with_decode_attempt(state.current_attempt),
-                    )
-                    .ok();
-                response_tx.send(DecoderResponse::Ok).ok();
+                let eff = state.kernel.step(
+                    DecoderInput::OpenSucceeded {
+                        attempt,
+                        cancelled_through: cancelled_attempt_through.load(Ordering::Acquire),
+                    },
+                    state.clock.now(),
+                );
+                if eff.contains(&DecoderAction::ReplyCancelled) {
+                    state.stop();
+                    response_tx
+                        .send(DecoderResponse::Error("Play request cancelled".into()))
+                        .ok();
+                } else {
+                    event_tx
+                        .try_send(
+                            ThreadEvent::SeekComplete
+                                .with_decode_attempt(state.kernel.current_attempt),
+                        )
+                        .ok();
+                    response_tx.send(DecoderResponse::Ok).ok();
+                }
             }
         }
         DecoderCommand::StartSilentSource(channels) => {
+            let _ = state
+                .kernel
+                .step(DecoderInput::StartSilent { channels }, state.clock.now());
             state.start_silent_source(channels);
         }
         DecoderCommand::StartCaptureSource(source, channels) => {
+            let _ = state.kernel.step(
+                DecoderInput::StartCapture {
+                    channels,
+                    explicit_source: true,
+                },
+                state.clock.now(),
+            );
             state.start_capture_source(source, channels);
         }
         DecoderCommand::Pause => {
-            state.paused = true;
+            let _ = state.kernel.step(DecoderInput::Pause, state.clock.now());
             log::debug!("[Decoder Thread] Paused");
             response_tx.send(DecoderResponse::Ok).ok();
         }
         DecoderCommand::Resume => {
-            state.paused = false;
+            let _ = state.kernel.step(DecoderInput::Resume, state.clock.now());
             log::debug!("[Decoder Thread] Resumed");
             response_tx.send(DecoderResponse::Ok).ok();
         }
@@ -164,7 +209,8 @@ fn handle_decoder_command(
             } else {
                 event_tx
                     .try_send(
-                        ThreadEvent::SeekComplete.with_decode_attempt(state.current_attempt),
+                        ThreadEvent::SeekComplete
+                            .with_decode_attempt(state.kernel.current_attempt),
                     )
                     .ok();
                 response_tx.send(DecoderResponse::Ok).ok();
@@ -173,14 +219,21 @@ fn handle_decoder_command(
         DecoderCommand::QueueNext(source) => {
             log::debug!("[Decoder Thread] Queued next: {}", source.display_name());
             state.queued_next = Some(source);
+            let _ = state
+                .kernel
+                .step(DecoderInput::SetQueuedNext(true), state.clock.now());
             response_tx.send(DecoderResponse::Ok).ok();
         }
         DecoderCommand::CancelNext => {
             log::debug!("[Decoder Thread] Cancelled queued next");
             state.queued_next = None;
+            let _ = state
+                .kernel
+                .step(DecoderInput::SetQueuedNext(false), state.clock.now());
             response_tx.send(DecoderResponse::Ok).ok();
         }
         DecoderCommand::Stop => {
+            let _ = state.kernel.step(DecoderInput::Stop, state.clock.now());
             state.stop();
             #[cfg(feature = "streaming")]
             state.clear_stream_metadata(event_tx);
@@ -189,6 +242,7 @@ fn handle_decoder_command(
             response_tx.send(DecoderResponse::Ok).ok();
         }
         DecoderCommand::Shutdown => {
+            let _ = state.kernel.step(DecoderInput::Shutdown, state.clock.now());
             log::debug!("[Decoder Thread] Shutting down");
             return true;
         }
@@ -208,13 +262,13 @@ fn handle_decoder_command(
 pub(super) fn run_decoder_thread(
     message_tx: crossbeam::channel::Sender<DecoderMessage>,
     command_rx: crossbeam::channel::Receiver<DecoderCommand>,
-    response_tx: Sender<DecoderResponse>,
+    response_tx: crossbeam::channel::Sender<DecoderResponse>,
     event_tx: impl Into<super::super::EventSender>,
     target_sample_rate: u32,
     frame_size: usize,
     recycle_rx: Receiver<Vec<f32>>,
     dsd_output: DsdOutputMode,
-    async_error_tx: Sender<DecoderAsyncError>,
+    async_error_tx: crossbeam::channel::Sender<DecoderAsyncError>,
     cancelled_attempt_through: Arc<AtomicU64>,
 ) -> Result<(), String> {
     let event_tx = event_tx.into();
@@ -252,7 +306,9 @@ pub(super) fn run_decoder_thread(
 
     loop {
         // Check for commands (non-blocking when playing/silent, blocking when stopped/paused)
-        let is_active = (state.decoder.is_some() && !state.paused) || state.driver_source.active;
+        let is_active =
+            (state.decoder.is_some() && !state.kernel.session.is_paused())
+                || state.driver_source.active;
         let command = if is_active {
             command_rx.try_recv().ok()
         } else if state.decoder.is_none() {
@@ -289,10 +345,11 @@ pub(super) fn run_decoder_thread(
 
         // The manager can time out between the final open check and this
         // iteration's first frame. Do not publish a late-started stream.
-        if state.current_attempt != 0
+        if state.kernel.current_attempt != 0
             && state.decoder.is_some()
-            && state.current_attempt <= cancelled_attempt_through.load(Ordering::Acquire)
+            && state.kernel.current_attempt <= cancelled_attempt_through.load(Ordering::Acquire)
         {
+            let _ = state.kernel.step(DecoderInput::OpenFailed, state.clock.now());
             state.stop();
         }
 
@@ -300,7 +357,7 @@ pub(super) fn run_decoder_thread(
         state.poll_stream_metadata(&event_tx);
 
         // Generate frames based on mode
-        if state.driver_source.active && !state.paused {
+        if state.driver_source.active && !state.kernel.session.is_paused() {
             // HAL Input / Silent Source mode
             match state.process_hal_input(
                 &message_tx,
@@ -350,7 +407,7 @@ pub(super) fn run_decoder_thread(
                     state.clear_stream_metadata(&event_tx);
                     async_error_tx
                         .send(DecoderAsyncError {
-                            attempt: state.current_attempt,
+                            attempt: state.kernel.current_attempt,
                             message: e,
                         })
                         .ok();
@@ -374,7 +431,7 @@ pub(super) fn run_decoder_thread(
                     std::thread::sleep(Duration::from_millis(frame_duration_ms));
                 }
             }
-        } else if state.decoder.is_some() && !state.paused {
+        } else if state.decoder.is_some() && !state.kernel.session.is_paused() {
             // File playback mode: decode from file
             match state.decode_chunk(
                 &message_tx,
@@ -411,7 +468,7 @@ pub(super) fn run_decoder_thread(
                     state.clear_stream_metadata(&event_tx);
                     async_error_tx
                         .send(DecoderAsyncError {
-                            attempt: state.current_attempt,
+                            attempt: state.kernel.current_attempt,
                             message: e,
                         })
                         .ok();

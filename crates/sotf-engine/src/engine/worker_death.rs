@@ -138,7 +138,7 @@ impl Default for WorkerExitStatus {
 
 /// Classified worker death, for the poison record and logs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum WorkerDeathKind {
+pub enum WorkerDeathKind {
     /// The worker panicked.
     Panicked,
     /// The worker returned `Err`.
@@ -152,7 +152,8 @@ pub(crate) enum WorkerDeathKind {
 
 impl WorkerDeathKind {
     /// Human-readable disposition for the poison record and logs.
-    pub(crate) fn label(self) -> &'static str {
+    #[must_use]
+    pub fn label(self) -> &'static str {
         match self {
             WorkerDeathKind::Panicked => "panicked",
             WorkerDeathKind::Errored => "returned an error",
@@ -267,6 +268,7 @@ pub(crate) fn poison_refuses_command(poisoned: bool, command: &ManagerCommand) -
 /// `f32::max` ignores NaN on either side, so a non-finite residual can neither
 /// clear nor poison the latch. Idempotent: recording twice keeps poison,
 /// `false`, and the larger peak.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn record_worker_death(
     state: &mut AudioEngineState,
     worker: &'static str,

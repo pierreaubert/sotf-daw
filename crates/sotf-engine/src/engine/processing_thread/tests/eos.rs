@@ -126,7 +126,7 @@ impl Plugin for TailPlugin {
 struct Worker {
     decoder_tx: Option<crossbeam::channel::Sender<DecoderMessage>>,
     command_tx: crossbeam::channel::Sender<ProcessingRequest>,
-    response_rx: Receiver<ProcessingReply>,
+    response_rx: crossbeam::channel::Receiver<ProcessingReply>,
     output_rx: Option<crossbeam::channel::Receiver<ProcessingMessage>>,
     event_rx: crossbeam::channel::Receiver<ThreadEvent>,
     finished_rx: Receiver<Result<(), String>>,
@@ -153,7 +153,7 @@ impl Worker {
         // observed while the EOS send is pending, independent of scheduling.
         let (output_tx, output_rx) = crossbeam::channel::bounded(0);
         let (command_tx, command_rx) = crossbeam::channel::unbounded();
-        let (response_tx, response_rx) = mpsc::channel();
+        let (response_tx, response_rx) = crossbeam::channel::unbounded();
         let (event_tx, event_rx) = crossbeam::channel::bounded(32);
         let (gc_tx, gc_rx) = crossbeam::channel::bounded(32);
         let (_recycle_tx, recycle_rx) = mpsc::channel();

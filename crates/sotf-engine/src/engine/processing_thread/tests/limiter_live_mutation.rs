@@ -92,7 +92,7 @@ fn peak(samples: &[f32]) -> f32 {
 }
 
 fn send(command: ProcessingCommand, state: &mut ProcessingState) -> ProcessingResponse {
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (event_tx, _event_rx) = crossbeam::channel::bounded(4);
     assert!(
         !handle_processing_command(request(command), state, &response_tx, &event_tx).is_shutdown()

@@ -1,20 +1,22 @@
 #[cfg(target_os = "ios")]
 use super::super::worker_death::record_worker_exit;
 use super::super::worker_death::{WorkerExit, WorkerExitStatus};
+#[cfg(test)]
 use super::super::{
-    AudioEngineState, HostUpdateTicket, PendingStopAcks, PlaybackCommand, PlaybackConfiguration,
-    PlaybackReconfigureRequest, PlaybackStopAck,
+    AudioEngineState, HostUpdateTicket, PlaybackConfiguration, PlaybackReconfigureRequest,
+    PlaybackStopAck,
 };
+use super::super::{PendingStopAcks, PlaybackCommand};
 #[cfg(target_os = "ios")]
 use super::super::{ProcessingMessage, ThreadEvent};
 #[cfg(target_os = "ios")]
 use super::audio_unit_handle::run_playback_ios;
+#[cfg(test)]
 use arc_swap::ArcSwap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU32;
 #[cfg(target_os = "ios")]
 use std::sync::mpsc::SyncSender;
-use std::sync::mpsc::Receiver;
 
 /// Capacity of the playback command queue. Mirrors the desktop
 /// playback thread: the manager is the only production sender and it
@@ -176,9 +178,10 @@ impl PlaybackThread {
     }
 
     /// Stash a Stop acknowledgment receiver for late collection.
+    #[cfg(test)]
     pub(in crate::engine) fn stash_pending_stop_ack(
         &mut self,
-        receiver: Receiver<PlaybackStopAck>,
+        receiver: crossbeam::channel::Receiver<PlaybackStopAck>,
     ) {
         self.pending_stop_acks.push(receiver);
     }
@@ -187,6 +190,7 @@ impl PlaybackThread {
     ///
     /// Called on Stop and on every manager tick; non-blocking.
     /// Stores only when a record actually folded.
+    #[cfg(test)]
     pub(in crate::engine) fn collect_ready_stop_acks(
         &mut self,
         state: &Arc<ArcSwap<AudioEngineState>>,
@@ -200,50 +204,53 @@ impl PlaybackThread {
         }
     }
 
+    #[cfg(test)]
+    #[allow(dead_code)]
     pub(in crate::engine) fn reconfigure(
         &self,
         sample_rate: u32,
         channels: usize,
     ) -> Result<PlaybackConfiguration, String> {
-        let (reply_tx, reply_rx) = std::sync::mpsc::sync_channel(1);
         let ticket = HostUpdateTicket::new();
-        self.send_command(PlaybackCommand::Reconfigure(PlaybackReconfigureRequest {
-            requested: PlaybackConfiguration {
+        let (request, reply_rx) = PlaybackReconfigureRequest::one_shot(
+            PlaybackConfiguration {
                 output_generation: 0,
                 sample_rate,
                 channels,
             },
-            ticket: ticket.clone(),
-            reply_tx,
-        }))?;
+            ticket.clone(),
+        );
+        self.send_command(PlaybackCommand::Reconfigure(request))?;
         self.await_reply(reply_rx, ticket)
     }
 
+    #[cfg(test)]
+    #[allow(dead_code)]
     fn await_reply(
         &self,
-        reply_rx: Receiver<Result<PlaybackConfiguration, String>>,
+        reply_rx: crossbeam::channel::Receiver<Result<PlaybackConfiguration, String>>,
         ticket: HostUpdateTicket,
     ) -> Result<PlaybackConfiguration, String> {
         const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
         match reply_rx.recv_timeout(TIMEOUT) {
             Ok(result) => result,
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            Err(crossbeam::channel::RecvTimeoutError::Disconnected) => {
                 Err("iOS playback reconfiguration reply channel disconnected".to_string())
             }
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) if ticket.cancel() => Err(
+            Err(crossbeam::channel::RecvTimeoutError::Timeout) if ticket.cancel() => Err(
                 "iOS playback reconfiguration timed out and was cancelled before completion"
                     .to_string(),
             ),
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => loop {
+            Err(crossbeam::channel::RecvTimeoutError::Timeout) => loop {
                 match reply_rx.recv_timeout(std::time::Duration::from_millis(50)) {
                     Ok(result) => break result,
-                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    Err(crossbeam::channel::RecvTimeoutError::Disconnected) => {
                         break Err("iOS playback worker exited before replying".to_string());
                     }
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) if self.is_finished() => {
+                    Err(crossbeam::channel::RecvTimeoutError::Timeout) if self.is_finished() => {
                         break Err("iOS playback worker stopped before replying".to_string());
                     }
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(crossbeam::channel::RecvTimeoutError::Timeout) => {}
                 }
             },
         }

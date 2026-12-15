@@ -89,7 +89,7 @@ fn start_transition(state: &mut ProcessingState, output_rate: u32, chunk: usize)
         state.host.total_latency_samples(),
     )
     .unwrap();
-    let (response_tx, _response_rx) = std::sync::mpsc::channel();
+    let (response_tx, _response_rx) = crossbeam::channel::unbounded();
     let (event_tx, _event_rx) = crossbeam::channel::bounded(4);
     assert!(
         !handle_processing_command(
@@ -205,7 +205,7 @@ fn crossfade_new_update_restarts_clock_and_empty_callbacks_preserve_it() {
     assert_eq!(state.crossfade_progress, 0.0);
     state.process_frame(&[0.0; 600], &mut output, 600).unwrap();
     assert_eq!(state.crossfade_progress, 0.25);
-    let (response_tx, _response_rx) = std::sync::mpsc::channel();
+    let (response_tx, _response_rx) = crossbeam::channel::unbounded();
     let (event_tx, _event_rx) = crossbeam::channel::bounded(4);
     handle_processing_command(
         request(ProcessingCommand::Stop),
@@ -279,7 +279,7 @@ fn invalid_prepared_clock_cannot_commit_or_replace_the_active_host() {
         #[cfg(feature = "streaming")]
         None,
     );
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (event_tx, _event_rx) = crossbeam::channel::bounded(4);
     handle_processing_command(
         request(ProcessingCommand::CommitHostUpdate(prepared)),
@@ -309,7 +309,7 @@ fn prepared_integer_clock_is_reported_without_conversion() {
         #[cfg(feature = "streaming")]
         None,
     );
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (event_tx, _event_rx) = crossbeam::channel::bounded(4);
     handle_processing_command(
         request(ProcessingCommand::CommitHostUpdate(prepared)),

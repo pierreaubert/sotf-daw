@@ -9,6 +9,7 @@ pub(super) fn playback_buffer_capacity(sample_rate: u32, channels: usize, buffer
     (frames.min(max_frames) as usize) * channels
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 #[allow(
     clippy::too_many_arguments,
     reason = "recovery diagnostic: one argument per observed stream/callback counter"

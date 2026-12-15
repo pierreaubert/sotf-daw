@@ -1,4 +1,4 @@
-use super::super::{DecoderThread, ProcessingThread};
+use super::super::ProcessingThread;
 use super::error::ConfigError;
 use std::sync::mpsc::RecvTimeoutError;
 
@@ -57,6 +57,7 @@ pub(in crate::engine::manager_thread) fn wait_for_processing_ack(
     }
 }
 
+#[cfg(test)]
 pub(in crate::engine::manager_thread) fn wait_for_parameter_update(
     processing: &ProcessingThread,
     request_id: u64,
@@ -190,28 +191,6 @@ pub(in crate::engine::manager_thread) fn wait_for_plugin_chain_update(
                         .into(),
                 });
             }
-        }
-    }
-}
-
-pub(in crate::engine::manager_thread) fn wait_for_decoder_ack(
-    decoder: &DecoderThread,
-    request_id: u64,
-    timeout: std::time::Duration,
-) -> Result<(), String> {
-    match decoder.recv_response_for(request_id, timeout) {
-        Ok(super::super::DecoderResponse::Ok) => Ok(()),
-        Ok(super::super::DecoderResponse::Error(e)) => Err(e),
-        Err(RecvTimeoutError::Disconnected) => {
-            decoder.abandon_request(request_id);
-            Err("Decoder thread exited before acknowledging command".to_string())
-        }
-        Err(RecvTimeoutError::Timeout) => {
-            decoder.abandon_request(request_id);
-            Err(format!(
-                "Timed out waiting for decoder thread acknowledgment after {}ms",
-                timeout.as_millis()
-            ))
         }
     }
 }

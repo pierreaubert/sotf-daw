@@ -14,6 +14,9 @@ mod types;
 pub use types::*;
 
 pub mod fsm;
+pub mod kernel;
+pub mod playback_kernel;
+pub mod sim;
 
 mod audio_sink;
 pub use audio_sink::{AudioSink, SinkConfig, SinkOpenResult, SinkType};

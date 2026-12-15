@@ -21,6 +21,7 @@ where
 
 /// Compute the effective playback output sample rate given bypass state.
 /// When bypassed, processing forwards the input sample rate directly.
+#[cfg(test)]
 #[inline]
 pub(super) fn effective_output_sample_rate(
     input_sample_rate: u32,
@@ -35,6 +36,7 @@ pub(super) fn effective_output_sample_rate(
 }
 
 /// Compute the effective playback channel count clamped to hardware capacity.
+#[cfg(test)]
 #[inline]
 pub(super) fn effective_playback_channels(
     host_output_channels: usize,
@@ -50,6 +52,8 @@ pub(super) fn effective_playback_channels(
 /// Single invariant for synchronizing playback output format after any topology,
 /// parameter, or bypass change. Always calls `adopt_output_generation` on success
 /// and transitions cleanly to `Stopped` with reset meters on reconfigure failure.
+#[cfg(test)]
+#[allow(dead_code)]
 pub(super) fn sync_playback_output(
     playback: &super::super::PlaybackThread,
     new_state: &mut AudioEngineState,

@@ -465,14 +465,10 @@ fn legacy_reconfiguration_reports_support_and_honors_cancelled_tickets() {
     assert!(fixture.worker.reconfigure(48_000, 6).is_err());
     let ticket = HostUpdateTicket::new();
     assert!(ticket.cancel());
-    let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+    let (request, reply_rx) = PlaybackReconfigureRequest::one_shot(FORMAT, ticket);
     fixture
         .worker
-        .send_command(PlaybackCommand::Reconfigure(PlaybackReconfigureRequest {
-            requested: FORMAT,
-            ticket,
-            reply_tx,
-        }))
+        .send_command(PlaybackCommand::Reconfigure(request))
         .unwrap();
     assert!(reply_rx.recv_timeout(WAIT).unwrap().is_err());
     // Same-format acknowledgements, unsupported changes and cancellation all
@@ -822,7 +818,7 @@ fn stub_stashed_stop_acks_fold_late_into_shared_state() {
         playback_peak_max_linear: 0.30,
         ..AudioEngineState::default()
     }));
-    let (late_tx, late_rx) = mpsc::sync_channel(1);
+    let (late_tx, late_rx) = crossbeam::channel::bounded(1);
     fixture.worker.stash_pending_stop_ack(late_rx);
     fixture.worker.collect_ready_stop_acks(&state);
     assert_eq!(state.load().playback_peak_max_linear, 0.30);

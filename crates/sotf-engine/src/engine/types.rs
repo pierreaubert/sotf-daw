@@ -9,7 +9,6 @@ use sotf_plugins::plugin_linear_phase_eq::dynamic_host::LinearPhaseEqControlStat
 use std::any::Any;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::mpsc::{Receiver, SyncSender};
 
 // Re-export shared types from the engine types module.
 pub use crate::{
@@ -135,17 +134,81 @@ impl HostUpdateTicket {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlaybackConfiguration {
-    pub(super) sample_rate: u32,
-    pub(super) channels: usize,
+    pub sample_rate: u32,
+    pub channels: usize,
     /// Actual output-stream identity; zero in a request.
-    pub(super) output_generation: u64,
+    pub output_generation: u64,
+}
+
+/// Unified reply sender supporting both one-shot per-request bounded channels
+/// and persistent request-tagged `crossbeam` channels for non-blocking `select!`.
+#[derive(Clone, Debug)]
+pub(in crate::engine) enum ReplySender<T> {
+    OneShot(crossbeam::channel::Sender<T>),
+    Tagged {
+        id: u64,
+        tx: crossbeam::channel::Sender<(u64, T)>,
+    },
+}
+
+impl<T> ReplySender<T> {
+    #[inline]
+    pub(in crate::engine) fn one_shot(tx: crossbeam::channel::Sender<T>) -> Self {
+        Self::OneShot(tx)
+    }
+
+    #[inline]
+    pub(in crate::engine) fn tagged(id: u64, tx: crossbeam::channel::Sender<(u64, T)>) -> Self {
+        Self::Tagged { id, tx }
+    }
+
+    #[inline]
+    pub(in crate::engine) fn send(&self, value: T) -> Result<(), T> {
+        match self {
+            Self::OneShot(tx) => tx.try_send(value).map_err(|err| err.into_inner()),
+            Self::Tagged { id, tx } => tx
+                .try_send((*id, value))
+                .map_err(|err| err.into_inner().1),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
 pub struct PlaybackReconfigureRequest {
     pub(super) requested: PlaybackConfiguration,
     pub(super) ticket: HostUpdateTicket,
-    pub(super) reply_tx: std::sync::mpsc::SyncSender<Result<PlaybackConfiguration, String>>,
+    pub(super) reply_tx: ReplySender<Result<PlaybackConfiguration, String>>,
+}
+
+impl PlaybackReconfigureRequest {
+    #[cfg(test)]
+    pub(in crate::engine) fn one_shot(
+        requested: PlaybackConfiguration,
+        ticket: HostUpdateTicket,
+    ) -> (Self, crossbeam::channel::Receiver<Result<PlaybackConfiguration, String>>) {
+        let (tx, rx) = crossbeam::channel::bounded(1);
+        (
+            Self {
+                requested,
+                ticket,
+                reply_tx: ReplySender::one_shot(tx),
+            },
+            rx,
+        )
+    }
+
+    pub(in crate::engine) fn tagged(
+        id: u64,
+        requested: PlaybackConfiguration,
+        ticket: HostUpdateTicket,
+        tx: crossbeam::channel::Sender<(u64, Result<PlaybackConfiguration, String>)>,
+    ) -> Self {
+        Self {
+            requested,
+            ticket,
+            reply_tx: ReplySender::tagged(id, tx),
+        }
+    }
 }
 
 impl PreparedHostUpdate {
@@ -380,8 +443,8 @@ mod transport_ack_tests {
             playback_peak_max_linear: 0.30,
             ..AudioEngineState::default()
         };
-        let (unready_tx, unready_rx) = std::sync::mpsc::sync_channel(1);
-        let (late_tx, late_rx) = std::sync::mpsc::sync_channel(1);
+        let (unready_tx, unready_rx) = crossbeam::channel::bounded(1);
+        let (late_tx, late_rx) = crossbeam::channel::bounded(1);
         let mut stash = PendingStopAcks::default();
         stash.push(unready_rx);
         stash.push(late_rx);
@@ -412,7 +475,7 @@ mod transport_ack_tests {
             playback_peak_max_linear: 0.0,
             ..AudioEngineState::default()
         };
-        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        let (tx, rx) = crossbeam::channel::bounded(1);
         let mut stash = PendingStopAcks::default();
         stash.push(rx);
         tx.send(PlaybackStopAck {
@@ -695,15 +758,31 @@ pub enum PlaybackCommand {
 /// for late collection instead.
 #[derive(Clone, Debug)]
 pub struct PlaybackStopRequest {
-    pub(super) reply_tx: SyncSender<PlaybackStopAck>,
+    pub(super) reply_tx: ReplySender<PlaybackStopAck>,
 }
 
 impl PlaybackStopRequest {
     /// Pair a Stop request with its acknowledgment receiver.
     #[must_use]
-    pub fn new() -> (Self, Receiver<PlaybackStopAck>) {
-        let (reply_tx, reply_rx) = std::sync::mpsc::sync_channel(1);
-        (Self { reply_tx }, reply_rx)
+    pub fn new() -> (Self, crossbeam::channel::Receiver<PlaybackStopAck>) {
+        let (reply_tx, reply_rx) = crossbeam::channel::bounded(1);
+        (
+            Self {
+                reply_tx: ReplySender::one_shot(reply_tx),
+            },
+            reply_rx,
+        )
+    }
+
+    /// Construct a Stop request routing its acknowledgment to a persistent tagged channel.
+    #[must_use]
+    pub(in crate::engine) fn tagged(
+        id: u64,
+        tx: crossbeam::channel::Sender<(u64, PlaybackStopAck)>,
+    ) -> Self {
+        Self {
+            reply_tx: ReplySender::tagged(id, tx),
+        }
     }
 }
 
@@ -760,12 +839,17 @@ pub(in crate::engine) fn apply_stop_ack(
 /// or worker death, so the stash cannot grow without bound.
 #[derive(Debug, Default)]
 pub(in crate::engine) struct PendingStopAcks {
-    receivers: Vec<Receiver<PlaybackStopAck>>,
+    #[cfg_attr(not(test), allow(dead_code))]
+    receivers: Vec<crossbeam::channel::Receiver<PlaybackStopAck>>,
 }
 
+#[cfg(test)]
 impl PendingStopAcks {
     /// Stash a receiver whose synchronous wait timed out.
-    pub(in crate::engine) fn push(&mut self, receiver: Receiver<PlaybackStopAck>) {
+    pub(in crate::engine) fn push(
+        &mut self,
+        receiver: crossbeam::channel::Receiver<PlaybackStopAck>,
+    ) {
         self.receivers.push(receiver);
     }
 
@@ -789,10 +873,10 @@ impl PendingStopAcks {
                     }
                     self.receivers.swap_remove(index);
                 }
-                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                Err(crossbeam::channel::TryRecvError::Empty) => {
                     index += 1;
                 }
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                Err(crossbeam::channel::TryRecvError::Disconnected) => {
                     log::debug!("[Manager Thread] Stop ack receiver disconnected; dropping stash");
                     self.receivers.swap_remove(index);
                 }

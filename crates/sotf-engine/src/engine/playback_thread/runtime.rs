@@ -21,7 +21,6 @@ use super::misc::send_playback_event;
 use super::misc::snapshot_output_meter;
 use super::pick::choose_output_format;
 use super::playback::playback_buffer_capacity;
-use super::playback::playback_recovery_reason;
 use super::playback_state::PlaybackState;
 use super::playback_state::flush_completed;
 use super::playback_state::rebuild_playback_stream;
@@ -29,6 +28,18 @@ use super::playback_state::request_flush;
 use super::playback_state::{copy_playback_controls, read_ring_buffer};
 use super::types::FlushMode;
 use super::types::{RebuildPlaybackParams, RebuiltPlaybackStream};
+use crate::engine::kernel::EngineClock;
+#[cfg(test)]
+use crate::engine::kernel::EngineTime;
+#[cfg(test)]
+pub(super) use crate::engine::playback_kernel::{
+    COREAUDIO_IDENTITY_PROBE_IDLE_THRESHOLD, should_emit_underrun_milestone,
+    should_probe_coreaudio_identity,
+};
+use crate::engine::playback_kernel::{
+    DrainTimeoutDisposition, PlaybackAction, PlaybackInput, PlaybackKernel, RecoveryTrigger,
+    RingObservation,
+};
 use crate::{
     OutputAccessMode, OutputAccessStatus, PlaybackIncident, PlaybackIncidentKind,
     PlaybackIncidentResolution, SinkType,
@@ -118,7 +129,6 @@ struct PlaybackRuntime {
     #[cfg(feature = "test-util")]
     lab_pcm_probe: Option<Arc<crate::lab_pcm::LabPcmProbe>>,
     incident: Option<PlaybackIncident>,
-    incident_baseline: (u64, u64),
     pending_output_event: Option<ThreadEvent>,
     message_rx: crossbeam::channel::Receiver<ProcessingMessage>,
     command_rx: crossbeam::channel::Receiver<PlaybackCommand>,
@@ -153,251 +163,42 @@ struct PlaybackRuntime {
     state: Arc<PlaybackState>,
     buffer_capacity: usize,
     conversion_buffer: Vec<f32>,
-    accounting: PlaybackAccounting,
-    drain: DrainState,
-    recovery: RecoveryState,
-    diagnostics: DiagnosticState,
+    clock: EngineClock,
+    kernel: PlaybackKernel,
+    pending_stop_ack: Option<super::super::ReplySender<PlaybackStopAck>>,
 }
 
-#[derive(Default)]
-struct PlaybackAccounting {
-    frames_received: u64,
-    frames_written: u64,
-    frames_dropped: u64,
-    frames_blocked: u64,
-    total_samples_written: u64,
+pub(super) fn adopt_playback_epoch_on_state(
+    kernel: &mut PlaybackKernel,
+    meter: &PlaybackState,
+    epoch: u64,
+    finalized: bool,
+) {
+    if epoch == kernel.meter_epoch {
+        return;
+    }
+    if !finalized {
+        meter.reset_output_meter();
+    }
+    kernel.commit_epoch_adoption(epoch);
 }
 
-struct DrainState {
-    end_of_stream: bool,
-    drain_start: Option<Instant>,
-    drain_timeout: Duration,
-    flush_mode: FlushMode,
-    // Control commands and FIFO stream markers travel through different
-    // queues. Pause/Resume must not erase an outstanding stream boundary.
-    stream_flush_pending: bool,
-    prepared_pause_flushes: u64,
-    paused: bool,
-    /// Playback-side playback generation; tags meter/drained events.
-    meter_epoch: u64,
-    /// Lossless per-epoch peak over every swapped meter window.
-    ///
-    /// Folded before each snapshot send (periodic, flush, terminal), so a
-    /// dropped send still leaves its window in the record the drained
-    /// receipt carries. Reset by the epoch fence; same-epoch pause, seek,
-    /// and gapless playback accumulate into it.
-    epoch_peak_max: f32,
-    /// Stream Flushes consumed, tagging drained receipts.
-    ///
-    /// Global monotonic generation (never reset): advanced once per
-    /// consumed [`ProcessingMessage::Flush`] (normal path and
-    /// rebuild-swallowed alike), so it trails the manager's
-    /// `flushes_sent` by exactly the in-flight count while both
-    /// workers live.
-    flushes_processed: u64,
-    /// Stop completion awaiting callback quiesce, if any.
-    ///
-    /// At most one: a superseding Stop or new-epoch Resume finalizes
-    /// the pending acknowledgment before proceeding, and shutdown
-    /// finalizes best-effort, so every Stop is answered exactly once.
-    pending_stop_ack: Option<SyncSender<PlaybackStopAck>>,
-}
-
-impl DrainState {
-    fn begin_drop(&mut self, mode: FlushMode) {
-        if matches!(mode, FlushMode::DroppingUntilFlush) {
-            self.stream_flush_pending = true;
-            self.paused = false;
-        } else {
-            self.paused = true;
-        }
-        self.end_of_stream = false;
-        self.drain_start = None;
-        self.update_flush_mode(false);
-    }
-
-    fn resume(&mut self, callback_flush_completed: bool) {
-        self.paused = false;
-        self.update_flush_mode(callback_flush_completed);
-    }
-
-    /// Adopt a playback epoch from a Resume command, fencing the old stream.
-    ///
-    /// On change only: stores the epoch, clears EOS/drain flags so no
-    /// stale drained receipt is emitted into the new epoch, and resets
-    /// the epoch cumulative peak (a superseded record, if any, already
-    /// carries it in its acknowledgment — the R14 finalize-first).
-    ///
-    /// The callback residual resets too, UNLESS `finalized` reports a
-    /// terminal swap just ran: a callback window racing between that
-    /// swap and this fence would otherwise be wiped (in neither
-    /// record), so it is kept and attributed to the new epoch instead.
-    /// That misattribution is conservative — a ceiling-safe superset
-    /// of whatever lands between swap and fence — and explicit; the
-    /// old record stays complete-through-finalize. When no swap ran,
-    /// the discarded tail (up to a full inter-snapshot window)
-    /// belongs to an ABANDONED epoch: no receipt exists for it, by
-    /// design — that, not smallness, is the justification.
-    ///
-    /// Metering-boundary definition (exactness condition): the
-    /// metering cutoff for a superseded epoch IS the finalize swap —
-    /// legitimate because nothing observable occurs between swap and
-    /// fence (adjacent statements, single thread: no snapshot, tag,
-    /// or event), so boundary placement inside that interval is
-    /// free. R11's rule refines to "metered-before-finalize-swap"
-    /// for superseded epochs, "metered-before-fence" otherwise. The
-    /// manager latch stays consistent: no old-tagged snapshot exists
-    /// post-swap, and post-supersede old receipts are epoch-dropped.
-    /// Same-epoch resumes (pause/resume, rollback) are a no-op by
-    /// comparison.
-    fn adopt_playback_epoch(&mut self, meter: &PlaybackState, epoch: u64, finalized: bool) {
-        if epoch == self.meter_epoch {
-            return;
-        }
-        self.meter_epoch = epoch;
-        if !finalized {
-            meter.reset_output_meter();
-        }
-        self.epoch_peak_max = 0.0;
-        self.end_of_stream = false;
-        self.drain_start = None;
-    }
-
-    /// Fold one swapped meter window into the epoch cumulative peak.
-    ///
-    /// Called for every swapped snapshot (periodic, flush, terminal) before
-    /// its event is sent, so a dropped send still leaves its window's peak
-    /// in the record the drained receipt carries.
-    fn note_meter_snapshot(&mut self, peak: f32) {
-        self.epoch_peak_max = self.epoch_peak_max.max(peak);
-    }
-
-    /// Build the drained receipt carrying the epoch cumulative peak.
-    ///
-    /// Every drained send goes through here so the terminal record always
-    /// carries the complete per-epoch max. Each drained site emits the
-    /// terminal snapshot first, so the terminal window is already folded.
-    /// The receipt is born with the current consumed-Flush count, so the
-    /// manager can tell pre-boundary drains from legitimate ones.
-    fn drained_event(&self) -> ThreadEvent {
-        ThreadEvent::PlaybackDrained {
-            epoch: self.meter_epoch,
-            epoch_peak_max: self.epoch_peak_max,
-            flush_gen: self.flushes_processed,
-        }
-    }
-
-    /// Count one rebuild-swallowed Flush and invalidate armed drains.
-    ///
-    /// Stream rebuilds drain the message queue outright; each swallowed
-    /// Flush still advanced the manager's count, so playback must count
-    /// it too or trail forever. The swallowed boundary ALSO invalidates
-    /// any armed drain — like a processed Flush (`stream_flushed`), a
-    /// boundary means whatever follows re-drives its own terminal, so a
-    /// stale armed EOS must not fire with a balanced generation (D7).
-    /// Stop carve-out: a Stop boundary re-drives NOTHING — the `StopAck`
-    /// IS its terminal — and needs none; invalidation stays correct
-    /// (the armed drain belongs to a stream whose terminal is the ack,
-    /// not a drain). Drop-until-Flush semantics are kept: only the
-    /// next real Flush clears the pending boundary.
-    fn note_swallowed_flush(&mut self) {
-        self.flushes_processed = self.flushes_processed.wrapping_add(1);
-        self.end_of_stream = false;
-        self.drain_start = None;
-    }
-
-    /// Arm the drain for a rebuild-swallowed end-of-stream marker.
-    ///
-    /// A terminal marker must not vanish: the decoder generates EOS
-    /// only at source exhaustion — every arm that abandons a stream
-    /// emits Flush, never EOS (decoder Flush-before-attempt, all arms
-    /// incl. mirrors) — so a swallowed EOS is a legitimate terminal
-    /// the rebuild would otherwise wedge into stuck-Playing (A3).
-    /// Safety when its stream was abandoned anyway: a Flush follows
-    /// the marker (same guarantee) and invalidates the arm — in this
-    /// batch, a later batch, or normal order — and N1 forward
-    /// preservation means the boundary is never dropped. If no Flush
-    /// ever follows, the resulting drain carries a stale generation
-    /// and the manager holds transport instead of completing it.
-    /// Sequential batch order keeps this sound: EOS-then-Flush nets
-    /// cleared (matching normal order); Flush-then-EOS nets armed
-    /// (the marker belongs to the post-boundary stream).
-    fn note_swallowed_eos(&mut self) {
-        self.end_of_stream = true;
-        self.drain_start = Some(Instant::now());
-    }
-
-    /// Swap the callback residual and build the Stop terminal record.
-    ///
-    /// Report-then-clear: the swapped window folds into the epoch
-    /// cumulative before the record is built, so the acknowledgment
-    /// covers every callback-observed sample. Shared by the quiesce,
-    /// supersede, and shutdown paths.
-    fn take_stop_terminal(&mut self, meter: &PlaybackState) -> PlaybackStopAck {
-        let event = snapshot_output_meter(meter, self.meter_epoch);
-        if let ThreadEvent::PlaybackOutputMeter { peak_linear, .. } = &event {
-            self.note_meter_snapshot(*peak_linear);
-        }
-        PlaybackStopAck {
-            epoch: self.meter_epoch,
-            epoch_peak_max: self.epoch_peak_max,
-        }
-    }
-
-    fn stream_flushed(&mut self, callback_flush_completed: bool) {
-        self.prepared_pause_flushes = self.prepared_pause_flushes.saturating_sub(1);
-        self.stream_flush_pending = self.prepared_pause_flushes != 0;
-        self.end_of_stream = false;
-        self.drain_start = None;
-        self.flushes_processed = self.flushes_processed.wrapping_add(1);
-        self.update_flush_mode(callback_flush_completed);
-    }
-
-    fn update_flush_mode(&mut self, callback_flush_completed: bool) {
-        self.flush_mode = if self.stream_flush_pending {
-            FlushMode::DroppingUntilFlush
-        } else if self.paused {
-            FlushMode::DroppingUntilResume
-        } else if callback_flush_completed {
-            FlushMode::Normal
-        } else {
-            FlushMode::WaitingForDrain
-        };
-    }
-
-    fn callback_flushed(&mut self) {
-        self.update_flush_mode(true);
-    }
-
-    fn drops_frames(&self) -> bool {
-        matches!(self.flush_mode, FlushMode::DroppingUntilFlush)
-    }
+#[cfg(test)]
+pub(super) fn take_stop_terminal_on_state(
+    kernel: &mut PlaybackKernel,
+    meter: &PlaybackState,
+) -> PlaybackStopAck {
+    let event = snapshot_output_meter(meter, kernel.meter_epoch);
+    let peak = match &event {
+        ThreadEvent::PlaybackOutputMeter { peak_linear, .. } => *peak_linear,
+        _ => 0.0,
+    };
+    kernel.take_stop_ack_with_peak(peak)
 }
 
 #[cfg(test)]
 #[path = "runtime_protocol_tests.rs"]
 mod protocol_tests;
-
-struct RecoveryState {
-    last_callback_count: u64,
-    last_callback_check: Instant,
-    callback_stall_timeout: Duration,
-    last_stream_error_count: u64,
-    last_recovery_attempt: Instant,
-    recovery_retry_interval: Duration,
-    last_device_identity_check: Instant,
-    device_identity_check_interval: Duration,
-    last_reported_underruns: u64,
-}
-
-struct DiagnosticState {
-    reported_callback_generation: Option<u64>,
-    stream_start_time: Instant,
-    last_diagnostic_log: Instant,
-    diagnostic_interval: Duration,
-    last_meter_report: Instant,
-    meter_interval: Duration,
-}
 
 /// Callback clock and ring consumer for the explicitly selected lab backend.
 /// This shares the CPAL callback's ring, volume and meter kernels.
@@ -449,7 +250,7 @@ mod lab_tests {
         let (tx, rx) = crossbeam::channel::bounded(1);
         runtime.event_tx = tx.into();
         // Keep periodic diagnostics out of this deterministic readiness test.
-        runtime.diagnostics.diagnostic_interval = Duration::from_secs(3600);
+        runtime.kernel.cfg.diagnostic_interval = Duration::from_secs(3600);
         runtime.emit_periodic_diagnostics();
         assert!(rx.try_recv().is_err());
 
@@ -459,7 +260,7 @@ mod lab_tests {
             .try_send(ThreadEvent::DecoderEndOfStream)
             .unwrap();
         runtime.emit_periodic_diagnostics();
-        assert_eq!(runtime.diagnostics.reported_callback_generation, None);
+        assert_eq!(runtime.kernel.reported_callback_generation, None);
         assert!(matches!(
             rx.try_recv().unwrap(),
             ThreadEvent::DecoderEndOfStream
@@ -745,14 +546,22 @@ mod lab_tests {
     #[test]
     fn paused_eos_waits_for_resume_before_drain() {
         let mut runtime = runtime();
-        runtime.drain.end_of_stream = true;
-        runtime.drain.drain_start = Some(Instant::now().checked_sub(Duration::from_secs(5)).unwrap());
+        let (_cmd_tx, cmd_rx) = crossbeam::channel::unbounded();
+        let (_msg_tx, msg_rx) = crossbeam::channel::unbounded();
+        runtime.command_rx = cmd_rx;
+        runtime.message_rx = msg_rx;
+        runtime.kernel.end_of_stream = true;
+        runtime.kernel.drain_start = Some(EngineTime::ZERO);
         runtime.handle_command(PlaybackCommand::Pause);
         runtime.handle_empty_queue();
-        assert!(runtime.drain.end_of_stream);
+        assert!(runtime.kernel.end_of_stream);
         runtime.handle_command(PlaybackCommand::Resume { epoch: 0 });
-        assert!(runtime.drain.end_of_stream);
-        assert!(runtime.drain.drain_start.unwrap().elapsed() < Duration::from_secs(1));
+        assert!(runtime.kernel.end_of_stream);
+        let now = runtime.clock.now();
+        assert!(
+            now.saturating_duration_since(runtime.kernel.drain_start.unwrap())
+                < Duration::from_secs(1)
+        );
     }
 
     #[test]
@@ -925,11 +734,12 @@ impl PlaybackRuntime {
             "playback feeder",
         );
 
+        let clock = EngineClock::new();
+        let kernel = PlaybackKernel::desktop(clock.now());
         Ok(Self {
             #[cfg(feature = "test-util")]
             lab_pcm_probe,
             incident: None,
-            incident_baseline: (0, 0),
             pending_output_event,
             message_rx,
             command_rx,
@@ -960,41 +770,9 @@ impl PlaybackRuntime {
             state,
             buffer_capacity,
             conversion_buffer,
-            accounting: PlaybackAccounting::default(),
-            drain: DrainState {
-                end_of_stream: false,
-                drain_start: None,
-                drain_timeout: Duration::from_secs(2),
-                flush_mode: FlushMode::Normal,
-                stream_flush_pending: false,
-                prepared_pause_flushes: 0,
-                paused: false,
-                meter_epoch: 0,
-                epoch_peak_max: 0.0,
-                flushes_processed: 0,
-                pending_stop_ack: None,
-            },
-            recovery: RecoveryState {
-                last_callback_count: 0,
-                last_callback_check: Instant::now(),
-                callback_stall_timeout: Duration::from_secs(3),
-                last_stream_error_count: 0,
-                last_recovery_attempt: Instant::now()
-                    .checked_sub(Duration::from_secs(10))
-                    .unwrap_or_else(Instant::now),
-                recovery_retry_interval: Duration::from_millis(500),
-                last_device_identity_check: Instant::now(),
-                device_identity_check_interval: Duration::from_secs(2),
-                last_reported_underruns: 0,
-            },
-            diagnostics: DiagnosticState {
-                reported_callback_generation: None,
-                stream_start_time: Instant::now(),
-                last_diagnostic_log: Instant::now(),
-                diagnostic_interval: Duration::from_secs(5),
-                last_meter_report: Instant::now(),
-                meter_interval: Duration::from_millis(100),
-            },
+            clock,
+            kernel,
+            pending_stop_ack: None,
         })
     }
 
@@ -1056,11 +834,12 @@ impl PlaybackRuntime {
             ),
         );
         let now = Instant::now();
+        let clock = EngineClock::new();
+        let kernel = PlaybackKernel::desktop(clock.now());
         Ok(Self {
             #[cfg(feature = "test-util")]
             lab_pcm_probe,
             incident: None,
-            incident_baseline: (0, 0),
             pending_output_event,
             message_rx,
             command_rx,
@@ -1099,40 +878,190 @@ impl PlaybackRuntime {
             state,
             buffer_capacity,
             conversion_buffer: conversion_buffer_for_ring(buffer_capacity),
-            accounting: PlaybackAccounting::default(),
-            drain: DrainState {
-                end_of_stream: false,
-                drain_start: None,
-                drain_timeout: Duration::from_secs(2),
-                flush_mode: FlushMode::Normal,
-                stream_flush_pending: false,
-                prepared_pause_flushes: 0,
-                paused: false,
-                meter_epoch: 0,
-                epoch_peak_max: 0.0,
-                flushes_processed: 0,
-                pending_stop_ack: None,
-            },
-            recovery: RecoveryState {
-                last_callback_count: 0,
-                last_callback_check: now,
-                callback_stall_timeout: Duration::from_secs(3),
-                last_stream_error_count: 0,
-                last_recovery_attempt: now,
-                recovery_retry_interval: Duration::from_millis(500),
-                last_device_identity_check: now,
-                device_identity_check_interval: Duration::from_secs(2),
-                last_reported_underruns: 0,
-            },
-            diagnostics: DiagnosticState {
-                reported_callback_generation: None,
-                stream_start_time: now,
-                last_diagnostic_log: now,
-                diagnostic_interval: Duration::from_secs(5),
-                last_meter_report: now,
-                meter_interval: Duration::from_millis(100),
-            },
+            clock,
+            kernel,
+            pending_stop_ack: None,
         })
+    }
+
+    #[inline]
+    fn observe_ring(&self) -> RingObservation {
+        RingObservation {
+            free_slots: self.producer.slots(),
+            buffer_capacity: self.buffer_capacity,
+            callback_flush_completed: flush_completed(
+                &self.state,
+                &self.producer,
+                self.buffer_capacity,
+            ),
+            callback_active: self.state.output_callback_active.load(Ordering::Acquire),
+            callback_count: self.state.callback_count.load(Ordering::Relaxed),
+            total_callback_samples: self.state.total_callback_samples.load(Ordering::Relaxed),
+            stream_error_count: self.state.stream_error_count.load(Ordering::Relaxed),
+            underrun_count: self.state.underrun_count.load(Ordering::Relaxed),
+            output_generation: self.state.output_generation,
+        }
+    }
+
+    fn execute_action(
+        &mut self,
+        action: PlaybackAction,
+        timeout_prefix: &str,
+        timeout_context: &str,
+    ) -> RuntimeDecision {
+        match action {
+            PlaybackAction::StoreVolumeBits(bits) => {
+                self.state.volume.store(bits, Ordering::Relaxed);
+                RuntimeDecision::Proceed
+            }
+            PlaybackAction::StoreMuted(muted) => {
+                self.state.muted.store(muted, Ordering::Relaxed);
+                RuntimeDecision::Proceed
+            }
+            PlaybackAction::SetCallbackPaused(paused) => {
+                self.state.paused.store(paused, Ordering::Release);
+                RuntimeDecision::Proceed
+            }
+            PlaybackAction::SetStopLatched(latched) => {
+                self.state.stop_latched.store(latched, Ordering::Relaxed);
+                RuntimeDecision::Proceed
+            }
+            PlaybackAction::RequestCallbackFlush => {
+                request_flush(&self.state);
+                let _ = flush_completed(&self.state, &self.producer, self.buffer_capacity);
+                RuntimeDecision::Proceed
+            }
+            PlaybackAction::ResetUnderrunCounter => {
+                self.state.underrun_count.store(0, Ordering::Relaxed);
+                RuntimeDecision::Proceed
+            }
+            PlaybackAction::RecyclePendingFrame => RuntimeDecision::Proceed,
+            PlaybackAction::SwapAndFoldOutputMeter { epoch, send_event } => {
+                let event = snapshot_output_meter(&self.state, epoch);
+                if let ThreadEvent::PlaybackOutputMeter { peak_linear, .. } = &event {
+                    self.kernel.note_meter_snapshot(*peak_linear);
+                }
+                if send_event {
+                    send_playback_event(&self.event_tx, event, "playback output meter");
+                }
+                RuntimeDecision::Proceed
+            }
+            PlaybackAction::EmitStatsSnapshot {
+                terminal,
+                is_first_callback,
+                epoch,
+            } => {
+                let kind = if terminal { "TERMINAL" } else { "PERIODIC" };
+                if self.send_playback_stats_snapshot(kind, epoch) && is_first_callback {
+                    let obs = self.observe_ring();
+                    let now = self.clock.now();
+                    let _ = self.kernel.step(
+                        PlaybackInput::StatsSnapshotDelivered {
+                            output_generation: obs.output_generation,
+                        },
+                        obs,
+                        now,
+                    );
+                }
+                RuntimeDecision::Proceed
+            }
+            PlaybackAction::FinalizePendingStopAck { emit_snapshot } => {
+                self.finalize_pending_stop_ack(emit_snapshot);
+                RuntimeDecision::Proceed
+            }
+            PlaybackAction::AdoptEpoch { epoch, finalized } => {
+                adopt_playback_epoch_on_state(&mut self.kernel, &self.state, epoch, finalized);
+                RuntimeDecision::Proceed
+            }
+            PlaybackAction::EmitDrained => {
+                log::info!("[Playback Thread] Ring buffer drained, signaling completion");
+                send_playback_event(
+                    &self.event_tx,
+                    self.kernel.drained_event(),
+                    "ring buffer drained",
+                );
+                RuntimeDecision::Continue
+            }
+            PlaybackAction::HandleDrainTimeout(disposition) => {
+                match disposition {
+                    DrainTimeoutDisposition::ReportStalled {
+                        fill_percent,
+                        timeout_secs,
+                    } => {
+                        let msg = format!(
+                            "{}: ring buffer {}% full after {}s drain timeout \
+                             (cpal callbacks not consuming audio). Device: '{}'",
+                            timeout_prefix, fill_percent, timeout_secs, self.device_name,
+                        );
+                        log::error!("[Playback Thread] {msg}");
+                        send_playback_event(
+                            &self.event_tx,
+                            ThreadEvent::ProcessingError(msg),
+                            timeout_context,
+                        );
+                    }
+                    DrainTimeoutDisposition::CompleteDrained { drain_percent } => {
+                        log::warn!(
+                            "[Playback Thread] Drain timeout, buffer mostly empty ({drain_percent}% drained), signaling completion"
+                        );
+                        send_playback_event(
+                            &self.event_tx,
+                            self.kernel.drained_event(),
+                            "drain timeout completion",
+                        );
+                    }
+                }
+                RuntimeDecision::Continue
+            }
+            PlaybackAction::EmitUnderrun(count) => {
+                send_playback_event(
+                    &self.event_tx,
+                    ThreadEvent::PlaybackUnderrun(count),
+                    "playback underrun",
+                );
+                RuntimeDecision::Proceed
+            }
+            PlaybackAction::ResolveIncident {
+                output_generation,
+                callback_count,
+            } => {
+                if let Some(incident) = self.incident.as_mut().filter(|i| i.is_active()) {
+                    incident.resolution = Some(PlaybackIncidentResolution {
+                        output_generation,
+                        callback_count,
+                    });
+                    self.publish_output_configuration();
+                }
+                RuntimeDecision::Proceed
+            }
+            PlaybackAction::ProbeCoreAudioDeviceIdentity
+            | PlaybackAction::TriggerStreamRecovery { .. } => RuntimeDecision::Proceed,
+            PlaybackAction::WaitForDrain { millis } => {
+                std::thread::sleep(Duration::from_millis(millis));
+                RuntimeDecision::Continue
+            }
+            PlaybackAction::ExitLoop => RuntimeDecision::Break,
+        }
+    }
+
+    fn drive_kernel(
+        &mut self,
+        input: PlaybackInput,
+        timeout_prefix: &str,
+        timeout_context: &str,
+    ) -> RuntimeDecision {
+        let obs = self.observe_ring();
+        let now = self.clock.now();
+        let effects = self.kernel.step(input, obs, now);
+        let mut decision = RuntimeDecision::Proceed;
+        for action in effects {
+            match self.execute_action(action, timeout_prefix, timeout_context) {
+                RuntimeDecision::Break => return RuntimeDecision::Break,
+                RuntimeDecision::Continue => decision = RuntimeDecision::Continue,
+                RuntimeDecision::Proceed => {}
+            }
+        }
+        decision
     }
 
     fn tick_lab_output(&mut self) {
@@ -1218,11 +1147,15 @@ impl PlaybackRuntime {
         self.logical_channels = channels;
         self.buffer_capacity = buffer_capacity;
         self.conversion_buffer = conversion_buffer_for_ring(buffer_capacity);
-        self.recovery.last_callback_count = 0;
-        self.recovery.last_callback_check = Instant::now();
-        self.drain.callback_flushed();
-        self.drain.end_of_stream = false;
-        self.drain.drain_start = None;
+        let obs = self.observe_ring();
+        let now = self.clock.now();
+        let _ = self.kernel.step(
+            PlaybackInput::StreamRebuilt {
+                output_generation: self.state.output_generation,
+            },
+            obs,
+            now,
+        );
         self.publish_output_configuration();
         Ok(PlaybackConfiguration {
             output_generation: self.state.output_generation,
@@ -1232,9 +1165,16 @@ impl PlaybackRuntime {
     }
 
     fn raise_output_incident(&mut self, kind: PlaybackIncidentKind, message: String) {
-        self.incident_baseline = (
-            self.state.callback_count.load(Ordering::Relaxed),
-            self.state.stream_error_count.load(Ordering::Relaxed),
+        let obs = self.observe_ring();
+        let now = self.clock.now();
+        let _ = self.kernel.step(
+            PlaybackInput::IncidentRaised {
+                stream_generation: obs.output_generation,
+                baseline_callbacks: obs.callback_count,
+                baseline_errors: obs.stream_error_count,
+            },
+            obs,
+            now,
         );
         self.incident = Some(PlaybackIncident {
             id: super::super::types::next_playback_identity(),
@@ -1247,28 +1187,11 @@ impl PlaybackRuntime {
     }
 
     fn resolve_output_incident_if_healthy(&mut self) {
-        let Some(incident) = self
-            .incident
-            .as_mut()
-            .filter(|incident| incident.is_active())
-        else {
-            return;
-        };
-        let generation = self.state.output_generation;
-        let callbacks = self.state.callback_count.load(Ordering::Relaxed);
-        let errors = self.state.stream_error_count.load(Ordering::Relaxed);
-        let baseline = if generation == incident.stream_generation {
-            self.incident_baseline
-        } else {
-            (0, 0)
-        };
-        if callbacks > baseline.0 && errors == baseline.1 {
-            incident.resolution = Some(PlaybackIncidentResolution {
-                output_generation: generation,
-                callback_count: callbacks,
-            });
-            self.publish_output_configuration();
-        }
+        let _ = self.drive_kernel(
+            PlaybackInput::PollQuiesceAndIncident,
+            "Playback stalled",
+            "drain timeout error",
+        );
     }
 
     fn publish_output_configuration(&mut self) {
@@ -1301,14 +1224,9 @@ impl PlaybackRuntime {
                 break;
             }
 
-            // Stop completion never stalls the loop: once quiesce (ring
-            // empty plus callback inactive) is observed after the arm,
-            // the terminal record answers exactly once.
-            if self.drain.pending_stop_ack.is_some()
-                && flush_completed(&self.state, &self.producer, self.buffer_capacity)
-            {
-                self.finalize_pending_stop_ack(true);
-            }
+            // Stop completion never stalls the loop: PollQuiesceAndIncident
+            // answers pending_stop_ack once quiesce (ring empty + callback inactive) holds.
+            self.resolve_output_incident_if_healthy();
 
             match self.handle_stream_recovery() {
                 RuntimeDecision::Proceed => {}
@@ -1336,63 +1254,31 @@ impl PlaybackRuntime {
 
     fn handle_command(&mut self, command: PlaybackCommand) -> RuntimeDecision {
         match command {
-            PlaybackCommand::SetVolume(vol) => {
-                self.state.volume.store(vol.to_bits(), Ordering::Relaxed);
-                RuntimeDecision::Proceed
-            }
-            PlaybackCommand::Mute(muted) => {
-                self.state.muted.store(muted, Ordering::Relaxed);
-                RuntimeDecision::Proceed
-            }
-            PlaybackCommand::Pause => {
-                self.state.paused.store(true, Ordering::Release);
-                self.drain.paused = true;
-                self.drain.drain_start = None;
-                self.drain.update_flush_mode(false);
-                RuntimeDecision::Proceed
-            }
-            PlaybackCommand::PrepareStreamFlush => {
-                request_flush(&self.state);
-                self.drain.prepared_pause_flushes =
-                    self.drain.prepared_pause_flushes.saturating_add(1);
-                self.drain.stream_flush_pending = true;
-                self.drain.update_flush_mode(false);
-                RuntimeDecision::Proceed
-            }
-            PlaybackCommand::Resume { epoch } => {
-                self.state.paused.store(false, Ordering::Release);
-                // Any Resume re-arms callback emission, including the
-                // same-epoch pause/resume and Stop-then-Resume paths:
-                // the cutoff only needs to hold until the operator
-                // resumes flow (post-quiesce the ring is empty and
-                // frames stay dropped until the next Flush).
-                self.state.stop_latched.store(false, Ordering::Relaxed);
-                let finalized = if epoch == self.drain.meter_epoch {
-                    false
-                } else {
-                    // A new-epoch fence supersedes a pending Stop:
-                    // finalize its record before adoption discards it.
-                    // The fence skips its meter reset exactly when this
-                    // swap ran (D1: no wipe window, no stale flag — the
-                    // decision is local to these adjacent statements).
-                    // Pending-at-Resume occurs only via timeout
-                    // recovery (healthy stop() sync-acks first), so
-                    // the unit-interleaving test above IS the live
-                    // coverage for the skip; healthy paths never take it.
-                    self.finalize_pending_stop_ack(false)
-                };
-                self.drain
-                    .adopt_playback_epoch(&self.state, epoch, finalized);
-                self.drain.resume(flush_completed(
-                    &self.state,
-                    &self.producer,
-                    self.buffer_capacity,
-                ));
-                if self.drain.end_of_stream {
-                    self.drain.drain_start = Some(Instant::now());
-                }
-                RuntimeDecision::Proceed
-            }
+            PlaybackCommand::SetVolume(vol) => self.drive_kernel(
+                PlaybackInput::SetVolume(vol),
+                "Playback stalled",
+                "drain timeout error",
+            ),
+            PlaybackCommand::Mute(muted) => self.drive_kernel(
+                PlaybackInput::Mute(muted),
+                "Playback stalled",
+                "drain timeout error",
+            ),
+            PlaybackCommand::Pause => self.drive_kernel(
+                PlaybackInput::Pause,
+                "Playback stalled",
+                "drain timeout error",
+            ),
+            PlaybackCommand::PrepareStreamFlush => self.drive_kernel(
+                PlaybackInput::PrepareStreamFlush,
+                "Playback stalled",
+                "drain timeout error",
+            ),
+            PlaybackCommand::Resume { epoch } => self.drive_kernel(
+                PlaybackInput::Resume { epoch },
+                "Playback stalled",
+                "drain timeout error",
+            ),
             PlaybackCommand::UpdateSampleRate(new_sample_rate) => {
                 self.handle_sample_rate_update(new_sample_rate)
             }
@@ -1401,47 +1287,40 @@ impl PlaybackRuntime {
             }
             PlaybackCommand::Reconfigure(request) => self.handle_reconfigure_request(request),
             PlaybackCommand::Stop(request) => {
-                // Supersede: finalize any still-pending acknowledgment
-                // before arming the new one (report-then-clear: the old
-                // record answers instead of being lost).
-                self.finalize_pending_stop_ack(true);
-                // Latch the callback emission cutoff before anything can
-                // quiesce: from here the callback discards instead of
-                // emitting, including late pre-Stop arrivals. The
-                // inter-tick residual is preserved for the terminal.
-                self.state.stop_latched.store(true, Ordering::Relaxed);
-                self.diagnostics.last_meter_report = Instant::now();
-                request_flush(&self.state);
-                self.drain.begin_drop(FlushMode::DroppingUntilFlush);
-                self.drain.pending_stop_ack = Some(request.reply_tx);
+                let _ = self.drive_kernel(
+                    PlaybackInput::StopRequested,
+                    "Playback stalled",
+                    "drain timeout error",
+                );
+                self.pending_stop_ack = Some(request.reply_tx);
                 RuntimeDecision::Proceed
             }
             PlaybackCommand::Shutdown => {
                 log::debug!("[Playback Thread] Shutting down");
-                self.finalize_pending_stop_ack(false);
-                RuntimeDecision::Break
+                self.drive_kernel(
+                    PlaybackInput::ShutdownRequested,
+                    "Playback stalled",
+                    "drain timeout error",
+                )
             }
         }
     }
 
     /// Answer a pending Stop with its terminal record, if any.
-    ///
-    /// Quiesce, supersede, and shutdown paths share this: the terminal
-    /// snapshot goes out first when the worker stays alive (R12
-    /// order), then the swapped residual folds into the cumulative
-    /// and the record replies. Best-effort send — a timed-out manager
-    /// collects late; a gone manager needs nothing. Returns whether a
-    /// terminal swap ran, so the epoch fence can skip its meter reset
-    /// exactly then (a racing callback window lands in the new record
-    /// instead of being wiped).
     fn finalize_pending_stop_ack(&mut self, emit_snapshot: bool) -> bool {
-        let Some(reply_tx) = self.drain.pending_stop_ack.take() else {
+        self.kernel.has_pending_stop_ack = false;
+        let Some(reply_tx) = self.pending_stop_ack.take() else {
             return false;
         };
         if emit_snapshot {
             self.emit_terminal_drain_snapshot();
         }
-        let ack = self.drain.take_stop_terminal(&self.state);
+        let event = snapshot_output_meter(&self.state, self.kernel.meter_epoch);
+        let peak = match &event {
+            ThreadEvent::PlaybackOutputMeter { peak_linear, .. } => *peak_linear,
+            _ => 0.0,
+        };
+        let ack = self.kernel.take_stop_ack_with_peak(peak);
         reply_tx.send(ack).ok();
         true
     }
@@ -1888,20 +1767,11 @@ impl PlaybackRuntime {
     }
 
     fn wait_for_flush_drain(&mut self) -> RuntimeDecision {
-        if !matches!(self.drain.flush_mode, FlushMode::WaitingForDrain) {
-            return RuntimeDecision::Proceed;
-        }
-
-        if flush_completed(&self.state, &self.producer, self.buffer_capacity) {
-            // Report the pre-flush residual before the swap clears it.
-            self.send_output_meter_snapshot();
-            self.diagnostics.last_meter_report = Instant::now();
-            self.drain.callback_flushed();
-            RuntimeDecision::Proceed
-        } else {
-            std::thread::sleep(Duration::from_millis(1));
-            RuntimeDecision::Continue
-        }
+        self.drive_kernel(
+            PlaybackInput::CheckWaitingForFlushDrain,
+            "Playback stalled",
+            "drain timeout error",
+        )
     }
 
     /// Format and surface stream errors recorded by the cpal error
@@ -1941,40 +1811,53 @@ impl PlaybackRuntime {
         if self.lab_output.is_some() {
             return RuntimeDecision::Proceed;
         }
-        let current_stream_errors = self.state.stream_error_count.load(Ordering::Relaxed);
-        let current_callbacks = self.state.callback_count.load(Ordering::Relaxed);
-        let coreaudio_identity_reason = if should_probe_coreaudio_identity(
-            self.drain.paused,
-            current_callbacks,
-            self.recovery.last_callback_count,
-            self.recovery.last_callback_check.elapsed(),
-        ) {
-            self.coreaudio_identity_recovery_reason()
-        } else {
-            None
-        };
-        let recovery_reason = playback_recovery_reason(
-            self.drain.paused,
-            current_stream_errors,
-            &mut self.recovery.last_stream_error_count,
-            current_callbacks,
-            &mut self.recovery.last_callback_count,
-            &mut self.recovery.last_callback_check,
-            self.recovery.callback_stall_timeout,
-            self.accounting.frames_received,
-            self.accounting.frames_written,
-            coreaudio_identity_reason,
+        let obs = self.observe_ring();
+        let now = self.clock.now();
+        let mut effects = self.kernel.step(
+            PlaybackInput::PollStreamRecovery {
+                enabled: true,
+                can_probe_coreaudio_identity: true,
+            },
+            obs,
+            now,
         );
 
-        let Some((kind, reason)) = recovery_reason else {
+        let mut device_change_reason: Option<String> = None;
+        if effects.contains(&PlaybackAction::ProbeCoreAudioDeviceIdentity) {
+            device_change_reason = self.coreaudio_identity_recovery_reason();
+            let follow_up = if device_change_reason.is_some() {
+                PlaybackInput::CoreAudioDeviceChanged
+            } else {
+                PlaybackInput::CoreAudioDeviceUnchanged
+            };
+            effects = self.kernel.step(follow_up, obs, now);
+        }
+
+        let Some((trigger, throttled)) = effects.iter().find_map(|action| match action {
+            PlaybackAction::TriggerStreamRecovery { trigger, throttled } => {
+                Some((*trigger, *throttled))
+            }
+            _ => None,
+        }) else {
             return RuntimeDecision::Proceed;
         };
 
-        if self.recovery.last_recovery_attempt.elapsed() < self.recovery.recovery_retry_interval {
+        if throttled {
             std::thread::sleep(Duration::from_millis(10));
             return RuntimeDecision::Continue;
         }
-        self.recovery.last_recovery_attempt = Instant::now();
+
+        let kind = trigger.incident_kind();
+        let reason = match trigger {
+            RecoveryTrigger::StreamError { total_errors } => {
+                format!("stream error reported by CoreAudio ({total_errors} total)")
+            }
+            RecoveryTrigger::CallbacksStalled { frames_written } => {
+                format!("callbacks stalled after {frames_written} frames played")
+            }
+            RecoveryTrigger::DeviceIdentityChanged => device_change_reason
+                .unwrap_or_else(|| format!("CoreAudio device id changed for '{}'", self.device_name)),
+        };
 
         let drained_count = self.drain_pending_messages();
         let warning = format!(
@@ -2043,7 +1926,7 @@ impl PlaybackRuntime {
                         "[Playback Thread] Failed to resume previous stream after recovery failure: {resume_err}"
                     );
                 }
-                self.recovery.last_callback_check = Instant::now();
+                self.kernel.note_recovery_failed(self.clock.now());
                 std::thread::sleep(Duration::from_millis(250));
                 RuntimeDecision::Continue
             }
@@ -2051,12 +1934,6 @@ impl PlaybackRuntime {
     }
 
     fn coreaudio_identity_recovery_reason(&mut self) -> Option<String> {
-        if self.recovery.last_device_identity_check.elapsed()
-            <= self.recovery.device_identity_check_interval
-        {
-            return None;
-        }
-        self.recovery.last_device_identity_check = Instant::now();
         let current_device_id = coreaudio_output_device_id(&self.device_name);
         if current_device_id.is_some() && current_device_id != self.coreaudio_device_id {
             let previous_device_id = self.coreaudio_device_id;
@@ -2099,14 +1976,15 @@ impl PlaybackRuntime {
         self.buffer_capacity = rebuilt.buffer_capacity;
         self.conversion_buffer = conversion_buffer_for_ring(self.buffer_capacity);
         self.coreaudio_device_id = coreaudio_output_device_id(&self.device_name);
-        self.recovery.last_device_identity_check = Instant::now();
-        self.recovery.last_callback_count = 0;
-        self.recovery.last_stream_error_count = 0;
-        self.recovery.last_callback_check = Instant::now();
-        self.recovery.last_reported_underruns = 0;
-        self.drain.callback_flushed();
-        self.drain.end_of_stream = false;
-        self.drain.drain_start = None;
+        let obs = self.observe_ring();
+        let now = self.clock.now();
+        let _ = self.kernel.step(
+            PlaybackInput::StreamRebuilt {
+                output_generation: self.state.output_generation,
+            },
+            obs,
+            now,
+        );
 
         self.publish_output_configuration();
     }
@@ -2171,54 +2049,51 @@ impl PlaybackRuntime {
     }
 
     fn emit_underrun_milestone(&mut self) {
-        let current_underruns = self.state.underrun_count.load(Ordering::Relaxed);
-        if self.accounting.frames_received == 0 {
-            self.recovery.last_reported_underruns = current_underruns;
-            return;
+        let _ = self.drive_kernel(
+            PlaybackInput::PollUnderruns,
+            "Playback stalled",
+            "drain timeout error",
+        );
+    }
+
+    fn emit_output_meter(&mut self) {
+        let _ = self.drive_kernel(
+            PlaybackInput::PollOutputMeter,
+            "Playback stalled",
+            "drain timeout error",
+        );
+    }
+
+    fn send_output_meter_snapshot(&mut self) {
+        let event = snapshot_output_meter(&self.state, self.kernel.meter_epoch);
+        if let ThreadEvent::PlaybackOutputMeter { peak_linear, .. } = &event {
+            self.kernel.note_meter_snapshot(*peak_linear);
         }
-        if should_emit_underrun_milestone(
-            self.drain.end_of_stream,
-            current_underruns,
-            self.recovery.last_reported_underruns,
-        ) {
-            send_playback_event(
-                &self.event_tx,
-                ThreadEvent::PlaybackUnderrun(current_underruns),
-                "playback underrun",
-            );
-            self.recovery.last_reported_underruns = current_underruns;
-        }
+        send_playback_event(&self.event_tx, event, "playback output meter");
+    }
+
+    fn emit_terminal_drain_snapshot(&mut self) {
+        self.send_playback_stats_snapshot("TERMINAL", self.kernel.meter_epoch);
+        self.send_output_meter_snapshot();
+        let now = self.clock.now();
+        self.kernel.last_diagnostic_log = now;
+        self.kernel.last_meter_report = now;
     }
 
     fn emit_periodic_diagnostics(&mut self) {
-        // HAL readiness waits for observed callbacks. Do not make the first
-        // observation wait for the five-second diagnostic interval.
-        let first_callback = self.diagnostics.reported_callback_generation
-            != Some(self.state.output_generation)
-            && self.state.callback_count.load(Ordering::Relaxed) > 0;
-        if !first_callback
-            && self.diagnostics.last_diagnostic_log.elapsed()
-                <= self.diagnostics.diagnostic_interval
-        {
-            return;
-        }
-
-        if self.send_playback_stats_snapshot("PERIODIC") && first_callback {
-            self.diagnostics.reported_callback_generation = Some(self.state.output_generation);
-        }
-        self.diagnostics.last_diagnostic_log = Instant::now();
+        let _ = self.drive_kernel(
+            PlaybackInput::PollDiagnostics,
+            "Playback stalled",
+            "drain timeout error",
+        );
     }
 
     /// Send one playback statistics snapshot with current counters.
-    ///
-    /// Shared by the periodic diagnostics and the terminal drain snapshot so
-    /// both report identical fields from identical loads. Runs on the
-    /// playback worker thread (never the CPAL callback); the channel send is
-    /// best-effort on the bounded event queue like every other emission.
-    /// Tagged with the adopted playback epoch. Returns whether it was queued,
-    /// allowing the initial callback observation to retry after saturation.
-    fn send_playback_stats_snapshot(&self, report_kind: &str) -> bool {
-        let elapsed = self.diagnostics.stream_start_time.elapsed().as_secs_f64();
+    fn send_playback_stats_snapshot(&self, report_kind: &str, epoch: u64) -> bool {
+        let now = self.clock.now();
+        let elapsed = now
+            .saturating_duration_since(self.kernel.stream_start_time)
+            .as_secs_f64();
         let total_cb = self.state.callback_count.load(Ordering::Relaxed);
         let total_cb_samples = self.state.total_callback_samples.load(Ordering::Relaxed);
         let effective_hz = if elapsed > 0.0 && self.channels > 0 {
@@ -2240,9 +2115,9 @@ impl PlaybackRuntime {
             effective_hz,
             self.config.sample_rate,
             fill,
-            self.accounting.frames_blocked,
-            self.accounting.frames_dropped,
-            self.accounting.frames_received,
+            self.kernel.accounting.frames_blocked,
+            self.kernel.accounting.frames_dropped,
+            self.kernel.accounting.frames_received,
             self.output_format,
         );
         self.event_tx
@@ -2251,56 +2126,13 @@ impl PlaybackRuntime {
                 callback_count: total_cb,
                 buffer_fill_percent: fill as u64,
                 stream_error_count: self.state.stream_error_count.load(Ordering::Relaxed),
-                frames_received: self.accounting.frames_received,
-                frames_written: self.accounting.frames_written,
-                frames_dropped: self.accounting.frames_dropped,
+                frames_received: self.kernel.accounting.frames_received,
+                frames_written: self.kernel.accounting.frames_written,
+                frames_dropped: self.kernel.accounting.frames_dropped,
                 effective_sample_rate: effective_hz,
-                epoch: self.drain.meter_epoch,
+                epoch,
             })
             .is_ok()
-    }
-
-    fn emit_output_meter(&mut self) {
-        if self.diagnostics.last_meter_report.elapsed() < self.diagnostics.meter_interval {
-            return;
-        }
-
-        self.send_output_meter_snapshot();
-        self.diagnostics.last_meter_report = Instant::now();
-    }
-
-    /// Send one output meter snapshot, swapping the residual peak.
-    ///
-    /// Shared by the periodic meter, the terminal drain snapshot, and
-    /// flush completion. The swap hands the callback-observed residual to
-    /// the event flow exactly once; the manager-side stopped-meter reset
-    /// is unchanged. Tagged with the adopted playback epoch. The window
-    /// folds into the epoch cumulative before the send, so a dropped
-    /// send cannot lose it from the terminal record.
-    fn send_output_meter_snapshot(&mut self) {
-        let event = snapshot_output_meter(&self.state, self.drain.meter_epoch);
-        if let ThreadEvent::PlaybackOutputMeter { peak_linear, .. } = &event {
-            self.drain.note_meter_snapshot(*peak_linear);
-        }
-        send_playback_event(&self.event_tx, event, "playback output meter");
-    }
-
-    /// Publish final counters plus residual meter before a drained receipt.
-    ///
-    /// Streams shorter than the diagnostics interval would otherwise finish
-    /// with stale zero counters: the ring drains, `PlaybackDrained` fires,
-    /// and no periodic snapshot ever ran. Emitting the terminal snapshot
-    /// first keeps every drained receipt truthful in arrival order — the
-    /// manager observes final counters before `Stopped` — using the same
-    /// fields and loads as the periodic reports (no new stats fields).
-    /// Timer cadence restarts so no duplicate idle-window report follows
-    /// immediately. Timeout versus real-drain receipt semantics are
-    /// unchanged; only the actuals preceding each receipt are published.
-    fn emit_terminal_drain_snapshot(&mut self) {
-        self.send_playback_stats_snapshot("TERMINAL");
-        self.send_output_meter_snapshot();
-        self.diagnostics.last_diagnostic_log = Instant::now();
-        self.diagnostics.last_meter_report = Instant::now();
     }
 
     fn handle_next_message(&mut self) -> RuntimeDecision {
@@ -2323,26 +2155,34 @@ impl PlaybackRuntime {
         );
         let mut counted_block = false;
         loop {
-            if self.drain.drops_frames() {
-                self.accounting.frames_dropped += 1;
+            if self.kernel.drops_frames() {
+                let _ = self.drive_kernel(
+                    PlaybackInput::FrameDroppedOnFlush,
+                    "Playback stalled",
+                    "drain timeout error",
+                );
                 recycle_frame_data(&self.recycle_tx, frame.data, "flush drop");
                 return RuntimeDecision::Continue;
             }
-            if self.drain.flush_mode == FlushMode::WaitingForDrain
+            if self.kernel.flush_mode == FlushMode::WaitingForDrain
                 && flush_completed(&self.state, &self.producer, self.buffer_capacity)
             {
-                self.drain.callback_flushed();
+                self.kernel.callback_flushed();
             }
             let ring_blocked = required <= self.buffer_capacity && self.producer.slots() < required;
-            if !self.drain.paused
-                && self.drain.flush_mode != FlushMode::WaitingForDrain
+            if !self.kernel.paused
+                && self.kernel.flush_mode != FlushMode::WaitingForDrain
                 && !ring_blocked
             {
                 break;
             }
             self.tick_lab_output();
             if ring_blocked && !counted_block {
-                self.accounting.frames_blocked += 1;
+                let _ = self.drive_kernel(
+                    PlaybackInput::FrameBlockedOnce,
+                    "Playback stalled",
+                    "drain timeout error",
+                );
                 counted_block = true;
             }
             if let Ok(command) = self.command_rx.try_recv()
@@ -2358,9 +2198,6 @@ impl PlaybackRuntime {
             std::thread::sleep(Duration::from_millis(SPIN_MS_RINGBUFFER));
         }
 
-        let first_frame = self.accounting.frames_received == 0;
-        self.accounting.frames_received += 1;
-
         match write_frame_to_ring(
             &mut self.producer,
             &self.recycle_tx,
@@ -2369,18 +2206,25 @@ impl PlaybackRuntime {
             frame,
         ) {
             FrameWriteOutcome::Written { samples } => {
-                self.accounting.frames_written += 1;
-                self.accounting.total_samples_written += samples as u64;
-                if first_frame {
-                    self.state.underrun_count.store(0, Ordering::Relaxed);
-                    self.recovery.last_reported_underruns = 0;
-                }
+                let _ = self.drive_kernel(
+                    PlaybackInput::FrameWritten { samples },
+                    "Playback stalled",
+                    "drain timeout error",
+                );
             }
             FrameWriteOutcome::Dropped => {
-                self.accounting.frames_dropped += 1;
+                let _ = self.drive_kernel(
+                    PlaybackInput::FrameDroppedOnWrite,
+                    "Playback stalled",
+                    "drain timeout error",
+                );
             }
             FrameWriteOutcome::ConversionBufferTooSmall => {
-                self.accounting.frames_dropped += 1;
+                let _ = self.drive_kernel(
+                    PlaybackInput::FrameDroppedOnWrite,
+                    "Playback stalled",
+                    "drain timeout error",
+                );
                 static EVENT_GATE: AtomicU64 = AtomicU64::new(0);
                 if crate::rate_limit::allow(&EVENT_GATE, 5_000_000_000) {
                     send_playback_event(
@@ -2398,43 +2242,26 @@ impl PlaybackRuntime {
     }
 
     fn handle_end_of_stream(&mut self) -> RuntimeDecision {
-        if self.drain.drops_frames() {
-            return RuntimeDecision::Continue;
-        }
         log::debug!("[Playback Thread] End of stream - starting drain");
-        self.drain.end_of_stream = true;
-        self.drain.drain_start = Some(Instant::now());
+        let _ = self.drive_kernel(
+            PlaybackInput::MessageEndOfStream,
+            "Playback stalled",
+            "drain timeout error",
+        );
         RuntimeDecision::Continue
     }
 
     fn handle_flush(&mut self) -> RuntimeDecision {
-        // A boundary re-arms the callback unconditionally: no
-        // pre-cutoff frame can be queued behind it (decoder FIFO,
-        // processing retries-or-recycles in order and resets DSP
-        // state at the Flush), so anything arriving later postdates
-        // the cutoff — correct to emit even when a superseded
-        // completion is still outstanding. New-epoch supersedes are
-        // stale-dropped by the epoch gate; a same-epoch supersede
-        // (Stop-then-seek) folds the post-cutoff windows into the
-        // same-epoch terminal instead (ceiling-safe superset,
-        // unreachable in current manager flows, which serialize Stop
-        // before later commands). The latch is defense-in-depth —
-        // worker drop-mode does the cutting off. Mirrors the stub
-        // feeder arm.
-        self.state.stop_latched.store(false, Ordering::Relaxed);
-        request_flush(&self.state);
-        let completed = flush_completed(&self.state, &self.producer, self.buffer_capacity);
-        if completed {
-            // Report the pre-flush residual before the swap clears it.
-            self.send_output_meter_snapshot();
-            self.diagnostics.last_meter_report = Instant::now();
-        }
-        self.drain.stream_flushed(completed);
+        let _ = self.drive_kernel(
+            PlaybackInput::MessageFlush,
+            "Playback stalled",
+            "drain timeout error",
+        );
         RuntimeDecision::Continue
     }
 
     fn handle_empty_queue(&mut self) -> RuntimeDecision {
-        if self.drain.paused || !self.drain.end_of_stream {
+        if self.kernel.paused || !self.kernel.end_of_stream {
             crossbeam::channel::select! {
                 recv(self.command_rx) -> res => {
                     return match res {
@@ -2456,140 +2283,33 @@ impl PlaybackRuntime {
             }
         }
 
-        if self.producer.slots() >= self.buffer_capacity {
-            log::info!("[Playback Thread] Ring buffer drained, signaling completion");
-            self.emit_terminal_drain_snapshot();
-            send_playback_event(
-                &self.event_tx,
-                self.drain.drained_event(),
-                "ring buffer drained",
-            );
-            // Keep the output worker alive for the next source. A normal EOF
-            // is a transport state transition, not a worker shutdown; the
-            // manager may issue another Play command immediately afterward.
-            self.drain.end_of_stream = false;
-            self.drain.drain_start = None;
-            return RuntimeDecision::Continue;
-        }
-
-        if let Some(start) = self.drain.drain_start
-            && start.elapsed() > self.drain.drain_timeout
-        {
-            self.emit_drain_timeout_event("Playback stalled", "drain timeout error");
-            self.drain.end_of_stream = false;
-            self.drain.drain_start = None;
-            return RuntimeDecision::Continue;
-        }
-
-        std::thread::sleep(Duration::from_millis(5));
-        RuntimeDecision::Continue
+        self.drive_kernel(
+            PlaybackInput::CheckEmptyQueueDrain,
+            "Playback stalled",
+            "drain timeout error",
+        )
     }
 
     fn handle_disconnected_queue(&mut self) -> RuntimeDecision {
-        if self.drain.end_of_stream {
+        if self.kernel.end_of_stream {
             log::debug!(
                 "[Playback Thread] Queue disconnected during drain, waiting for ring buffer"
             );
-            self.wait_for_disconnect_drain();
+            loop {
+                self.tick_lab_output();
+                if self.drive_kernel(
+                    PlaybackInput::CheckDisconnectedQueueDrain,
+                    "Playback stalled after disconnect",
+                    "post-disconnect drain timeout error",
+                ) == RuntimeDecision::Break
+                {
+                    break;
+                }
+            }
         } else {
             log::debug!("[Playback Thread] Queue disconnected");
         }
         RuntimeDecision::Break
-    }
-
-    fn wait_for_disconnect_drain(&mut self) {
-        let drain_start = Instant::now();
-        let drain_timeout = Duration::from_secs(2);
-        loop {
-            self.tick_lab_output();
-            if self.producer.slots() >= self.buffer_capacity {
-                log::info!(
-                    "[Playback Thread] Ring buffer drained (post-disconnect), signaling completion"
-                );
-                self.emit_terminal_drain_snapshot();
-                send_playback_event(
-                    &self.event_tx,
-                    self.drain.drained_event(),
-                    "post-disconnect drained",
-                );
-                break;
-            }
-
-            if drain_start.elapsed() > drain_timeout {
-                self.emit_post_disconnect_timeout_event();
-                break;
-            }
-
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    }
-
-    fn emit_drain_timeout_event(&mut self, error_prefix: &str, error_context: &str) {
-        // Both terminal branches below (stall error or mostly-drained
-        // completion) carry the actual finals first; the timeout-versus-
-        // drain receipt distinction itself is unchanged.
-        self.emit_terminal_drain_snapshot();
-        let current_slots = self.producer.slots();
-        let drain_percent = (current_slots * 100)
-            .checked_div(self.buffer_capacity)
-            .unwrap_or(100);
-        if drain_percent < 80 {
-            let msg = format!(
-                "{}: ring buffer {}% full after {}s drain timeout \
-                 (cpal callbacks not consuming audio). Device: '{}'",
-                error_prefix,
-                100 - drain_percent,
-                self.drain.drain_timeout.as_secs(),
-                self.device_name,
-            );
-            log::error!("[Playback Thread] {msg}");
-            send_playback_event(
-                &self.event_tx,
-                ThreadEvent::ProcessingError(msg),
-                error_context,
-            );
-        } else {
-            log::warn!(
-                "[Playback Thread] Drain timeout, buffer mostly empty ({drain_percent}% drained), signaling completion"
-            );
-            send_playback_event(
-                &self.event_tx,
-                self.drain.drained_event(),
-                "drain timeout completion",
-            );
-        }
-    }
-
-    fn emit_post_disconnect_timeout_event(&mut self) {
-        // Both terminal branches below carry the actual finals first; the
-        // timeout-versus-drain receipt distinction itself is unchanged.
-        self.emit_terminal_drain_snapshot();
-        let current_slots = self.producer.slots();
-        let drain_percent = (current_slots * 100)
-            .checked_div(self.buffer_capacity)
-            .unwrap_or(100);
-        if drain_percent < 80 {
-            let msg = format!(
-                "Playback stalled after disconnect: ring buffer {}% full after drain timeout. Device: '{}'",
-                100 - drain_percent,
-                self.device_name,
-            );
-            log::error!("[Playback Thread] {msg}");
-            send_playback_event(
-                &self.event_tx,
-                ThreadEvent::ProcessingError(msg),
-                "post-disconnect drain timeout error",
-            );
-        } else {
-            log::warn!(
-                "[Playback Thread] Drain timeout after disconnect, buffer mostly empty ({drain_percent}% drained)"
-            );
-            send_playback_event(
-                &self.event_tx,
-                self.drain.drained_event(),
-                "post-disconnect drain timeout completion",
-            );
-        }
     }
 
     fn drain_pending_messages(&mut self) -> usize {
@@ -2601,18 +2321,11 @@ impl PlaybackRuntime {
                     recycle_frame_data(&self.recycle_tx, frame.data, "rebuild stale frame");
                 }
                 ProcessingMessage::Flush => {
-                    // Swallowed by the rebuild: counted (the manager
-                    // counted it at send) and armed drains invalidated
-                    // (a boundary re-drives the terminal). Drop-mode is
-                    // NOT released: only the next real Flush clears it.
                     swallowed_flushes += 1;
-                    self.drain.note_swallowed_flush();
+                    self.kernel.note_swallowed_flush();
                 }
                 ProcessingMessage::EndOfStream => {
-                    // Swallowed by the rebuild, but a terminal marker
-                    // must not vanish: arm the drain so the finished
-                    // stream completes instead of wedging Playing.
-                    self.drain.note_swallowed_eos();
+                    self.kernel.note_swallowed_eos(self.clock.now());
                 }
             }
             drained += 1;
@@ -2626,7 +2339,10 @@ impl PlaybackRuntime {
     }
 
     fn log_final_accounting(&self) {
-        let elapsed = self.diagnostics.stream_start_time.elapsed();
+        let elapsed = self
+            .clock
+            .now()
+            .saturating_duration_since(self.kernel.stream_start_time);
         let elapsed_secs = elapsed.as_secs_f64();
         let total_samples = self.state.total_callback_samples.load(Ordering::Relaxed);
         let total_callbacks = self.state.callback_count.load(Ordering::Relaxed);
@@ -2661,18 +2377,18 @@ impl PlaybackRuntime {
         );
 
         let written_audio = if self.channels > 0 && sample_rate > 0 {
-            self.accounting.total_samples_written as f64
+            self.kernel.accounting.total_samples_written as f64
                 / (self.channels as f64 * f64::from(sample_rate))
         } else {
             0.0
         };
         log::info!(
             "[Playback Thread] FRAME ACCOUNTING: received={}, written={}, dropped={}, blocked={}, written_samples={}, written_audio={:.3}s",
-            self.accounting.frames_received,
-            self.accounting.frames_written,
-            self.accounting.frames_dropped,
-            self.accounting.frames_blocked,
-            self.accounting.total_samples_written,
+            self.kernel.accounting.frames_received,
+            self.kernel.accounting.frames_written,
+            self.kernel.accounting.frames_dropped,
+            self.kernel.accounting.frames_blocked,
+            self.kernel.accounting.total_samples_written,
             written_audio,
         );
     }
@@ -2717,23 +2433,6 @@ fn conversion_buffer_for_ring(buffer_capacity: usize) -> Vec<f32> {
     Vec::with_capacity(buffer_capacity)
 }
 
-/// Minimum idle duration without advancing hardware callbacks before probing
-/// `CoreAudio` device identity. Probing enumerates `CoreAudio` devices (which
-/// heap-allocates), so we skip it while callbacks are actively advancing on the
-/// steady-state hot path and only probe once callbacks appear stalled.
-pub(super) const COREAUDIO_IDENTITY_PROBE_IDLE_THRESHOLD: Duration = Duration::from_millis(500);
-
-pub(super) fn should_probe_coreaudio_identity(
-    paused: bool,
-    current_callbacks: u64,
-    last_callback_count: u64,
-    since_last_callback: Duration,
-) -> bool {
-    !paused
-        && current_callbacks == last_callback_count
-        && since_last_callback >= COREAUDIO_IDENTITY_PROBE_IDLE_THRESHOLD
-}
-
 pub(super) fn required_frame_ring_space(
     num_frames: usize,
     input_channels: usize,
@@ -2747,18 +2446,6 @@ pub(super) fn required_frame_ring_space(
         num_frames.saturating_mul(output_channels)
     }
     .min(buffer_capacity)
-}
-
-pub(super) fn should_emit_underrun_milestone(
-    end_of_stream: bool,
-    current_underruns: u64,
-    last_reported_underruns: u64,
-) -> bool {
-    if end_of_stream || current_underruns == last_reported_underruns {
-        return false;
-    }
-
-    current_underruns == 1 || current_underruns.is_multiple_of(100) || last_reported_underruns == 0
 }
 
 fn output_configuration_event(

@@ -764,8 +764,8 @@ fn stashed_stop_acks_fold_late_into_shared_state() {
         ..AudioEngineState::default()
     }));
 
-    let (late_tx, late_rx) = std::sync::mpsc::sync_channel(1);
-    let (dead_tx, dead_rx) = std::sync::mpsc::sync_channel(1);
+    let (late_tx, late_rx) = crossbeam::channel::bounded(1);
+    let (dead_tx, dead_rx) = crossbeam::channel::bounded(1);
     playback.stash_pending_stop_ack(late_rx);
     playback.stash_pending_stop_ack(dead_rx);
     // Nothing arrived: the latch is untouched.
@@ -783,7 +783,7 @@ fn stashed_stop_acks_fold_late_into_shared_state() {
     assert_eq!(state.load().playback_peak_max_linear, 0.90);
 
     // Stale epochs never contaminate a newer latch.
-    let (stale_tx, stale_rx) = std::sync::mpsc::sync_channel(1);
+    let (stale_tx, stale_rx) = crossbeam::channel::bounded(1);
     playback.stash_pending_stop_ack(stale_rx);
     stale_tx
         .send(PlaybackStopAck {

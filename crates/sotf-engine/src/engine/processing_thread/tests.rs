@@ -662,7 +662,7 @@ fn output_rate_changing_host_update_fades_through_silence_without_a_jump() {
             None,
         );
         *state.host = old_host;
-        let (response_tx, _response_rx) = std::sync::mpsc::channel();
+        let (response_tx, _response_rx) = crossbeam::channel::unbounded();
         let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
 
         let previous_latency = state.host.total_latency_samples();
@@ -749,7 +749,7 @@ fn same_rate_latency_change_prepares_an_aligned_crossfade() {
         state.host.total_latency_samples(),
     )
     .unwrap();
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
 
     handle_processing_command(
@@ -791,7 +791,7 @@ fn bypass_retires_an_in_flight_crossfade() {
     );
     *state.host = current_host;
     let prepared = PreparedHostUpdate::prepare(candidate_host, sample_rate, 2, 0).unwrap();
-    let (response_tx, _response_rx) = std::sync::mpsc::channel();
+    let (response_tx, _response_rx) = crossbeam::channel::unbounded();
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
 
     handle_processing_command(
@@ -852,7 +852,7 @@ fn live_structural_parameter_is_rejected_before_mutation() {
         None,
     );
     *state.host = host;
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
 
     handle_processing_command(
@@ -893,7 +893,7 @@ fn prepared_host_update_rejects_a_stale_base_without_replacing_the_working_host(
         None,
     );
     *state.host = current_host;
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
 
     handle_processing_command(
@@ -930,7 +930,7 @@ fn cancelled_prepared_host_update_cannot_commit() {
         None,
     );
     *state.host = current_host;
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
     handle_processing_command(
         request(ProcessingCommand::CommitHostUpdate(prepared)),
@@ -1018,7 +1018,7 @@ fn send_or_interrupt_errors_when_channel_disconnected() {
 #[test]
 fn correlated_processing_wait_buffers_unmatched_response() {
     let (command_tx, _command_rx) = crossbeam::channel::unbounded();
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let processing = super::ProcessingThread {
         command_tx,
         response_inbox: std::sync::Mutex::new(super::ProcessingResponseInbox {
@@ -1064,7 +1064,7 @@ fn cancelled_processing_request_is_rejected_before_mutation() {
         #[cfg(feature = "streaming")]
         None,
     );
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
     let ticket = super::ProcessingCommandTicket::new();
     assert!(ticket.cancel());
@@ -1381,7 +1381,7 @@ fn hiss_send_set_parameter(
     param_id: &str,
     value: &str,
 ) -> super::super::ProcessingResponse {
-    let (response_tx, response_rx) = std::sync::mpsc::channel();
+    let (response_tx, response_rx) = crossbeam::channel::unbounded();
     let (event_tx, _event_rx) = crossbeam::channel::bounded(32);
     handle_processing_command(
         request(ProcessingCommand::SetParameter {

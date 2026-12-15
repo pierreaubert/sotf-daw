@@ -10,7 +10,14 @@ use proptest::prelude::*;
 use serde_json::json;
 use sotf_audio::decoder::dsd::{DffPcmDecoder, DsfPcmDecoder};
 use sotf_audio::engine::fsm::{
-    ControlState, EngineLifecycle, FsmEvent, StreamSeq, TopologyState, TransportState, step,
+    BuiltHostArtifact, ManagerEffect, ManagerInput, ManagerKernel, ManagerLifecycle,
+    WorkerDeathKind,
+};
+use sotf_audio::engine::kernel::VirtualClock;
+use sotf_audio::engine::sim::{EngineSim, SimClientCmd, SimFault, SimStep, SimWorker};
+use sotf_audio::engine::{
+    AudioEngine, DecoderAsyncError, DecoderResponse, ManagerCommand, PlaybackConfiguration,
+    PlaybackStopAck, ProcessingResponse, ThreadEvent,
 };
 use sotf_audio::plugins::{
     PluginChain, PluginType, apply_matrix_preset, available_matrix_presets, db_to_linear,
@@ -25,90 +32,42 @@ use sotf_audio::waveform::{WAVEFORM_SAMPLES, compute_waveform};
 use sotf_audio::{
     AudioDecoder, AudioSource, AudioSpec, DecodedAudio, DsdOutputMode, EmbeddedAudioEngine,
     EngineConfig, NetworkEndpointConfig, NetworkEndpointMode, OutputAccessMode, PluginConfig,
-    plan_dsd_output, plan_engine_features, plan_network_endpoint, plan_output_access, probe_file,
+    SinkType, plan_dsd_output, plan_engine_features, plan_network_endpoint, plan_output_access,
+    probe_file,
 };
 use sotf_audio_player_midi::sequencer::{MidiClip, MidiEvent, MidiRegion};
 
 // ============================================================================
-// 1. Engine Lifecycle HFSM Property Tests
+// 1. Authoritative ManagerKernel State-Machine Property Tests
 // ============================================================================
 
 #[derive(Debug, Clone)]
-enum GenFsmOp {
-    InitSucceeded {
-        in_rate: u32,
-        out_rate: u32,
-        host_ch: usize,
-        max_ch: usize,
-        vol: f32,
-        muted: bool,
-    },
-    InitFailed,
-    Play {
-        track: u8,
-        pos: f64,
-    },
-    Pause,
-    Resume,
-    Stop,
-    Seek(f64),
-    QueueNext(u8),
-    CancelNext,
-    SetVolume(f32),
+enum GenKernelOp {
+    Play { track: u8, pos: Option<f64>, send_ok: bool },
+    Pause { send_ok: bool },
+    Resume { send_ok: bool },
+    Stop { send_ok: bool },
+    Seek { pos: f64, send_ok: bool },
+    QueueNext { track: u8, send_ok: bool },
+    CancelNext { send_ok: bool },
+    SetVolume { vol: f32, send_ok: bool },
     Mute(bool),
-    Bypass(bool),
-    TopologyCommitted {
-        generation: u64,
-        ch: usize,
-        rate: u32,
-        latency: usize,
-    },
-    ParameterCommitted {
-        ch: usize,
-        rate: u32,
-        latency: usize,
-    },
-    DecoderStarted {
-        seq_delta: i8,
-    },
-    DecoderStartFailed {
-        seq_delta: i8,
-    },
-    DecoderEos {
-        seq_delta: i8,
-    },
-    DecoderGapless {
-        seq_delta: i8,
-        track: u8,
-    },
-    SeekComplete {
-        seq_delta: i8,
-    },
-    PositionUpdate {
-        seq_delta: i8,
-        pos: f64,
-    },
-    PlaybackMeter {
-        seq_delta: i8,
-        peak: f32,
-    },
-    PlaybackDrained {
-        seq_delta: i8,
-        peak: f32,
-    },
-    PlaybackStopAck {
-        seq_delta: i8,
-        peak: f32,
-    },
-    PlaybackReconfigured {
-        generation: u64,
-        rate: u32,
-        ch: usize,
-    },
-    PlaybackReconfigureFailed,
-    WorkerDied {
-        retained_peak: Option<f32>,
-    },
+    Bypass { bypass: bool, send_ok: bool },
+    UpdateChain,
+    DecoderReplyOk,
+    DecoderReplyErr { no_decoder: bool },
+    ProcessingReplyOk { ch: usize, rate: u32, latency: usize },
+    ProcessingReplyErr { stale_host: bool },
+    HostBuildDone { ch: usize, rate: u32, latency: usize, ok: bool },
+    StopAck { epoch_delta: i8, peak: f32 },
+    ReconfReply { gen_delta: u64, rate: u32, ch: usize, ok: bool },
+    EventDrained { epoch_delta: i8, flush_delta: i8, peak: f32 },
+    EventMeter { epoch_delta: i8, peak: f32 },
+    EventPosition { attempt_delta: i8, pos: f64 },
+    EventSeekComplete,
+    AsyncDecoderError { attempt_delta: i8 },
+    AdvanceTimeMs(u64),
+    WorkerDied { worker_idx: u8, retained_peak: Option<f32> },
     Shutdown,
     ShutdownComplete,
 }
@@ -124,332 +83,549 @@ fn finite_or_weird_f32() -> impl Strategy<Value = f32> {
     ]
 }
 
-fn fsm_op_strategy() -> impl Strategy<Value = GenFsmOp> {
+fn kernel_op_strategy() -> impl Strategy<Value = GenKernelOp> {
     prop_oneof![
-        1 => (rate_strategy(), rate_strategy(), 1usize..=8, 0usize..=8, 0.0f32..=1.0, any::<bool>())
-            .prop_map(|(in_rate, out_rate, host_ch, max_ch, vol, muted)| GenFsmOp::InitSucceeded {
-                in_rate,
-                out_rate,
-                host_ch,
-                max_ch,
-                vol,
-                muted,
-            }),
-        1 => Just(GenFsmOp::InitFailed),
-        3 => (0u8..4, -10.0f64..600.0).prop_map(|(track, pos)| GenFsmOp::Play { track, pos }),
-        2 => Just(GenFsmOp::Pause),
-        2 => Just(GenFsmOp::Resume),
-        2 => Just(GenFsmOp::Stop),
-        2 => (-10.0f64..600.0).prop_map(GenFsmOp::Seek),
-        2 => (0u8..4).prop_map(GenFsmOp::QueueNext),
-        1 => Just(GenFsmOp::CancelNext),
-        2 => finite_or_weird_f32().prop_map(GenFsmOp::SetVolume),
-        2 => any::<bool>().prop_map(GenFsmOp::Mute),
-        2 => any::<bool>().prop_map(GenFsmOp::Bypass),
-        2 => (0u64..8, 1usize..=8, rate_strategy(), 0usize..=4096).prop_map(
-            |(generation, ch, rate, latency)| GenFsmOp::TopologyCommitted {
-                generation,
-                ch,
-                rate,
-                latency,
-            }
-        ),
-        2 => (1usize..=8, rate_strategy(), 0usize..=4096).prop_map(
-            |(ch, rate, latency)| GenFsmOp::ParameterCommitted { ch, rate, latency }
-        ),
-        3 => (-1i8..=1).prop_map(|seq_delta| GenFsmOp::DecoderStarted { seq_delta }),
-        1 => (-1i8..=1).prop_map(|seq_delta| GenFsmOp::DecoderStartFailed { seq_delta }),
-        2 => (-1i8..=1).prop_map(|seq_delta| GenFsmOp::DecoderEos { seq_delta }),
-        2 => (-1i8..=1, 0u8..4).prop_map(|(seq_delta, track)| GenFsmOp::DecoderGapless { seq_delta, track }),
-        2 => (-1i8..=1).prop_map(|seq_delta| GenFsmOp::SeekComplete { seq_delta }),
-        2 => (-1i8..=1, 0.0f64..600.0).prop_map(|(seq_delta, pos)| GenFsmOp::PositionUpdate { seq_delta, pos }),
-        2 => (-1i8..=1, finite_or_weird_f32()).prop_map(|(seq_delta, peak)| GenFsmOp::PlaybackMeter { seq_delta, peak }),
-        2 => (-1i8..=1, finite_or_weird_f32()).prop_map(|(seq_delta, peak)| GenFsmOp::PlaybackDrained { seq_delta, peak }),
-        2 => (-1i8..=1, finite_or_weird_f32()).prop_map(|(seq_delta, peak)| GenFsmOp::PlaybackStopAck { seq_delta, peak }),
-        2 => (0u64..8, rate_strategy(), 1usize..=8).prop_map(
-            |(generation, rate, ch)| GenFsmOp::PlaybackReconfigured {
-                generation,
-                rate,
-                ch,
-            }
-        ),
-        1 => Just(GenFsmOp::PlaybackReconfigureFailed),
-        1 => prop::option::of(finite_or_weird_f32()).prop_map(|retained_peak| GenFsmOp::WorkerDied { retained_peak }),
-        1 => Just(GenFsmOp::Shutdown),
-        1 => Just(GenFsmOp::ShutdownComplete),
+        3 => (0u8..4, prop::option::of(-10.0f64..300.0), any::<bool>())
+            .prop_map(|(track, pos, send_ok)| GenKernelOp::Play { track, pos, send_ok }),
+        2 => any::<bool>().prop_map(|send_ok| GenKernelOp::Pause { send_ok }),
+        2 => any::<bool>().prop_map(|send_ok| GenKernelOp::Resume { send_ok }),
+        2 => any::<bool>().prop_map(|send_ok| GenKernelOp::Stop { send_ok }),
+        2 => (-10.0f64..300.0, any::<bool>()).prop_map(|(pos, send_ok)| GenKernelOp::Seek { pos, send_ok }),
+        1 => (0u8..4, any::<bool>()).prop_map(|(track, send_ok)| GenKernelOp::QueueNext { track, send_ok }),
+        1 => any::<bool>().prop_map(|send_ok| GenKernelOp::CancelNext { send_ok }),
+        2 => (finite_or_weird_f32(), any::<bool>()).prop_map(|(vol, send_ok)| GenKernelOp::SetVolume { vol, send_ok }),
+        1 => any::<bool>().prop_map(GenKernelOp::Mute),
+        2 => (any::<bool>(), any::<bool>()).prop_map(|(bypass, send_ok)| GenKernelOp::Bypass { bypass, send_ok }),
+        2 => Just(GenKernelOp::UpdateChain),
+        3 => Just(GenKernelOp::DecoderReplyOk),
+        2 => any::<bool>().prop_map(|no_decoder| GenKernelOp::DecoderReplyErr { no_decoder }),
+        3 => (1usize..=8, rate_strategy(), 0usize..=2048).prop_map(|(ch, rate, latency)| GenKernelOp::ProcessingReplyOk { ch, rate, latency }),
+        1 => any::<bool>().prop_map(|stale_host| GenKernelOp::ProcessingReplyErr { stale_host }),
+        2 => (1usize..=8, rate_strategy(), 0usize..=2048, any::<bool>()).prop_map(|(ch, rate, latency, ok)| GenKernelOp::HostBuildDone { ch, rate, latency, ok }),
+        2 => (-1i8..=1, finite_or_weird_f32()).prop_map(|(epoch_delta, peak)| GenKernelOp::StopAck { epoch_delta, peak }),
+        2 => (1u64..4, rate_strategy(), 1usize..=8, any::<bool>()).prop_map(|(gen_delta, rate, ch, ok)| GenKernelOp::ReconfReply { gen_delta, rate, ch, ok }),
+        2 => (-1i8..=1, -1i8..=0, finite_or_weird_f32()).prop_map(|(epoch_delta, flush_delta, peak)| GenKernelOp::EventDrained { epoch_delta, flush_delta, peak }),
+        2 => (-1i8..=1, finite_or_weird_f32()).prop_map(|(epoch_delta, peak)| GenKernelOp::EventMeter { epoch_delta, peak }),
+        2 => (-1i8..=1, 0.0f64..300.0).prop_map(|(attempt_delta, pos)| GenKernelOp::EventPosition { attempt_delta, pos }),
+        1 => Just(GenKernelOp::EventSeekComplete),
+        1 => (-1i8..=1).prop_map(|attempt_delta| GenKernelOp::AsyncDecoderError { attempt_delta }),
+        3 => (10u64..=3000).prop_map(GenKernelOp::AdvanceTimeMs),
+        1 => (0u8..3, prop::option::of(finite_or_weird_f32())).prop_map(|(worker_idx, retained_peak)| GenKernelOp::WorkerDied { worker_idx, retained_peak }),
+        1 => Just(GenKernelOp::Shutdown),
+        1 => Just(GenKernelOp::ShutdownComplete),
     ]
 }
 
-fn resolve_seq(lifecycle: &EngineLifecycle, delta: i8) -> StreamSeq {
-    let base = match lifecycle {
-        EngineLifecycle::Running(r) => r.transport.stream_seq().0,
-        EngineLifecycle::Poisoned(p) => p.last_stream_seq.0,
-        _ => 0,
-    };
-    let shifted = if delta < 0 {
+#[derive(Default)]
+struct KernelHarnessState {
+    next_cmd_id: u64,
+    next_host_gen: u64,
+    pending_dec_ops: Vec<u64>,
+    pending_proc_ops: Vec<(u64, Option<u64>)>,
+    pending_builds: Vec<u64>,
+    pending_stops: Vec<u64>,
+    pending_reconfs: Vec<u64>,
+}
+
+impl KernelHarnessState {
+    fn pump_effects(
+        &mut self,
+        kernel: &mut ManagerKernel,
+        initial: Vec<ManagerEffect>,
+        send_ok: bool,
+        clock: VirtualClock,
+    ) {
+        let mut queue = std::collections::VecDeque::from(initial);
+        while let Some(eff) = queue.pop_front() {
+            let follow = match eff {
+                ManagerEffect::DispatchDecoder { op_id, .. }
+                | ManagerEffect::ValidateAndDispatchQueueNext { op_id, .. } => {
+                    if send_ok {
+                        self.pending_dec_ops.push(op_id);
+                        Some(ManagerInput::DispatchOutcome {
+                            op_id,
+                            result: Ok(()),
+                        })
+                    } else {
+                        Some(ManagerInput::DispatchOutcome {
+                            op_id,
+                            result: Err("sim send fail".into()),
+                        })
+                    }
+                }
+                ManagerEffect::DispatchProcessing { op_id, .. } => {
+                    if send_ok {
+                        self.pending_proc_ops.push((op_id, None));
+                        Some(ManagerInput::DispatchOutcome {
+                            op_id,
+                            result: Ok(()),
+                        })
+                    } else {
+                        Some(ManagerInput::DispatchOutcome {
+                            op_id,
+                            result: Err("sim proc fail".into()),
+                        })
+                    }
+                }
+                ManagerEffect::DispatchSimulatedHostCommit { op_id, .. }
+                | ManagerEffect::DispatchHostCommit { op_id, .. } => {
+                    if send_ok {
+                        self.next_host_gen += 1;
+                        let g = self.next_host_gen;
+                        self.pending_proc_ops.push((op_id, Some(g)));
+                        Some(ManagerInput::HostCommitDispatched {
+                            op_id,
+                            result: Ok(g),
+                        })
+                    } else {
+                        Some(ManagerInput::HostCommitDispatched {
+                            op_id,
+                            result: Err("sim commit fail".into()),
+                        })
+                    }
+                }
+                ManagerEffect::DispatchPlayback { op_id, .. } => {
+                    Some(ManagerInput::DispatchOutcome {
+                        op_id,
+                        result: if send_ok {
+                            Ok(())
+                        } else {
+                            Err("sim playback fail".into())
+                        },
+                    })
+                }
+                ManagerEffect::DispatchPlaybackStop { stop_id } => {
+                    if send_ok {
+                        self.pending_stops.push(stop_id);
+                        Some(ManagerInput::DispatchOutcome {
+                            op_id: stop_id,
+                            result: Ok(()),
+                        })
+                    } else {
+                        Some(ManagerInput::DispatchOutcome {
+                            op_id: stop_id,
+                            result: Err("playback exited".into()),
+                        })
+                    }
+                }
+                ManagerEffect::DispatchPlaybackReconfigure { reconf_id, .. } => {
+                    if send_ok {
+                        self.pending_reconfs.push(reconf_id);
+                        Some(ManagerInput::DispatchOutcome {
+                            op_id: reconf_id,
+                            result: Ok(()),
+                        })
+                    } else {
+                        Some(ManagerInput::DispatchOutcome {
+                            op_id: reconf_id,
+                            result: Err("reconf send fail".into()),
+                        })
+                    }
+                }
+                ManagerEffect::SpawnHostBuild { build_id, .. } => {
+                    self.pending_builds.push(build_id);
+                    None
+                }
+                ManagerEffect::TryCancelProcessingOp { op_id }
+                | ManagerEffect::TryCancelHostCommit { op_id, .. } => {
+                    Some(ManagerInput::CancelOutcome {
+                        op_id,
+                        cancelled: send_ok,
+                    })
+                }
+                ManagerEffect::TryCancelPlaybackReconfigure { reconf_id } => {
+                    Some(ManagerInput::CancelOutcome {
+                        op_id: reconf_id,
+                        cancelled: true,
+                    })
+                }
+                ManagerEffect::LoadConfigFile { op_id } => Some(ManagerInput::ConfigFileLoaded {
+                    op_id,
+                    result: Ok(Vec::new()),
+                }),
+                _ => None,
+            };
+            if let Some(next_in) = follow {
+                let more = kernel.step(next_in, clock.now());
+                queue.extend(more);
+            }
+        }
+    }
+}
+
+fn shift_u64(base: u64, delta: i8) -> u64 {
+    if delta < 0 {
         base.saturating_sub(u64::from(delta.unsigned_abs()))
     } else {
         base.saturating_add(delta as u64)
-    };
-    StreamSeq(shifted)
-}
-
-fn op_to_event(lifecycle: &EngineLifecycle, op: GenFsmOp) -> FsmEvent {
-    let src = |t: u8| AudioSource::File(format!("track_{t}.wav").into());
-    match op {
-        GenFsmOp::InitSucceeded {
-            in_rate,
-            out_rate,
-            host_ch,
-            max_ch,
-            vol,
-            muted,
-        } => FsmEvent::InitSucceeded {
-            topology: TopologyState::new(in_rate, out_rate, host_ch, max_ch),
-            control: ControlState { volume: vol, muted },
-        },
-        GenFsmOp::InitFailed => FsmEvent::InitFailed("init failed".to_string()),
-        GenFsmOp::Play { track, pos } => FsmEvent::Play {
-            source: src(track),
-            position: pos,
-        },
-        GenFsmOp::Pause => FsmEvent::Pause,
-        GenFsmOp::Resume => FsmEvent::Resume,
-        GenFsmOp::Stop => FsmEvent::Stop,
-        GenFsmOp::Seek(p) => FsmEvent::Seek(p),
-        GenFsmOp::QueueNext(t) => FsmEvent::QueueNext(src(t)),
-        GenFsmOp::CancelNext => FsmEvent::CancelNext,
-        GenFsmOp::SetVolume(v) => FsmEvent::SetVolume(v),
-        GenFsmOp::Mute(m) => FsmEvent::Mute(m),
-        GenFsmOp::Bypass(b) => FsmEvent::BypassProcessing(b),
-        GenFsmOp::TopologyCommitted {
-            generation,
-            ch,
-            rate,
-            latency,
-        } => FsmEvent::TopologyCommitted {
-            host_generation: generation,
-            output_channels: ch,
-            output_sample_rate: rate,
-            latency_samples: latency,
-        },
-        GenFsmOp::ParameterCommitted { ch, rate, latency } => FsmEvent::ParameterCommitted {
-            output_channels: ch,
-            output_sample_rate: rate,
-            latency_samples: latency,
-        },
-        GenFsmOp::DecoderStarted { seq_delta } => FsmEvent::DecoderStarted {
-            seq: resolve_seq(lifecycle, seq_delta),
-        },
-        GenFsmOp::DecoderStartFailed { seq_delta } => FsmEvent::DecoderStartFailed {
-            seq: resolve_seq(lifecycle, seq_delta),
-            error: "decode err".to_string(),
-        },
-        GenFsmOp::DecoderEos { seq_delta } => FsmEvent::DecoderEos {
-            seq: resolve_seq(lifecycle, seq_delta),
-        },
-        GenFsmOp::DecoderGapless { seq_delta, track } => FsmEvent::DecoderGaplessTransition {
-            seq: resolve_seq(lifecycle, seq_delta),
-            source: src(track),
-        },
-        GenFsmOp::SeekComplete { seq_delta } => FsmEvent::SeekComplete {
-            seq: resolve_seq(lifecycle, seq_delta),
-        },
-        GenFsmOp::PositionUpdate { seq_delta, pos } => FsmEvent::PositionUpdate {
-            seq: resolve_seq(lifecycle, seq_delta),
-            position: pos,
-        },
-        GenFsmOp::PlaybackMeter { seq_delta, peak } => FsmEvent::PlaybackMeter {
-            seq: resolve_seq(lifecycle, seq_delta),
-            peak_linear: peak,
-        },
-        GenFsmOp::PlaybackDrained { seq_delta, peak } => FsmEvent::PlaybackDrained {
-            seq: resolve_seq(lifecycle, seq_delta),
-            epoch_peak_max: peak,
-        },
-        GenFsmOp::PlaybackStopAck { seq_delta, peak } => FsmEvent::PlaybackStopAck {
-            seq: resolve_seq(lifecycle, seq_delta),
-            epoch_peak_max: peak,
-        },
-        GenFsmOp::PlaybackReconfigured {
-            generation,
-            rate,
-            ch,
-        } => FsmEvent::PlaybackReconfigured {
-            output_generation: generation,
-            sample_rate: rate,
-            channels: ch,
-        },
-        GenFsmOp::PlaybackReconfigureFailed => {
-            FsmEvent::PlaybackReconfigureFailed("reconfig err".to_string())
-        }
-        GenFsmOp::WorkerDied { retained_peak } => FsmEvent::WorkerDied {
-            worker: "processing",
-            reason: "panic".to_string(),
-            retained_peak,
-        },
-        GenFsmOp::Shutdown => FsmEvent::Shutdown { reply_id: Some(1) },
-        GenFsmOp::ShutdownComplete => FsmEvent::ShutdownComplete,
     }
 }
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(128))]
 
-    // INVARIANT: Arbitrary HFSM event sequences preserve lifecycle monotonicity,
-    // absorbing Terminated state, Poisoned confinement, monotonic StreamSeq,
-    // and finite latched peak values.
+    // INVARIANT: Arbitrary ManagerKernel input/fault/timer interleavings preserve lifecycle
+    // monotonicity, absorbing Terminated state, Poisoned confinement, monotonic counters,
+    // gen_ahead_events == 0 under valid flush deltas, and finite latched peak values.
     #[test]
     fn fsm_invariants_hold_under_random_event_sequences(
-        ops in prop::collection::vec(fsm_op_strategy(), 1..80),
-        start_running in any::<bool>(),
+        ops in prop::collection::vec(kernel_op_strategy(), 1..90),
+        driver_mode in any::<bool>(),
     ) {
-        let mut lifecycle = EngineLifecycle::new();
-        if start_running {
-            let _ = step(
-                &mut lifecycle,
-                FsmEvent::InitSucceeded {
-                    topology: TopologyState::new(48_000, 48_000, 2, 2),
-                    control: ControlState::default(),
-                },
-            );
-        }
+        let mut clock = VirtualClock::new();
+        let cfg = EngineConfig {
+            driver_mode,
+            output_sample_rate: 48_000,
+            input_channels: 2,
+            output_channels: 2,
+            ..EngineConfig::default()
+        };
+        let mut kernel = ManagerKernel::from_config(&cfg, clock.now());
+        let mut harness = KernelHarnessState::default();
 
-        let mut max_seq = 0u64;
+        let mut max_epoch = 0u64;
+        let mut max_flushes = 0u64;
+        let mut max_attempt = 0u64;
+        let mut max_out_gen = 0u64;
+        let mut poisoned_err: Option<String> = None;
+
         for op in ops {
-            let was_terminated = matches!(lifecycle, EngineLifecycle::Terminated);
-            let was_poisoned = matches!(lifecycle, EngineLifecycle::Poisoned(_));
-            let was_shutting_down = matches!(lifecycle, EngineLifecycle::ShuttingDown { .. });
+            let was_terminated = kernel.lifecycle == ManagerLifecycle::Terminated;
+            let was_poisoned = kernel.health.worker_death_poisoned;
+            let was_shutting_down = matches!(kernel.lifecycle, ManagerLifecycle::ShuttingDown { .. });
 
-            let event = op_to_event(&lifecycle, op);
-            let effects = step(&mut lifecycle, event);
+            let src = |t: u8| AudioSource::File(format!("track_{t}.wav").into());
+            let mut send_ok_flag = true;
 
+            let input = match op {
+                GenKernelOp::Play { track, pos, send_ok } => {
+                    send_ok_flag = send_ok;
+                    harness.next_cmd_id += 1;
+                    let cmd = match pos {
+                        Some(p) => ManagerCommand::PlayAt(src(track), p),
+                        None => ManagerCommand::Play(src(track)),
+                    };
+                    Some(ManagerInput::Command { id: harness.next_cmd_id, command: cmd })
+                }
+                GenKernelOp::Pause { send_ok } => {
+                    send_ok_flag = send_ok;
+                    harness.next_cmd_id += 1;
+                    Some(ManagerInput::Command { id: harness.next_cmd_id, command: ManagerCommand::Pause })
+                }
+                GenKernelOp::Resume { send_ok } => {
+                    send_ok_flag = send_ok;
+                    harness.next_cmd_id += 1;
+                    Some(ManagerInput::Command { id: harness.next_cmd_id, command: ManagerCommand::Resume })
+                }
+                GenKernelOp::Stop { send_ok } => {
+                    send_ok_flag = send_ok;
+                    harness.next_cmd_id += 1;
+                    Some(ManagerInput::Command { id: harness.next_cmd_id, command: ManagerCommand::Stop })
+                }
+                GenKernelOp::Seek { pos, send_ok } => {
+                    send_ok_flag = send_ok;
+                    harness.next_cmd_id += 1;
+                    Some(ManagerInput::Command { id: harness.next_cmd_id, command: ManagerCommand::Seek(pos) })
+                }
+                GenKernelOp::QueueNext { track, send_ok } => {
+                    send_ok_flag = send_ok;
+                    harness.next_cmd_id += 1;
+                    Some(ManagerInput::Command { id: harness.next_cmd_id, command: ManagerCommand::QueueNext(src(track)) })
+                }
+                GenKernelOp::CancelNext { send_ok } => {
+                    send_ok_flag = send_ok;
+                    harness.next_cmd_id += 1;
+                    Some(ManagerInput::Command { id: harness.next_cmd_id, command: ManagerCommand::CancelNext })
+                }
+                GenKernelOp::SetVolume { vol, send_ok } => {
+                    send_ok_flag = send_ok;
+                    harness.next_cmd_id += 1;
+                    Some(ManagerInput::Command { id: harness.next_cmd_id, command: ManagerCommand::SetVolume(vol) })
+                }
+                GenKernelOp::Mute(m) => {
+                    harness.next_cmd_id += 1;
+                    Some(ManagerInput::Command { id: harness.next_cmd_id, command: ManagerCommand::Mute(m) })
+                }
+                GenKernelOp::Bypass { bypass, send_ok } => {
+                    send_ok_flag = send_ok;
+                    harness.next_cmd_id += 1;
+                    Some(ManagerInput::Command { id: harness.next_cmd_id, command: ManagerCommand::BypassProcessing(bypass) })
+                }
+                GenKernelOp::UpdateChain => {
+                    harness.next_cmd_id += 1;
+                    Some(ManagerInput::Command {
+                        id: harness.next_cmd_id,
+                        command: ManagerCommand::UpdatePluginChain(vec![PluginConfig::new(
+                            "gain",
+                            json!({ "gain_db": 0.0 }),
+                        )]),
+                    })
+                }
+                GenKernelOp::DecoderReplyOk => harness
+                    .pending_dec_ops
+                    .pop()
+                    .map(|op_id| ManagerInput::DecoderReply {
+                        op_id,
+                        response: DecoderResponse::Ok,
+                    }),
+                GenKernelOp::DecoderReplyErr { no_decoder } => harness
+                    .pending_dec_ops
+                    .pop()
+                    .map(|op_id| ManagerInput::DecoderReply {
+                        op_id,
+                        response: DecoderResponse::Error(if no_decoder {
+                            "No decoder".into()
+                        } else {
+                            "decode err".into()
+                        }),
+                    }),
+                GenKernelOp::ProcessingReplyOk { ch, rate, latency } => harness
+                    .pending_proc_ops
+                    .pop()
+                    .map(|(op_id, host_gen)| ManagerInput::ProcessingReply {
+                        op_id,
+                        response: match host_gen {
+                            Some(g) => ProcessingResponse::PluginChainUpdated {
+                                generation: g,
+                                output_channels: ch,
+                                output_sample_rate: rate,
+                                previous_latency_samples: 0,
+                                latency_samples: latency,
+                                latency_changed: true,
+                            },
+                            None => ProcessingResponse::Ok,
+                        },
+                    }),
+                GenKernelOp::ProcessingReplyErr { stale_host } => harness
+                    .pending_proc_ops
+                    .pop()
+                    .map(|(op_id, _)| ManagerInput::ProcessingReply {
+                        op_id,
+                        response: ProcessingResponse::Error(if stale_host {
+                            "stale prepared host update: active host changed before commit".into()
+                        } else {
+                            "proc err".into()
+                        }),
+                    }),
+                GenKernelOp::HostBuildDone { ch, rate, latency, ok } => harness
+                    .pending_builds
+                    .pop()
+                    .map(|build_id| ManagerInput::HostBuildCompleted {
+                        build_id,
+                        result: if ok {
+                            Ok((
+                                BuiltHostArtifact::Simulated {
+                                    output_channels: ch,
+                                    output_sample_rate: rate,
+                                    latency_samples: latency,
+                                },
+                                Vec::new(),
+                            ))
+                        } else {
+                            Err(sotf_audio::PluginBuildDiagnostic::host("build failed"))
+                        },
+                    }),
+                GenKernelOp::StopAck { epoch_delta, peak } => harness
+                    .pending_stops
+                    .pop()
+                    .map(|stop_id| ManagerInput::PlaybackStopAck {
+                        stop_id,
+                        ack: PlaybackStopAck {
+                            epoch: shift_u64(kernel.transport.playback_epoch, epoch_delta),
+                            epoch_peak_max: peak,
+                        },
+                    }),
+                GenKernelOp::ReconfReply { gen_delta, rate, ch, ok } => harness
+                    .pending_reconfs
+                    .pop()
+                    .map(|reconf_id| ManagerInput::PlaybackReconfigureReply {
+                        reconf_id,
+                        result: if ok {
+                            Ok(PlaybackConfiguration {
+                                sample_rate: rate,
+                                channels: ch,
+                                output_generation: kernel.output_health.playback_output_generation + gen_delta,
+                            })
+                        } else {
+                            Err("reconf failed".into())
+                        },
+                    }),
+                GenKernelOp::EventDrained { epoch_delta, flush_delta, peak } => {
+                    Some(ManagerInput::ThreadEvent(ThreadEvent::PlaybackDrained {
+                        epoch: shift_u64(kernel.transport.playback_epoch, epoch_delta),
+                        epoch_peak_max: peak,
+                        flush_gen: shift_u64(kernel.transport.flushes_sent, flush_delta),
+                    }))
+                }
+                GenKernelOp::EventMeter { epoch_delta, peak } => {
+                    Some(ManagerInput::ThreadEvent(ThreadEvent::PlaybackOutputMeter {
+                        peak_linear: peak,
+                        clipping_detected: peak > 1.0,
+                        epoch: shift_u64(kernel.transport.playback_epoch, epoch_delta),
+                    }))
+                }
+                GenKernelOp::EventPosition { attempt_delta, pos } => {
+                    Some(ManagerInput::ThreadEvent(ThreadEvent::DecoderTagged {
+                        attempt: shift_u64(kernel.transport.decoder_attempt, attempt_delta),
+                        event: Box::new(ThreadEvent::PositionUpdate(pos)),
+                    }))
+                }
+                GenKernelOp::EventSeekComplete => {
+                    Some(ManagerInput::ThreadEvent(ThreadEvent::SeekComplete))
+                }
+                GenKernelOp::AsyncDecoderError { attempt_delta } => {
+                    Some(ManagerInput::DecoderAsyncErrors(vec![DecoderAsyncError {
+                        attempt: shift_u64(kernel.transport.decoder_attempt, attempt_delta),
+                        message: "async decode fail".into(),
+                    }]))
+                }
+                GenKernelOp::AdvanceTimeMs(ms) => {
+                    clock.advance(std::time::Duration::from_millis(ms));
+                    Some(ManagerInput::Tick)
+                }
+                GenKernelOp::WorkerDied { worker_idx, retained_peak } => {
+                    let worker = ["decoder", "processing", "playback"][usize::from(worker_idx) % 3];
+                    Some(ManagerInput::WorkerDied {
+                        worker,
+                        kind: WorkerDeathKind::Panicked,
+                        retained_peak,
+                    })
+                }
+                GenKernelOp::Shutdown => {
+                    harness.next_cmd_id += 1;
+                    Some(ManagerInput::Command {
+                        id: harness.next_cmd_id,
+                        command: ManagerCommand::Shutdown,
+                    })
+                }
+                GenKernelOp::ShutdownComplete => Some(ManagerInput::ShutdownComplete),
+            };
+
+            let Some(input) = input else { continue };
+            let effects = kernel.step(input, clock.now());
             if was_terminated {
-                prop_assert!(matches!(lifecycle, EngineLifecycle::Terminated));
+                prop_assert_eq!(kernel.lifecycle, ManagerLifecycle::Terminated);
                 prop_assert!(effects.is_empty(), "Terminated must emit no effects");
+                continue;
             }
+            harness.pump_effects(&mut kernel, effects, send_ok_flag, clock);
+
             if was_shutting_down {
-                prop_assert!(
-                    matches!(
-                        lifecycle,
-                        EngineLifecycle::ShuttingDown { .. } | EngineLifecycle::Terminated
-                    ),
-                    "ShuttingDown can only stay ShuttingDown or transition to Terminated"
+                let valid_after_shutdown = matches!(
+                    kernel.lifecycle,
+                    ManagerLifecycle::ShuttingDown { .. } | ManagerLifecycle::Terminated
                 );
+                prop_assert!(valid_after_shutdown);
             }
             if was_poisoned {
-                prop_assert!(
-                    matches!(
-                        lifecycle,
-                        EngineLifecycle::Poisoned(_)
-                            | EngineLifecycle::ShuttingDown { .. }
-                            | EngineLifecycle::Terminated
-                    ),
-                    "Poisoned can never return to Running or Initializing"
-                );
+                prop_assert!(kernel.health.worker_death_poisoned);
+                if let Some(ref expected_err) = poisoned_err {
+                    // Only a subsequent worker death or quarantine is allowed to update a death record;
+                    // warnings, drains, stops, and async errors never clear or overwrite it.
+                    prop_assert!(kernel.health.last_error.is_some(), "poison last_error cleared! was {expected_err}");
+                }
+            }
+            if kernel.health.worker_death_poisoned && poisoned_err.is_none() {
+                poisoned_err = kernel.health.last_error.clone();
             }
 
-            match &lifecycle {
-                EngineLifecycle::Running(r) => {
-                    let cur_seq = r.transport.stream_seq().0;
-                    prop_assert!(
-                        cur_seq >= max_seq,
-                        "StreamSeq regressed: {} < {}",
-                        cur_seq,
-                        max_seq
-                    );
-                    max_seq = cur_seq;
-                    prop_assert!(
-                        r.transport.peak_max().is_finite() && r.transport.peak_max() >= 0.0,
-                        "Running peak_max must stay finite and non-negative, got {}",
-                        r.transport.peak_max()
-                    );
-                    prop_assert!(
-                        r.next_stream_seq.0 >= cur_seq,
-                        "next_stream_seq ({}) must be >= active seq ({})",
-                        r.next_stream_seq.0,
-                        cur_seq
-                    );
-                }
-                EngineLifecycle::Poisoned(p) => {
-                    prop_assert!(
-                        p.peak_max.is_finite() && p.peak_max >= 0.0,
-                        "Poisoned peak_max must stay finite and non-negative, got {}",
-                        p.peak_max
-                    );
-                }
-                _ => {}
-            }
+            prop_assert!(kernel.transport.playback_epoch >= max_epoch);
+            max_epoch = kernel.transport.playback_epoch;
+
+            prop_assert!(kernel.transport.flushes_sent >= max_flushes);
+            max_flushes = kernel.transport.flushes_sent;
+
+            prop_assert!(kernel.transport.decoder_attempt >= max_attempt);
+            max_attempt = kernel.transport.decoder_attempt;
+
+            prop_assert!(kernel.output_health.playback_output_generation >= max_out_gen);
+            max_out_gen = kernel.output_health.playback_output_generation;
+
+            prop_assert_eq!(kernel.transport.gen_ahead_events, 0);
+            prop_assert!(
+                kernel.telemetry.playback_peak_max_linear.is_finite()
+                    && kernel.telemetry.playback_peak_max_linear >= 0.0,
+                "latched peak_max must stay finite and >= 0, got {}",
+                kernel.telemetry.playback_peak_max_linear
+            );
+            prop_assert!(
+                kernel.control.volume.is_finite() && (0.0..=1.0).contains(&kernel.control.volume),
+                "stored volume must stay in [0.0, 1.0], got {}",
+                kernel.control.volume
+            );
         }
     }
 
-    // INVARIANT: Stale worker events (seq < active_seq) never mutate TransportState.
+    // INVARIANT: Stale worker events (epoch < playback_epoch or attempt < decoder_attempt)
+    // never corrupt active transport state or latched peak values.
     #[test]
     fn fsm_fences_out_stale_worker_events(
         num_plays in 2usize..6,
-        stale_peak in 0.0f32..10.0,
-        stale_pos in 0.0f64..100.0,
+        stale_peak in 0.1f32..10.0,
+        stale_pos in 1.0f64..100.0,
     ) {
-        let mut lifecycle = EngineLifecycle::new();
-        step(
-            &mut lifecycle,
-            FsmEvent::InitSucceeded {
-                topology: TopologyState::new(48_000, 48_000, 2, 2),
-                control: ControlState::default(),
-            },
-        );
-        for i in 0..num_plays {
-            step(
-                &mut lifecycle,
-                FsmEvent::Play {
-                    source: AudioSource::File(format!("t{i}.wav").into()),
-                    position: 0.0,
-                },
-            );
-        }
-        let active_seq = match &lifecycle {
-            EngineLifecycle::Running(r) => r.transport.stream_seq(),
-            _ => unreachable!(),
-        };
-        step(&mut lifecycle, FsmEvent::DecoderStarted { seq: active_seq });
-        let snapshot = lifecycle.clone();
+        let clock = VirtualClock::new();
+        let mut kernel = ManagerKernel::from_config(&EngineConfig::default(), clock.now());
 
-        let stale_seq = StreamSeq(active_seq.0 - 1);
+        for i in 0..num_plays {
+            let eff = kernel.step(
+                ManagerInput::Command {
+                    id: (i + 1) as u64,
+                    command: ManagerCommand::Play(AudioSource::File(format!("t{i}.wav").into())),
+                },
+                clock.now(),
+            );
+            let ManagerEffect::DispatchDecoder { op_id, .. } = eff[0] else {
+                unreachable!();
+            };
+            kernel.step(ManagerInput::DispatchOutcome { op_id, result: Ok(()) }, clock.now());
+            let eff = kernel.step(
+                ManagerInput::DecoderReply { op_id, response: DecoderResponse::Ok },
+                clock.now(),
+            );
+            let ManagerEffect::DispatchPlayback { op_id: res_op, .. } = eff[0] else {
+                unreachable!();
+            };
+            kernel.step(ManagerInput::DispatchOutcome { op_id: res_op, result: Ok(()) }, clock.now());
+        }
+
+        let active_epoch = kernel.transport.playback_epoch;
+        let active_attempt = kernel.transport.decoder_attempt;
+        let snapshot = kernel.project_engine_state();
+
+        let stale_epoch = active_epoch - 1;
+        let stale_attempt = active_attempt - 1;
+
         for stale in [
-            FsmEvent::DecoderStarted { seq: stale_seq },
-            FsmEvent::DecoderStartFailed {
-                seq: stale_seq,
-                error: "stale".into(),
-            },
-            FsmEvent::DecoderEos { seq: stale_seq },
-            FsmEvent::SeekComplete { seq: stale_seq },
-            FsmEvent::PositionUpdate {
-                seq: stale_seq,
-                position: stale_pos,
-            },
-            FsmEvent::PlaybackMeter {
-                seq: stale_seq,
+            ThreadEvent::PlaybackOutputMeter {
                 peak_linear: stale_peak,
+                clipping_detected: true,
+                epoch: stale_epoch,
             },
-            FsmEvent::PlaybackDrained {
-                seq: stale_seq,
+            ThreadEvent::PlaybackDrained {
+                epoch: stale_epoch,
                 epoch_peak_max: stale_peak,
+                flush_gen: kernel.transport.flushes_sent,
             },
-            FsmEvent::PlaybackStopAck {
-                seq: stale_seq,
-                epoch_peak_max: stale_peak,
+            ThreadEvent::DecoderTagged {
+                attempt: stale_attempt,
+                event: Box::new(ThreadEvent::PositionUpdate(stale_pos)),
+            },
+            ThreadEvent::DecoderTagged {
+                attempt: stale_attempt,
+                event: Box::new(ThreadEvent::DecoderGaplessTransition(AudioSource::File("stale.wav".into()))),
             },
         ] {
-            let effects = step(&mut lifecycle, stale);
+            let effects = kernel.step(ManagerInput::ThreadEvent(stale), clock.now());
             prop_assert!(effects.is_empty());
-            prop_assert_eq!(&lifecycle, &snapshot);
         }
 
-        // Active transport must still be Playing with unchanged stream_seq.
-        if let EngineLifecycle::Running(r) = &lifecycle {
-            let is_playing = matches!(r.transport, TransportState::Playing { .. });
-            prop_assert!(is_playing);
-        }
+        let after = kernel.project_engine_state();
+        prop_assert_eq!(after.playback_state, sotf_audio::PlaybackState::Playing);
+        prop_assert_eq!(after.playback_epoch, snapshot.playback_epoch);
+        prop_assert_eq!(after.current_source, snapshot.current_source);
+        prop_assert_eq!(after.position, snapshot.position);
+        prop_assert_eq!(after.playback_peak_max_linear, 0.0);
     }
 }
 
@@ -1052,4 +1228,162 @@ proptest! {
         prop_assert!(info.gain.is_finite(), "ReplayGain must be finite, got {}", info.gain);
         prop_assert!(info.peak.is_finite() && info.peak >= 0.0, "peak must be finite >= 0");
     }
+}
+
+// ============================================================================
+// 8. Multi-Kernel EngineSim State-Machine & Differential Equivalence Tests
+// ============================================================================
+
+fn sim_step_strategy() -> impl Strategy<Value = SimStep> {
+    prop_oneof![
+        3 => (1u32..=6).prop_map(|track_id| SimStep::Client(SimClientCmd::Play { track_id })),
+        2 => (1u32..=6, 0.0f64..30.0).prop_map(|(track_id, position)| {
+            SimStep::Client(SimClientCmd::PlayAt { track_id, position })
+        }),
+        2 => Just(SimStep::Client(SimClientCmd::Pause)),
+        2 => Just(SimStep::Client(SimClientCmd::Resume)),
+        2 => (0.0f64..30.0).prop_map(|p| SimStep::Client(SimClientCmd::Seek(p))),
+        2 => Just(SimStep::Client(SimClientCmd::Stop)),
+        2 => prop_oneof![
+            3 => 0.0f32..=1.0f32,
+            1 => prop::sample::select(vec![-0.5, 1.5, f32::NAN, f32::INFINITY]),
+        ].prop_map(|v| SimStep::Client(SimClientCmd::SetVolume(v))),
+        1 => prop::bool::ANY.prop_map(|m| SimStep::Client(SimClientCmd::SetMute(m))),
+        1 => prop::bool::ANY.prop_map(|b| SimStep::Client(SimClientCmd::Bypass(b))),
+        2 => prop::sample::select(vec![1usize, 2, 6]).prop_map(|channels| {
+            SimStep::Client(SimClientCmd::UpdateChain {
+                channels,
+                sample_rate: 48_000,
+            })
+        }),
+        4 => Just(SimStep::ManagerEvent),
+        3 => Just(SimStep::ManagerDeadline),
+        4 => Just(SimStep::DecoderCommand),
+        4 => (0.0f32..=1.8f32).prop_map(|peak| SimStep::DecoderProduce { peak }),
+        3 => Just(SimStep::ProcessingCommand),
+        3 => Just(SimStep::ProcessingMessage),
+        4 => Just(SimStep::PlaybackCommand),
+        4 => Just(SimStep::PlaybackMessage),
+        4 => prop::sample::select(vec![16usize, 32, 64]).prop_map(|frames| {
+            SimStep::PlaybackCallback { frames }
+        }),
+        2 => Just(SimStep::PlaybackTelemetry),
+        3 => Just(SimStep::PlaybackQuiesce),
+        2 => Just(SimStep::PlaybackRecovery),
+        3 => prop::bool::ANY.prop_map(|succeed| SimStep::HostBuildComplete { succeed }),
+        2 => prop::sample::select(vec![10u64, 50, 120, 600, 2100]).prop_map(|ms| {
+            SimStep::Fault(SimFault::AdvanceTimeMs(ms))
+        }),
+        1 => Just(SimStep::Fault(SimFault::DropNextTelemetry)),
+        1 => Just(SimStep::Fault(SimFault::InjectStreamError)),
+        1 => Just(SimStep::Fault(SimFault::InjectXrun)),
+        1 => Just(SimStep::Fault(SimFault::ForceDecoderErrorOnce)),
+    ]
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    // INVARIANT: Across arbitrary interleavings of all 4 production kernels, queue delays,
+    // dropped telemetry, stream errors, and failed host builds, every EngineSim invariant holds
+    // on every micro-step and quiesces cleanly after Shutdown.
+    #[test]
+    fn engine_sim_adversarial_interleaving_preserves_all_invariants(
+        steps in prop::collection::vec(sim_step_strategy(), 1..80),
+        kill_worker in prop::option::of(prop::sample::select(vec![
+            SimWorker::Decoder,
+            SimWorker::Processing,
+            SimWorker::Playback,
+        ])),
+    ) {
+        let mut sim = EngineSim::new();
+        for step in steps {
+            sim.step(step).unwrap();
+        }
+        if let Some(worker) = kill_worker {
+            sim.step(SimStep::Fault(SimFault::KillWorker(worker))).unwrap();
+            let poison_err = sim.state().last_error.clone();
+            sim.step(SimStep::Client(SimClientCmd::Play { track_id: 99 })).unwrap();
+            prop_assert_eq!(sim.state().last_error, poison_err);
+        }
+        sim.step(SimStep::Client(SimClientCmd::Shutdown)).unwrap();
+        sim.quiesce(64).unwrap();
+        prop_assert_eq!(sim.manager.lifecycle, ManagerLifecycle::Terminated);
+    }
+}
+
+#[test]
+fn engine_sim_matches_live_lab_null_audio_engine_at_quiescent_barriers() {
+    let config = EngineConfig {
+        sink_type: SinkType::LabNull,
+        driver_mode: true,
+        input_channels: 2,
+        output_channels: 2,
+        output_sample_rate: 48_000,
+        ..EngineConfig::default()
+    };
+
+    let mut sim = EngineSim::with_config(&config, Default::default());
+    let engine = AudioEngine::new(config).expect("LabNull AudioEngine should start");
+
+    // Initial state equivalence
+    let sim_s = sim.state();
+    let live_s = engine.get_state();
+    assert_eq!(sim_s.volume, live_s.volume);
+    assert_eq!(sim_s.muted, live_s.muted);
+    assert_eq!(sim_s.processing_bypassed, live_s.processing_bypassed);
+    assert_eq!(sim_s.num_channels, live_s.num_channels);
+    assert_eq!(sim_s.sample_rate, live_s.sample_rate);
+
+    // Barrier 1: SetVolume + Mute + Bypass
+    sim.step(SimStep::Client(SimClientCmd::SetVolume(0.42))).unwrap();
+    sim.step(SimStep::Client(SimClientCmd::SetMute(true))).unwrap();
+    sim.step(SimStep::Client(SimClientCmd::Bypass(true))).unwrap();
+    sim.quiesce(32).unwrap();
+
+    engine.set_volume(0.42).unwrap();
+    engine.set_mute(true).unwrap();
+    engine.set_bypass(true).unwrap();
+
+    let sim_s = sim.state();
+    let live_s = engine.get_state();
+    assert!((sim_s.volume - live_s.volume).abs() < 1e-6);
+    assert_eq!(sim_s.muted, live_s.muted);
+    assert_eq!(sim_s.processing_bypassed, live_s.processing_bypassed);
+
+    // Barrier 2: Pause + Resume in driver mode
+    sim.step(SimStep::Client(SimClientCmd::Pause)).unwrap();
+    sim.quiesce(32).unwrap();
+    engine.pause().unwrap();
+    assert_eq!(sim.state().playback_state, engine.get_state().playback_state);
+
+    sim.step(SimStep::Client(SimClientCmd::Resume)).unwrap();
+    sim.quiesce(32).unwrap();
+    engine.resume().unwrap();
+    assert_eq!(sim.state().playback_state, engine.get_state().playback_state);
+
+    // Barrier 3: UpdatePluginChain (Gain 2ch)
+    let plugins = vec![PluginConfig::new(
+        "gain",
+        serde_json::json!({ "gain_db": -3.0, "channels": 2 }),
+    )];
+    sim.step(SimStep::Client(SimClientCmd::UpdateChain {
+        channels: 2,
+        sample_rate: 48_000,
+    }))
+    .unwrap();
+    sim.quiesce(32).unwrap();
+    engine.update_plugin_chain(&plugins).unwrap();
+
+    let sim_s = sim.state();
+    let live_s = engine.get_state();
+    assert_eq!(sim_s.num_channels, live_s.num_channels);
+    assert_eq!(sim_s.sample_rate, live_s.sample_rate);
+    assert_eq!(sim_s.playback_epoch, live_s.playback_epoch);
+
+    // Barrier 4: Shutdown
+    sim.step(SimStep::Client(SimClientCmd::Shutdown)).unwrap();
+    sim.quiesce(32).unwrap();
+    engine.shutdown().unwrap();
+    assert_eq!(sim.manager.lifecycle, ManagerLifecycle::Terminated);
 }

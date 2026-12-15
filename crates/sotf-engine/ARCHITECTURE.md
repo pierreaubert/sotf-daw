@@ -1,24 +1,51 @@
 # sotf-engine Architecture
 
 This document complements `README.md` with implementation-level diagrams for
-the playback runtime state machine.
+the Sans-I/O state-machine kernels, non-blocking manager runtime, and playback
+runtime.
+
+## Sans-I/O Kernel Architecture
+
+`sotf-engine` separates **pure deterministic state transitions** from **imperative thread I/O**:
+
+```mermaid
+flowchart TB
+    subgraph Shells["Thin Imperative Thread Shells (or EngineSim Single-Threaded Harness)"]
+        MS["Manager Shell (manager_thread)\ncrossbeam::select! over commands, events,\nworker replies, watcher, next_deadline"]
+        DS["Decoder Shell (decoder_thread)\nSymphonia / HAL / Capture I/O + buffer pool"]
+        XS["Processing Shell (processing_thread)\nPluginHost DSP buffers + GC channel"]
+        PS["Playback Shell (playback_thread + iOS feeder)\nCPAL / LabOutput / RemoteIO + rtrb"]
+    end
+
+    subgraph Kernels["Pure Sans-I/O Mealy Kernels (Injected EngineTime, No Locks, No I/O)"]
+        MK["ManagerKernel (engine/fsm.rs)\nstep(&mut self, ManagerInput, EngineTime) -> Vec<ManagerEffect>\nproject_engine_state(&self) -> AudioEngineState"]
+        DK["DecoderKernel (decoder_thread/decoder_kernel.rs)\nstep(&mut self, DecoderInput, EngineTime) -> StackEffects<DecoderAction, 4>"]
+        XK["ProcessingKernel (processing_thread/processing_kernel.rs)\nstep(&mut self, ProcessingInput) -> StackEffects<ProcessingAction, 4>\nplan_block(&mut self, frames, rate) -> BlockPlan"]
+        PK["PlaybackKernel (engine/playback_kernel.rs)\nstep(&mut self, PlaybackInput, RingObservation, EngineTime) -> StackEffects<PlaybackAction, 8>"]
+    end
+
+    MS <--> MK
+    DS <--> DK
+    XS <--> XK
+    PS <--> PK
+```
+
+- **Zero-allocation worker kernels**: `DecoderKernel`, `ProcessingKernel`, and `PlaybackKernel` emit `Copy` actions via `StackEffects<E, N>` (`engine/kernel.rs`) and use injected `EngineTime` (`VirtualClock` in tests/`EngineSim`, `EngineClock` in production).
+- **Non-blocking `ManagerThread` (`select!` loop)**: `manager_thread/config_update_queue.rs` drives `ManagerKernel` using one reactive `crossbeam::channel::select!` over `command_rx`, `event_rx`, `decoder.reply_receiver()`, `decoder.async_error_receiver()`, `processing.reply_receiver()`, `stop_ack_rx`, `reconf_rx`, `host_build_rx`, and `next_deadline()`. `ManagerCommand::Shutdown` preempts any in-flight `InFlightTransaction` immediately.
+- **Deterministic Simulation Testing (`EngineSim`)**: `engine/sim.rs` wires all 4 production kernels into a single-threaded simulator with bounded queues, `SimAudioBlock` data-plane tokens, and adversarial fault injection. Run via:
+  ```bash
+  cargo test -p sotf-engine --test engine_property_tests
+  cargo run -p sotf-engine --bin engine-fuzzer -- --target engine-sim --cases 2000
+  ```
 
 ## Playback Runtime State Machine
 
 `run_playback_thread` in `src/engine/playback_thread/runtime.rs` constructs a
-`PlaybackRuntime` and then runs a synchronous owner loop. The runtime uses
-`std::thread`, `std::sync::mpsc`, atomics, `cpal`, and `rtrb`; it does not use
-Tokio. Upstream processing sends `ProcessingMessage`s to the runtime, the
-runtime owns the `rtrb::Producer`, and the CPAL output callback owns the
-matching `rtrb::Consumer`.
-
-Logical state is kept in small structs rather than in one public enum:
-
-- `DrainState` tracks EOS, flush, drain start, and drain timeout.
-- `RecoveryState` tracks callback progress, stream errors, retry timing,
-  CoreAudio identity checks, and underrun milestones.
-- `PlaybackAccounting` and `DiagnosticState` track frame counters and periodic
-  stats emission.
+`PlaybackRuntime` and runs an imperative shell loop around `PlaybackKernel`
+(shared with the iOS `RemoteIO` feeder in `src/engine/playback_thread_stub/feeder.rs`).
+Upstream processing sends `ProcessingMessage`s to the runtime, the runtime owns
+the `rtrb::Producer`, and the CPAL / Lab / RemoteIO callback owns the matching
+`rtrb::Consumer`.
 
 ```mermaid
 stateDiagram-v2

@@ -23,7 +23,7 @@ fn host() -> PluginHost {
 }
 
 fn send(command: ProcessingCommand, state: &mut ProcessingState) -> ProcessingResponse {
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (tx, rx) = crossbeam::channel::unbounded();
     let (events, _receiver) = crossbeam::channel::bounded(4);
     assert!(!handle_processing_command(request(command), state, &tx, &events).is_shutdown());
     rx.recv().unwrap().response

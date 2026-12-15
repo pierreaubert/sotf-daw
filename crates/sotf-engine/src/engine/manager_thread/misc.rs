@@ -66,7 +66,7 @@ pub(super) fn start_network_stream_server(
     }
 }
 
-pub(super) fn initial_engine_state_from_config(config: &EngineConfig) -> AudioEngineState {
+pub(crate) fn initial_engine_state_from_config(config: &EngineConfig) -> AudioEngineState {
     let feature_plan = plan_engine_features(config);
     AudioEngineState {
         sample_rate: config.output_sample_rate,
