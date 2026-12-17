@@ -242,6 +242,7 @@ pub struct OutputHealthRegion {
     pub playback_output_device: Option<String>,
     pub output_access_status: OutputAccessStatus,
     pub playback_incident: Option<crate::PlaybackIncident>,
+    pub hardware_sample_rate_change: Option<u32>,
 }
 
 impl Default for OutputHealthRegion {
@@ -251,6 +252,7 @@ impl Default for OutputHealthRegion {
             playback_output_device: None,
             output_access_status: OutputAccessStatus::Shared,
             playback_incident: None,
+            hardware_sample_rate_change: None,
         }
     }
 }
@@ -978,7 +980,9 @@ impl std::fmt::Debug for ManagerResponse {
             Self::State(s) => f.debug_tuple("State").field(&s.playback_state).finish(),
             Self::Position(p) => f.debug_tuple("Position").field(p).finish(),
             Self::PluginData(_) => write!(f, "PluginData(..)"),
-            Self::LinearPhaseEqStatus(st) => f.debug_tuple("LinearPhaseEqStatus").field(st).finish(),
+            Self::LinearPhaseEqStatus(st) => {
+                f.debug_tuple("LinearPhaseEqStatus").field(st).finish()
+            }
             Self::Error(e) => f.debug_tuple("Error").field(e).finish(),
             Self::Shutdown => write!(f, "Shutdown"),
         }
@@ -1079,6 +1083,7 @@ impl ManagerKernel {
                 playback_output_device: initial.playback_output_device,
                 output_access_status: initial.output_access_status,
                 playback_incident: initial.playback_incident,
+                hardware_sample_rate_change: initial.hardware_sample_rate_change,
             },
             telemetry: TelemetryRegion {
                 underruns: initial.underruns,
@@ -1136,7 +1141,10 @@ impl ManagerKernel {
         if !matches!(self.lifecycle, ManagerLifecycle::Running) {
             return None;
         }
-        let tx_deadline = self.in_flight.as_ref().and_then(InFlightTransaction::deadline);
+        let tx_deadline = self
+            .in_flight
+            .as_ref()
+            .and_then(InFlightTransaction::deadline);
         let seek_deadline = if self.transport.seeking {
             self.transport.seeking_deadline
         } else {
@@ -1214,6 +1222,7 @@ impl ManagerKernel {
                 .telemetry
                 .isolated_external_plugin_worker_statuses
                 .clone(),
+            hardware_sample_rate_change: self.output_health.hardware_sample_rate_change,
         }
     }
 
@@ -1372,22 +1381,20 @@ impl ManagerKernel {
             ManagerInput::ConfigFileLoaded { op_id, result } => {
                 self.handle_config_file_loaded(op_id, result, now, &mut effects);
             }
-            ManagerInput::WatcherConfigLoaded { priority, result } => {
-                match result {
-                    Ok(plugins) => match validate_plugin_configs(&plugins) {
-                        Ok(()) => {
-                            self.config_queue.enqueue(plugins, priority, now);
-                        }
-                        Err(e) => {
-                            log::warn!("[Manager Kernel] Config validation failed: {e}");
-                            self.config_queue.metrics.record_rejection();
-                        }
-                    },
-                    Err(e) => {
-                        log::warn!("[Manager Kernel] Config parse failed: {e}");
+            ManagerInput::WatcherConfigLoaded { priority, result } => match result {
+                Ok(plugins) => match validate_plugin_configs(&plugins) {
+                    Ok(()) => {
+                        self.config_queue.enqueue(plugins, priority, now);
                     }
+                    Err(e) => {
+                        log::warn!("[Manager Kernel] Config validation failed: {e}");
+                        self.config_queue.metrics.record_rejection();
+                    }
+                },
+                Err(e) => {
+                    log::warn!("[Manager Kernel] Config parse failed: {e}");
                 }
-            }
+            },
             ManagerInput::DecoderReply { op_id, response } => {
                 self.handle_decoder_reply(op_id, response, now, &mut effects);
             }
@@ -1543,7 +1550,9 @@ impl ManagerKernel {
             abandon_op_id,
             invalidate_generation,
         });
-        effects.push(ManagerEffect::SendPlaybackBestEffort(PlaybackCommand::Pause));
+        effects.push(ManagerEffect::SendPlaybackBestEffort(
+            PlaybackCommand::Pause,
+        ));
         effects.push(ManagerEffect::SendDecoderBestEffort(DecoderCommand::Pause));
         self.health.worker_death_poisoned = true;
         self.telemetry.peak_record_complete = false;
@@ -1570,7 +1579,9 @@ impl ManagerKernel {
 
         if processing_quarantined && !self.health.processing_quarantined {
             self.health.processing_quarantined = true;
-            effects.push(ManagerEffect::SendPlaybackBestEffort(PlaybackCommand::Pause));
+            effects.push(ManagerEffect::SendPlaybackBestEffort(
+                PlaybackCommand::Pause,
+            ));
             effects.push(ManagerEffect::SendDecoderBestEffort(DecoderCommand::Pause));
             self.health.worker_death_poisoned = true;
             self.telemetry.peak_record_complete = false;
@@ -1628,7 +1639,11 @@ impl ManagerKernel {
         }
 
         // 3. Active in-flight transaction deadline.
-        let Some(deadline) = self.in_flight.as_ref().and_then(InFlightTransaction::deadline) else {
+        let Some(deadline) = self
+            .in_flight
+            .as_ref()
+            .and_then(InFlightTransaction::deadline)
+        else {
             return;
         };
         if now < deadline {
@@ -1653,11 +1668,13 @@ impl ManagerKernel {
                     "Timed out waiting for decoder thread acknowledgment after {DECODER_COMMAND_TIMEOUT_MS}ms"
                 );
                 if is_play_at && !is_seek_reopen {
-                    let causes = self.take_current_async_decoder_causes(self.transport.decoder_attempt);
-                    let chained = crate::engine::manager_thread::thread_event_visitor::chain_decoder_causes(
-                        err.clone(),
-                        &causes,
-                    );
+                    let causes =
+                        self.take_current_async_decoder_causes(self.transport.decoder_attempt);
+                    let chained =
+                        crate::engine::manager_thread::thread_event_visitor::chain_decoder_causes(
+                            err.clone(),
+                            &causes,
+                        );
                     self.record_decoder_error_internal(chained);
                 }
                 effects.push(ManagerEffect::Reply {
@@ -1708,7 +1725,9 @@ impl ManagerKernel {
                 let err = format!(
                     "Timed out waiting for decoder thread acknowledgment after {DECODER_COMMAND_TIMEOUT_MS}ms"
                 );
-                log::warn!("[Manager Kernel] Decoder Stop failed ({err}); still quiescing playback");
+                log::warn!(
+                    "[Manager Kernel] Decoder Stop failed ({err}); still quiescing playback"
+                );
                 self.begin_stop_playback(reply_id, Some(err), effects);
             }
             InFlightTransaction::StoppingPlayback {
@@ -1867,9 +1886,7 @@ impl ManagerKernel {
                     response: ManagerResponse::Error("Timeout waiting for plugin data".to_string()),
                 });
             }
-            InFlightTransaction::BuildingHost {
-                origin, spec, ..
-            } => {
+            InFlightTransaction::BuildingHost { origin, spec, .. } => {
                 let kind_label = match spec {
                     HostBuildSpec::Chain(_) => "host",
                     HostBuildSpec::Graph(_) => "graph",
@@ -1929,8 +1946,9 @@ impl ManagerKernel {
                     self.finish_topology_update_err(
                         origin,
                         ConfigError::ProcessingError {
-                            reason: "Processing worker quarantined after a claimed host update stalled"
-                                .to_string(),
+                            reason:
+                                "Processing worker quarantined after a claimed host update stalled"
+                                    .to_string(),
                         },
                         true,
                         effects,
@@ -2013,9 +2031,9 @@ impl ManagerKernel {
             ManagerCommand::Mute(muted) => {
                 self.control.muted = muted;
                 self.state_dirty = true;
-                effects.push(ManagerEffect::SendPlaybackBestEffort(PlaybackCommand::Mute(
-                    muted,
-                )));
+                effects.push(ManagerEffect::SendPlaybackBestEffort(
+                    PlaybackCommand::Mute(muted),
+                ));
                 effects.push(ManagerEffect::Reply {
                     id: reply_id,
                     response: ManagerResponse::Ok,
@@ -2085,10 +2103,8 @@ impl ManagerKernel {
                     return;
                 }
                 let op_id = self.alloc_op_id();
-                self.in_flight = Some(InFlightTransaction::DispatchingPausePlayback {
-                    reply_id,
-                    op_id,
-                });
+                self.in_flight =
+                    Some(InFlightTransaction::DispatchingPausePlayback { reply_id, op_id });
                 effects.push(ManagerEffect::DispatchPlayback {
                     op_id,
                     command: PlaybackCommand::Pause,
@@ -2121,10 +2137,8 @@ impl ManagerKernel {
                     }
                     PlaybackState::Paused => {
                         let op_id = self.alloc_op_id();
-                        self.in_flight = Some(InFlightTransaction::DispatchingResumeDecoder {
-                            reply_id,
-                            op_id,
-                        });
+                        self.in_flight =
+                            Some(InFlightTransaction::DispatchingResumeDecoder { reply_id, op_id });
                         effects.push(ManagerEffect::DispatchDecoder {
                             op_id,
                             command: DecoderCommand::Resume,
@@ -2181,10 +2195,8 @@ impl ManagerKernel {
 
                 let op_id = self.alloc_op_id();
                 let prepare_pause_flush = self.transport.playback_state == PlaybackState::Paused;
-                self.in_flight = Some(InFlightTransaction::DispatchingStopDecoder {
-                    reply_id,
-                    op_id,
-                });
+                self.in_flight =
+                    Some(InFlightTransaction::DispatchingStopDecoder { reply_id, op_id });
                 effects.push(ManagerEffect::DispatchDecoder {
                     op_id,
                     command: DecoderCommand::Stop,
@@ -2243,10 +2255,8 @@ impl ManagerKernel {
                 value,
             } => {
                 let op_id = self.alloc_op_id();
-                self.in_flight = Some(InFlightTransaction::DispatchingParameterProcessing {
-                    reply_id,
-                    op_id,
-                });
+                self.in_flight =
+                    Some(InFlightTransaction::DispatchingParameterProcessing { reply_id, op_id });
                 effects.push(ManagerEffect::DispatchProcessing {
                     op_id,
                     command: ProcessingCommand::SetParameter {
@@ -2425,8 +2435,7 @@ impl ManagerKernel {
         let Some(tx) = self.in_flight.take() else {
             return;
         };
-        let dec_deadline =
-            || now.saturating_add(Duration::from_millis(DECODER_COMMAND_TIMEOUT_MS));
+        let dec_deadline = || now.saturating_add(Duration::from_millis(DECODER_COMMAND_TIMEOUT_MS));
         let proc_deadlines = || {
             let timeout = Duration::from_millis(PROCESSING_COMMAND_TIMEOUT_MS);
             let dl = now.saturating_add(timeout);
@@ -2487,7 +2496,8 @@ impl ManagerKernel {
                         });
                         return;
                     }
-                    self.transport.current_file = source.as_path().map(std::path::Path::to_path_buf);
+                    self.transport.current_file =
+                        source.as_path().map(std::path::Path::to_path_buf);
                     self.transport.current_source = Some(source);
                     self.transport.queued_next = None;
                     self.transport.playback_state = PlaybackState::Playing;
@@ -3349,11 +3359,13 @@ impl ManagerKernel {
                 effects.push(ManagerEffect::AbandonDecoderOp { op_id });
                 effects.push(ManagerEffect::CancelDecodeAttempt(attempt));
                 if is_play_at && !is_seek_reopen {
-                    let causes = self.take_current_async_decoder_causes(self.transport.decoder_attempt);
-                    let chained = crate::engine::manager_thread::thread_event_visitor::chain_decoder_causes(
-                        err.clone(),
-                        &causes,
-                    );
+                    let causes =
+                        self.take_current_async_decoder_causes(self.transport.decoder_attempt);
+                    let chained =
+                        crate::engine::manager_thread::thread_event_visitor::chain_decoder_causes(
+                            err.clone(),
+                            &causes,
+                        );
                     self.record_decoder_error_internal(chained);
                 }
                 effects.push(ManagerEffect::Reply {
@@ -3482,13 +3494,14 @@ impl ManagerKernel {
                             || target_channels != self.topology.playback_channels)
                     {
                         let reconf_id = self.alloc_op_id();
-                        self.in_flight = Some(InFlightTransaction::DispatchingPlaybackReconfigure {
-                            reconf_id,
-                            origin: ReconfigureOrigin::Bypass {
-                                reply_id,
-                                bypassed: bypass,
-                            },
-                        });
+                        self.in_flight =
+                            Some(InFlightTransaction::DispatchingPlaybackReconfigure {
+                                reconf_id,
+                                origin: ReconfigureOrigin::Bypass {
+                                    reply_id,
+                                    bypassed: bypass,
+                                },
+                            });
                         effects.push(ManagerEffect::DispatchPlaybackReconfigure {
                             reconf_id,
                             sample_rate: target_rate,
@@ -3556,10 +3569,11 @@ impl ManagerKernel {
                             || target_channels != self.topology.playback_channels)
                     {
                         let reconf_id = self.alloc_op_id();
-                        self.in_flight = Some(InFlightTransaction::DispatchingPlaybackReconfigure {
-                            reconf_id,
-                            origin: ReconfigureOrigin::SetParameter { reply_id },
-                        });
+                        self.in_flight =
+                            Some(InFlightTransaction::DispatchingPlaybackReconfigure {
+                                reconf_id,
+                                origin: ReconfigureOrigin::SetParameter { reply_id },
+                            });
                         effects.push(ManagerEffect::DispatchPlaybackReconfigure {
                             reconf_id,
                             sample_rate: target_rate,
@@ -3662,16 +3676,17 @@ impl ManagerKernel {
                             || target_rate != old_effective_rate)
                     {
                         let reconf_id = self.alloc_op_id();
-                        self.in_flight = Some(InFlightTransaction::DispatchingPlaybackReconfigure {
-                            reconf_id,
-                            origin: ReconfigureOrigin::Topology {
-                                origin,
-                                output_channels,
-                                output_sample_rate,
-                                latency_samples,
-                                commit_started_at,
-                            },
-                        });
+                        self.in_flight =
+                            Some(InFlightTransaction::DispatchingPlaybackReconfigure {
+                                reconf_id,
+                                origin: ReconfigureOrigin::Topology {
+                                    origin,
+                                    output_channels,
+                                    output_sample_rate,
+                                    latency_samples,
+                                    commit_started_at,
+                                },
+                            });
                         effects.push(ManagerEffect::DispatchPlaybackReconfigure {
                             reconf_id,
                             sample_rate: target_rate,
@@ -3928,7 +3943,9 @@ impl ManagerKernel {
     ) {
         match origin {
             ReconfigureOrigin::Bypass { reply_id, .. } => {
-                log::warn!("[Manager Kernel] Playback reconfigure after bypass toggle failed: {error}");
+                log::warn!(
+                    "[Manager Kernel] Playback reconfigure after bypass toggle failed: {error}"
+                );
                 self.transport.playback_state = PlaybackState::Stopped;
                 self.clear_seeking();
                 self.reset_live_output_meter();
@@ -4101,7 +4118,9 @@ impl ManagerKernel {
                 output_sample_rate,
                 latency_samples,
             } => {
-                if output_channels == 0 || output_sample_rate == 0 || self.cfg.input_sample_rate == 0
+                if output_channels == 0
+                    || output_sample_rate == 0
+                    || self.cfg.input_sample_rate == 0
                 {
                     self.finish_topology_update_err(
                         origin,
@@ -4284,6 +4303,16 @@ impl ManagerKernel {
                     self.output_health.output_access_status = access;
                 }
             }
+            ThreadEvent::HardwareSampleRateChanged(new_rate) => {
+                if new_rate > 0 && new_rate != self.topology.sample_rate {
+                    log::info!(
+                        "[Manager Kernel] Output hardware sample rate changed externally: {}Hz -> {}Hz",
+                        self.topology.sample_rate,
+                        new_rate
+                    );
+                    self.output_health.hardware_sample_rate_change = Some(new_rate);
+                }
+            }
             ThreadEvent::PlaybackStats {
                 output_generation,
                 callback_count,
@@ -4404,21 +4433,19 @@ impl ManagerKernel {
                     self.transport.position = (position - latency_sec).max(0.0);
                 }
             }
-            ThreadEvent::SeekComplete => {
-                match &mut self.in_flight {
-                    Some(
-                        InFlightTransaction::DispatchingSeek {
-                            saw_seek_complete, ..
-                        }
-                        | InFlightTransaction::SeekingDecoder {
-                            saw_seek_complete, ..
-                        },
-                    ) => {
-                        *saw_seek_complete = true;
+            ThreadEvent::SeekComplete => match &mut self.in_flight {
+                Some(
+                    InFlightTransaction::DispatchingSeek {
+                        saw_seek_complete, ..
                     }
-                    _ => self.clear_seeking(),
+                    | InFlightTransaction::SeekingDecoder {
+                        saw_seek_complete, ..
+                    },
+                ) => {
+                    *saw_seek_complete = true;
                 }
-            }
+                _ => self.clear_seeking(),
+            },
             ThreadEvent::PluginLatencyUpdate(latency_samples) => {
                 let old_latency = self.topology.plugin_latency_samples;
                 self.topology.plugin_latency_samples = latency_samples;
@@ -4824,10 +4851,10 @@ mod tests {
                 response: ManagerResponse::Error(_)
             }
         )));
-        assert!(eff.iter().any(|e| matches!(
-            e,
-            ManagerEffect::ShutdownWorkers { reply_id: Some(3) }
-        )));
+        assert!(
+            eff.iter()
+                .any(|e| matches!(e, ManagerEffect::ShutdownWorkers { reply_id: Some(3) }))
+        );
     }
 
     #[test]

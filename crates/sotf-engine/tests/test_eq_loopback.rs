@@ -170,7 +170,8 @@ fn run_eq_sweep_loopback_verification_once() {
         .iter()
         .map(|&s| {
             // Quantize to i16 like the WAV file, then back to f32
-            let quantized = f64::from((s * wav_scale * f64::from(i16::MAX)) as i16) / f64::from(i16::MAX);
+            let quantized =
+                f64::from((s * wav_scale * f64::from(i16::MAX)) as i16) / f64::from(i16::MAX);
             reference_filter.process(quantized) as f32
         })
         .collect();
@@ -291,7 +292,8 @@ fn run_eq_sweep_loopback_verification_once() {
     );
 
     let search_window = (sample_rate * 2.0) as usize; // 2 seconds
-    assert!(captured_ch0.len() >= search_window, 
+    assert!(
+        captured_ch0.len() >= search_window,
         "Captured too short ({} samples), expected > {}",
         captured_ch0.len(),
         search_window
@@ -327,9 +329,7 @@ fn run_eq_sweep_loopback_verification_once() {
     }
 
     // best_offset in captured aligns with ref_start in expected
-    println!(
-        "Alignment: captured[{best_offset}] ~ expected[{ref_start}], NCC={max_ncc:.4}"
-    );
+    println!("Alignment: captured[{best_offset}] ~ expected[{ref_start}], NCC={max_ncc:.4}");
 
     // Compute latency: how many samples before the start of expected in captured
     let signal_start_in_captured = best_offset.saturating_sub(ref_start);
@@ -353,9 +353,7 @@ fn run_eq_sweep_loopback_verification_once() {
         dot_ee += exp * exp;
     }
     let gain_ratio = if dot_ee > 0.0 { dot_re / dot_ee } else { 1.0 };
-    println!(
-        "Estimated gain ratio (captured/expected): {gain_ratio:.6}"
-    );
+    println!("Estimated gain ratio (captured/expected): {gain_ratio:.6}");
 
     // 12. Compare aligned signals using measured gain
     let comparison_len = align_len;

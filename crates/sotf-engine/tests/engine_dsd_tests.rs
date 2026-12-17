@@ -21,7 +21,8 @@ static DSF_FILE_COUNTER: AtomicUsize = AtomicUsize::new(0);
 /// enough for the DSF parser to recognize the format and for the PCM decoder
 /// to produce a few frames.
 fn make_minimal_dsf() -> PathBuf {
-    let tmp_dir = std::env::var_os("CARGO_TARGET_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+    let tmp_dir =
+        std::env::var_os("CARGO_TARGET_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
     let path = tmp_dir.join(format!(
         "sotf_engine_dsd_test_{}_{}.dsf",
         std::process::id(),

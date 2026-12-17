@@ -9,7 +9,9 @@ public class DownmixAudioUnit: GenericRustAudioUnit {
     override public class var pluginName: String { "SOTF: Downmix" }
     override public class var fixedOutputChannels: Int? { 2 }
     override public class var initialInputChannels: AVAudioChannelCount { 6 }
-    override public class var supportedChannelCapabilities: [NSNumber]? { [-32, 2] }
+    override public class var supportedChannelCapabilities: [NSNumber]? {
+        [1, 2, 2, 2, 3, 2, 5, 2, 6, 2, 14, 2, 16, 2]
+    }
 
     override public func shouldChange(to format: AVAudioFormat, for bus: AUAudioUnitBus) -> Bool {
         guard super.shouldChange(to: format, for: bus) else { return false }

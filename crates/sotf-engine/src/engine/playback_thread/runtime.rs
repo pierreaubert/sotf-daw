@@ -5,8 +5,7 @@ use super::super::{
     ProcessingMessage, ThreadEvent, plan_output_access,
 };
 use super::apply::apply_volume_clamp;
-use super::build::build_output_stream;
-use super::build::take_stream_error;
+use super::build::{StreamErrorCode, StreamErrorSnapshot, build_output_stream, take_stream_error};
 #[cfg(target_os = "macos")]
 use super::core_audio_exclusive_mode_guard::CoreAudioExclusiveModeGuard;
 use super::coreaudio_mod::coreaudio_output_device_id;
@@ -484,7 +483,8 @@ mod lab_tests {
         let mut runtime = runtime();
         while runtime.lab_output.as_mut().unwrap().consumer.pop().is_ok() {}
         let now = Instant::now();
-        runtime.lab_output.as_mut().unwrap().next_tick = now.checked_sub(Duration::from_secs(1)).unwrap();
+        runtime.lab_output.as_mut().unwrap().next_tick =
+            now.checked_sub(Duration::from_secs(1)).unwrap();
         for _ in 0..(LAB_MAX_CATCHUP_FRAMES + 64) * 2 {
             runtime.producer.push(0.25).unwrap();
         }
@@ -643,7 +643,8 @@ impl PlaybackRuntime {
         let output_device = sanitize_output_device(output_device);
         let device = select_playback_device(&host, output_device.as_deref(), allow_virtual_output)?;
         let device_name = device
-            .description().map_or_else(|_| "Unknown".to_string(), |d| d.name().to_string());
+            .description()
+            .map_or_else(|_| "Unknown".to_string(), |d| d.name().to_string());
 
         #[cfg(target_os = "macos")]
         let mut coreaudio_exclusive_mode = CoreAudioExclusiveModeGuard::inactive();
@@ -886,15 +887,14 @@ impl PlaybackRuntime {
 
     #[inline]
     fn observe_ring(&self) -> RingObservation {
+        let stream_inactive = self.stream.is_none() && self.lab_output.is_none();
         RingObservation {
             free_slots: self.producer.slots(),
             buffer_capacity: self.buffer_capacity,
-            callback_flush_completed: flush_completed(
-                &self.state,
-                &self.producer,
-                self.buffer_capacity,
-            ),
-            callback_active: self.state.output_callback_active.load(Ordering::Acquire),
+            callback_flush_completed: stream_inactive
+                || flush_completed(&self.state, &self.producer, self.buffer_capacity),
+            callback_active: !stream_inactive
+                && self.state.output_callback_active.load(Ordering::Acquire),
             callback_count: self.state.callback_count.load(Ordering::Relaxed),
             total_callback_samples: self.state.total_callback_samples.load(Ordering::Relaxed),
             stream_error_count: self.state.stream_error_count.load(Ordering::Relaxed),
@@ -1398,7 +1398,9 @@ impl PlaybackRuntime {
                 self.rebuild_lab_output(requested.sample_rate, requested.channels, Some(ticket));
             return (RuntimeDecision::Continue, actual);
         }
-        if let Err(error) = self.stream.as_ref().expect("CPAL stream").pause() {
+        if let Some(stream) = self.stream.as_ref()
+            && let Err(error) = stream.pause()
+        {
             log::warn!("[Playback Thread] Failed to pause old stream: {error}");
         }
         std::thread::sleep(Duration::from_millis(10));
@@ -1473,9 +1475,7 @@ impl PlaybackRuntime {
             self.config.sample_rate
         );
         if new_sample_rate == self.config.sample_rate {
-            log::debug!(
-                "[Playback Thread] UpdateSampleRate({new_sample_rate}) - no change needed"
-            );
+            log::debug!("[Playback Thread] UpdateSampleRate({new_sample_rate}) - no change needed");
             return RuntimeDecision::Proceed;
         }
 
@@ -1500,7 +1500,9 @@ impl PlaybackRuntime {
 
         drained_count += self.drain_pending_messages();
 
-        if let Err(e) = self.stream.as_ref().expect("CPAL stream").pause() {
+        if let Some(stream) = self.stream.as_ref()
+            && let Err(e) = stream.pause()
+        {
             log::warn!("[Playback Thread] Failed to pause old stream: {e}");
         }
         std::thread::sleep(Duration::from_millis(10));
@@ -1573,10 +1575,10 @@ impl PlaybackRuntime {
                 log::error!(
                     "[Playback Thread] Failed to build stream for sample rate {new_sample_rate}: {e}"
                 );
-                if let Err(resume_err) = self.stream.as_ref().expect("CPAL stream").play() {
-                    log::error!(
-                        "[Playback Thread] Failed to resume old stream: {resume_err}"
-                    );
+                if let Some(stream) = self.stream.as_ref()
+                    && let Err(resume_err) = stream.play()
+                {
+                    log::error!("[Playback Thread] Failed to resume old stream: {resume_err}");
                 }
                 send_playback_event(
                     &self.event_tx,
@@ -1673,7 +1675,9 @@ impl PlaybackRuntime {
 
         drained_count += self.drain_pending_messages();
 
-        if let Err(e) = self.stream.as_ref().expect("CPAL stream").pause() {
+        if let Some(stream) = self.stream.as_ref()
+            && let Err(e) = stream.pause()
+        {
             log::warn!("[Playback Thread] Failed to pause old stream: {e}");
         }
         std::thread::sleep(Duration::from_millis(10));
@@ -1700,9 +1704,7 @@ impl PlaybackRuntime {
                 if let Err(e) = new_stream.play() {
                     log::error!("[Playback Thread] Failed to start new stream: {e}");
                     self.resume_previous_stream_after_start_failure(
-                        format!(
-                            "Playback stream start failed for {new_channels} channels: {e}"
-                        ),
+                        format!("Playback stream start failed for {new_channels} channels: {e}"),
                         "channel stream start failure",
                         "channel stream start fallback",
                     )
@@ -1737,7 +1739,11 @@ impl PlaybackRuntime {
                 log::error!(
                     "[Playback Thread] Failed to build stream for {new_channels} channels: {e}"
                 );
-                let resume_result = self.stream.as_ref().expect("CPAL stream").play();
+                let resume_result = self
+                    .stream
+                    .as_ref()
+                    .ok_or_else(|| "no previous stream to resume".to_string())
+                    .and_then(|stream| stream.play().map_err(|err| err.to_string()));
                 if let Err(resume_err) = resume_result {
                     log::error!(
                         "[Playback Thread] Failed to resume old stream after rebuild failure: {resume_err}. \
@@ -1774,18 +1780,57 @@ impl PlaybackRuntime {
         )
     }
 
-    /// Format and surface stream errors recorded by the cpal error
-    /// callback. Runs on the runtime thread, never on the driver thread.
-    fn drain_stream_errors(&mut self) {
-        static EVENT_GATE: AtomicU64 = AtomicU64::new(0);
-        if self.state.realtime_denied.swap(false, Ordering::AcqRel) {
-            log::warn!(
-                "[Playback Thread] Audio backend refused real-time scheduling; playback continues with default priority"
+    /// Probe the current hardware nominal sample rate of the configured output
+    /// device, returning `None` if unavailable.
+    fn probe_device_nominal_sample_rate(&self) -> Option<u32> {
+        let host = self.host.as_ref()?;
+        let device = select_playback_device(
+            host,
+            self.output_device.as_deref(),
+            self.allow_virtual_output,
+        )
+        .ok();
+        let device_ref = device.as_ref().or(self.device.as_ref())?;
+        let rate = device_ref.default_output_config().ok()?.sample_rate();
+        (rate > 0).then_some(rate)
+    }
+
+    /// Park local stream recovery and notify the manager that the output DAC
+    /// changed sample rate externally so the pipeline can reconfigure cleanly
+    /// with resampling instead of forcing the DAC back to the old sample rate.
+    fn park_for_external_hardware_rate_change(&mut self, new_sample_rate: u32) -> RuntimeDecision {
+        let drained_count = self.drain_pending_messages();
+        if let Some(stream) = self.stream.take() {
+            if let Err(e) = stream.pause() {
+                log::debug!(
+                    "[Playback Thread] Failed to pause invalidated stream during rate change: {e}"
+                );
+            }
+            drop(stream);
+        }
+        self.kernel.last_stream_error_count = self.state.stream_error_count.load(Ordering::Acquire);
+        if self.kernel.pending_hardware_rate_change != Some(new_sample_rate) {
+            self.kernel.pending_hardware_rate_change = Some(new_sample_rate);
+            log::info!(
+                "[Playback Thread] Output device '{}' sample rate changed externally ({}Hz -> {}Hz); requesting pipeline reconfiguration (drained {} queued frames)",
+                self.device_name,
+                self.config.sample_rate,
+                new_sample_rate,
+                drained_count
+            );
+            send_playback_event(
+                &self.event_tx,
+                ThreadEvent::HardwareSampleRateChanged(new_sample_rate),
+                "hardware sample rate changed",
             );
         }
-        let Some(snapshot) = take_stream_error(&self.state) else {
-            return;
-        };
+        RuntimeDecision::Continue
+    }
+
+    /// Emit warning telemetry for a non-rate-change stream error recorded by the
+    /// cpal error callback. Runs on the runtime thread, never on the driver thread.
+    fn emit_stream_error_warning(&self, snapshot: StreamErrorSnapshot) {
+        static EVENT_GATE: AtomicU64 = AtomicU64::new(0);
         crate::rate_limited_log!(
             warn,
             5,
@@ -1807,9 +1852,30 @@ impl PlaybackRuntime {
     }
 
     fn handle_stream_recovery(&mut self) -> RuntimeDecision {
-        self.drain_stream_errors();
+        if self.state.realtime_denied.swap(false, Ordering::AcqRel) {
+            log::warn!(
+                "[Playback Thread] Audio backend refused real-time scheduling; playback continues with default priority"
+            );
+        }
+        let stream_error = take_stream_error(&self.state);
         if self.lab_output.is_some() {
+            if let Some(snapshot) = stream_error {
+                self.emit_stream_error_warning(snapshot);
+            }
             return RuntimeDecision::Proceed;
+        }
+        if let Some(snapshot) = stream_error {
+            if matches!(
+                snapshot.code,
+                StreamErrorCode::StreamInvalidated | StreamErrorCode::DeviceChanged
+            ) && let Some(new_rate) = detect_external_hardware_rate_change(
+                self.config.sample_rate,
+                self.probe_device_nominal_sample_rate(),
+                Some(snapshot.code),
+            ) {
+                return self.park_for_external_hardware_rate_change(new_rate);
+            }
+            self.emit_stream_error_warning(snapshot);
         }
         let obs = self.observe_ring();
         let now = self.clock.now();
@@ -1847,6 +1913,17 @@ impl PlaybackRuntime {
             return RuntimeDecision::Continue;
         }
 
+        // Before rebuilding at `self.config.sample_rate`, re-check whether the
+        // output device's nominal sample rate changed externally so we never
+        // fight the DAC back to the stale sample rate.
+        if let Some(new_rate) = detect_external_hardware_rate_change(
+            self.config.sample_rate,
+            self.probe_device_nominal_sample_rate(),
+            None,
+        ) {
+            return self.park_for_external_hardware_rate_change(new_rate);
+        }
+
         let kind = trigger.incident_kind();
         let reason = match trigger {
             RecoveryTrigger::StreamError { total_errors } => {
@@ -1855,8 +1932,9 @@ impl PlaybackRuntime {
             RecoveryTrigger::CallbacksStalled { frames_written } => {
                 format!("callbacks stalled after {frames_written} frames played")
             }
-            RecoveryTrigger::DeviceIdentityChanged => device_change_reason
-                .unwrap_or_else(|| format!("CoreAudio device id changed for '{}'", self.device_name)),
+            RecoveryTrigger::DeviceIdentityChanged => device_change_reason.unwrap_or_else(|| {
+                format!("CoreAudio device id changed for '{}'", self.device_name)
+            }),
         };
 
         let drained_count = self.drain_pending_messages();
@@ -1864,15 +1942,13 @@ impl PlaybackRuntime {
             "Audio device '{}' needs playback stream recovery: {}",
             self.device_name, reason
         );
-        log::warn!(
-            "[Playback Thread] {warning} (drained {drained_count} queued frames)"
-        );
+        log::warn!("[Playback Thread] {warning} (drained {drained_count} queued frames)");
         self.raise_output_incident(kind, warning);
 
-        if let Err(e) = self.stream.as_ref().expect("CPAL stream").pause() {
-            log::warn!(
-                "[Playback Thread] Failed to pause stream before recovery: {e}"
-            );
+        if let Some(stream) = self.stream.as_ref()
+            && let Err(e) = stream.pause()
+        {
+            log::warn!("[Playback Thread] Failed to pause stream before recovery: {e}");
         }
 
         #[cfg(target_os = "macos")]
@@ -1921,7 +1997,9 @@ impl PlaybackRuntime {
                 );
                 log::error!("[Playback Thread] {msg}");
                 self.raise_output_incident(PlaybackIncidentKind::RebuildFailed, msg);
-                if let Err(resume_err) = self.stream.as_ref().expect("CPAL stream").play() {
+                if let Some(stream) = self.stream.as_ref()
+                    && let Err(resume_err) = stream.play()
+                {
                     log::warn!(
                         "[Playback Thread] Failed to resume previous stream after recovery failure: {resume_err}"
                     );
@@ -2019,7 +2097,12 @@ impl PlaybackRuntime {
         unrecoverable_context: &str,
         fallback_context: &str,
     ) -> RuntimeDecision {
-        match self.stream.as_ref().expect("CPAL stream").play() {
+        let resume_result = self
+            .stream
+            .as_ref()
+            .ok_or_else(|| "no previous stream to resume".to_string())
+            .and_then(|stream| stream.play().map_err(|err| err.to_string()));
+        match resume_result {
             Ok(()) => {
                 log::warn!(
                     "[Playback Thread] {start_failure}, resumed previous stream configuration"
@@ -2171,6 +2254,7 @@ impl PlaybackRuntime {
             }
             let ring_blocked = required <= self.buffer_capacity && self.producer.slots() < required;
             if !self.kernel.paused
+                && self.kernel.pending_hardware_rate_change.is_none()
                 && self.kernel.flush_mode != FlushMode::WaitingForDrain
                 && !ring_blocked
             {
@@ -2191,7 +2275,9 @@ impl PlaybackRuntime {
                 recycle_frame_data(&self.recycle_tx, frame.data, "shutdown frame drop");
                 return RuntimeDecision::Break;
             }
-            if ring_blocked && self.handle_stream_recovery() == RuntimeDecision::Break {
+            if (ring_blocked || self.kernel.paused)
+                && self.handle_stream_recovery() == RuntimeDecision::Break
+            {
                 recycle_frame_data(&self.recycle_tx, frame.data, "recovery break frame drop");
                 return RuntimeDecision::Break;
             }
@@ -2461,6 +2547,29 @@ fn output_configuration_event(
         channels,
         device: Some(device.to_owned()),
         access,
+    }
+}
+
+/// Classify whether an output stream invalidation or recovery event reflects an
+/// external hardware sample-rate change (e.g. a DAC switched from 44.1 kHz to
+/// 96 kHz in Audio MIDI Setup or hardware).
+///
+/// Returns `Some(new_rate)` only when the observed hardware nominal sample rate
+/// is non-zero and differs from `configured_sample_rate`.
+pub(super) fn detect_external_hardware_rate_change(
+    configured_sample_rate: u32,
+    observed_hardware_rate: Option<u32>,
+    error_code: Option<StreamErrorCode>,
+) -> Option<u32> {
+    let hw_rate = observed_hardware_rate?;
+    if hw_rate == 0 || hw_rate == configured_sample_rate {
+        return None;
+    }
+    match error_code {
+        Some(StreamErrorCode::StreamInvalidated | StreamErrorCode::DeviceChanged) | None => {
+            Some(hw_rate)
+        }
+        _ => None,
     }
 }
 

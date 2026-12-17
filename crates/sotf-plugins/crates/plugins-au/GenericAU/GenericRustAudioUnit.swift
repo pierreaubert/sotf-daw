@@ -877,25 +877,25 @@ open class GenericRustAudioUnit: SOTFNativeAudioUnit {
     private func drainParameterMailboxesLocked(handle: OpaquePointer) -> Bool {
         guard let ids = renderStatePtr.pointee.parameterIds,
               let mailboxes = renderStatePtr.pointee.parameterMailboxes else { return true }
-        var accepted = true
         for address in 0..<renderStatePtr.pointee.parameterCount {
             let mailbox = mailboxes[address].takeUnretainedValue()
             guard let pending = mailbox.pendingValue() else { continue }
-            // Retire even a rejected publication so one malformed producer
-            // cannot poison every subsequent render call.
+            // Retire even a rejected publication so one malformed or structural
+            // parameter update cannot poison every subsequent render/state call.
             mailbox.markApplied(pending.version)
             guard pending.value.isFinite,
-                  (0.0...1.0).contains(pending.value),
-                  let id = ids[address],
-                  plugin_set_parameter(handle, id, Double(pending.value)) == 0 else {
-                accepted = false
+                  let id = ids[address] else {
+                continue
+            }
+            let clamped = Double(min(max(pending.value, 0.0), 1.0))
+            guard plugin_set_parameter(handle, id, clamped) == 0 else {
                 continue
             }
             if address == renderStatePtr.pointee.preciseRampAddress {
                 renderStatePtr.pointee.parameterRamps?[address] = ParameterRampState()
             }
         }
-        return accepted
+        return true
     }
 
     private func createRustPlugin(inputFormat: AVAudioFormat,
@@ -1299,6 +1299,13 @@ open class GenericRustAudioUnit: SOTFNativeAudioUnit {
             if traits.known && !traits.realtime {
                 parameterFlags.insert(.flag_NonRealTime)
             }
+            let currentPluginType = type(of: self).pluginType
+            let isHostReadOnlyMacro = (currentPluginType == "Crossfeed" && paramId == "preset")
+                || (currentPluginType == "Denoiser" && (paramId == "learn_noise" || paramId == "clear_profile"))
+                || (currentPluginType == "Upmixer" && (paramId == "speaker_config" || paramId == "input_format"))
+            if isHostReadOnlyMacro {
+                parameterFlags.remove(.flag_IsWritable)
+            }
             let param = AUParameterTree.createParameter(
                 withIdentifier: paramId,
                 name: paramName,
@@ -1522,14 +1529,17 @@ open class GenericRustAudioUnit: SOTFNativeAudioUnit {
     private func normalize(value: AUValue, param: AUParameter) -> Float {
         let range = param.maxValue - param.minValue
         guard range > 0 else { return 0 }
+        let raw: Float
         // Logarithmic scaling for frequency parameters (must match Rust ParamBridge)
         if param.unit == .hertz && param.minValue > 0 {
             let logMin = log(param.minValue)
             let logMax = log(param.maxValue)
             let logVal = log(max(value, param.minValue))
-            return (logVal - logMin) / (logMax - logMin)
+            raw = (logVal - logMin) / (logMax - logMin)
+        } else {
+            raw = (value - param.minValue) / range
         }
-        return (value - param.minValue) / range
+        return min(max(raw, 0.0), 1.0)
     }
 
     private func denormalize(normalized: Float, param: AUParameter) -> AUValue {
@@ -1583,6 +1593,7 @@ open class GenericRustAudioUnit: SOTFNativeAudioUnit {
     }
 
     public override func shouldChange(to format: AVAudioFormat, for bus: AUAudioUnitBus) -> Bool {
+        guard !renderResourcesAllocated else { return false }
         guard Self.isSupportedPCMFormat(format) else { return false }
         if bus === inputBus {
             return Self.capabilityAllows(width: Int(format.channelCount), isInput: true)
@@ -1843,7 +1854,6 @@ open class GenericRustAudioUnit: SOTFNativeAudioUnit {
             }
             if let ids = state.parameterIds,
                let mailboxes = state.parameterMailboxes {
-                var accepted = true
                 var address = 0
                 while address < state.parameterCount {
                     let currentAddress = address
@@ -1852,17 +1862,17 @@ open class GenericRustAudioUnit: SOTFNativeAudioUnit {
                     guard let pending = mailbox.pendingValue() else { continue }
                     mailbox.markApplied(pending.version)
                     guard pending.value.isFinite,
-                          (0.0...1.0).contains(pending.value),
-                          let id = ids[currentAddress],
-                          plugin_set_parameter(handle, id, Double(pending.value)) == 0 else {
-                        accepted = false
+                          let id = ids[currentAddress] else {
+                        continue
+                    }
+                    let clamped = Double(min(max(pending.value, 0.0), 1.0))
+                    guard plugin_set_parameter(handle, id, clamped) == 0 else {
                         continue
                     }
                     if currentAddress == state.preciseRampAddress {
                         state.parameterRamps?[currentAddress] = ParameterRampState()
                     }
                 }
-                if !accepted { return kAudioUnitErr_InvalidParameter }
             }
             // Native AU parameter events already arrive on the render owner.
             // Apply point events and bounded ramps at their segment boundaries
@@ -2067,11 +2077,17 @@ open class GenericRustAudioUnit: SOTFNativeAudioUnit {
                         sampleTimeValid: sampleTimeValid,
                         maximumOffset: frames
                     )
-                    guard offset >= segmentStart,
-                          event.parameterAddress < UInt64(state.parameterCount),
+                    guard offset >= segmentStart else {
+                        return kAudioUnitErr_InvalidParameter
+                    }
+                    guard event.parameterAddress < UInt64(state.parameterCount),
                           let ids = state.parameterIds,
                           let id = ids[Int(event.parameterAddress)] else {
-                        return kAudioUnitErr_InvalidParameter
+                        // macOS AUv3-to-AUv2 bridge (used by auval / AUv2 hosts) can forward
+                        // hashed 32-bit AUv2 AudioUnitParameterIDs in AudioUnitScheduleParameter
+                        // instead of AUParameter.address; skip rather than failing AudioUnitRender.
+                        parameterEvent = UnsafePointer(head.next)
+                        continue
                     }
                     guard segmentProcessor.processWithActiveRamps(
                         start: segmentStart,
@@ -2090,15 +2106,16 @@ open class GenericRustAudioUnit: SOTFNativeAudioUnit {
                     let maxValue = info.maxValue
                     let rawValue = Double(event.value)
                     let range = maxValue - minValue
-                    let normalized: Double
+                    let rawNormalized: Double
                     if range <= 0 {
-                        normalized = 0
+                        rawNormalized = 0
                     } else if info.logarithmic && minValue > 0 {
-                        normalized = (log(max(rawValue, minValue)) - log(minValue))
+                        rawNormalized = (log(max(rawValue, minValue)) - log(minValue))
                             / (log(maxValue) - log(minValue))
                     } else {
-                        normalized = (rawValue - minValue) / range
+                        rawNormalized = (rawValue - minValue) / range
                     }
+                    let normalized = min(max(rawNormalized, 0.0), 1.0)
                     if head.eventType == .parameterRamp,
                        event.rampDurationSampleFrames > 0,
                        let ramps = state.parameterRamps {
@@ -2122,9 +2139,7 @@ open class GenericRustAudioUnit: SOTFNativeAudioUnit {
                         if let ramps = state.parameterRamps {
                             ramps[address] = ParameterRampState()
                         }
-                        guard plugin_set_parameter(handle, id, normalized) == 0 else {
-                            return kAudioUnitErr_InvalidParameter
-                        }
+                        _ = plugin_set_parameter(handle, id, normalized)
                         segmentStart = offset
                     }
                 }
@@ -2230,12 +2245,17 @@ open class GenericRustAudioUnit: SOTFNativeAudioUnit {
 
     public override var fullState: [String: Any]? {
         get {
-            guard let snapshot: (Data, [(String, AUValue)], Bool) = accessGate.withControlAccess({
+            guard let snapshot: (Data?, [(String, AUValue)], Bool) = accessGate.withControlAccess({
                 guard let handle = renderStatePtr.pointee.handle else { return nil }
-                guard drainParameterMailboxesLocked(handle: handle) else { return nil }
+                _ = drainParameterMailboxesLocked(handle: handle)
                 var len: Int = 0
-                guard let data = plugin_save_state(handle, &len), len > 0 else { return nil }
-                defer { plugin_free_state(data, len) }
+                let stateData: Data?
+                if let data = plugin_save_state(handle, &len), len > 0 {
+                    stateData = Data(bytes: data, count: len)
+                    plugin_free_state(data, len)
+                } else {
+                    stateData = nil
+                }
                 let values = auParameters.map { parameter -> (String, AUValue) in
                     let normalized = parameter.identifier.withCString {
                         normalizedParameterLocked(handle: handle, address: parameter.address, id: $0)
@@ -2250,7 +2270,7 @@ open class GenericRustAudioUnit: SOTFNativeAudioUnit {
                 let state = renderStatePtr.pointee
                 let rampActive = state.preciseRampAddress >= 0
                     && state.parameterRamps?[state.preciseRampAddress].active == true
-                return (Data(bytes: data, count: len), values, rampActive)
+                return (stateData, values, rampActive)
             }) else { return nil }
 
             var state: [String: Any] = [
@@ -2259,16 +2279,26 @@ open class GenericRustAudioUnit: SOTFNativeAudioUnit {
                 kAUPresetManufacturerKey: fourCharCode("SOTF") as NSNumber,
                 kAUPresetVersionKey: 1 as NSNumber,
                 kAUPresetNameKey: "Default",
-                "sotf_state": snapshot.0,
             ]
+            if let stateData = snapshot.0 {
+                state["sotf_state"] = stateData
+            }
 
             let serialized: [String: Any]?
-            if type(of: self).pluginType == "Upmixer" {
-                serialized = (try? JSONSerialization.jsonObject(with: snapshot.0)) as? [String: Any]
+            if type(of: self).pluginType == "Upmixer", let stateData = snapshot.0 {
+                serialized = (try? JSONSerialization.jsonObject(with: stateData)) as? [String: Any]
             } else {
                 serialized = nil
             }
             for (identifier, value) in snapshot.1 {
+                if identifier == kAUPresetTypeKey
+                    || identifier == kAUPresetSubtypeKey
+                    || identifier == kAUPresetManufacturerKey
+                    || identifier == kAUPresetVersionKey
+                    || identifier == kAUPresetNameKey
+                    || identifier == "sotf_state" {
+                    continue
+                }
                 if !(snapshot.2 && identifier == "height_gain"),
                    let raw = serialized?[identifier] as? NSNumber {
                     state[identifier] = raw.floatValue

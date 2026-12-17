@@ -132,7 +132,10 @@ fn test_channel_mute_loopback_verification() {
     let start_idx = ((0.2 + latency_offset) * sample_rate) as usize;
     let end_idx = ((1.0 + latency_offset) * sample_rate) as usize;
 
-    assert!(!(captured_left.len() < end_idx || captured_right.len() < end_idx), "Recording too short");
+    assert!(
+        !(captured_left.len() < end_idx || captured_right.len() < end_idx),
+        "Recording too short"
+    );
 
     let mut left_sum_sq = 0.0f32;
     let mut right_sum_sq = 0.0f32;
@@ -285,7 +288,10 @@ fn test_channel_solo_loopback_verification() {
     let start_idx = ((0.2 + latency_offset) * sample_rate) as usize;
     let end_idx = ((1.0 + latency_offset) * sample_rate) as usize;
 
-    assert!(!(captured_left.len() < end_idx || captured_right.len() < end_idx), "Recording too short");
+    assert!(
+        !(captured_left.len() < end_idx || captured_right.len() < end_idx),
+        "Recording too short"
+    );
 
     let mut left_sum_sq = 0.0f32;
     let mut right_sum_sq = 0.0f32;

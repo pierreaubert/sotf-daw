@@ -4,7 +4,7 @@
 # One crate, feature-gated plugins. Build each with --features <name>.
 
 # All plugin features
-NIH_FEATURES := "eq compressor limiter gate gain delay expander crossfeed saturation denoiser speech-denoiser hiss-reducer declick downmix mono-to-stereo stereo-imager transient-shaper de-esser dynamic-eq multiband-compressor multiband-expander convolution fletcher-munson loudness-compensation channel-mute-solo upmixer aae xtc binaural matrix pnd ab-compare crossover band-split band-merge aec beamformer linear-phase-eq spectral-compressor loudness-monitor spectrum-analyzer ambisonics dither"
+NIH_FEATURES := "eq compressor limiter gate gain delay expander crossfeed saturation denoiser speech-denoiser hiss-reducer declick downmix mono-to-stereo stereo-imager transient-shaper de-esser dynamic-eq multiband-compressor multiband-expander convolution fletcher-munson loudness-compensation channel-mute-solo upmixer aae xtc binaural matrix pnd ab-compare crossover band-split band-merge aec beamformer linear-phase-eq spectral-compressor loudness-monitor spectrum-analyzer ambisonics dither analog-limiter"
 
 _lib_name := "libplugins_nih"
 
@@ -65,11 +65,15 @@ prod-vst3: build-nih-all
 	rm -rf "$VST3_DIR"
 	for dylib in dist/nih/lib*.dylib; do
 		base=$(basename "$dylib" .dylib | sed 's/^lib//')
-		display=$(echo "$base" | sed 's/sotf_/SOTF /; s/_/ /g' | sed 's/\b\(.\)/\u\1/g')
+		display=$(python3 -c 'import sys; s = sys.argv[1].removeprefix("sotf_"); print("SOTF " + " ".join(w.capitalize() for w in s.split("_")))' "$base")
 		bundle="$VST3_DIR/${display}.vst3"
 		mkdir -p "$bundle/Contents/MacOS"
 		cp "$dylib" "$bundle/Contents/MacOS/${base}"
 		printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n\t<key>CFBundleExecutable</key>\n\t<string>%s</string>\n\t<key>CFBundleIdentifier</key>\n\t<string>org.spinorama.sotf.%s.vst3</string>\n\t<key>CFBundleName</key>\n\t<string>%s</string>\n\t<key>CFBundlePackageType</key>\n\t<string>BNDL</string>\n\t<key>CFBundleVersion</key>\n\t<string>1</string>\n</dict>\n</plist>\n' "$base" "$base" "$display" > "$bundle/Contents/Info.plist"
+		if [ "$(uname -s)" = "Darwin" ]; then
+			xattr -cr "$bundle" 2>/dev/null || true
+			codesign --force --deep --sign - "$bundle"
+		fi
 	done
 	echo "Bundled $(ls -d "$VST3_DIR"/*.vst3 | wc -l | tr -d ' ') VST3 plugins"
 
@@ -83,11 +87,15 @@ prod-clap: build-nih-all
 	mkdir -p "$CLAP_DIR"
 	for dylib in dist/nih/lib*.dylib; do
 		base=$(basename "$dylib" .dylib | sed 's/^lib//')
-		display=$(echo "$base" | sed 's/sotf_/SOTF /; s/_/ /g' | sed 's/\b\(.\)/\u\1/g')
+		display=$(python3 -c 'import sys; s = sys.argv[1].removeprefix("sotf_"); print("SOTF " + " ".join(w.capitalize() for w in s.split("_")))' "$base")
 		bundle="$CLAP_DIR/${base}.clap"
 		mkdir -p "$bundle/Contents/MacOS"
 		cp "$dylib" "$bundle/Contents/MacOS/${base}"
 		printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n\t<key>CFBundleExecutable</key>\n\t<string>%s</string>\n\t<key>CFBundleIdentifier</key>\n\t<string>org.spinorama.sotf.%s.clap</string>\n\t<key>CFBundleName</key>\n\t<string>%s</string>\n\t<key>CFBundlePackageType</key>\n\t<string>BNDL</string>\n\t<key>CFBundleVersion</key>\n\t<string>1</string>\n</dict>\n</plist>\n' "$base" "${base//_/-}" "$display" > "$bundle/Contents/Info.plist"
+		if [ "$(uname -s)" = "Darwin" ]; then
+			xattr -cr "$bundle" 2>/dev/null || true
+			codesign --force --deep --sign - "$bundle"
+		fi
 	done
 	echo "Bundled $(ls -d "$CLAP_DIR"/*.clap | wc -l | tr -d ' ') CLAP plugins"
 

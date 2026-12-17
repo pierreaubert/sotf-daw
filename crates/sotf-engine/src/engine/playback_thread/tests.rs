@@ -928,3 +928,110 @@ fn playback_shutdown_is_delivered_when_command_queue_is_full() {
         "shutdown must be delivered after the queued commands, got {seen:?}"
     );
 }
+
+#[test]
+fn detect_external_hardware_rate_change_matches_dac_rate_switch_only() {
+    use super::build::StreamErrorCode;
+    use super::runtime::detect_external_hardware_rate_change;
+
+    assert_eq!(
+        detect_external_hardware_rate_change(
+            44_100,
+            Some(96_000),
+            Some(StreamErrorCode::StreamInvalidated)
+        ),
+        Some(96_000)
+    );
+    assert_eq!(
+        detect_external_hardware_rate_change(
+            44_100,
+            Some(96_000),
+            Some(StreamErrorCode::DeviceChanged)
+        ),
+        Some(96_000)
+    );
+    assert_eq!(
+        detect_external_hardware_rate_change(44_100, Some(96_000), None),
+        Some(96_000)
+    );
+    assert_eq!(
+        detect_external_hardware_rate_change(
+            44_100,
+            Some(44_100),
+            Some(StreamErrorCode::StreamInvalidated)
+        ),
+        None
+    );
+    assert_eq!(
+        detect_external_hardware_rate_change(
+            44_100,
+            None,
+            Some(StreamErrorCode::StreamInvalidated)
+        ),
+        None
+    );
+    assert_eq!(
+        detect_external_hardware_rate_change(
+            44_100,
+            Some(0),
+            Some(StreamErrorCode::StreamInvalidated)
+        ),
+        None
+    );
+    assert_eq!(
+        detect_external_hardware_rate_change(
+            44_100,
+            Some(96_000),
+            Some(StreamErrorCode::DeviceBusy)
+        ),
+        None
+    );
+}
+
+#[test]
+fn playback_kernel_suppresses_stream_recovery_while_hardware_rate_change_pending() {
+    use crate::engine::kernel::EngineTime;
+    use crate::engine::playback_kernel::{
+        PlaybackAction, PlaybackInput, PlaybackKernel, RingObservation,
+    };
+
+    let t0 = EngineTime::from_nanos(0);
+    let mut kernel = PlaybackKernel::desktop(t0);
+    kernel.pending_hardware_rate_change = Some(96_000);
+
+    let obs = RingObservation {
+        free_slots: 1024,
+        buffer_capacity: 1024,
+        callback_flush_completed: true,
+        callback_active: false,
+        callback_count: 1,
+        total_callback_samples: 512,
+        stream_error_count: 1,
+        underrun_count: 0,
+        output_generation: 1,
+    };
+
+    let effects = kernel.step(
+        PlaybackInput::PollStreamRecovery {
+            enabled: true,
+            can_probe_coreaudio_identity: true,
+        },
+        obs,
+        EngineTime::from_nanos(1_000_000_000),
+    );
+    assert!(
+        !effects
+            .iter()
+            .any(|action| matches!(action, PlaybackAction::TriggerStreamRecovery { .. })),
+        "stream recovery must stay parked while waiting for hardware rate reconfiguration: {effects:?}"
+    );
+
+    let _ = kernel.step(
+        PlaybackInput::StreamRebuilt {
+            output_generation: 2,
+        },
+        obs,
+        EngineTime::from_nanos(2_000_000_000),
+    );
+    assert_eq!(kernel.pending_hardware_rate_change, None);
+}

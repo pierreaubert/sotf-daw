@@ -7,4 +7,5 @@ public class CrossfeedAudioUnit: GenericRustAudioUnit {
     override public class var pluginType: String { "Crossfeed" }
     override public class var pluginSubtype: String { "SOCf" }
     override public class var pluginName: String { "SOTF: Crossfeed" }
+    override public class var supportedChannelCapabilities: [NSNumber]? { [2, 2] }
 }

@@ -73,6 +73,10 @@ pub enum StreamingEvent {
     GaplessTransition(crate::decoder::AudioSource),
     /// Live stream metadata changed (ICY/content-type/bitrate).
     StreamMetadataChanged(Option<StreamMetadata>),
+    /// Output hardware nominal sample rate changed externally (e.g. DAC switched
+    /// from 44.1 kHz to 96 kHz). Callers should reconfigure playback at this
+    /// sample rate so decoding resamples cleanly instead of fighting the DAC.
+    OutputSampleRateChanged(u32),
 }
 
 /// Information about the currently loaded audio file

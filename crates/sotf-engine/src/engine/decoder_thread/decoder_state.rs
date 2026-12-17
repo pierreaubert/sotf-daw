@@ -1,10 +1,8 @@
-use super::super::{
-    AudioFrame, DecoderCommand, DecoderMessage, DecoderResponse, ThreadEvent,
-};
-use super::consts::send_or_interrupt;
+use super::super::{AudioFrame, DecoderCommand, DecoderMessage, DecoderResponse, ThreadEvent};
 use super::consts::{
-    DECODER_LOCAL_FRAME_CAPACITY, DECODER_LOCAL_FRAME_POOL_SIZE, MAX_ENGINE_SAMPLE_CAPACITY,
-    MAX_RESAMPLE_OUTPUT_SAMPLES, MAX_RESAMPLE_STAGING_SAMPLES,
+    DECODER_LOCAL_FRAME_CAPACITY, DECODER_LOCAL_FRAME_POOL_SIZE, DECODER_OUTPUT_STALL_TIMEOUT_MS,
+    MAX_ENGINE_SAMPLE_CAPACITY, MAX_RESAMPLE_OUTPUT_SAMPLES, MAX_RESAMPLE_STAGING_SAMPLES,
+    SEND_OR_INTERRUPT_MAX_RETRIES, SendOrInterruptError, send_or_interrupt_timeout,
 };
 use super::decoder_kernel::{DecoderAction, DecoderInput, DecoderKernel};
 use super::hal_input_guard_trip::guard_hal_input_block;
@@ -268,6 +266,16 @@ impl DecoderState {
             let rs =
                 ResamplerPlugin::new(channels, source_sample_rate, target_sample_rate, frame_size)
                     .map_err(|e| format!("Failed to create resampler: {e}"))?;
+            // Pre-size the resampler scratch buffer on the setup path so high
+            // upsampling ratios (e.g. 44.1 kHz -> 96/192/384 kHz) never hit a
+            // capacity failure or allocate on the hot decode loop.
+            let required_output_samples = rs
+                .output_frames_for_input(frame_size)
+                .saturating_mul(channels);
+            if self.resample_output_buffer.capacity() < required_output_samples {
+                self.resample_output_buffer
+                    .reserve(required_output_samples - self.resample_output_buffer.len());
+            }
             Some(rs)
         };
 
@@ -336,10 +344,7 @@ impl DecoderState {
     }
 
     #[cfg(feature = "streaming")]
-    pub(super) fn clear_stream_metadata(
-        &mut self,
-        event_tx: &super::super::EventSender,
-    ) {
+    pub(super) fn clear_stream_metadata(&mut self, event_tx: &super::super::EventSender) {
         self.stream_metadata_rx = None;
         if self.stream_metadata.take().is_some() {
             event_tx
@@ -352,10 +357,7 @@ impl DecoderState {
     }
 
     #[cfg(feature = "streaming")]
-    pub(super) fn poll_stream_metadata(
-        &mut self,
-        event_tx: &super::super::EventSender,
-    ) {
+    pub(super) fn poll_stream_metadata(&mut self, event_tx: &super::super::EventSender) {
         use std::sync::mpsc::TryRecvError;
 
         let mut changed = false;
@@ -406,12 +408,31 @@ impl DecoderState {
         response_tx: &crossbeam::channel::Sender<DecoderResponse>,
         message: DecoderMessage,
     ) -> Result<Option<DecoderCommand>, String> {
+        self.send_decoder_message_with_stall_timeout(
+            message_tx,
+            command_rx,
+            response_tx,
+            message,
+            Duration::from_millis(DECODER_OUTPUT_STALL_TIMEOUT_MS),
+        )
+    }
+
+    pub(super) fn send_decoder_message_with_stall_timeout(
+        &mut self,
+        message_tx: &crossbeam::channel::Sender<DecoderMessage>,
+        command_rx: &crossbeam::channel::Receiver<DecoderCommand>,
+        response_tx: &crossbeam::channel::Sender<DecoderResponse>,
+        message: DecoderMessage,
+        stall_timeout: Duration,
+    ) -> Result<Option<DecoderCommand>, String> {
         let mut pending = message;
+        let slice_timeout = Duration::from_millis(SEND_OR_INTERRUPT_MAX_RETRIES as u64);
+        let mut stall_start: Option<Instant> = None;
 
         loop {
-            match send_or_interrupt(message_tx, command_rx, pending)? {
-                None => return Ok(None),
-                Some((cmd, returned_message)) => {
+            match send_or_interrupt_timeout(message_tx, command_rx, pending, slice_timeout) {
+                Ok(None) => return Ok(None),
+                Ok(Some((cmd, returned_message))) => {
                     if matches!(returned_message, DecoderMessage::EndOfStream) {
                         return Ok(Some(cmd));
                     }
@@ -435,6 +456,26 @@ impl DecoderState {
                         other => return Ok(Some(other)),
                     }
                 }
+                Err(SendOrInterruptError::Timeout(returned_message)) => {
+                    let start = *stall_start.get_or_insert_with(Instant::now);
+                    let elapsed = start.elapsed();
+                    if elapsed >= stall_timeout {
+                        return Err(format!(
+                            "Decoder output queue stuck for >{}ms",
+                            stall_timeout.as_millis()
+                        ));
+                    }
+                    if elapsed >= Duration::from_secs(1) {
+                        crate::rate_limited_log!(
+                            debug,
+                            2,
+                            "[Decoder Thread] Output queue backpressured for {}ms (waiting for downstream recovery)",
+                            elapsed.as_millis()
+                        );
+                    }
+                    pending = returned_message;
+                }
+                Err(SendOrInterruptError::Disconnected(reason)) => return Err(reason),
             }
         }
     }
@@ -702,10 +743,9 @@ impl DecoderState {
                 }
 
                 // Update position
-                let position_sec = self
-                    .decoder
-                    .as_ref()
-                    .map_or(0.0, |decoder| decoder.position() as f64 / f64::from(source_sample_rate));
+                let position_sec = self.decoder.as_ref().map_or(0.0, |decoder| {
+                    decoder.position() as f64 / f64::from(source_sample_rate)
+                });
                 let now = self.clock.now();
                 if self
                     .kernel
@@ -900,10 +940,9 @@ impl DecoderState {
                 // Position updates are normally rate-limited to avoid flooding the
                 // manager thread. Emit one final update at EOF so playback state does
                 // not remain at the last periodic update while the output drains.
-                let final_position_sec = self
-                    .decoder
-                    .as_ref()
-                    .map_or(0.0, |decoder| decoder.position() as f64 / f64::from(source_sample_rate));
+                let final_position_sec = self.decoder.as_ref().map_or(0.0, |decoder| {
+                    decoder.position() as f64 / f64::from(source_sample_rate)
+                });
                 event_tx
                     .try_send(
                         ThreadEvent::PositionUpdate(final_position_sec)
@@ -960,9 +999,7 @@ impl DecoderState {
                 resampler.reset();
             }
 
-            log::info!(
-                "[Decoder Thread] Seeked to {position:.2}s (frame {frame_position})"
-            );
+            log::info!("[Decoder Thread] Seeked to {position:.2}s (frame {frame_position})");
             Ok(())
         } else {
             Err("No decoder".to_string())
@@ -1034,7 +1071,10 @@ impl DecoderState {
         let now = self.clock.now();
         if !self
             .kernel
-            .step(DecoderInput::CheckHalCipherReload { needs_reload: true }, now)
+            .step(
+                DecoderInput::CheckHalCipherReload { needs_reload: true },
+                now,
+            )
             .contains(&DecoderAction::AttemptHalCipherReload)
         {
             return false;

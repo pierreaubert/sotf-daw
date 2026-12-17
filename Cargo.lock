@@ -780,7 +780,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "sotf-metaheuristics-nature",
+ "sotf-midi",
 ]
 
 [[package]]
@@ -847,12 +847,6 @@ dependencies = [
  "dunce",
  "pkg-config",
 ]
-
-[[package]]
-name = "az"
-version = "1.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "be5eb007b7cacc6c660343e96f650fedf4b5a77512399eb952ca6642cf8d13f7"
 
 [[package]]
 name = "backtrace"
@@ -2526,18 +2520,6 @@ name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
-
-[[package]]
-name = "fixed"
-version = "1.31.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9af2cbf772fa6d1c11358f92ef554cb6b386201210bcf0e91fb7fba8a907fb40"
-dependencies = [
- "az",
- "bytemuck",
- "half",
- "typenum",
-]
 
 [[package]]
 name = "fixedbitset"
@@ -4717,29 +4699,6 @@ name = "midi-consts"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6f2dd5c7f8aaf48a76e389068ab25ed80bdbc226b887f9013844c415698c9952"
-
-[[package]]
-name = "midi2"
-version = "0.11.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "045ac1820331197e7d5eaea018cda72b9a2e89977ba6d440d1de7b55afff9f8c"
-dependencies = [
- "derive_more",
- "fixed",
- "midi2_proc",
- "ux",
-]
-
-[[package]]
-name = "midi2_proc"
-version = "0.11.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f400af47683fbb91353c616c834f8357e4a342fd805a06852741d745a80550a2"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
 
 [[package]]
 name = "midir"
@@ -7204,6 +7163,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "sofa-reader",
+ "sotf-midi",
  "tempfile",
  "tokio",
  "zip",
@@ -8092,7 +8052,7 @@ dependencies = [
 
 [[package]]
 name = "sotf-engine"
-version = "1.1.3"
+version = "1.2.0"
 dependencies = [
  "arc-swap",
  "bytemuck",
@@ -8591,6 +8551,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sofa-reader",
+ "sotf-midi",
  "sotf-rubato",
  "sotf-vst3-com",
  "sotf-vst3-sys",
@@ -8617,36 +8578,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "sotf-metaheuristics-nature"
-version = "10.1.0"
-source = "git+https://github.com/pierreaubert/sotf-3rdparties?rev=e2bd32ed1594103ad31a77b79ae078ff0cf8f395#e2bd32ed1594103ad31a77b79ae078ff0cf8f395"
-dependencies = [
- "getrandom 0.4.4",
- "num-traits",
- "rand 0.10.5",
- "rand_chacha 0.10.0",
- "rand_distr",
- "serde",
-]
-
-[[package]]
 name = "sotf-midi"
-version = "0.1.5"
+version = "0.2.0"
+source = "git+https://github.com/pierreaubert/sotf-midi?rev=7b631e243d7c7f1b597fee39d44f188a4fb55f2c#7b631e243d7c7f1b597fee39d44f188a4fb55f2c"
 dependencies = [
- "anyhow",
- "chrono",
  "directories",
- "env_logger",
  "log",
- "midi2",
  "midir",
  "parking_lot 0.13.0",
- "proptest",
  "serde",
  "serde_json",
- "sotf-host",
- "sotf-plugin-multiband-compressor",
- "tempfile",
  "thiserror 2.0.21",
 ]
 
@@ -9390,7 +9331,7 @@ dependencies = [
 
 [[package]]
 name = "sotf-plugins"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -11248,12 +11189,6 @@ dependencies = [
  "sha1_smol",
  "wasm-bindgen",
 ]
-
-[[package]]
-name = "ux"
-version = "0.1.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3b59fc5417e036e53226bbebd90196825d358624fd5577432c4e486c95b1b096"
 
 [[package]]
 name = "v_frame"

@@ -128,9 +128,7 @@ fn validate_gapless_source_does_not_open_urls_on_manager_thread() {
         seekable: true,
     };
 
-    assert!(
-        validate_gapless_source_compatible(&source, 2, crate::DsdOutputMode::Disabled).is_ok()
-    );
+    assert!(validate_gapless_source_compatible(&source, 2, crate::DsdOutputMode::Disabled).is_ok());
 }
 
 #[test]
@@ -1818,4 +1816,43 @@ fn manager_shutdown_is_delivered_when_command_queue_is_full() {
         matches!(seen.last(), Some(super::super::ManagerCommand::Shutdown)),
         "shutdown must be delivered after the queued commands"
     );
+}
+
+#[test]
+fn hardware_sample_rate_changed_records_target_without_error_or_stopping() {
+    use crate::engine::fsm::{ManagerInput, ManagerKernel, ManagerStaticConfig};
+    use crate::engine::kernel::EngineTime;
+
+    let initial = AudioEngineState {
+        playback_state: PlaybackState::Playing,
+        sample_rate: 44_100,
+        ..AudioEngineState::default()
+    };
+    let mut kernel = ManagerKernel::from_initial_state(
+        initial,
+        ManagerStaticConfig::default(),
+        EngineTime::from_nanos(0),
+    );
+
+    // Same-rate event is ignored (feedback guard).
+    let _ = kernel.step(
+        ManagerInput::ThreadEvent(ThreadEvent::HardwareSampleRateChanged(44_100)),
+        EngineTime::from_nanos(1_000_000),
+    );
+    let projected = kernel.project_engine_state();
+    assert_eq!(projected.hardware_sample_rate_change, None);
+    assert_eq!(projected.playback_state, PlaybackState::Playing);
+    assert!(projected.last_error.is_none());
+
+    // Switching the DAC from 44.1 kHz to 96 kHz records the new target rate
+    // cleanly without setting last_error, stopping playback, or poisoning.
+    let _ = kernel.step(
+        ManagerInput::ThreadEvent(ThreadEvent::HardwareSampleRateChanged(96_000)),
+        EngineTime::from_nanos(2_000_000),
+    );
+    let projected = kernel.project_engine_state();
+    assert_eq!(projected.hardware_sample_rate_change, Some(96_000));
+    assert_eq!(projected.playback_state, PlaybackState::Playing);
+    assert!(projected.last_error.is_none());
+    assert!(!projected.worker_death_poisoned);
 }

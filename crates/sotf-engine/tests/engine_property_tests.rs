@@ -43,31 +43,91 @@ use sotf_audio_player_midi::sequencer::{MidiClip, MidiEvent, MidiRegion};
 
 #[derive(Debug, Clone)]
 enum GenKernelOp {
-    Play { track: u8, pos: Option<f64>, send_ok: bool },
-    Pause { send_ok: bool },
-    Resume { send_ok: bool },
-    Stop { send_ok: bool },
-    Seek { pos: f64, send_ok: bool },
-    QueueNext { track: u8, send_ok: bool },
-    CancelNext { send_ok: bool },
-    SetVolume { vol: f32, send_ok: bool },
+    Play {
+        track: u8,
+        pos: Option<f64>,
+        send_ok: bool,
+    },
+    Pause {
+        send_ok: bool,
+    },
+    Resume {
+        send_ok: bool,
+    },
+    Stop {
+        send_ok: bool,
+    },
+    Seek {
+        pos: f64,
+        send_ok: bool,
+    },
+    QueueNext {
+        track: u8,
+        send_ok: bool,
+    },
+    CancelNext {
+        send_ok: bool,
+    },
+    SetVolume {
+        vol: f32,
+        send_ok: bool,
+    },
     Mute(bool),
-    Bypass { bypass: bool, send_ok: bool },
+    Bypass {
+        bypass: bool,
+        send_ok: bool,
+    },
     UpdateChain,
     DecoderReplyOk,
-    DecoderReplyErr { no_decoder: bool },
-    ProcessingReplyOk { ch: usize, rate: u32, latency: usize },
-    ProcessingReplyErr { stale_host: bool },
-    HostBuildDone { ch: usize, rate: u32, latency: usize, ok: bool },
-    StopAck { epoch_delta: i8, peak: f32 },
-    ReconfReply { gen_delta: u64, rate: u32, ch: usize, ok: bool },
-    EventDrained { epoch_delta: i8, flush_delta: i8, peak: f32 },
-    EventMeter { epoch_delta: i8, peak: f32 },
-    EventPosition { attempt_delta: i8, pos: f64 },
+    DecoderReplyErr {
+        no_decoder: bool,
+    },
+    ProcessingReplyOk {
+        ch: usize,
+        rate: u32,
+        latency: usize,
+    },
+    ProcessingReplyErr {
+        stale_host: bool,
+    },
+    HostBuildDone {
+        ch: usize,
+        rate: u32,
+        latency: usize,
+        ok: bool,
+    },
+    StopAck {
+        epoch_delta: i8,
+        peak: f32,
+    },
+    ReconfReply {
+        gen_delta: u64,
+        rate: u32,
+        ch: usize,
+        ok: bool,
+    },
+    EventDrained {
+        epoch_delta: i8,
+        flush_delta: i8,
+        peak: f32,
+    },
+    EventMeter {
+        epoch_delta: i8,
+        peak: f32,
+    },
+    EventPosition {
+        attempt_delta: i8,
+        pos: f64,
+    },
     EventSeekComplete,
-    AsyncDecoderError { attempt_delta: i8 },
+    AsyncDecoderError {
+        attempt_delta: i8,
+    },
     AdvanceTimeMs(u64),
-    WorkerDied { worker_idx: u8, retained_peak: Option<f32> },
+    WorkerDied {
+        worker_idx: u8,
+        retained_peak: Option<f32>,
+    },
     Shutdown,
     ShutdownComplete,
 }
@@ -1336,9 +1396,12 @@ fn engine_sim_matches_live_lab_null_audio_engine_at_quiescent_barriers() {
     assert_eq!(sim_s.sample_rate, live_s.sample_rate);
 
     // Barrier 1: SetVolume + Mute + Bypass
-    sim.step(SimStep::Client(SimClientCmd::SetVolume(0.42))).unwrap();
-    sim.step(SimStep::Client(SimClientCmd::SetMute(true))).unwrap();
-    sim.step(SimStep::Client(SimClientCmd::Bypass(true))).unwrap();
+    sim.step(SimStep::Client(SimClientCmd::SetVolume(0.42)))
+        .unwrap();
+    sim.step(SimStep::Client(SimClientCmd::SetMute(true)))
+        .unwrap();
+    sim.step(SimStep::Client(SimClientCmd::Bypass(true)))
+        .unwrap();
     sim.quiesce(32).unwrap();
 
     engine.set_volume(0.42).unwrap();
@@ -1355,12 +1418,18 @@ fn engine_sim_matches_live_lab_null_audio_engine_at_quiescent_barriers() {
     sim.step(SimStep::Client(SimClientCmd::Pause)).unwrap();
     sim.quiesce(32).unwrap();
     engine.pause().unwrap();
-    assert_eq!(sim.state().playback_state, engine.get_state().playback_state);
+    assert_eq!(
+        sim.state().playback_state,
+        engine.get_state().playback_state
+    );
 
     sim.step(SimStep::Client(SimClientCmd::Resume)).unwrap();
     sim.quiesce(32).unwrap();
     engine.resume().unwrap();
-    assert_eq!(sim.state().playback_state, engine.get_state().playback_state);
+    assert_eq!(
+        sim.state().playback_state,
+        engine.get_state().playback_state
+    );
 
     // Barrier 3: UpdatePluginChain (Gain 2ch)
     let plugins = vec![PluginConfig::new(

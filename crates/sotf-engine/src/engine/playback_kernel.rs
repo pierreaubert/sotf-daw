@@ -106,7 +106,11 @@ impl RingObservation {
     #[inline]
     #[must_use]
     pub const fn drain_percent(&self) -> usize {
-        match self.free_slots.saturating_mul(100).checked_div(self.buffer_capacity) {
+        match self
+            .free_slots
+            .saturating_mul(100)
+            .checked_div(self.buffer_capacity)
+        {
             Some(percent) => percent,
             None => 100,
         }
@@ -146,8 +150,13 @@ impl RecoveryTrigger {
 /// Outcome of an EOS ring-drain timeout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DrainTimeoutDisposition {
-    CompleteDrained { drain_percent: usize },
-    ReportStalled { fill_percent: usize, timeout_secs: u64 },
+    CompleteDrained {
+        drain_percent: usize,
+    },
+    ReportStalled {
+        fill_percent: usize,
+        timeout_secs: u64,
+    },
 }
 
 /// Pure `Copy` inputs accepted by [`PlaybackKernel::step`].
@@ -158,7 +167,9 @@ pub enum PlaybackInput {
     Mute(bool),
     Pause,
     PrepareStreamFlush,
-    Resume { epoch: u64 },
+    Resume {
+        epoch: u64,
+    },
     StopRequested,
     ShutdownRequested,
 
@@ -169,13 +180,17 @@ pub enum PlaybackInput {
     CheckDisconnectedQueueDrain,
     FrameDroppedOnFlush,
     FrameBlockedOnce,
-    FrameWritten { samples: usize },
+    FrameWritten {
+        samples: usize,
+    },
     FrameDroppedOnWrite,
 
     // Stream rebuild & swallowed queue markers
     SwallowedFlush,
     SwallowedEndOfStream,
-    StreamRebuilt { output_generation: u64 },
+    StreamRebuilt {
+        output_generation: u64,
+    },
 
     // Periodic housekeeping, incident & recovery probes
     PollQuiesceAndIncident,
@@ -190,7 +205,9 @@ pub enum PlaybackInput {
     PollOutputMeter,
     PollDiagnostics,
     PollTelemetry,
-    StatsSnapshotDelivered { output_generation: u64 },
+    StatsSnapshotDelivered {
+        output_generation: u64,
+    },
     IncidentRaised {
         stream_generation: u64,
         baseline_callbacks: u64,
@@ -290,6 +307,9 @@ pub struct PlaybackKernel {
     pub last_reported_underruns: u64,
     pub active_incident_stream_gen: Option<u64>,
     pub incident_baseline: (u64, u64),
+    /// Set when the output hardware changed sample rate externally and the
+    /// runtime has parked recovery waiting for pipeline reconfiguration.
+    pub pending_hardware_rate_change: Option<u32>,
 
     // Periodic telemetry cadence
     pub reported_callback_generation: Option<u64>,
@@ -329,6 +349,7 @@ impl PlaybackKernel {
             last_reported_underruns: 0,
             active_incident_stream_gen: None,
             incident_baseline: (0, 0),
+            pending_hardware_rate_change: None,
             reported_callback_generation: None,
             stream_start_time: now,
             last_diagnostic_log: now,
@@ -787,6 +808,7 @@ impl PlaybackKernel {
                 self.last_stream_error_count = 0;
                 self.last_callback_check = now;
                 self.last_reported_underruns = 0;
+                self.pending_hardware_rate_change = None;
                 self.callback_flushed();
                 self.end_of_stream = false;
                 self.drain_start = None;
@@ -825,7 +847,7 @@ impl PlaybackKernel {
                 enabled,
                 can_probe_coreaudio_identity,
             } => {
-                if enabled && !self.paused {
+                if enabled && !self.paused && self.pending_hardware_rate_change.is_none() {
                     if obs.stream_error_count != self.last_stream_error_count {
                         self.last_stream_error_count = obs.stream_error_count;
                         self.emit_recovery_trigger(
@@ -1043,7 +1065,10 @@ mod tests {
 
     #[test]
     fn desktop_and_ios_stub_share_prepared_pause_flush_and_swallowed_marker_protocol() {
-        for cfg in [PlaybackKernelConfig::desktop(), PlaybackKernelConfig::ios_stub()] {
+        for cfg in [
+            PlaybackKernelConfig::desktop(),
+            PlaybackKernelConfig::ios_stub(),
+        ] {
             let clock = VirtualClock::new();
             let mut k = PlaybackKernel::new(cfg, clock.now());
             let obs = RingObservation {

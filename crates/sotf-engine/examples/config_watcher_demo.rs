@@ -68,7 +68,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Play the file
     println!("Playing: {audio_file}");
     println!();
-    println!("Try editing {} to trigger a hot-reload!", config_file.display());
+    println!(
+        "Try editing {} to trigger a hot-reload!",
+        config_file.display()
+    );
     println!("Or send SIGHUP: kill -HUP {}", std::process::id());
     println!("Send SIGTERM or Ctrl-C to shutdown");
     println!();

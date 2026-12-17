@@ -47,10 +47,7 @@ fn cancelled_play_attempt_flushes_without_opening_source() {
         Ok(DecoderResponse::Error(_))
     ));
     // Must still emit Flush so the manager's flushes_sent counter stays in lockstep.
-    assert!(matches!(
-        message_rx.try_recv(),
-        Ok(DecoderMessage::Flush)
-    ));
+    assert!(matches!(message_rx.try_recv(), Ok(DecoderMessage::Flush)));
     assert!(message_rx.try_recv().is_err());
 }
 
@@ -508,8 +505,10 @@ fn play_sends_flush_before_ack() {
     loop {
         match message_rx.recv_timeout(BARRIER_DEADLINE).unwrap() {
             DecoderMessage::Flush => break,
-            DecoderMessage::Frame(_) => {},
-            other @ DecoderMessage::EndOfStream => panic!("unexpected message before barrier Flush: {other:?}"),
+            DecoderMessage::Frame(_) => {}
+            other @ DecoderMessage::EndOfStream => {
+                panic!("unexpected message before barrier Flush: {other:?}")
+            }
         }
     }
     assert!(matches!(
@@ -806,7 +805,9 @@ fn mixed_stream_commands_emit_exactly_one_flush_each() {
     match response_rx.recv_timeout(BARRIER_DEADLINE).unwrap() {
         DecoderResponse::Ok => {}
         DecoderResponse::Error(e) if e == "No decoder" => {}
-        other @ DecoderResponse::Error(_) => panic!("Seek must ack Ok or No-decoder, got {other:?}"),
+        other @ DecoderResponse::Error(_) => {
+            panic!("Seek must ack Ok or No-decoder, got {other:?}")
+        }
     }
     command_tx.send(DecoderCommand::Stop).unwrap();
     expect_ok("Stop");
@@ -916,8 +917,10 @@ fn async_decode_error_reports_adopted_tag_and_replay_recovers() {
     loop {
         match message_rx.recv_timeout(BARRIER_DEADLINE).unwrap() {
             DecoderMessage::Flush => break,
-            DecoderMessage::Frame(_) => {},
-            other @ DecoderMessage::EndOfStream => panic!("unexpected message before barrier Flush: {other:?}"),
+            DecoderMessage::Frame(_) => {}
+            other @ DecoderMessage::EndOfStream => {
+                panic!("unexpected message before barrier Flush: {other:?}")
+            }
         }
     }
     assert!(matches!(
@@ -1191,4 +1194,156 @@ fn decoder_shutdown_is_delivered_when_command_queue_is_full() {
         matches!(seen.last(), Some(DecoderCommand::Shutdown)),
         "shutdown must be delivered after the queued commands, got {seen:?}"
     );
+}
+
+#[test]
+fn send_decoder_message_survives_transient_backpressure_longer_than_200ms() {
+    let (message_tx, message_rx) = crossbeam::channel::bounded(1);
+    message_tx.send(DecoderMessage::Flush).unwrap();
+
+    let (_command_tx, command_rx) = crossbeam::channel::unbounded();
+    let (response_tx, _response_rx) = crossbeam::channel::unbounded();
+    let (_recycle_tx, recycle_rx) = std::sync::mpsc::channel();
+    let mut state = DecoderState::new(recycle_rx, DsdOutputMode::Disabled);
+
+    // Drain after 350 ms (> 200 ms old timeout) to simulate a USB DAC clock switch.
+    let drainer = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(350));
+        let _ = message_rx.recv().unwrap();
+        message_rx.recv_timeout(Duration::from_secs(2)).unwrap()
+    });
+
+    let res = state.send_decoder_message(
+        &message_tx,
+        &command_rx,
+        &response_tx,
+        DecoderMessage::EndOfStream,
+    );
+    assert!(
+        matches!(res, Ok(None)),
+        "transient backpressure >200ms must not fail the decoder: {res:?}"
+    );
+    let delivered = drainer.join().unwrap();
+    assert!(matches!(delivered, DecoderMessage::EndOfStream));
+}
+
+#[test]
+fn send_decoder_message_wakes_immediately_on_stop_during_backpressure() {
+    let (message_tx, _message_rx) = crossbeam::channel::bounded(1);
+    message_tx.send(DecoderMessage::Flush).unwrap();
+
+    let (command_tx, command_rx) = crossbeam::channel::unbounded();
+    let (response_tx, _response_rx) = crossbeam::channel::unbounded();
+    let (_recycle_tx, recycle_rx) = std::sync::mpsc::channel();
+    let mut state = DecoderState::new(recycle_rx, DsdOutputMode::Disabled);
+
+    let sender = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(30));
+        command_tx.send(DecoderCommand::Stop).unwrap();
+    });
+
+    let start = std::time::Instant::now();
+    let res = state.send_decoder_message(
+        &message_tx,
+        &command_rx,
+        &response_tx,
+        DecoderMessage::Frame(crate::AudioFrame::silent(16, 2, 44_100)),
+    );
+    sender.join().unwrap();
+    assert!(
+        matches!(res, Ok(Some(DecoderCommand::Stop))),
+        "Stop must interrupt backpressured send immediately: {res:?}"
+    );
+    assert!(
+        start.elapsed() < Duration::from_secs(1),
+        "Stop wakeup should be prompt, took {:?}",
+        start.elapsed()
+    );
+}
+
+#[test]
+fn decoder_resamples_44100_to_96000_and_192000_without_capacity_error() {
+    let tmp = tempfile::NamedTempFile::with_suffix(".wav").unwrap();
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: 44_100,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let input_frames = 44_100usize / 4; // 0.25 s at 44.1 kHz
+    {
+        let mut writer = hound::WavWriter::create(tmp.path(), spec).unwrap();
+        for i in 0..input_frames {
+            let t = i as f32 / 44_100.0;
+            let sample = ((2.0 * std::f32::consts::PI * 1000.0 * t).sin() * 16_000.0) as i16;
+            writer.write_sample(sample).unwrap();
+            writer.write_sample(sample).unwrap();
+        }
+        writer.finalize().unwrap();
+    }
+
+    for target_rate in [96_000u32, 192_000u32] {
+        let (message_tx, message_rx) = crossbeam::channel::unbounded();
+        let (_command_tx, command_rx) = crossbeam::channel::unbounded();
+        let (response_tx, _response_rx) = crossbeam::channel::unbounded();
+        let (event_tx, _event_rx) = super::super::event_channel(64);
+        let (_recycle_tx, recycle_rx) = std::sync::mpsc::channel();
+        let mut state = DecoderState::new(recycle_rx, DsdOutputMode::Disabled);
+
+        state
+            .play(
+                crate::AudioSource::File(tmp.path().to_path_buf()),
+                target_rate,
+                1024,
+            )
+            .expect("decoder play with upsampling must succeed");
+
+        loop {
+            match state
+                .decode_chunk(
+                    &message_tx,
+                    &command_rx,
+                    &response_tx,
+                    &event_tx,
+                    1024,
+                    target_rate,
+                )
+                .expect("resampling decode_chunk must not error")
+            {
+                super::types::DecoderLoopAction::Continue => {}
+                super::types::DecoderLoopAction::Stop => break,
+                super::types::DecoderLoopAction::Interrupted(cmd) => {
+                    panic!("unexpected interrupt: {cmd:?}");
+                }
+            }
+        }
+
+        let mut total_out_frames = 0usize;
+        let mut saw_eos = false;
+        while let Ok(msg) = message_rx.try_recv() {
+            match msg {
+                DecoderMessage::Frame(frame) => {
+                    assert_eq!(frame.sample_rate, target_rate);
+                    assert_eq!(frame.num_channels, 2);
+                    assert!(
+                        frame.data.iter().all(|s| s.is_finite()),
+                        "resampled samples must all be finite for target_rate={target_rate}"
+                    );
+                    total_out_frames += frame.num_frames;
+                }
+                DecoderMessage::EndOfStream => saw_eos = true,
+                DecoderMessage::Flush => {}
+            }
+        }
+
+        let expected = (input_frames as f64 * f64::from(target_rate) / 44_100.0) as usize;
+        assert!(
+            saw_eos,
+            "must emit EndOfStream for target_rate={target_rate}"
+        );
+        assert!(
+            total_out_frames > expected * 8 / 10 && total_out_frames < expected * 13 / 10,
+            "unexpected resampled frame count for {target_rate}Hz: got {total_out_frames}, expected ~{expected}"
+        );
+    }
 }

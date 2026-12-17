@@ -50,6 +50,7 @@ pub trait ThreadEventVisitor {
         _status: crate::OutputAccessStatus,
     ) {
     }
+    fn hardware_sample_rate_changed(&mut self, _state: &mut AudioEngineState, _sample_rate: u32) {}
     fn playback_stats(&mut self, _state: &mut AudioEngineState, _stats: &PlaybackStatsSnapshot) {}
     fn playback_output_meter(
         &mut self,
@@ -121,6 +122,9 @@ pub fn visit<V: ThreadEventVisitor>(
                 }
                 visitor.playback_output_access_changed(state, access);
             }
+        }
+        ThreadEvent::HardwareSampleRateChanged(new_rate) => {
+            visitor.hardware_sample_rate_changed(state, new_rate);
         }
         ThreadEvent::PlaybackStats {
             output_generation,
@@ -379,6 +383,12 @@ impl ThreadEventVisitor for AudioEngineStateUpdater {
         state.output_access_status = status;
     }
 
+    fn hardware_sample_rate_changed(&mut self, state: &mut AudioEngineState, sample_rate: u32) {
+        if sample_rate > 0 && sample_rate != state.sample_rate {
+            state.hardware_sample_rate_change = Some(sample_rate);
+        }
+    }
+
     fn playback_stats(&mut self, state: &mut AudioEngineState, stats: &PlaybackStatsSnapshot) {
         if stats.epoch != state.playback_epoch
             || stats.output_generation != state.playback_output_generation
@@ -622,8 +632,8 @@ mod batch_tests {
             let state = Arc::new(ArcSwap::from_pointee(initial.clone()));
             let mut times = Vec::with_capacity(1000);
             for tick in 0..1000 {
-                let events =
-                    (0..256).map(|event| ThreadEvent::PositionUpdate(f64::from(tick * 256 + event)));
+                let events = (0..256)
+                    .map(|event| ThreadEvent::PositionUpdate(f64::from(tick * 256 + event)));
                 let start = Instant::now();
                 if batch {
                     update_state_with_events(events, &state);

@@ -275,9 +275,7 @@ fn test_underrun_monitoring() {
     std::thread::sleep(Duration::from_millis(500));
 
     let underruns_after_play = engine.get_state().underruns;
-    println!(
-        "Underruns: initial={initial_underruns}, after_play={underruns_after_play}"
-    );
+    println!("Underruns: initial={initial_underruns}, after_play={underruns_after_play}");
 
     // With a good buffer config, underruns should be 0
     // This test will fail if buffer is too small

@@ -400,7 +400,9 @@ fn declick_factory_audio_and_eof_match_manual_oracle() {
     let residual_settings: PluginSettings =
         serde_json::from_value(nondefault_settings_json(true)).unwrap();
     let residual = render(
-        &residual_settings.to_plugin_config(f64::from(RATE)).parameters,
+        &residual_settings
+            .to_plugin_config(f64::from(RATE))
+            .parameters,
         LATENCY,
     );
     check_residual(
@@ -479,7 +481,11 @@ fn declick_daw_host_chain_renders_and_drains_with_manual_oracle() {
 
     let residual_settings: PluginSettings =
         serde_json::from_value(nondefault_settings_json(true)).unwrap();
-    let residual = render(&residual_settings.to_plugin_config(f64::from(RATE)).parameters);
+    let residual = render(
+        &residual_settings
+            .to_plugin_config(f64::from(RATE))
+            .parameters,
+    );
     check_residual(
         "host residual",
         &residual,
@@ -674,7 +680,10 @@ fn declick_engine_rejections_preserve_history_and_structural_params_rebuild() {
     };
     let (mut rebuilt, rebuilt_diagnostics) =
         EmbeddedAudioEngine::new(&rebuilt_engine_config).unwrap();
-    assert_eq!(rebuilt_diagnostics, [] as [sotf_audio::PluginBuildDiagnostic; 0]);
+    assert_eq!(
+        rebuilt_diagnostics,
+        [] as [sotf_audio::PluginBuildDiagnostic; 0]
+    );
     assert_eq!(rebuilt.latency_samples(), LATENCY);
     let mut rebuilt_out = Vec::new();
     let mut rebuilt_position = 0_u64;

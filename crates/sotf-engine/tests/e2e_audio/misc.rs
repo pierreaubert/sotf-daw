@@ -93,8 +93,7 @@ pub(super) fn sweep_loopback(
 
     // Parse CSV and compute statistics in 100 Hz through the valid sweep band.
     let analysis_max_freq = sweep_end_freq.min(10_000.0);
-    let csv =
-        std::fs::read_to_string(&csv_file).map_err(|e| format!("Failed to read CSV: {e}"))?;
+    let csv = std::fs::read_to_string(&csv_file).map_err(|e| format!("Failed to read CSV: {e}"))?;
     let mut spl_values = Vec::new();
     for line in csv.lines().skip(1) {
         let parts: Vec<&str> = line.split(',').collect();

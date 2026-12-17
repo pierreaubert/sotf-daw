@@ -593,7 +593,10 @@ fn audio_engine_state_deserializes_missing_fields_with_defaults() {
         EngineOversamplingPolicy::PluginPreferred
     );
     assert_eq!(state.network_endpoint.port, 17890);
-    assert_eq!(state.isolated_external_plugin_worker_statuses, [] as [sotf_audio::IsolatedExternalPluginWorkerStatus; 0]);
+    assert_eq!(
+        state.isolated_external_plugin_worker_statuses,
+        [] as [sotf_audio::IsolatedExternalPluginWorkerStatus; 0]
+    );
 }
 
 // ---------------------------------------------------------------------------

@@ -124,9 +124,7 @@ fn test_compressor_loopback_verification() {
         }
     }
     let latency_offset = latency_samples as f64 / sample_rate;
-    println!(
-        "Detected latency: {latency_offset:.3}s ({latency_samples} samples)"
-    );
+    println!("Detected latency: {latency_offset:.3}s ({latency_samples} samples)");
 
     // Analyze steady state (skip first 0.5s for attack/settling, offset by detected latency)
     let start_idx = ((0.5 + latency_offset) * sample_rate) as usize;

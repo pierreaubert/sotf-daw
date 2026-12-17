@@ -64,7 +64,10 @@ fn oracle_high_band_power(signal: &[f32], cutoff_hz: f64, rate: f64) -> f64 {
 fn scale_to_highband_rms(signal: &[f32], cutoff_hz: f64, rate: f64, target_rms: f64) -> Vec<f32> {
     let power = oracle_high_band_power(signal, cutoff_hz, rate);
     let gain = target_rms / power.sqrt();
-    signal.iter().map(|s| (f64::from(*s) * gain) as f32).collect()
+    signal
+        .iter()
+        .map(|s| (f64::from(*s) * gain) as f32)
+        .collect()
 }
 
 fn regional_mean(spectrum: &[f32], lo_bin: usize, hi_bin: usize) -> f64 {

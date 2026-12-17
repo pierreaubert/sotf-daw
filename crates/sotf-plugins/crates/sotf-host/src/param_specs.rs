@@ -145,3 +145,27 @@ mod tests;
 
 pub use param_spec::*;
 pub use types::*;
+
+impl sotf_audio_player_midi::MidiParam for ParamSpec {
+    fn midi_param_kind(&self) -> sotf_audio_player_midi::MidiParamKind {
+        match self.param_type {
+            ParamType::Float { min, max, .. } => sotf_audio_player_midi::MidiParamKind::Float {
+                min,
+                max,
+            },
+            ParamType::Int { min, max, .. } => sotf_audio_player_midi::MidiParamKind::Int {
+                min,
+                max,
+            },
+            ParamType::Bool { .. } => sotf_audio_player_midi::MidiParamKind::Bool,
+            ParamType::Choice { labels, .. } => sotf_audio_player_midi::MidiParamKind::Choice {
+                num_choices: labels.len(),
+            },
+            ParamType::FilePath => sotf_audio_player_midi::MidiParamKind::Unmappable,
+        }
+    }
+
+    fn midi_param_unit(&self) -> &str {
+        self.unit
+    }
+}

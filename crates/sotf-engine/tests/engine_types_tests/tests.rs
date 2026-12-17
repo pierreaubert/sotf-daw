@@ -293,7 +293,10 @@ fn test_audio_engine_state_default() {
     assert_eq!(state.playback_effective_sample_rate, 0);
     assert_eq!(state.last_error, None);
     assert!(!state.seeking);
-    assert_eq!(state.isolated_external_plugin_worker_statuses, [] as [sotf_audio::IsolatedExternalPluginWorkerStatus; 0]);
+    assert_eq!(
+        state.isolated_external_plugin_worker_statuses,
+        [] as [sotf_audio::IsolatedExternalPluginWorkerStatus; 0]
+    );
 }
 
 #[test]
@@ -319,8 +322,8 @@ fn test_audio_engine_state_serialization() {
     assert!((deserialized.volume - 0.8).abs() < 0.001);
     assert!(deserialized.muted);
     assert_eq!(
-        deserialized
-            .isolated_external_plugin_worker_statuses, [] as [sotf_audio::IsolatedExternalPluginWorkerStatus; 0]
+        deserialized.isolated_external_plugin_worker_statuses,
+        [] as [sotf_audio::IsolatedExternalPluginWorkerStatus; 0]
     );
 }
 
@@ -379,8 +382,8 @@ fn test_audio_engine_state_deserializes_without_worker_statuses_field() {
     assert_eq!(deserialized.duration, Some(321.0));
     assert_eq!(deserialized.last_error.as_deref(), Some("none"));
     assert_eq!(
-        deserialized
-            .isolated_external_plugin_worker_statuses, [] as [sotf_audio::IsolatedExternalPluginWorkerStatus; 0]
+        deserialized.isolated_external_plugin_worker_statuses,
+        [] as [sotf_audio::IsolatedExternalPluginWorkerStatus; 0]
     );
 }
 

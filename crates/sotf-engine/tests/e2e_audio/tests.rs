@@ -80,9 +80,7 @@ fn test_loopback_tone() {
     let non_zero_pct =
         samples.iter().filter(|&&s| s.abs() > 0.01).count() as f32 / samples.len() as f32 * 100.0;
 
-    println!(
-        "  Recorded: peak={max_amplitude:.4}, {non_zero_pct:.1}% non-zero"
-    );
+    println!("  Recorded: peak={max_amplitude:.4}, {non_zero_pct:.1}% non-zero");
     assert!(
         max_amplitude > 0.1,
         "Peak amplitude too low: {max_amplitude:.4}"
@@ -116,9 +114,7 @@ fn test_loopback_sweep_accuracy() {
     )
     .expect("Sweep loopback failed");
 
-    println!(
-        "  Mean SPL: {mean_spl:.3} dB, Variation: {variation:.3} dB"
-    );
+    println!("  Mean SPL: {mean_spl:.3} dB, Variation: {variation:.3} dB");
 
     assert!(
         (-3.0..=3.0).contains(&mean_spl),
@@ -189,9 +185,7 @@ fn test_loopback_pink_noise() {
     let non_zero_pct =
         samples.iter().filter(|&&s| s.abs() > 0.01).count() as f32 / samples.len() as f32 * 100.0;
 
-    println!(
-        "  Recorded: peak={max_amplitude:.4}, {non_zero_pct:.1}% non-zero"
-    );
+    println!("  Recorded: peak={max_amplitude:.4}, {non_zero_pct:.1}% non-zero");
     assert!(
         max_amplitude > 0.05,
         "Peak amplitude too low: {max_amplitude:.4}"
@@ -219,9 +213,7 @@ fn test_loopback_multi_channel() {
 
     let test_channels: Vec<u16> = (0..4).filter(|&ch| (ch as usize) < max_ch).collect();
     if test_channels.len() < 2 {
-        println!(
-            "  Device only supports {max_ch} channels, need ≥2. Skipping."
-        );
+        println!("  Device only supports {max_ch} channels, need ≥2. Skipping.");
         return;
     }
 
@@ -254,9 +246,7 @@ fn test_loopback_multi_channel() {
         .fold(f32::NEG_INFINITY, f32::max);
     let cross_channel_variation = global_max - global_min;
 
-    println!(
-        "\n  Cross-channel mean SPL spread: {cross_channel_variation:.3} dB"
-    );
+    println!("\n  Cross-channel mean SPL spread: {cross_channel_variation:.3} dB");
 
     // Each channel's transfer function should be near 0 dB
     for &(ch, mean, var) in &results {
@@ -329,9 +319,7 @@ fn test_loopback_multi_sample_rate() {
 
     println!("\n  Results:");
     for &(rate, mean, var) in &results {
-        println!(
-            "    {rate:>6} Hz: mean={mean:+.3} dB, var={var:.3} dB"
-        );
+        println!("    {rate:>6} Hz: mean={mean:+.3} dB, var={var:.3} dB");
     }
 
     // Each successful rate should produce flat, near-0 dB transfer function
@@ -355,9 +343,7 @@ fn test_loopback_multi_sample_rate() {
         .fold(f32::NEG_INFINITY, f32::max);
     let cross_rate_variation = global_max - global_min;
 
-    println!(
-        "  Cross-rate mean SPL spread: {cross_rate_variation:.3} dB"
-    );
+    println!("  Cross-rate mean SPL spread: {cross_rate_variation:.3} dB");
     assert!(
         cross_rate_variation < 2.0,
         "Cross-rate spread {cross_rate_variation:.3} dB too high (expected < 2 dB)",
@@ -417,9 +403,7 @@ fn test_upmixer_insert_and_config_change_during_playback() {
     let mut prev_pos = pos_start;
 
     for &(speaker_config, expected_channels) in UPMIXER_CONFIGS {
-        println!(
-            "\n  --- Switching to {speaker_config} ({expected_channels} ch) ---"
-        );
+        println!("\n  --- Switching to {speaker_config} ({expected_channels} ch) ---");
 
         engine
             .update_plugin_chain(&[upmixer_plugin(speaker_config)])
@@ -803,9 +787,7 @@ fn test_stress_rapid_track_changes_with_natural_eos() {
         println!("    Stopped OK, advancing to next track");
     }
 
-    println!(
-        "\n✓ Stress rapid track changes passed ({num_tracks} tracks with natural EOS)\n"
-    );
+    println!("\n✓ Stress rapid track changes passed ({num_tracks} tracks with natural EOS)\n");
 }
 
 #[test]
@@ -884,7 +866,5 @@ fn test_stress_rapid_skip_with_plugin_changes() {
             .unwrap_or_else(|e| panic!("Track {}: stop failed: {}", i + 1, e));
     }
 
-    println!(
-        "\n✓ Stress rapid skip with plugin changes passed ({num_tracks} tracks)\n"
-    );
+    println!("\n✓ Stress rapid skip with plugin changes passed ({num_tracks} tracks)\n");
 }

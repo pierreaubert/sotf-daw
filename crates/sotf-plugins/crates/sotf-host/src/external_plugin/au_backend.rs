@@ -1034,6 +1034,7 @@ fn validate_au_event_contract(
     Ok(())
 }
 
+#[cfg(test)]
 fn au_transport_sample_time(context: &crate::plugin::ProcessContext) -> f64 {
     context.transport.sample_position as f64
 }

@@ -166,9 +166,7 @@ impl<T> ReplySender<T> {
     pub(in crate::engine) fn send(&self, value: T) -> Result<(), T> {
         match self {
             Self::OneShot(tx) => tx.try_send(value).map_err(|err| err.into_inner()),
-            Self::Tagged { id, tx } => tx
-                .try_send((*id, value))
-                .map_err(|err| err.into_inner().1),
+            Self::Tagged { id, tx } => tx.try_send((*id, value)).map_err(|err| err.into_inner().1),
         }
     }
 }
@@ -185,7 +183,10 @@ impl PlaybackReconfigureRequest {
     pub(in crate::engine) fn one_shot(
         requested: PlaybackConfiguration,
         ticket: HostUpdateTicket,
-    ) -> (Self, crossbeam::channel::Receiver<Result<PlaybackConfiguration, String>>) {
+    ) -> (
+        Self,
+        crossbeam::channel::Receiver<Result<PlaybackConfiguration, String>>,
+    ) {
         let (tx, rx) = crossbeam::channel::bounded(1);
         (
             Self {
@@ -1007,6 +1008,11 @@ pub enum ThreadEvent {
         device: Option<String>,
         access: crate::OutputAccessStatus,
     },
+    /// Output hardware nominal sample rate changed externally (e.g. DAC switched
+    /// from 44.1 kHz to 96 kHz). Callers should restart or reconfigure the
+    /// pipeline at this rate so decoding resamples and DSP plugins initialize
+    /// for the new hardware rate.
+    HardwareSampleRateChanged(u32),
     /// Playback thread hardware-consumption diagnostics changed.
     ///
     /// The play epoch and output-stream generation must both match the
@@ -1092,6 +1098,7 @@ impl ThreadEvent {
             | Self::DecoderError(_)
             | Self::StreamMetadataChanged(_)
             | Self::PlaybackOutputChanged { .. }
+            | Self::HardwareSampleRateChanged(_)
             | Self::PlaybackDrained { .. }
             | Self::ProcessingError(_)
             | Self::ProcessingWarning(_)
@@ -1192,14 +1199,18 @@ impl EventReceiver {
 
     /// Drain lifecycle events with priority over telemetry events.
     #[cfg(test)]
-    pub(in crate::engine) fn try_recv(&self) -> Result<ThreadEvent, crossbeam::channel::TryRecvError> {
+    pub(in crate::engine) fn try_recv(
+        &self,
+    ) -> Result<ThreadEvent, crossbeam::channel::TryRecvError> {
         match self.lifecycle.try_recv() {
             Ok(event) => Ok(event),
             Err(crossbeam::channel::TryRecvError::Empty) => self.telemetry.try_recv(),
-            Err(crossbeam::channel::TryRecvError::Disconnected) => match self.telemetry.try_recv() {
-                Ok(event) => Ok(event),
-                Err(_) => Err(crossbeam::channel::TryRecvError::Disconnected),
-            },
+            Err(crossbeam::channel::TryRecvError::Disconnected) => {
+                match self.telemetry.try_recv() {
+                    Ok(event) => Ok(event),
+                    Err(_) => Err(crossbeam::channel::TryRecvError::Disconnected),
+                }
+            }
         }
     }
 

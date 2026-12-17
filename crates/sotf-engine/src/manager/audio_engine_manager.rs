@@ -53,6 +53,8 @@ pub struct AudioEngineManager {
     pub(super) last_seen_stream_metadata: Mutex<Option<StreamMetadata>>,
     /// Last engine error reported as a streaming event.
     pub(super) last_reported_error: Mutex<Option<String>>,
+    /// Last external hardware sample rate reported as `StreamingEvent::OutputSampleRateChanged`.
+    pub(super) last_reported_hardware_sample_rate: AtomicU32,
 }
 
 impl AudioEngineManager {
@@ -91,6 +93,7 @@ impl AudioEngineManager {
             last_seen_source: Mutex::new(None),
             last_seen_stream_metadata: Mutex::new(None),
             last_reported_error: Mutex::new(None),
+            last_reported_hardware_sample_rate: AtomicU32::new(0),
         }
     }
 
@@ -233,9 +236,7 @@ impl AudioEngineManager {
                 }
                 self.set_state(StreamingState::Loading);
 
-                log::debug!(
-                    "[AudioEngineManager] Loading service stream: {service}:{track_id}"
-                );
+                log::debug!("[AudioEngineManager] Loading service stream: {service}:{track_id}");
 
                 // For service streams, we provide minimal info.
                 // The actual decoding (and real spec) happens in the decoder
@@ -305,6 +306,35 @@ impl AudioEngineManager {
         position: Option<f64>,
         graph: Option<crate::engine::PluginGraphConfig>,
     ) -> AudioDecoderResult<()> {
+        self.start_playback_with_graph_at_sample_rate(
+            output_device,
+            plugins,
+            output_channels,
+            position,
+            graph,
+            None,
+        )
+    }
+
+    /// Start a source with an optional explicit output sample rate override.
+    ///
+    /// When `forced_output_sample_rate` is `Some(rate)` (for example after an
+    /// external DAC sample-rate change), the engine opens directly at `rate`
+    /// and resamples from the source rate instead of probing or forcing the
+    /// hardware back to the source rate.
+    ///
+    /// # Errors
+    /// Returns an error for missing sources, unavailable output, invalid graphs,
+    /// or failed engine acknowledgements. No source starts on graph failure.
+    pub fn start_playback_with_graph_at_sample_rate(
+        &mut self,
+        output_device: Option<String>,
+        plugins: Vec<PluginConfig>,
+        output_channels: usize,
+        position: Option<f64>,
+        graph: Option<crate::engine::PluginGraphConfig>,
+        forced_output_sample_rate: Option<u32>,
+    ) -> AudioDecoderResult<()> {
         let _guard = lock_recover(&self.cmd_mutex, "cmd_mutex");
 
         let audio_info = lock_recover(&self.current_audio_info, "current_audio_info")
@@ -317,12 +347,15 @@ impl AudioEngineManager {
             self.set_state(StreamingState::Error);
             return Err(e);
         }
+        self.last_reported_hardware_sample_rate
+            .store(0, Ordering::Release);
 
         log::debug!(
-            "[AudioEngineManager] start_playback_at called: {} plugins, requested output_channels={}, position={:?}",
+            "[AudioEngineManager] start_playback_at called: {} plugins, requested output_channels={}, position={:?}, forced_sample_rate={:?}",
             plugins.len(),
             output_channels,
-            position
+            position,
+            forced_output_sample_rate
         );
 
         // Select optimal output sample rate based on device capabilities
@@ -336,7 +369,14 @@ impl AudioEngineManager {
         } else {
             output_device
         };
-        let output_sample_rate = if test_output_enabled {
+        let output_sample_rate = if let Some(forced_rate) =
+            forced_output_sample_rate.filter(|&r| r > 0)
+        {
+            log::info!(
+                "[AudioEngineManager] Using requested output sample rate: {forced_rate}Hz (file is {file_sample_rate}Hz)"
+            );
+            forced_rate
+        } else if test_output_enabled {
             // The null sink runs at the source rate and never queries CPAL's
             // device inventory, which may be unavailable on QA hosts.
             file_sample_rate
@@ -398,9 +438,8 @@ impl AudioEngineManager {
         );
 
         // Create and start engine
-        let engine = AudioEngine::new(config).map_err(|e| {
-            AudioDecoderError::ConfigError(format!("Failed to create engine: {e}"))
-        })?;
+        let engine = AudioEngine::new(config)
+            .map_err(|e| AudioDecoderError::ConfigError(format!("Failed to create engine: {e}")))?;
 
         if let Some(graph) = graph {
             engine
@@ -827,6 +866,8 @@ impl AudioEngineManager {
         *lock_recover(&self.last_seen_source, "last_seen_source") = None;
         *lock_recover(&self.last_seen_stream_metadata, "last_seen_stream_metadata") = None;
         *lock_recover(&self.last_reported_error, "last_reported_error") = None;
+        self.last_reported_hardware_sample_rate
+            .store(0, Ordering::Release);
 
         shutdown_result
     }
@@ -1107,9 +1148,7 @@ impl AudioEngineManager {
     pub fn set_loudness_plugin_index(&mut self, index: usize) {
         self.loudness_plugin_index
             .store(index as u64, Ordering::Relaxed);
-        log::debug!(
-            "[AudioEngineManager] Loudness plugin index set to {index}"
-        );
+        log::debug!("[AudioEngineManager] Loudness plugin index set to {index}");
     }
 
     /// Get current spectrum measurements (lock-free)
@@ -1154,8 +1193,21 @@ impl AudioEngineManager {
             }
         }
 
+        if let Some(new_rate) = engine_state.hardware_sample_rate_change
+            && new_rate > 0
+            && self
+                .last_reported_hardware_sample_rate
+                .swap(new_rate, Ordering::AcqRel)
+                != new_rate
+        {
+            super::types::clear_verified_rate_cache();
+            return Some(StreamingEvent::OutputSampleRateChanged(new_rate));
+        }
+
         if engine_state.last_error.as_deref().is_none_or(str::is_empty) {
             *lock_recover(&self.last_reported_error, "last_reported_error") = None;
+            self.last_reported_hardware_sample_rate
+                .store(0, Ordering::Release);
         }
 
         if engine_state.playback_state == PlaybackState::Stopped {
@@ -1215,9 +1267,7 @@ impl AudioEngineManager {
         // stop() is best-effort: after end-of-stream the decoder may already have
         // exited, but shutdown still needs to join the remaining threads.
         if let Err(e) = engine_arc.stop() {
-            log::warn!(
-                "[AudioEngineManager] stop() failed (proceeding to shutdown): {e}"
-            );
+            log::warn!("[AudioEngineManager] stop() failed (proceeding to shutdown): {e}");
         }
         engine_arc.shutdown().map_err(AudioDecoderError::IoError)
     }
@@ -1244,4 +1294,3 @@ impl Drop for AudioEngineManager {
         let _ = self.stop();
     }
 }
-

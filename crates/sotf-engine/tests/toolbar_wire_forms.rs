@@ -18,7 +18,7 @@ use sotf_audio::{PluginSettings, PluginType};
 use sotf_plugins::factory::{create_plugin, supported_plugin_types};
 use sotf_plugins::param_specs::ParamType;
 use sotf_plugins::parameters::{ParameterId, ParameterValue};
-use sotf_plugins::speaker_config::{get_speaker_config, ChannelLayout, LEGACY_SPEAKER_CONFIG_IDS};
+use sotf_plugins::speaker_config::{ChannelLayout, LEGACY_SPEAKER_CONFIG_IDS, get_speaker_config};
 
 const SAMPLE_RATE: u32 = 48_000;
 
@@ -285,12 +285,10 @@ fn toolbar_choice_forms_survive_factory_create_for_all_plugins() {
                     }
                 }
                 let mut out_of_range = defaults.clone();
-                out_of_range[spec.engine_key] =
-                    serde_json::json!(LEGACY_SPEAKER_CONFIG_IDS.len());
+                out_of_range[spec.engine_key] = serde_json::json!(LEGACY_SPEAKER_CONFIG_IDS.len());
                 if create_plugin(plugin_type, &out_of_range, channels, SAMPLE_RATE).is_ok() {
                     failures.push(
-                        "upmixer.speaker_config out-of-range legacy index must be refused"
-                            .into(),
+                        "upmixer.speaker_config out-of-range legacy index must be refused".into(),
                     );
                 }
                 continue;
@@ -446,7 +444,9 @@ fn toolbar_choice_forms_survive_factory_create_for_all_plugins() {
                 if let Some(layout) = &bass_layout {
                     int_form["input_layout"] = layout.clone();
                 }
-                if let Err(error) = create_plugin(plugin_type, &int_form, form_channels, SAMPLE_RATE) {
+                if let Err(error) =
+                    create_plugin(plugin_type, &int_form, form_channels, SAMPLE_RATE)
+                {
                     failures.push(format!(
                         "{plugin_type}.{} [{default_form}]: index {index} rejected: {error}",
                         spec.engine_key
@@ -460,7 +460,9 @@ fn toolbar_choice_forms_survive_factory_create_for_all_plugins() {
                 if let Some(layout) = &bass_layout {
                     label_form["input_layout"] = layout.clone();
                 }
-                if let Err(error) = create_plugin(plugin_type, &label_form, form_channels, SAMPLE_RATE) {
+                if let Err(error) =
+                    create_plugin(plugin_type, &label_form, form_channels, SAMPLE_RATE)
+                {
                     failures.push(format!(
                         "{plugin_type}.{} [{default_form}]: label {label:?} rejected: {error}",
                         spec.engine_key

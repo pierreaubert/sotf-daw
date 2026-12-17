@@ -610,3 +610,56 @@ fn public_state_accessors_recover_after_mutex_poisoning() {
 
     assert!(manager.get_audio_info().is_none());
 }
+
+#[cfg(feature = "test-util")]
+#[test]
+fn start_playback_with_forced_sample_rate_resamples_44100_to_96000() {
+    let tmp = tempfile::NamedTempFile::with_suffix(".wav").unwrap();
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: 44_100,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    {
+        let mut writer = hound::WavWriter::create(tmp.path(), spec).unwrap();
+        for i in 0..44_100 {
+            let t = i as f32 / 44_100.0;
+            let sample = ((2.0 * std::f32::consts::PI * 440.0 * t).sin() * 12_000.0) as i16;
+            writer.write_sample(sample).unwrap();
+            writer.write_sample(sample).unwrap();
+        }
+        writer.finalize().unwrap();
+    }
+
+    let mut manager = AudioEngineManager::new();
+    manager.set_test_output_enabled(true).unwrap();
+    manager.load_file(tmp.path()).unwrap();
+
+    // Start at the file's native 44.1 kHz first.
+    manager
+        .start_playback_with_graph_at_sample_rate(None, Vec::new(), 2, None, None, None)
+        .unwrap();
+    assert_eq!(manager.get_engine_state().sample_rate, 44_100);
+
+    // Reconfigure explicitly to 96 kHz (simulating DAC rate switch 44.1 -> 96 kHz).
+    manager
+        .start_playback_with_graph_at_sample_rate(
+            None,
+            Vec::new(),
+            2,
+            Some(0.1),
+            None,
+            Some(96_000),
+        )
+        .unwrap();
+    let state = manager.get_engine_state();
+    assert_eq!(state.sample_rate, 96_000);
+    assert!(
+        state.last_error.is_none(),
+        "unexpected error: {:?}",
+        state.last_error
+    );
+
+    manager.stop().unwrap();
+}

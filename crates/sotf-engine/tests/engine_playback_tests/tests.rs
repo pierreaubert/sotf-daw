@@ -1,9 +1,9 @@
+use crossbeam::channel::unbounded as channel;
 use serial_test::serial;
 use sotf_audio::engine::{
     AudioFrame, OutputAccessMode, PlaybackCommand, PlaybackStopRequest, PlaybackThread,
     ProcessingMessage, ThreadEvent,
 };
-use crossbeam::channel::unbounded as channel;
 use std::sync::mpsc::sync_channel;
 use std::time::Duration;
 

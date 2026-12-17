@@ -612,6 +612,7 @@ fn audio_engine_state_serde_roundtrip() {
         seeking: false,
         seeking_since: None,
         isolated_external_plugin_worker_statuses: Vec::new(),
+        hardware_sample_rate_change: Some(96_000),
     };
 
     let json = serde_json::to_string(&state).unwrap();
@@ -643,6 +644,10 @@ fn audio_engine_state_serde_roundtrip() {
         state.playback_peak_max_linear
     );
     assert_eq!(decoded.playback_epoch, state.playback_epoch);
+    assert_eq!(
+        decoded.hardware_sample_rate_change,
+        state.hardware_sample_rate_change
+    );
 }
 
 #[test]

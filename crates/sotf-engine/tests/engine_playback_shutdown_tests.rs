@@ -77,9 +77,7 @@ fn audio_engine_play_shutdown_race_repeated() {
         );
         return;
     };
-    eprintln!(
-        "Running playback shutdown race test on default output device: {device_name}"
-    );
+    eprintln!("Running playback shutdown race test on default output device: {device_name}");
 
     let config = playback_shutdown_config();
     let (wav_path, _wav_temp) = make_short_sine_wav();

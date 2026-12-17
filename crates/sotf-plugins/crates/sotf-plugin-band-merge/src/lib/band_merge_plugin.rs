@@ -352,6 +352,11 @@ impl Plugin for BandMergePlugin {
                 return Ok(());
             }
         }
+        if id.as_str() == "reconstruction_error_db" {
+            // Read-only diagnostic exported in `parameters()` so state snapshots
+            // may replay it; treat host/preset writes as a no-op.
+            return Ok(());
+        }
         Err(format!("Unknown parameter: {id}"))
     }
     fn get_parameter(&self, id: &ParameterId) -> Option<ParameterValue> {

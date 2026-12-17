@@ -111,7 +111,10 @@ fn test_matrix_swap_channels_loopback_verification() {
     let start_idx = (0.5 * sample_rate) as usize;
     let end_idx = start_idx + (1.0 * sample_rate) as usize;
 
-    assert!(!(captured_left.len() < end_idx || captured_right.len() < end_idx), "Recording too short");
+    assert!(
+        !(captured_left.len() < end_idx || captured_right.len() < end_idx),
+        "Recording too short"
+    );
 
     let mut left_sum_sq = 0.0f32;
     let mut right_sum_sq = 0.0f32;
@@ -242,7 +245,10 @@ fn test_matrix_mono_sum_loopback_verification() {
     let start_idx = (0.5 * sample_rate) as usize;
     let end_idx = start_idx + (1.0 * sample_rate) as usize;
 
-    assert!(!(captured_left.len() < end_idx || captured_right.len() < end_idx), "Recording too short");
+    assert!(
+        !(captured_left.len() < end_idx || captured_right.len() < end_idx),
+        "Recording too short"
+    );
 
     let mut left_sum_sq = 0.0f32;
     let mut right_sum_sq = 0.0f32;

@@ -99,7 +99,9 @@ fn channel_order_preserved_through_symphonia_6ch() {
     let mut writer = WavWriter::create(path, spec).unwrap();
     for _ in 0..frames {
         for ch in 0..channels {
-            writer.write_sample(0.1_f32 * (f32::from(ch) + 1.0)).unwrap();
+            writer
+                .write_sample(0.1_f32 * (f32::from(ch) + 1.0))
+                .unwrap();
         }
     }
     writer.finalize().unwrap();

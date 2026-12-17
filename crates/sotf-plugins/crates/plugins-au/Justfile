@@ -169,16 +169,18 @@ build-au-xcode-arm64: sync-au-versions build-au-ffi-arm64
 		-configuration Release \
 		-destination 'generic/platform=macOS' \
 		-derivedDataPath build/au-arm64 \
+		SYMROOT="$PWD/build/au-arm64/Build/Products" \
 		ARCHS=arm64 \
 		ONLY_ACTIVE_ARCH=NO \
 		build
-	APP="{{au_dir}}/build/au-arm64/Build/Products/Release/SOTFAudioUnits.app"
+	APP="build/au-arm64/Build/Products/Release/SOTFAudioUnits.app"
 	if [ ! -d "$APP" ]; then
-		echo "Xcode did not create the arm64 AU app bundle at $APP" >&2
+		echo "Xcode did not create the arm64 AU app bundle at {{au_dir}}/$APP" >&2
 		exit 1
 	fi
-	source scripts/lib/nnnoiseless_model_notices.sh
-	stage_nnnoiseless_model_notices . "$APP/Contents/Resources"
+	source ../../../../scripts/lib/nnnoiseless_model_notices.sh
+	stage_nnnoiseless_model_notices ../../../.. "$APP/Contents/Resources"
+	codesign --force --sign - --entitlements App/SOTFAudioUnits.entitlements --generate-entitlement-der "$APP"
 	echo "✅ All Audio Units built for arm64: build/au-arm64/Build/Products/Release/SOTFAudioUnits.app"
 
 # Build all AU extensions for x86_64 (Xcode, isolated DerivedData).
@@ -195,16 +197,18 @@ build-au-xcode-x86_64: sync-au-versions build-au-ffi-x86_64
 		-configuration Release \
 		-destination 'generic/platform=macOS' \
 		-derivedDataPath build/au-x86_64 \
+		SYMROOT="$PWD/build/au-x86_64/Build/Products" \
 		ARCHS=x86_64 \
 		ONLY_ACTIVE_ARCH=NO \
 		build
-	APP="{{au_dir}}/build/au-x86_64/Build/Products/Release/SOTFAudioUnits.app"
+	APP="build/au-x86_64/Build/Products/Release/SOTFAudioUnits.app"
 	if [ ! -d "$APP" ]; then
-		echo "Xcode did not create the x86_64 AU app bundle at $APP" >&2
+		echo "Xcode did not create the x86_64 AU app bundle at {{au_dir}}/$APP" >&2
 		exit 1
 	fi
-	source scripts/lib/nnnoiseless_model_notices.sh
-	stage_nnnoiseless_model_notices . "$APP/Contents/Resources"
+	source ../../../../scripts/lib/nnnoiseless_model_notices.sh
+	stage_nnnoiseless_model_notices ../../../.. "$APP/Contents/Resources"
+	codesign --force --sign - --entitlements App/SOTFAudioUnits.entitlements --generate-entitlement-der "$APP"
 	echo "✅ All Audio Units built for x86_64: build/au-x86_64/Build/Products/Release/SOTFAudioUnits.app"
 
 # ----------------------------------------------------------------------

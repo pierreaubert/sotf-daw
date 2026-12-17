@@ -557,6 +557,10 @@ pub struct AudioEngineState {
     /// Snapshot of isolated external plugin worker status.
     #[serde(default)]
     pub isolated_external_plugin_worker_statuses: Vec<IsolatedExternalPluginWorkerStatus>,
+    /// Non-zero hardware nominal sample rate observed when the output device
+    /// changed sample rate externally while this engine was running.
+    #[serde(default)]
+    pub hardware_sample_rate_change: Option<u32>,
 }
 
 impl Default for AudioEngineState {
@@ -610,6 +614,7 @@ impl Default for AudioEngineState {
             seeking: false,
             seeking_since: None,
             isolated_external_plugin_worker_statuses: Vec::new(),
+            hardware_sample_rate_change: None,
         }
     }
 }
